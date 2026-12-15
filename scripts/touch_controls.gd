@@ -93,19 +93,24 @@ func _move_finger(id: int, at: Vector2) -> void:
         var radius := steering_radius()
         joystick_tip = joystick_origin + Vector2(clampf(at.x-joystick_origin.x,-radius,radius),0)
         var normalized := (joystick_tip.x-joystick_origin.x)/radius
-        _set_steer(steering_response(normalized,sensitivity))
+        # Glacier's slippery bridge merge depends on the original fine
+        # counter-steering curve. Preserve it until all traffic trials pass.
+        var precision_on: bool = not is_instance_valid(game) or (
+            game.selected_track != 1 and not game.net.is_active())
+        _set_steer(steering_response(normalized,sensitivity,precision_on))
         queue_redraw()
 
 # Smooth onset at the deadzone, then a continuous transition to the
 # original full-strength response. No frame-rate-dependent input filter.
-static func steering_response(normalized: float, gain: float) -> float:
+static func steering_response(normalized: float, gain: float, precision_on := true) -> float:
     if not is_finite(normalized) or not is_finite(gain):
         return 0.0
     var axis := clampf(normalized,-1.0,1.0)
     var magnitude := clampf((absf(axis)-0.10)/0.90,0.0,1.0)
     var response := pow(magnitude,1.20)
     # A gentle onset avoids tiny jumps as the thumb crosses the deadzone.
-    response *= lerpf(0.65,1.0,smoothstep(0.0,0.22,magnitude))
+    if precision_on:
+        response *= lerpf(0.65,1.0,smoothstep(0.0,0.22,magnitude))
     return signf(axis)*clampf(response*clampf(gain,0.0,2.0),0.0,1.0)
 
 func _set_steer(value: float) -> void:
