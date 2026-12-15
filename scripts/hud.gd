@@ -2904,7 +2904,7 @@ func show_course_event(kind: String) -> void:
     toast_remaining = 1.45
     _refresh_race_notification()
 
-func show_item_pickup(kind: String) -> void:
+func show_item_pickup(kind: String, hit_mask := 0) -> void:
     player_locator.set_pickup_preview(-1)
     var labels := {
         "turbo": "RARE ITEM  /  INSTANT TURBO!",
@@ -2913,6 +2913,13 @@ func show_item_pickup(kind: String) -> void:
         "stabilizer": "RARE ITEM  /  STEADY DASH!"
     }
     checkpoint_label.text = str(labels.get(kind,"RARE ITEM!"))
+    if kind == "pulse" and hit_mask > 0:
+        var hits := 0
+        for id in range(game.MARBLE_COUNT):
+            if (hit_mask & (1 << id)) != 0:
+                hits += 1
+        if hits > 0:
+            checkpoint_label.text = "SHOCKWAVE  •  %d HIT%s" % [hits,"S" if hits > 1 else ""]
     var effect := RARE_ITEMS.ITEM_KINDS.find(kind)
     var tint: Color = RARE_ITEMS.COLORS[effect].lightened(0.20) if effect >= 0 else Color("#9af5e2")
     checkpoint_label.add_theme_color_override("font_color",tint)
