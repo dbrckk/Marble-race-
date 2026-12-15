@@ -2110,11 +2110,13 @@ func _process(delta: float) -> void:
             audio.update_progress(clampf(-player.position.z/absf(FINISH_Z),0.0,1.0))
             var speed: float = replica_speed if net.is_client() else (
                 Vector2(player.linear_velocity.x,player.linear_velocity.z).length())
+            if not is_finite(speed):
+                speed = 0.0
             # Hysteresis prevents the premium dust trail from flickering when
             # physics speed oscillates around the activation threshold.
             # Keep Economy mode particle-free and retain the existing pool.
             var trail_threshold := 3.3 if trail.emitting else 4.5
-            trail.emitting = graphics_quality > 0 and is_finite(speed) and (
+            trail.emitting = graphics_quality > 0 and (
                 speed > trail_threshold and not player.finished and not player.eliminated)
             if trail.emitting and player.global_position.is_finite():
                 # Keep the wake behind the racer, not spinning with its glass.
