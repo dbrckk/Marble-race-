@@ -37,13 +37,11 @@ static func build(effect: int, tint: Color) -> ArrayMesh:
     _band(mesh,shell,-0.19,shell,0.19,CASE,DARK)
     for side in [-1.0,1.0]:
         _band(mesh,shell,side*0.19,rim,side*0.29,tint.darkened(0.43),tint.darkened(0.63))
-        _band(mesh,rim,side*0.29,lens,side*0.32,tint.lightened(0.32),tint.darkened(0.22))
-        # A beveled inner lens with a narrow polished edge and radial
-        # jewel facets. All triangles stay in the original cached surface.
-        var face := _scaled(lens,0.87)
-        _band(mesh,lens,side*0.32,face,side*0.345,
+        # Reuse the existing inner bevel instead of adding another ring:
+        # even the eight-sided shockwave stays within 420 vertices.
+        _band(mesh,rim,side*0.29,lens,side*0.345,
             tint.lightened(0.58),tint.darkened(0.27))
-        _panel(mesh,face,side*0.345,tint.darkened(0.09),true)
+        _panel(mesh,lens,side*0.345,tint.darkened(0.09),true)
         var mark := glyph(effect)
         var width: float = [0.24,0.27,0.38,0.33,0.35,0.36][effect]
         for i in mark.size():
