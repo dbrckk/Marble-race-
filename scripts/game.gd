@@ -2450,7 +2450,9 @@ func _process(delta: float) -> void:
                 # Sustained solo drafting earns a small extra charge without
                 # modifying online authority or the human-only rare items.
                 var draft_charge: float = slipstream.strength*Slipstream.RECOVERY_PER_SECOND if (
-                    slipstream != null and not net.is_active()) else 0.0
+                    slipstream != null and not net.is_active() and
+                    is_instance_valid(player) and not player.finished and not player.eliminated and
+                    not player.freeze) else 0.0
                 boost_energy = minf(1.0,boost_energy+delta*(0.08+draft_charge))
         if not net.is_client():
             var ended: bool = net.all_participants_finished() if net.is_host() else (
@@ -2550,6 +2552,8 @@ func _physics_process(delta: float) -> void:
         if draft > 0.001:
             player.apply_central_force(
                 Vector3(0.0,0.0,-Slipstream.FORWARD_FORCE*draft)*player.mass)
+    elif slipstream != null and slipstream.strength > 0.0:
+        slipstream.reset_round()
     finish_crossings.clear()
     # Several physics ticks can share one render-clock timestamp. Keep
     # consecutive finish intervals ordered without changing the race clock.
@@ -2969,6 +2973,8 @@ func _end_race() -> void:
     if finish_place > 0 and net.role != "server":
         _burst(player.global_position,true,finish_place)
     race_state = "RESULTS"
+    if slipstream != null:
+        slipstream.reset_round()
     if is_instance_valid(race_items):
         race_items.clear_activation()
     boosting = false
