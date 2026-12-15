@@ -160,6 +160,21 @@ func _run_checks() -> void:
     assert(is_instance_valid(race.player), "Missing controlled racer")
     assert(race.player.is_player, "Wrong player identity")
     assert(race.contact_shadows.pool.visible_instance_count == race.MARBLE_COUNT, "One ground shadow per racer required")
+    var first: RigidBody3D = race.racers[0]
+    var original_pose := first.global_position
+    first.global_position += Vector3.UP*5.0
+    race.contact_shadows.update_shadows()
+    assert(race.contact_shadows.pool.visible_instance_count == race.MARBLE_COUNT-1,
+        "An entirely faded shadow must not occupy a render slot")
+    var deck: Node3D = race.shortcut_route.decks[14]
+    first.global_position = deck.global_position+deck.global_basis.y*0.67
+    race.contact_shadows.update_shadows()
+    assert(race.contact_shadows.pool.visible_instance_count == race.MARBLE_COUNT)
+    var shadow_pose: Transform3D = race.contact_shadows.pool.get_instance_transform(0)
+    assert(absf(shadow_pose.origin.y-first.global_position.y+0.325) < 0.12,
+        "A bridge shadow must follow the actual raised deck, not the main track below")
+    first.global_position = original_pose
+    race.contact_shadows.update_shadows()
     assert(is_instance_valid(race.ui.course_progress), "Race progress bar missing")
     assert(race.ui.touch_controls.boost_percent == 100, "Fresh race must show full boost")
     assert(race.player.mass > 1.0, "Lead Core perk did not affect real physics")
