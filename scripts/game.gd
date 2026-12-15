@@ -365,6 +365,16 @@ func toggle_fps_overlay() -> bool:
 
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
+    # Reuse existing light and material instances across track and quality
+    # changes. No additional light, shadow map, or render pass.
+    var fill := get_node_or_null("CoolFill") as DirectionalLight3D
+    if is_instance_valid(fill):
+        fill.light_color = [Color("#cee6ce"),Color("#c5eaff"),Color("#bdc6e5")][selected_track]
+        fill.light_energy = [0.34,0.42,0.38][selected_track]
+        fill.light_energy *= 0.88 if graphics_quality == 0 else 1.0
+    for key in render_materials:
+        if str(key).begins_with("lacquer_"):
+            _configure_lacquer(render_materials[key] as ShaderMaterial)
     if is_instance_valid(primary_light):
         primary_light.shadow_enabled = graphics_quality > 0
         if balanced:
@@ -1002,10 +1012,17 @@ func _lacquer(color: Color) -> ShaderMaterial:
     var finish := ShaderMaterial.new()
     finish.shader = LACQUER_SHADER
     finish.set_shader_parameter("pigment",color)
-    finish.set_shader_parameter("polish",0.68)
+    _configure_lacquer(finish)
     finish.set_shader_parameter("micro_texture",LACQUER_MICRO)
     render_materials[key] = finish
     return finish
+
+func _configure_lacquer(finish: ShaderMaterial) -> void:
+    # Woodworks satin enamel, Glacier glossy ice-blue paint, Forge
+    # brushed industrial coating. All remain opaque on every GPU tier.
+    finish.set_shader_parameter("polish",[0.58,0.82,0.64][selected_track])
+    finish.set_shader_parameter("metal_finish",[0.025,0.035,0.16][selected_track])
+    finish.set_shader_parameter("visual_quality",float(graphics_quality))
 
 func _wood_mat(color: Color) -> ShaderMaterial:
     var key = "wood_" + color.to_html()
