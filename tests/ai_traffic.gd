@@ -9,6 +9,14 @@ func _initialize() -> void:
 func _check() -> void:
     assert(Strategy.TRAFFIC_SCAN_PERIOD >= 0.30,
         "AI must not scan 29 rivals every physics frame")
+    for racer_id in range(29):
+        var defensive := Strategy.traffic_response(racer_id,0)
+        var balanced := Strategy.traffic_response(racer_id,1)
+        var opportunist := Strategy.traffic_response(racer_id,2)
+        assert(defensive.x > balanced.x and balanced.x > opportunist.x)
+        assert(defensive.y < balanced.y and balanced.y < opportunist.y)
+        assert(opportunist.x >= 0.30 and defensive.x <= 0.55,
+            "Distinct reactions must preserve the bounded AI scan budget")
     for id in range(29):
         for track in range(3):
             for variation in range(3):
@@ -142,6 +150,26 @@ func _check() -> void:
     assert(Strategy.traffic_lane(
         follower,game.racers,final_center,0.0,1) == yielding,
         "Risk of side contact must affect normal cached traffic planning")
+    var reverse_roster: Array[RigidBody3D] = []
+    reverse_roster.assign(game.racers)
+    reverse_roster.reverse()
+    assert(Strategy.side_duel_safe_lane(follower,reverse_roster,0.0,final_center) == yielding,
+        "A defensive maneuver must not depend on the order of the race roster")
+    # The escape is occupied by a third same-level rival. Staying on the
+    # existing line must take precedence over a more dangerous correction.
+    var escape_blocker: RigidBody3D = game.racers[4]
+    var saved_position := escape_blocker.global_position
+    var saved_velocity := escape_blocker.linear_velocity
+    var saved_freeze := escape_blocker.freeze
+    escape_blocker.freeze = false
+    escape_blocker.global_position = follower.global_position+Vector3(-1.35,0,0)
+    escape_blocker.linear_velocity = follower.linear_velocity
+    assert(is_zero_approx(Strategy.side_duel_safe_lane(
+        follower,game.racers,0.0,final_center)),
+        "An occupied escape lane must not create a second avoidable collision")
+    escape_blocker.freeze = saved_freeze
+    escape_blocker.global_position = saved_position
+    escape_blocker.linear_velocity = saved_velocity
     # A fast lateral cut crosses the bot's centerline before the
     # prediction horizon. Opposite endpoint signs do not imply safety.
     blocker.linear_velocity.x = -6.0

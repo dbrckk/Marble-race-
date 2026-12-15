@@ -20,6 +20,15 @@ static func temperament(racer_id: int, track: int, variation: int) -> int:
     # 0 defensive, 1 balanced, 2 opportunistic. No random client input.
     return posmod(racer_id*7 + track*5 + variation*4,3)
 
+# Distinct driving responses within the already safe passing window.
+# Defensive bots commit gradually; opportunists respond a little sooner.
+# The same racer changes attitude with the actual biome and rematch.
+static func traffic_response(racer_id: int, temperament_id: int) -> Vector2:
+    var attitude := clampi(temperament_id,0,2)
+    var interval := TRAFFIC_SCAN_PERIOD+float(posmod(racer_id,4))*0.05
+    interval += [0.04,0.0,-0.025][attitude]
+    return Vector2(clampf(interval,0.31,0.55),[3.9,4.5,5.0][attitude])
+
 # Distance to the entire lateral sweep, not merely its two endpoints.
 # A rival can cross a lane completely between the existing 0.42s samples.
 static func swept_lane_gap(target_x: float, start_x: float, end_x: float) -> float:
@@ -84,11 +93,18 @@ static func side_duel_safe_lane(own: RigidBody3D,
         return preferred
     var origin := own.position
     var own_speed_x := own.linear_velocity.x
+    if not origin.is_finite() or not own.linear_velocity.is_finite():
+        return preferred
+    var best_lane := preferred
+    var best_urgency := INF
+    var best_id := 2147483647
     for other in rivals:
         if not is_instance_valid(other) or other == own or (
             other.finished or other.eliminated or other.freeze):
             continue
         var other_at := other.position
+        if not other_at.is_finite() or not other.linear_velocity.is_finite():
+            continue
         var dz := absf(other_at.z-origin.z)
         if dz > DUEL_Z_WINDOW or absf(other_at.y-origin.y) > DUEL_Y_WINDOW:
             continue
@@ -112,8 +128,23 @@ static func side_duel_safe_lane(own: RigidBody3D,
         var improved_gap: float = absf(other_at.x-(center_x+alternative))
         if improved_gap >= current_gap+0.45 and (
             absf(alternative-preferred) >= 0.55):
-            return alternative
-    return preferred
+            # Choose the most imminent same-deck threat, not whichever
+            # rival happens to occupy the first slot in the roster.
+            var time_to_touch := maxf(0.0,absf(dx)-DUEL_SEPARATION)/maxf(0.45,
+                -relative_x_speed*signf(dx))
+            var urgency := time_to_touch+dz*0.055
+            if urgency < best_urgency-0.0001 or (
+                    absf(urgency-best_urgency) <= 0.0001 and other.racer_id < best_id):
+                best_urgency = urgency
+                best_id = other.racer_id
+                best_lane = alternative
+    if best_id == 2147483647:
+        return preferred
+    # Do not evade one rival by driving directly into another occupied
+    # corridor. This scan happens only for an already detected threat.
+    var escape_risk := _lane_occupancy(center_x+best_lane,own,rivals,true)
+    var current_risk := _lane_occupancy(center_x+preferred,own,rivals,true)
+    return best_lane if escape_risk <= current_risk+0.35 else preferred
 
 static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
     center_x: float, preferred_offset: float, temperament_id: int,
