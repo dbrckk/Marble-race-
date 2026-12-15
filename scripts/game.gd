@@ -2851,7 +2851,7 @@ func cycle_camera() -> void:
     cam_mode = (cam_mode + 1) % 3
 
 func change_steer(value: float) -> void:
-    steer_target = clampf(value, -1.0, 1.0)
+    steer_target = clampf(value,-1.0,1.0) if is_finite(value) else 0.0
 
 func change_boost(value: bool) -> void:
     boosting = value and boost_energy > 0.03
