@@ -102,6 +102,7 @@ var jumped: Dictionary = {}
 # physical order. Clients only receive presentation events.
 var precision_progress: Dictionary = {}
 var precision_last_z: Dictionary = {}
+var precision_last_position: Dictionary = {}
 var precision_failed: Dictionary = {}
 var precision_complete: Dictionary = {}
 var launch_ramps: Array[StaticBody3D] = []
@@ -923,6 +924,7 @@ func reset_round() -> void:
     jumped.clear()
     precision_progress.clear()
     precision_last_z.clear()
+    precision_last_position.clear()
     precision_failed.clear()
     precision_complete.clear()
 
@@ -945,11 +947,16 @@ func _precision_tick(marble: RigidBody3D, at: Vector3,
     # One O(1) state update for a *real entrant* only, no extra raycasts
     # or 30-marble per-frame gate search. The authority alone can pay out.
     var id: int = marble.racer_id
-    var previous_z: float = float(precision_last_z.get(id,at.z))
-    precision_last_z[id] = at.z
     if not entered.has(id) or precision_failed.has(id) or (
             precision_complete.has(id)):
         return
+    if not at.is_finite():
+        precision_failed[id] = true
+        return
+    var previous: Vector3 = precision_last_position.get(id,at)
+    var previous_z: float = previous.z
+    precision_last_z[id] = at.z
+    precision_last_position[id] = at
     var next_gate: int = bridge_gate_count(id)
     if next_gate >= BRIDGE_POST_Z.size():
         return
@@ -962,9 +969,13 @@ func _precision_tick(marble: RigidBody3D, at: Vector3,
     # to land perfectly on a marker. Ordinary 60Hz physical steps are short.
     var bounded: bool = step <= maxf(0.65,forward_speed*maxf(
         0.016,delta)*2.2)
+    # Measure the actual plane crossing between the two authoritative
+    # samples. At high speed the next physics sample may already be
+    # outside the opening even though the marble crossed it cleanly.
+    var crossing := previous.lerp(at,clampf((previous_z-target_z)/step,0.0,1.0))
     var line: Vector3 = point_at(target_z)
     if not bounded or not valid_precision_line(
-            at.x-line.x,at.y-line.y,forward_speed,step):
+            crossing.x-line.x,crossing.y-line.y,forward_speed,step):
         precision_failed[id] = true
         return
     var score: int = next_gate+1
