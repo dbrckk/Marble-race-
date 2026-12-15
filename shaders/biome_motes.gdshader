@@ -1,33 +1,62 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
 
-// One GPU-instanced batch per level, no particles, physics or CPU animation.
-// Colors and sway distinguish fireflies, flurries and hot embers.
-uniform vec4 mote_color : source_color = vec4(0.9, 0.8, 0.5, 0.6);
-uniform float drift_speed : hint_range(0.0, 4.0) = 0.8;
-uniform float drift_span : hint_range(0.0, 1.2) = 0.35;
-
+// One shared instanced batch. Distinct trajectories and silhouettes,
+// with no CPU particle simulation or extra light sources.
+uniform vec4 mote_color : source_color = vec4(0.9,0.8,0.5,0.6);
+uniform float drift_speed : hint_range(0.0,4.0) = 0.8;
+uniform float drift_span : hint_range(0.0,1.2) = 0.35;
 uniform int motion_style = 0;
+uniform float visual_quality : hint_range(0.0,1.0) = 0.0;
 varying float luminosity;
+varying float heat;
+varying float individual_tint;
 
 void vertex() {
     float seed = float(INSTANCE_ID);
-    float tick = TIME * drift_speed + seed * 1.37;
-    VERTEX.x += sin(tick) * drift_span;
-    luminosity = 0.72 + 0.28 * sin(tick * 0.83 + seed);
+    float variation = fract(seed * 0.6180339);
+    float rate = drift_speed * mix(0.76,1.24,variation);
+    float tick = TIME * rate + seed * 1.37;
+    float phase = fract(TIME * rate * 0.18 + variation);
+    individual_tint = variation;
+    heat = 0.0;
+    float size_factor = mix(0.72,1.18,variation);
+    VERTEX *= size_factor;
     if (motion_style == 0) {
+        // Fireflies float on meandering paths and blink independently.
+        VERTEX.x += sin(tick) * drift_span;
         VERTEX.y += sin(tick * 0.73 + seed * 0.31) * drift_span * 0.85;
+        luminosity = 0.22 + 0.78 * pow(0.5 + 0.5 * sin(tick * 0.83 + seed),2.0);
     } else {
-        float phase = fract(TIME * drift_speed * 0.18 + seed * 0.6180339);
-        float direction = motion_style == 2 ? 1.0 : -1.0;
-        VERTEX.y += direction * (phase - 0.5) * drift_span * 2.7;
-        luminosity *= smoothstep(0.0, 0.16, phase) * (1.0 - smoothstep(0.78, 1.0, phase));
+        float fade = smoothstep(0.0,0.16,phase) * (1.0-smoothstep(0.78,1.0,phase));
+        if (motion_style == 1) {
+            // Light crystalline flurries fall and drift with the breeze.
+            VERTEX *= vec3(1.30,0.70,1.0);
+            VERTEX.x += sin(tick * 0.68) * drift_span * 0.90;
+            VERTEX.y -= (phase-0.5) * drift_span * 2.7;
+            luminosity = fade * (0.66 + 0.34 * sin(tick * 1.3));
+        } else {
+            // Rising embers elongate, cool and shrink before disappearing.
+            heat = 1.0-phase;
+            VERTEX *= vec3(1.0-phase*0.42,1.1+heat*0.95,1.0-phase*0.42);
+            VERTEX.x += sin(tick) * drift_span * 0.75;
+            VERTEX.y += (phase-0.5) * drift_span * 2.7;
+            luminosity = fade * mix(0.34,1.0,heat);
+        }
     }
     VERTEX.z += cos(tick * 0.52) * drift_span * 0.42;
 }
 
 void fragment() {
-    ALBEDO = mote_color.rgb;
-    EMISSION = mote_color.rgb * 1.24;
-    ALPHA = mote_color.a * luminosity;
+    vec3 tint = mote_color.rgb;
+    if (motion_style == 0) {
+        tint = mix(tint,vec3(1.0,0.83,0.43),individual_tint*0.34);
+    } else if (motion_style == 1) {
+        tint = mix(tint,vec3(0.96,0.99,1.0),individual_tint*0.45);
+    } else {
+        tint = mix(vec3(0.95,0.19,0.065),vec3(1.0,0.88,0.40),heat);
+    }
+    ALBEDO = tint;
+    EMISSION = tint * mix(1.05,1.34,visual_quality);
+    ALPHA = mote_color.a * luminosity * mix(0.78,1.0,visual_quality);
 }
