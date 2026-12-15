@@ -42,13 +42,15 @@ const DASH_CHARGE := 0.32
 const EMPTY_PULSE_ESCAPE_SPEED := 3.8
 const BASE_EFFECT_COUNT := 4
 const SLINGSHOT_EFFECT := 4
-const ITEM_KINDS := ["turbo", "spring", "pulse", "stabilizer", "slingshot"]
-const ITEM_NAMES := ["TURBO", "JUMP", "SHOCKWAVE", "STEADY DASH", "SLINGSHOT"]
+const AEGIS_EFFECT := 5
+const AEGIS_DURATION := 5.0
+const ITEM_KINDS := ["turbo", "spring", "pulse", "stabilizer", "slingshot", "aegis"]
+const ITEM_NAMES := ["TURBO", "JUMP", "SHOCKWAVE", "STEADY DASH", "SLINGSHOT", "AEGIS"]
 const TRACK_PATH = preload("res://scripts/track_path.gd")
 const RARE_ART = preload("res://scripts/rare_item_art.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const COLORS := [
-    Color("#5ff0ff"), Color("#fce67b"), Color("#df90ff"), Color("#70edb8"), Color("#ff936a")
+    Color("#5ff0ff"), Color("#fce67b"), Color("#df90ff"), Color("#70edb8"), Color("#ff936a"), Color("#9fc9ff")
 ]
 var game: Node3D
 var items: Array[Node3D] = []
@@ -71,9 +73,17 @@ var activation_remaining := 0.0
 var activation_kind := ""
 var activation_origin := Vector3.ZERO
 var last_dash_charge := 0.0
+var aegis_until := 0.0
+var aegis_forward := 0.0
+var aegis_mesh: MeshInstance3D
+var aegis_material: StandardMaterial3D
 
 static func effect_at(index: int, track: int, layout := 0, solo := false) -> int:
     var base := posmod(index+clampi(track,0,2),BASE_EFFECT_COUNT)
+    # Reserve the fourth power family for the two alternate loadouts.
+    # Shockwave remains available on all nine circuits.
+    if solo and posmod(layout,3) == 1 and base == 3:
+        return AEGIS_EFFECT
     return SLINGSHOT_EFFECT if solo and posmod(layout,3) == 2 and base == 3 else base
 
 static func kind_at(index: int, track: int, layout := 0, solo := false) -> String:
@@ -201,6 +211,14 @@ func setup(owner: Node3D, track: int, variation: int) -> void:
     activation_mesh.material_override = activation_material
     activation_mesh.hide()
     add_child(activation_mesh)
+    aegis_mesh = MeshInstance3D.new()
+    aegis_mesh.name = "ArmedAegisField"
+    aegis_mesh.mesh = RARE_ART.activation("aegis")
+    aegis_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    aegis_material = activation_material.duplicate() as StandardMaterial3D
+    aegis_mesh.material_override = aegis_material
+    aegis_mesh.hide()
+    add_child(aegis_mesh)
 
 func _build_pulse_fx() -> void:
     # A single reusable unlit torus is enough for one local human's instant
@@ -235,6 +253,49 @@ func set_quality(quality: int) -> void:
         activation_mesh.visible = visual_quality > 0 and activation_remaining > 0.0
         if activation_mesh.visible:
             _update_activation()
+    _update_aegis_visual()
+
+func has_aegis() -> bool:
+    return is_instance_valid(game) and is_instance_valid(game.net) and (
+        game.net.role == "offline" and game.race_state == "RACING" and
+        clock < aegis_until and is_instance_valid(game.player) and
+        not game.player.finished and not game.player.eliminated)
+
+func _update_aegis_visual() -> void:
+    if not is_instance_valid(aegis_mesh):
+        return
+    aegis_mesh.visible = visual_quality > 0 and has_aegis()
+    if not aegis_mesh.visible:
+        return
+    aegis_mesh.global_position = game.player.global_position
+    aegis_mesh.rotation.y = fposmod(clock*2.5,TAU)
+    var tint: Color = COLORS[AEGIS_EFFECT]
+    tint.a = 0.65+0.25*sin(clock*7.0)
+    aegis_material.albedo_color = tint
+
+func consume_aegis(racer: RigidBody3D) -> bool:
+    if not has_aegis() or racer != game.player or racer.freeze:
+        return false
+    aegis_until = 0.0
+    aegis_forward = 0.0
+    _update_aegis_visual()
+    game.audio.item_pickup("aegis_break")
+    game.ui.show_race_moment("AEGIS  •  IMPACT PROTECTED",1.3,2)
+    return true
+
+func recover_aegis_contact(racer: RigidBody3D, body: Node) -> void:
+    if not has_aegis() or racer != game.player or racer.freeze or not is_instance_valid(body):
+        return
+    var kind := RaceFeedback.collision_kind(body)
+    if kind not in ["bumper","mechanism","glass"] or not racer.linear_velocity.is_finite():
+        return
+    # Reimburse a bounded fraction of confirmed lost forward speed.
+    # This never disables collisions or makes the marble intangible.
+    var loss := aegis_forward-maxf(0.0,-racer.linear_velocity.z)
+    if loss < 1.5 or aegis_forward < 5.0:
+        return
+    if consume_aegis(racer):
+        racer.apply_central_impulse(Vector3(0,0,-minf(3.2,loss*0.65))*racer.mass)
 
 func _show_pulse(at: Vector3, hit_mask: int) -> void:
     # Triggered only after offline/server-authoritative human collection.
@@ -252,6 +313,8 @@ func _show_pulse(at: Vector3, hit_mask: int) -> void:
 func _present_pickup(kind: String, at: Vector3, hit_mask: int) -> void:
     if kind == "pulse":
         _show_pulse(at,hit_mask)
+    elif kind == "aegis":
+        _update_aegis_visual()
     else:
         activation_kind = kind
         activation_origin = at
@@ -265,18 +328,16 @@ func _present_pickup(kind: String, at: Vector3, hit_mask: int) -> void:
         kind == "pulse" and hit_mask == 0 and game.net.role == "offline")
 
 func active_speed_item() -> int:
-    if activation_remaining <= 0.0:
-        return -1
-    if activation_kind in ["turbo","stabilizer","slingshot"]:
+    if activation_remaining > 0.0 and activation_kind in ["turbo","stabilizer","slingshot"]:
         return ITEM_KINDS.find(activation_kind)
-    return -1
+    return AEGIS_EFFECT if has_aegis() else -1
 
 func _update_activation() -> void:
     var progress := 1.0-activation_remaining/ACTIVATION_DURATION
     var anchor := activation_origin
     var drift := Vector3.ZERO
     var extent := Vector3.ONE
-    var follows_player := active_speed_item() >= 0
+    var follows_player := activation_kind in ["turbo","stabilizer","slingshot"]
     if follows_player and is_instance_valid(game.player) and game.player.global_position.is_finite():
         anchor = game.player.global_position
     match activation_kind:
@@ -310,6 +371,7 @@ func _process(delta: float) -> void:
             var pickup := items[i]
             if is_instance_valid(pickup) and pickup.visible:
                 _animate_pickup(pickup,i,game.race_time)
+    _update_aegis_visual()
     if activation_remaining > 0.0:
         activation_remaining = maxf(0.0,activation_remaining-delta)
         if activation_remaining > 0.0 and visual_quality > 0:
@@ -339,6 +401,10 @@ func _process(delta: float) -> void:
     pulse_material.albedo_color = fade
 
 func clear_activation() -> void:
+    aegis_until = 0.0
+    aegis_forward = 0.0
+    if is_instance_valid(aegis_mesh):
+        aegis_mesh.hide()
     pulse_remaining = 0.0
     pulse_hit_mask = 0
     activation_remaining = 0.0
@@ -397,6 +463,8 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
         collector_segments.clear()
         return
     clock += delta
+    if has_aegis() and game.player.linear_velocity.is_finite():
+        aegis_forward = maxf(0.0,-game.player.linear_velocity.z)
     eligible_collectors.clear()
     collector_segments.clear()
     var next_previous: Dictionary = {}
@@ -489,6 +557,10 @@ func _activate(kind: String, racer: RigidBody3D, racers: Array[RigidBody3D]) -> 
         # The solo fallback remains much weaker than a true turbo pickup.
         var escape_speed := EMPTY_PULSE_ESCAPE_SPEED if solo and hit_mask == 0 else 2.4
         racer.apply_central_impulse(Vector3(0.0,0.5,-escape_speed)*racer.mass)
+    elif kind == "aegis" and solo:
+        aegis_until = clock+AEGIS_DURATION
+        aegis_forward = maxf(0.0,-racer.linear_velocity.z)
+        racer.apply_central_impulse(Vector3(0.0,0.10,-1.2)*racer.mass)
     elif kind == "slingshot" and solo:
         # A nearby same-deck rival ahead gives a stronger launch.
         # No rival is moved or debuffed; isolated riders still get a dash.

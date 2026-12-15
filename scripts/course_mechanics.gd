@@ -465,6 +465,9 @@ func _tick_vents(racers: Array[RigidBody3D], net: Node) -> void:
             if race_clock-float(last_burst.get(key,-100.0)) < LAVA_CYCLE-0.3:
                 continue
             last_burst[key] = race_clock
+            if net.role == "offline" and marble.is_player and (
+                    is_instance_valid(game.race_items) and game.race_items.consume_aegis(marble)):
+                continue
             marble.apply_central_impulse(Vector3(side*1.35,1.05,1.75)*marble.mass)
             _feedback(marble,net,"vent")
 

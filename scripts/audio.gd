@@ -126,7 +126,11 @@ func _ready() -> void:
                 [0.10,0.17,740.0,740.0,0.18]],0.30,"Pickup steady dash",true),
             "slingshot": HazardAudio.render([[0.0,0.11,340.0,240.0,0.20],
                 [0.07,0.23,460.0,1680.0,0.30],[0.15,0.15,820.0,1940.0,0.14]],
-                0.32,"Pickup slingshot",false,true)
+                0.32,"Pickup slingshot",false,true),
+            "aegis": HazardAudio.render([[0.0,0.16,520.0,1040.0,0.24],
+                [0.09,0.24,780.0,1170.0,0.18]],0.34,"Aegis armed",true),
+            "aegis_break": HazardAudio.render([[0.0,0.14,1360.0,420.0,0.31],
+                [0.07,0.16,720.0,300.0,0.16]],0.25,"Aegis absorbed impact",false,true)
         }
     var cfg=ConfigFile.new()
     if cfg.load("user://marble_settings.cfg") == OK:
