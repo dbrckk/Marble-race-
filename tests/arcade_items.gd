@@ -57,6 +57,24 @@ func _run() -> void:
             assert(not visual.visible)
         game.race_items.tick(0.016,game.racers,game.net)
         assert(game.race_items.used.size() == 1,"Pickup must be single-use per human")
+        # The pickup sphere must be crossed continuously even when both
+        # physics endpoints are outside it (a grazing, high-speed line).
+        game.race_items.reset_round()
+        var center: Vector3 = pickup.global_position
+        var was_frozen: bool = human.freeze
+        human.freeze = false
+        human.linear_velocity = Vector3(0,0,-24.0)
+        human.global_position = center+Vector3(1.74,0,0.42)
+        game.race_items.tick(0.03,game.racers,game.net)
+        assert(game.race_items.used.is_empty())
+        human.global_position = center+Vector3(1.74,0,-0.42)
+        game.race_items.tick(0.03,game.racers,game.net)
+        assert(game.race_items.used.size() == 1,
+            "A fast continuous grazing crossing must collect the item")
+        if local_kind == "pulse":
+            game.ui.show_item_pickup("pulse",1 << ai.racer_id)
+            assert(game.ui.checkpoint_label.text.contains("1 HIT"))
+        human.freeze = was_frozen
         # Emulate the authenticated dedicated-server slot: AI cannot collect,
         # accepted remote-controlled human can. Never trust a client-side flag.
         game.net.role = "server"
