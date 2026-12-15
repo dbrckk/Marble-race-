@@ -1962,7 +1962,7 @@ func show_race_moment(title: String, duration: float = 1.1, priority := 0) -> vo
         return
     race_moment_label.text = title
     race_moment_label.add_theme_color_override("font_color",
-        Color("#f6e8b6") if title.contains("FINISH") or title.contains("STRAIGHT") else (
+        Color("#f6e8b6") if title.contains("FINISH") or title.contains("STRAIGHT") or title.contains("VICTORY") else (
             Color("#a2f3d8") if title.contains("PASS") or title.contains("OVERTAKE") else
             Color("#b5ecff")))
     moment_priority = priority
