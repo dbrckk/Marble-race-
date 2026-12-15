@@ -115,6 +115,25 @@ func _run() -> void:
 
     _verify_main_track(game)
     await _verify_pickup_approaches(game)
+    game.return_to_menu()
+    assert(game.set_track(0))
+    game.race_variation = 2
+    game.start_race("Grip Tape")
+    game.race_state = "RACING"
+    var moving: AnimatableBody3D = game.late_vane
+    assert(is_instance_valid(moving) and moving.get_child(0) is CollisionShape3D)
+    var center: Vector3 = moving.global_position
+    var human: RigidBody3D = game.player
+    human.freeze = false
+    human.linear_velocity = Vector3(0,0,-12.0)
+    # A sequence of continuous physical samples clears the vane safely.
+    for sample in range(13):
+        human.global_position = center+Vector3(1.20,0,1.8-float(sample)*0.27)
+        game._tick_vane_skill(0.025)
+    assert(game.late_vane_awarded.has(human.racer_id),
+        "Clean approach, crossing and exit must earn a single skill reward")
+    game.retry_current_layout()
+    assert(game.late_vane_awarded.is_empty() and game.late_vane_samples.is_empty())
     game.queue_free()
     await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path("user://qa_woodworks_opening.cfg"))
