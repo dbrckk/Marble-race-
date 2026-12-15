@@ -75,6 +75,17 @@ func _run() -> void:
             stage.audio.music.stream == score,
             "The race uses its own world score rather than the shared menu loop")
         assert(stage.racers.size() == stage.MARBLE_COUNT)
+        # Reuse the measured-speed envelope, without playing extra voices.
+        stage.audio.enabled = true
+        stage.audio._sample_acceleration(8.0,0.10)
+        stage.audio._sample_acceleration(9.2,0.10)
+        assert(stage.audio.acceleration_mix > 0.3,
+            "Genuine acceleration must excite the wind envelope")
+        stage.audio._sample_acceleration(25.0,0.10)
+        assert(is_zero_approx(stage.audio.acceleration_mix),
+            "A discontinuous snapshot cannot produce a false speed surge")
+        stage.audio._sample_acceleration(NAN,0.10)
+        assert(stage.audio.previous_drive_speed < 0.0)
         stage.return_to_menu()
         assert(not stage.audio.race_active,
             "Rematches and menus must reset only audio energy, not track identity")
