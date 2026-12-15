@@ -592,8 +592,17 @@ func _reset_priority_mix() -> void:
 func update_progress(ratio: float) -> void:
     finish_progress = clampf(ratio,0.0,1.0)
 
-func finish_fanfare() -> void:
-    _voice(FANFARE,-12.0,1.0)
+func finish_fanfare(place := 1) -> void:
+    # One clear resolution per outcome instead of two competing cues.
+    # A non-finisher gets a quiet neutral close, not a victory fanfare.
+    if place == 1:
+        _voice(FANFARE,-11.0,1.0)
+    elif place >= 2 and place <= 3:
+        _voice(FANFARE,-16.0,0.96)
+    elif place > 3:
+        _voice(TONES["finish"],-16.0,1.0)
+    else:
+        _voice(TONES["finish"],-23.0,0.82)
 
 func race_moment(kind: String) -> void:
     # Reserved, quiet licensed cues. The existing boost and finishing
