@@ -2417,9 +2417,9 @@ func update_hud() -> void:
                 arm_contact_eta = game.race_director.woodworks_arm_contact_eta(gate_eta,forward_speed,at.x,velocity.x)
             player_threatened = is_finite(arm_contact_eta)
         else:
-            player_threatened = projected_blocking and game.race_director.threatens_line(
-                gate_id,game.race_director.clock,gate_eta,
-                game.player.global_position.x,velocity.x)
+            player_threatened = projected_blocking and is_finite(
+                game.race_director.sweep_contact_eta(gate_id,game.race_director.clock,
+                    gate_eta,maxf(2.0,forward_speed),at.x,velocity.x))
         var gate_side: String = str(moving_event["side"])
         var dodge_action := "DODGE! GO "+("LEFT" if gate_side == "RIGHT" else "RIGHT")
         if return_arm:
