@@ -1122,6 +1122,7 @@ func _make_course() -> void:
         selected_track == 1) else NAN
     forge_first_piston_z = RaceDirector.event_z_for(2,built_variation,0) if selected_track == 2 else NAN
     board.set_meta("solo_course_clearance",_uses_solo_course_clearance(built_variation))
+    board.set_meta("solo_late_variants",_uses_solo_late_variants(built_variation))
     var last_bank: int = CourseSculptures.BANK_SECTIONS.back()
     final_straight_z = CourseSculptures.bank_z(last_bank,built_variation)-(
         CourseSculptures.BANK_HALF_LENGTH+Racer.RADIUS)
@@ -1302,6 +1303,14 @@ func _uses_solo_course_clearance(layout: int) -> bool:
     return (selected_track == 2 or layout == (0 if selected_track == 1 else 2)) and (
         net != null and not net.is_active())
 
+# Preserve the original online/deployed-server layout and the first solo
+# variant. The late-sector remix is isolated from entry, bridge and finish.
+func _uses_solo_late_variants(layout: int) -> bool:
+    return layout > 0 and net != null and not net.is_active() and net.role == "offline"
+
+func _late_variant(section: int) -> bool:
+    return section == 13 and bool(board.get_meta("solo_late_variants",false))
+
 func _terrain_ramp(parent: Node3D, center_z: float, section: int) -> void:
     # Short, low physical crests alter suspension/rolling lines without
     # closing the entire lane or trapping the 30-marble pack.
@@ -1409,6 +1418,10 @@ func _pegs(parent: Node3D, center_z: float, n: int) -> void:
             shift += (float(race_variation)-1.0)*0.19*(1.0 if row%2==0 else -1.0)
             var x = (c - 2) * 2.20 + (0.56 if row % 2 == 1 else 0.0) + shift
             var peg_z: float = z
+            if _late_variant(n):
+                # Alternating row offsets form a weaving pinball corridor.
+                # All five posts keep their radius and intra-row spacing.
+                x += 0.38*(1.0 if (row+built_variation)%2 == 0 else -1.0)
             if selected_track == 0 and n == ShortcutRoute.EXIT_SECTION and row == 2 and c == 4:
                 x = 3.55
                 peg_z += 0.70
@@ -1421,6 +1434,10 @@ func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
         var z = center_z + 3.2 - row * (4.2 if selected_track == 2 else 6.0)
         for i in range(3):
             var x = -4.6 + i * 4.7 + (0.65 if row == 1 else 0.0)
+            if _late_variant(n) and i == 1:
+                # The center post offsets the choice of exit corridor
+                # without extending either rotating obstacle's sweep.
+                x += 0.65*(1.0 if (row+built_variation)%2 == 0 else -1.0)
             if selected_track == 0 and n == ShortcutRoute.EXIT_SECTION and row == 1 and i == 2:
                 x = 3.72
             var gate_color: Color = BARRIER_COLORS[(n+row+i)%6]
@@ -1506,7 +1523,12 @@ func _slalom(parent: Node3D, center_z: float, n: int) -> void:
             obstacle_finish.register_block(block.global_transform,size,slalom_color)
     for i in range(3):
         var z = center_z + 2.3 - i * 3.5
-        _cylinder(parent, Vector3(0, height_at(z)+0.65, z), 0.34, 1.3, BARRIER_COLORS[(n+2*i)%6],n)
+        var peg_x := 0.0
+        if _late_variant(n):
+            # Leave a wide through-line on alternating sides of the
+            # central obstacles instead of three identical center posts.
+            peg_x = 0.82*(1.0 if (i+built_variation)%2 == 0 else -1.0)
+        _cylinder(parent, Vector3(peg_x, height_at(z)+0.65, z), 0.34, 1.3, BARRIER_COLORS[(n+2*i)%6],n)
 
 func _register_exit_obstacle(body: Node3D, half_size: Vector2, label: String, peg := false, moving := false) -> void:
     var center := body.global_position
@@ -1925,7 +1947,8 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     # without changing the course identity or difficulty.
     if not is_instance_valid(board) or race_variation != built_variation or (
         int(board.get_meta("track_index",-1)) != selected_track or
-        board.get_meta("solo_course_clearance") != _uses_solo_course_clearance(race_variation)):
+        board.get_meta("solo_course_clearance") != _uses_solo_course_clearance(race_variation) or
+        board.get_meta("solo_late_variants") != _uses_solo_late_variants(race_variation)):
         _make_course()
         audio.bind_mechanisms(moving_obstacles)
         audio.set_track_theme(selected_track)
