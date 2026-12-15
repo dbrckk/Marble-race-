@@ -1,5 +1,5 @@
 extends RefCounted
-## The four collectible meshes and their matching screen glyphs.
+## Collectible meshes and matching screen glyphs, cached by power identity.
 const DARK := Color("#101927")
 const CASE := Color("#283750")
 const PROFILES := [
@@ -7,14 +7,16 @@ const PROFILES := [
     [Vector2(0,-0.86),Vector2(0.46,-0.19),Vector2(0.46,0.37),Vector2(0.25,0.60),Vector2(-0.25,0.60),Vector2(-0.46,0.37),Vector2(-0.46,-0.19)],
     [Vector2(-0.46,-0.50),Vector2(0.46,-0.50),Vector2(0.74,-0.25),Vector2(0.74,0.25),Vector2(0.46,0.50),Vector2(-0.46,0.50),Vector2(-0.74,0.25),Vector2(-0.74,-0.25)],
     [Vector2(-0.55,-0.57),Vector2(0.55,-0.57),Vector2(0.70,-0.22),Vector2(0.57,0.27),Vector2(0,0.65),Vector2(-0.57,0.27),Vector2(-0.70,-0.22)],
-    [Vector2(0,-0.80),Vector2(0.65,-0.38),Vector2(0.48,0.50),Vector2(0,0.73),Vector2(-0.48,0.50),Vector2(-0.65,-0.38)]
+    [Vector2(0,-0.80),Vector2(0.65,-0.38),Vector2(0.48,0.50),Vector2(0,0.73),Vector2(-0.48,0.50),Vector2(-0.65,-0.38)],
+    [Vector2(-0.66,-0.50),Vector2(0,-0.76),Vector2(0.66,-0.50),Vector2(0.55,0.27),Vector2(0,0.78),Vector2(-0.55,0.27)]
 ]
 const SYMBOLS := [
     [Vector2(0.14,-0.92),Vector2(-0.63,0.14),Vector2(-0.12,0.14),Vector2(-0.26,0.93),Vector2(0.64,-0.22),Vector2(0.12,-0.22)],
     [Vector2(0,-0.87),Vector2(0.79,-0.04),Vector2(0.30,-0.04),Vector2(0.30,0.73),Vector2(-0.30,0.73),Vector2(-0.30,-0.04),Vector2(-0.79,-0.04)],
     [Vector2(-1,0.05),Vector2(-0.53,0.05),Vector2(-0.24,-0.67),Vector2(0.23,0.27),Vector2(0.45,-0.12),Vector2(1,-0.12),Vector2(1,0.15),Vector2(0.64,0.15),Vector2(0.19,0.79),Vector2(-0.23,-0.05),Vector2(-0.37,0.31),Vector2(-1,0.31)],
     [Vector2(-0.85,-0.63),Vector2(-0.59,-0.83),Vector2(0,-0.13),Vector2(0.59,-0.83),Vector2(0.85,-0.63),Vector2(0,0.51)],
-    [Vector2(-0.85,0.73),Vector2(-0.85,0.27),Vector2(-0.27,-0.20),Vector2(-0.27,-0.78),Vector2(0.74,0.0),Vector2(-0.27,0.78),Vector2(-0.27,0.20)]
+    [Vector2(-0.85,0.73),Vector2(-0.85,0.27),Vector2(-0.27,-0.20),Vector2(-0.27,-0.78),Vector2(0.74,0.0),Vector2(-0.27,0.78),Vector2(-0.27,0.20)],
+    [Vector2(-0.77,-0.52),Vector2(0,-0.83),Vector2(0.77,-0.52),Vector2(0.59,0.24),Vector2(0,0.76),Vector2(-0.59,0.24)]
 ]
 static var cached_meshes: Dictionary = {}
 static var activation_meshes: Dictionary = {}
@@ -38,7 +40,7 @@ static func build(effect: int, tint: Color) -> ArrayMesh:
         _band(mesh,rim,side*0.29,lens,side*0.32,tint.lightened(0.32),tint.darkened(0.22))
         _panel(mesh,lens,side*0.32,tint.darkened(0.09),true)
         var mark := glyph(effect)
-        var width: float = [0.24,0.27,0.38,0.33,0.35][effect]
+        var width: float = [0.24,0.27,0.38,0.33,0.35,0.36][effect]
         for i in mark.size():
             mark[i] *= Vector2(width,0.32)
             if side < 0.0:
@@ -102,6 +104,21 @@ static func activation(effect: String) -> ArrayMesh:
                 var normal := basis*Vector3.FORWARD
                 _activation_strip(mesh,basis*Vector3(-0.64,-0.08,0),Vector3(0,0.68,0),0.22,normal)
                 _activation_strip(mesh,basis*Vector3(0.64,-0.08,0),Vector3(0,0.68,0),0.22,normal)
+        "aegis":
+            # A single surface of segmented protective arcs: no new
+            # particle emitter, light, collider or transparent sphere.
+            for plane in [0.0,PI*0.5]:
+                var basis := Basis(Vector3.UP,plane)
+                for sector in range(6):
+                    for step in range(4):
+                        var a := TAU*(float(sector)+float(step)*0.19)/6.0
+                        var b := a+TAU*0.19/6.0
+                        var inner_a := basis*Vector3(cos(a)*0.62,sin(a)*0.62,0.0)
+                        var outer_a := basis*Vector3(cos(a)*0.79,sin(a)*0.79,0.0)
+                        var inner_b := basis*Vector3(cos(b)*0.62,sin(b)*0.62,0.0)
+                        var outer_b := basis*Vector3(cos(b)*0.79,sin(b)*0.79,0.0)
+                        _triangle(mesh,inner_a,outer_a,outer_b,Color.WHITE)
+                        _triangle(mesh,inner_a,outer_b,inner_b,Color.WHITE)
         "slingshot":
             for side in [-1.0,1.0]:
                 var nose := Vector3(side*0.42,0.16,-0.75)
