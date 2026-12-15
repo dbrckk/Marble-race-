@@ -34,8 +34,8 @@ func _run() -> void:
     assert(not scroll.is_ancestor_of(footer.get_child(0)),
         "BACK must remain reachable even while the perk list scrolls")
     assert(game.ui.select_buttons.size() == 6)
-    assert(game.ui.start_button.disabled,
-        "A first-time player must choose a valid perk before starting")
+    assert(not game.ui.start_button.disabled and game.ui.selected_name == "Grip Tape",
+        "First briefing starts with a valid, freely changeable recommended perk")
     assert(game.ui.start_button.is_visible_in_tree())
     assert(overview.custom_minimum_size.y >= 120.0)
     var panel_end: float = game.ui.perk_panel.get_global_rect().end.y

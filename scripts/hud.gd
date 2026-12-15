@@ -168,6 +168,8 @@ var touch_controls: Control
 var sensitivity_button: Button
 var hand_button: Button
 var track_buttons: Array[Button] = []
+var menu_race_button: Button
+var menu_controls_hint: Label
 var career_label: Label
 var mastery_label: Label
 var style_button: Button
@@ -302,28 +304,32 @@ func _build_menu() -> void:
     panel.anchor_right = 0.45
     panel.anchor_bottom = 0.89
     menu_layer.add_child(panel)
-    var col = _column(13)
+    var col = _column(9)
     panel.add_child(col)
-    col.add_child(_text("THE TABLETOP ROYALE  /  SEASON 01", 15, ORANGE))
+    col.add_child(_text("LOST TRACKS  /  30-MARBLE RACING",15,ORANGE))
     var title = _text("MARBLE\nRACE", 63, Color.WHITE)
     title.add_theme_color_override("font_shadow_color", Color(0,0,0,0.65))
     col.add_child(title)
-    col.add_child(_text("30 glass racers. 3 distinct circuits.\nEarn medals, unlock tracks, improve your records.", 18, DIM))
+    col.add_child(_text("3 worlds. 9 layouts. Race, master shortcuts and beat your best time.",18,DIM))
     var space = Control.new()
-    space.custom_minimum_size = Vector2(0,23)
+    space.custom_minimum_size = Vector2(0,6)
     col.add_child(space)
-    var quick = _action("RACE SELECTED COURSE  →", ORANGE, Color("#2a1b13"))
-    quick.custom_minimum_size.y = 66
-    quick.pressed.connect(show_perks)
-    col.add_child(quick)
+    menu_race_button = _action("RACE  →",ORANGE,Color("#2a1b13"))
+    menu_race_button.name = "SelectedCircuitRace"
+    menu_race_button.custom_minimum_size.y = 64
+    menu_race_button.add_theme_font_size_override("font_size",22)
+    menu_race_button.pressed.connect(show_perks)
+    col.add_child(menu_race_button)
     var wifi := _action("INTERNET MULTIPLAYER  →",Color("#375d63"))
     wifi.name = "WifiMultiplayer"
     wifi.custom_minimum_size.y = 47
     wifi.add_theme_font_size_override("font_size",20)
     wifi.pressed.connect(show_online_lobby)
     col.add_child(wifi)
-    col.add_child(_text("ANALOG STEERING  •  30 MARBLES  •  SOLO / INTERNET", 14, DIM))
-    col.add_child(_text("Left thumb: steer   /   Right thumb: boost", 14, DIM))
+    menu_controls_hint = _text("",16,DIM)
+    menu_controls_hint.name = "CurrentTouchLayoutHint"
+    col.add_child(menu_controls_hint)
+    _refresh_menu_controls_hint()
     var sound = _action("SOUND: " + ("ON" if game.audio.enabled else "OFF"), Color("#292e39"))
     sound.custom_minimum_size.y = 37
     sound.pressed.connect(func():
@@ -555,14 +561,18 @@ func _refresh_career_menu() -> void:
         else:
             info += "BEST #%d  %.1fs  %s" % [best,game.career.track_time[i],"★".repeat(stars)]
         if available:
-            info += "  ·  M%d/3  ·  P%s" % [
-                game.career.track_mastery_count(i),
-                str(game.career.precision_best[i])+"/3"]
+            info += "  ·  %d/3 LAYOUTS" % game.career.layouts_completed(i)
+        if i == game.selected_track and available:
+            info = "▶ "+info
         track_buttons[i].text = info
         track_buttons[i].disabled = not available
         track_buttons[i].add_theme_stylebox_override("normal",
             _surface(Color("#655039") if i == game.selected_track else Color("#29323b"),
             ORANGE if i == game.selected_track else Color(1,1,1,0.09),8))
+    if is_instance_valid(menu_race_button):
+        menu_race_button.text = "%s  →\n%s  •  LAYOUT %d/3" % [
+            "FIRST RACE" if game.career.starts == 0 else "SOLO RACE",
+            game.TRACK_NAMES[game.selected_track].to_upper(),game.race_variation+1]
     career_label.text = "RACES %d   WINS %d   FINISHES %d" % [
         game.career.starts,game.career.victories,game.career.finishes]
     career_label.text += "\nMASTERY  %d/9  ·  MARBLE STYLES  %d/5" % [
@@ -969,6 +979,7 @@ func _choose_perk(value: String) -> void:
         if p[0] == value:
             selected_description.text = value.to_upper() + "  —  " + p[2]
             selected_description.show()
+    start_button.text = "START RACE  •  "+value.to_upper()+"  →"
     start_button.disabled = false
 
 func _small_panel_text(initial: String, size: int, anchor: Rect2, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -1341,6 +1352,11 @@ func _hide_opening_grid() -> void:
     race_radar.show()
     remaining_label.add_theme_color_override("font_color",TEXT)
 
+func _refresh_menu_controls_hint() -> void:
+    if is_instance_valid(menu_controls_hint):
+        menu_controls_hint.text = ("Right thumb: steer   /   Left thumb: boost" if left_handed else
+            "Left thumb: steer   /   Right thumb: boost")
+
 func _load_controls_config() -> void:
     var settings := ConfigFile.new()
     if settings.load("user://marble_settings.cfg") == OK:
@@ -1351,6 +1367,7 @@ func _load_controls_config() -> void:
     touch_controls.left_handed = left_handed
     sensitivity_button.text = "STEERING: " + ["SOFT","NORMAL","SHARP"][sensitivity_index]
     hand_button.text = "LAYOUT: LEFT-HAND" if left_handed else "LAYOUT: RIGHT-HAND"
+    _refresh_menu_controls_hint()
 
 func _save_controls_config() -> void:
     var settings := ConfigFile.new()
@@ -1371,6 +1388,7 @@ func _hand_pressed() -> void:
     touch_controls.release_all()
     touch_controls.left_handed = left_handed
     hand_button.text = "LAYOUT: LEFT-HAND" if left_handed else "LAYOUT: RIGHT-HAND"
+    _refresh_menu_controls_hint()
     _save_controls_config()
 
 func _build_pause_menu() -> void:
@@ -1907,6 +1925,10 @@ func show_menu() -> void:
 func show_perks() -> void:
     _hide_all()
     _refresh_mastery_preview()
+    # A first-time player can start immediately with the control-oriented
+    # perk, while every explicit choice persists through subsequent visits.
+    if selected_name.is_empty():
+        _choose_perk("Grip Tape")
     if is_instance_valid(course_briefing):
         course_briefing.configure(game,game.selected_track,game.race_variation)
         briefing_title.text = game.track_title()
@@ -1918,6 +1940,8 @@ func show_perks() -> void:
         ][game.selected_track]
         course_strategy_label.text = "LAYOUT %d / 3   •   BRIDGE %s\n%s" % [
             game.race_variation+1,bridge,driving_tip]
+        if game.career.finishes == 0 and not game.net.is_active():
+            course_strategy_label.text += "\nGrip Tape recommended • change perk freely."
         briefing_notes.text = "RED = MOVING GATES   •   BRANCH = SHORTCUT   •   DIAMONDS = RARE ITEMS"
         if not game.net.is_active():
             var layout_best: float = game.career.layout_best_time(game.selected_track,game.race_variation)
