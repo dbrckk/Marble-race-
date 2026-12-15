@@ -1060,6 +1060,7 @@ func _configure_lacquer(finish: ShaderMaterial) -> void:
     # brushed industrial coating. All remain opaque on every GPU tier.
     finish.set_shader_parameter("polish",[0.58,0.82,0.64][selected_track])
     finish.set_shader_parameter("metal_finish",[0.025,0.035,0.16][selected_track])
+    finish.set_shader_parameter("surface_style",selected_track)
     finish.set_shader_parameter("visual_quality",float(graphics_quality))
 
 func _wood_mat(color: Color, road := false) -> ShaderMaterial:
