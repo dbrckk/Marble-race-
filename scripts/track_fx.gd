@@ -180,7 +180,7 @@ func _process(delta: float) -> void:
     for idx in range(pulsing_materials.size()):
         var pair: int = idx / 2
         var wave := 0.45+0.45*sin(clock*3.2+float(pair)*1.9)
-        var remaining := checkpoint_flashes[pair]/CHECKPOINT_FLASH_DURATION
+        var remaining: float = float(checkpoint_flashes[pair])/CHECKPOINT_FLASH_DURATION
         var celebration := smoothstep(0.0,0.82,remaining)
         pulsing_materials[idx].emission_energy_multiplier=0.6+wave*1.0+celebration*2.3
         beacons[idx].scale=Vector3.ONE*(0.88+wave*0.15+celebration*0.17)
