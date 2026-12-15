@@ -6,7 +6,13 @@ const FLAG_SHADER = preload("res://shaders/race_flag.gdshader")
 const SLOPE := 0.085
 const SEGMENTS := 18
 const LEN := 12.0
-const COLORS := [Color("#d95b55"),Color("#f1bc5c"),Color("#59b6ab"),Color("#8299cf")]
+const PALETTES := [
+    [Color("#b9473a"),Color("#e5b969"),Color("#39765f"),Color("#795843")],
+    [Color("#387c9c"),Color("#c1e4ee"),Color("#4966a3"),Color("#427c82")],
+    [Color("#a74731"),Color("#f0a449"),Color("#5e566d"),Color("#84483b")]
+]
+const TRIMS := [Color("#f4d79a"),Color("#d9f6ff"),Color("#ffd19a")]
+var theme := 0
 var _gold: StandardMaterial3D
 var _dark: StandardMaterial3D
 var _wood: StandardMaterial3D
@@ -17,9 +23,12 @@ var static_boxes: Array[Dictionary] = []
 var static_batches: Array[MultiMeshInstance3D] = []
 
 func _ready() -> void:
-    _gold = _material(Color("#d4a86a"),0.26,0.65)
-    _dark = _material(Color("#393b3c"),0.43,0.38)
-    _wood = _material(Color("#7a5238"),0.68,0.0)
+    var stage := get_parent().get_parent() as Node3D
+    theme = clampi(int(stage.selected_track),0,2)
+    _gold = _material([Color("#d4a86a"),Color("#a8d1df"),Color("#c98a50")][theme],0.26,0.65)
+    _dark = _material([Color("#393b3c"),Color("#354b60"),Color("#3b3033")][theme],0.43,0.38)
+    _wood = _material([Color("#7a5238"),Color("#4b7284"),Color("#57433d")][theme],
+        [0.68,0.48,0.56][theme],[0.0,0.22,0.32][theme])
     _modular_bracing()
     _flags_and_plates()
     _batch_static_boxes()
@@ -116,13 +125,23 @@ func _modular_bracing() -> void:
         label.text = "%02d  /  %02d" % [section+1,SEGMENTS]
         label.font_size = 48
         label.pixel_size = 0.010
-        label.modulate = Color("#f7deaf")
+        label.modulate = TRIMS[theme]
         label.outline_size = 5
         label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
         label.position = Vector3(-7.84+_center(z),y+1.82,z)
         add_child(label)
 
 func _flags_and_plates() -> void:
+    # Six flags share the same two immutable mesh resources.
+    var globe := SphereMesh.new()
+    globe.radius = 0.115
+    globe.height = 0.23
+    globe.radial_segments = 12
+    globe.rings = 5
+    var cloth_plane := PlaneMesh.new()
+    cloth_plane.size = Vector2(1.16,0.68)
+    cloth_plane.subdivide_width = 12
+    cloth_plane.subdivide_depth = 6
     for i in range(3):
         var z: float = 8.0 - float([4,9,14][i])*LEN
         var y: float = _height(z)
@@ -131,11 +150,6 @@ func _flags_and_plates() -> void:
             _decor_box("FlagStaff",Vector3(x,y+2.82,z),
                 Vector3(0.063,3.0,0.072),_dark)
             var pin := MeshInstance3D.new()
-            var globe := SphereMesh.new()
-            globe.radius = 0.115
-            globe.height = 0.23
-            globe.radial_segments = 12
-            globe.rings = 5
             pin.mesh = globe
             pin.position = Vector3(x,y+4.38,z)
             pin.material_override = _gold
@@ -143,14 +157,13 @@ func _flags_and_plates() -> void:
             add_child(pin)
             var cloth := MeshInstance3D.new()
             cloth.name = "AnimatedSilkPennant_%d_%s" % [i, "L" if side < 0.0 else "R"]
-            var cloth_plane := PlaneMesh.new()
-            cloth_plane.size = Vector2(1.16,0.68)
-            cloth_plane.subdivide_width = 12
-            cloth_plane.subdivide_depth = 6
             cloth.mesh = cloth_plane
             var mat := ShaderMaterial.new()
             mat.shader = FLAG_SHADER
-            mat.set_shader_parameter("cloth_color",COLORS[(i+(0 if side>0 else 2))%COLORS.size()])
+            mat.set_shader_parameter("cloth_color",PALETTES[theme][(i+(0 if side>0 else 2))%4])
+            mat.set_shader_parameter("trim_color",TRIMS[theme])
+            mat.set_shader_parameter("biome",float(theme))
+            mat.set_shader_parameter("wind_strength",[0.74,1.0,0.87][theme])
             mat.set_shader_parameter("phase_offset",float(i)*1.29+side*0.6)
             cloth.material_override = mat
             cloth.position = Vector3(x+side*0.61,y+3.73,z)
@@ -164,7 +177,7 @@ func _flags_and_plates() -> void:
     for n in range(2):
         var z := 2.25 if n==0 else -195.1
         var y: float = _height(z)
-        var color := COLORS[0] if n==0 else Color("#e7ca7e")
+        var color: Color = PALETTES[theme][0] if n==0 else TRIMS[theme]
         var plate := _material(color,0.31,0.20)
         _decor_box("RaceLogoPlate",Vector3(_center(z),y+2.95,z-0.03),
             Vector3(3.9,0.13,0.33),plate)
