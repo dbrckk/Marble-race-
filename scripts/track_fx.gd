@@ -8,6 +8,7 @@ var beacons: Array[Node3D] = []
 var pulsing_materials: Array[StandardMaterial3D] = []
 var clock := 0.0
 var checkpoint_flashes := [0.0,0.0,0.0]
+const CHECKPOINT_FLASH_DURATION := 1.4
 var line_details: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -160,14 +161,18 @@ func _waypoint_lanterns() -> void:
 
 func pulse_checkpoint(index: int) -> void:
     if index >= 0 and index < checkpoint_flashes.size():
-        checkpoint_flashes[index] = 1.4
+        checkpoint_flashes[index] = CHECKPOINT_FLASH_DURATION
 
 func _process(delta: float) -> void:
-    clock+=delta
+    if not is_finite(delta) or delta <= 0.0:
+        return
+    clock = fposmod(clock+delta,TAU/3.2)
     for i in range(checkpoint_flashes.size()):
         checkpoint_flashes[i] = maxf(0.0,checkpoint_flashes[i]-delta)
     for idx in range(pulsing_materials.size()):
-        var wave=0.45+0.45*sin(clock*3.2+idx*0.95)
-        var celebration := clampf(checkpoint_flashes[idx / 2],0.0,1.0)
+        var pair: int = idx / 2
+        var wave := 0.45+0.45*sin(clock*3.2+float(pair)*1.9)
+        var remaining := checkpoint_flashes[pair]/CHECKPOINT_FLASH_DURATION
+        var celebration := smoothstep(0.0,0.82,remaining)
         pulsing_materials[idx].emission_energy_multiplier=0.6+wave*1.0+celebration*2.3
         beacons[idx].scale=Vector3.ONE*(0.88+wave*0.15+celebration*0.17)
