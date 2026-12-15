@@ -107,8 +107,9 @@ Les artefacts GitHub Actions ne sont conservés que pendant 21 jours.
 
 ## Contrôle de la version candidate avant diffusion
 
-Les presets Android APK et Android Play AAB utilisent le même numéro de
-version candidat. Avant publication, vérifier dans Play Console que le
+Les presets Android APK et Android Play AAB utilisent le même code de
+version Android (versionCode), mais conservent leurs noms distincts :
+1.163.0-rc pour la QA et 1.0.0 pour la première diffusion Play. Avant publication, vérifier dans Play Console que le
 versionCode est strictement supérieur à celui de toute version déjà publiée.
 
 Le rapport de signature stable inclut également le SHA-256 du fichier APK :
