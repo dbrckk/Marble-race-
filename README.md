@@ -8,6 +8,13 @@ Independent implementation in **Godot 4.5.1**, focused on real mobile playabilit
 
 ## Current state: Android QA build (v1.163.0-rc, versionCode 177)
 
+**Consolidated Android candidate — 15 December 2026.** The complete main-branch
+verification passed at revision `281411f271b7b1162ff7896f03441541d91cabbd`.
+[Validated debug APK and build identity](https://github.com/dbrckk/Marble-race-/actions/runs/49545020608).
+See [candidate release notes and acceptance gates](docs/ANDROID_CANDIDATE.md).
+This is a debug QA package, not a Play production AAB. Preserve the existing
+installation and export the career code before considering any reinstall.
+
 **Playable scope (October 2026):** three visually differentiated 3D worlds with physical elevation changes, nine repeatable obstacle layouts, 30 individually simulated glass marbles, real banked and elevated side-route shortcuts, six player perks, progression, ghost comparisons and optional online races. Autonomous opponents use deterministic physical steering, real route choices, anticipatory passing and forecasts of moving hazards; human steering stays entirely manual. The phone HUD previews real course geometry and estimates when Forge pistons will be open or blocked on arrival, with a nonrepeating audio danger cue. The three pistons share an illuminated shoulder beacon and matched deck markings for their current phase.
 
 The briefing keeps the circuit name, layout and leading driving advice above the perk choices. All six perks appear before the map, with the full map and reference notes underneath. Start and Back remain pinned when the player scrolls. In race, fork guidance takes precedence over distant clear-gate forecasts and rival labels, while physical gate warnings and the rival's world-space marker stay available.
