@@ -88,6 +88,25 @@ func _check() -> void:
     assert(Strategy.traffic_lane(follower,game.racers,center,0.0,1,1.55) < -1.3,
         "An imminent rear pass must override a cached occupied corridor")
     blocker.global_position.z = base_z+3.0
+    # Both passing corridors are occupied at the same time. The bot
+    # must not force a lane change just because one is marginally cheaper.
+    var second_blocker: RigidBody3D = game.racers[5]
+    var second_saved := second_blocker.global_position
+    var second_speed := second_blocker.linear_velocity
+    second_blocker.global_position = follower.global_position+Vector3(-1.55,0,-0.5)
+    second_blocker.linear_velocity = follower.linear_velocity
+    blocker.global_position = follower.global_position+Vector3(1.55,0,-0.5)
+    blocker.linear_velocity = follower.linear_velocity
+    assert(is_zero_approx(Strategy.traffic_lane(follower,game.racers,center,0.0,1,1.55)),
+        "Two occupied corridors must delay a pass, even with cached right intent")
+    # Once the right competitor moves away, immediately reconsider.
+    blocker.global_position.x = center+15.0
+    assert(Strategy.traffic_lane(follower,game.racers,center,0.0,1) > 1.3,
+        "An opened corridor must restore the opportunity to overtake")
+    second_blocker.global_position = second_saved
+    second_blocker.linear_velocity = second_speed
+    blocker.global_position = Vector3(center+1.55,y,base_z+3.0)
+    blocker.linear_velocity = Vector3(0,0,-24)
     # A multi-level intersection is not same-lane traffic.
     blocker.global_position.y += 5.0
     leader.global_position.y += 5.0
