@@ -403,7 +403,11 @@ func _apply_graphics_quality() -> void:
     for key in render_materials:
         if str(key).begins_with("lacquer_"):
             _configure_lacquer(render_materials[key] as ShaderMaterial)
+        elif str(key).begins_with("wood_") or str(key).begins_with("road_"):
+            (render_materials[key] as ShaderMaterial).set_shader_parameter("visual_quality",float(graphics_quality))
     if is_instance_valid(primary_light):
+        primary_light.light_color = [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][selected_track]
+        primary_light.light_energy = [1.13,1.10,1.15][selected_track]
         primary_light.shadow_enabled = graphics_quality > 0
         if balanced:
             primary_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -420,6 +424,12 @@ func _apply_graphics_quality() -> void:
     if is_instance_valid(camera):
         camera.far = [85.0,115.0,155.0][graphics_quality]
     if world_environment != null:
+        # Distinct key/fill palettes keep depth while preserving readable
+        # track contrast, including when fog and glow are disabled.
+        world_environment.ambient_light_color = [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][selected_track]
+        world_environment.ambient_light_energy = [0.46,0.49,0.47][selected_track]
+        world_environment.fog_light_color = [Color("#30352c"),Color("#263b4c"),Color("#392b31")][selected_track]
+        world_environment.background_color = [Color("#191d19"),Color("#151f2c"),Color("#21191f")][selected_track]
         world_environment.glow_enabled = graphics_quality > 0
         world_environment.fog_enabled = graphics_quality > 0
         # Keep luminous obstacle and marble accents readable without
@@ -1052,8 +1062,8 @@ func _configure_lacquer(finish: ShaderMaterial) -> void:
     finish.set_shader_parameter("metal_finish",[0.025,0.035,0.16][selected_track])
     finish.set_shader_parameter("visual_quality",float(graphics_quality))
 
-func _wood_mat(color: Color) -> ShaderMaterial:
-    var key = "wood_" + color.to_html()
+func _wood_mat(color: Color, road := false) -> ShaderMaterial:
+    var key: String = ("road_%d_" % selected_track if road else "wood_")+color.to_html()
     if render_materials.has(key):
         return render_materials[key]
     var m = ShaderMaterial.new()
@@ -1062,6 +1072,8 @@ func _wood_mat(color: Color) -> ShaderMaterial:
     m.set_shader_parameter("oak_albedo", OAK)
     m.set_shader_parameter("oak_normal", OAK_NORMAL)
     m.set_shader_parameter("grain_offset", float(render_materials.size() % 8)*0.13)
+    m.set_shader_parameter("surface_finish",selected_track if road else 0)
+    m.set_shader_parameter("visual_quality",float(graphics_quality))
     render_materials[key] = m
     return m
 
@@ -1185,7 +1197,7 @@ func _make_course() -> void:
             # Render-only planks share GPU draw calls by material. Each keeps
             # the exact original independent tilted BoxShape3D collider.
             var floor_body := _box(section_node,plank_at,
-                TrackSurface.PLANK,_wood_mat(shade),true,true,false)
+                TrackSurface.PLANK,_wood_mat(shade,true),true,true,false)
             floor_body.set_meta(TrackSurface.ROAD_FLOOR,true)
             track_surface.register_plank(plank_at+section_node.position,material_index,track_grade_at(center_z))
             for j in range(2):
@@ -1250,7 +1262,7 @@ func _make_course() -> void:
     obstacle_finish.rebuild()
     var woods: Array = []
     for color in WOOD_COLORS:
-        woods.append(_wood_mat(_themed_wood(color)))
+        woods.append(_wood_mat(_themed_wood(color),true))
     track_surface.finish(woods,selected_track,_mat(Color("#82563d")))
     _make_start_gate()
     _make_finish_line()
@@ -1299,7 +1311,7 @@ func _connect_winding_sections() -> void:
         var drift: float = after-before
         var mid: float = (before+after)*0.5
         var seam := _box(board,Vector3(mid,height_at(seam_z)-0.34,seam_z),
-            Vector3(13.2+absf(drift),0.66,2.8),_wood_mat(_themed_wood(WOOD_COLORS[section%WOOD_COLORS.size()])),true,true,false)
+            Vector3(13.2+absf(drift),0.66,2.8),_wood_mat(_themed_wood(WOOD_COLORS[section%WOOD_COLORS.size()]),true),true,true,false)
         seam.name = "ContinuousBendFloor_%02d" % section
         seam.set_meta(TrackSurface.ROAD_FLOOR,true)
         for side in [-1.0,1.0]:
