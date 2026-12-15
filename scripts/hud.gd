@@ -336,7 +336,20 @@ func _build_menu() -> void:
         var active = game.audio.toggle_sound()
         sound.text = "SOUND: ON" if active else "SOUND: OFF"
     )
-    col.add_child(sound)
+    var feedback_row := HBoxContainer.new()
+    feedback_row.add_theme_constant_override("separation",8)
+    sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    sound.add_theme_font_size_override("font_size",17)
+    feedback_row.add_child(sound)
+    var haptics := _action("VIBRATION: " + ("ON" if game.audio.haptics_enabled else "OFF"),Color("#292e39"))
+    haptics.name = "VibrationPreference"
+    haptics.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    haptics.custom_minimum_size.y = 42
+    haptics.add_theme_font_size_override("font_size",17)
+    haptics.pressed.connect(func():
+        haptics.text = "VIBRATION: ON" if game.audio.toggle_haptics() else "VIBRATION: OFF")
+    feedback_row.add_child(haptics)
+    col.add_child(feedback_row)
     _build_track_picker()
     var options := GridContainer.new()
     options.name = "MenuOptions"
