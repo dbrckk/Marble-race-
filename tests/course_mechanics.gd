@@ -83,6 +83,13 @@ func _run() -> void:
             assert(mechanic._kind() == "vent")
             assert(mechanic.active_marks.size() == 5)
             assert(mechanic.vent_active(0,0.1) and not mechanic.vent_active(0,2.0))
+            var depth: float = sqrt(MECHANICS.VENT_RADIUS_SQUARED)
+            # At the midpoint the vent is cool, but it ignites before exit.
+            var contact: float = mechanic.vent_contact_eta(0,4.15,10.0,6.0,depth)
+            assert(is_finite(contact) and contact > 0.60 and contact < 0.76,
+                "The full crossing must detect eruptions before the racer clears the vent")
+            assert(not is_finite(mechanic.vent_contact_eta(0,2.0,10.0,6.0,depth)))
+            assert(not is_finite(mechanic.vent_contact_eta(0,2.0,0.0,6.0,depth)))
             mechanic.tick(0.016,game.racers,game.net)
             assert(mechanic.last_burst.has(player_key) and mechanic.last_burst.has("0:0"),
                 "Timed eruption must affect real physical marbles")

@@ -255,10 +255,14 @@ static func biome_zone_safe_lane(mechanics: Node3D, own_z: float,
                         -TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
             2:
                 if clearance < 1.95:
-                    # Use the authoritative eruption phase at predicted arrival.
+                    # Consider the complete crossing interval rather than
+                    # only its center. A vent can ignite while the bot is
+                    # already over it, or still be hot on its leading edge.
                     var speed := clampf(-speed_z,6.0,24.0)
-                    var eta := maxf(0.0,dz)/speed
-                    if mechanics.vent_active(index,mechanics.race_clock+eta):
+                    var depth: float = sqrt(ZONE_MECHANICS.VENT_RADIUS_SQUARED)
+                    var contact: float = mechanics.vent_contact_eta(
+                        index,mechanics.race_clock,speed,dz,depth)
+                    if is_finite(contact):
                         return clampf(offset-signf(offset)*2.55,
                             -TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
     return preferred
