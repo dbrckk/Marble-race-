@@ -20,6 +20,15 @@ static func temperament(racer_id: int, track: int, variation: int) -> int:
     # 0 defensive, 1 balanced, 2 opportunistic. No random client input.
     return posmod(racer_id*7 + track*5 + variation*4,3)
 
+# Distinct driving responses within the already safe passing window.
+# Defensive bots commit gradually; opportunists respond a little sooner.
+# The same racer changes attitude with the actual biome and rematch.
+static func traffic_response(racer_id: int, temperament_id: int) -> Vector2:
+    var attitude := clampi(temperament_id,0,2)
+    var interval := TRAFFIC_SCAN_PERIOD+float(posmod(racer_id,4))*0.05
+    interval += [0.04,0.0,-0.025][attitude]
+    return Vector2(clampf(interval,0.31,0.55),[3.9,4.5,5.0][attitude])
+
 # Distance to the entire lateral sweep, not merely its two endpoints.
 # A rival can cross a lane completely between the existing 0.42s samples.
 static func swept_lane_gap(target_x: float, start_x: float, end_x: float) -> float:
