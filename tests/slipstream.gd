@@ -55,6 +55,14 @@ func _check() -> void:
             "Sustained close pursuit should visibly charge the player's turbo")
         assert(game.slipstream.scanned_last < 14,
             "Drafting scans must remain throttled even at 60Hz")
+        assert(game.slipstream.leader == rival,
+            "A locked wake must follow one real leader")
+        assert(game.slipstream.tick(0.0,human,game.racers) > 0.60,
+            "A zero-time sample cannot mutate the lock")
+        rival.linear_velocity.x = 8.0
+        assert(Draft.draft_score(human,game.racers) < 0.10,
+            "A rapidly departing rival cannot provide a full wake")
+        rival.linear_velocity.x = 0.0
         game.ui.label_timer = 0.5
         game.ui.update_hud()
         assert(game.ui.boost_label.text.contains("DRAFT"),
@@ -77,6 +85,11 @@ func _check() -> void:
             "A client replica must not regenerate authoritative turbo")
         game.net.role = "offline"
         rival.global_position.y += 3.0
+        var scans: int = game.slipstream.scanned_last
+        game.slipstream.sample_remaining = Draft.SAMPLE_PERIOD
+        assert(game.slipstream.tick(1.0/60.0,human,game.racers) == 0.0 and
+            game.slipstream.scanned_last == scans,
+            "A cached wake must vanish immediately across elevations, without a new field scan")
         assert(Draft.draft_score(human,game.racers) == 0.0,
             "A marble above on another bridge cannot create false drafting")
         rival.global_position = Vector3(x,y,z+5.0)
