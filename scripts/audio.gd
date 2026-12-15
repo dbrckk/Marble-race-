@@ -323,7 +323,9 @@ func touchdown(grade: String, impact_speed: float) -> void:
 func _process(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
-    # App resume must not jump mix envelopes or handovers in a single frame.
+    # A resumed app still advances musical fades in elapsed time, while
+    # short response envelopes and spatial motion use bounded steps.
+    var elapsed := delta
     delta = minf(delta,0.20)
     flight_intensity = lerpf(flight_intensity,flight_intensity_target,
         RaceFeedback.smooth_factor(delta,7.0))
@@ -351,7 +353,7 @@ func _process(delta: float) -> void:
         music.volume_db = -80.0
         music_previous.volume_db = -80.0
     if music_fade < 1.0:
-        music_fade = minf(1.0,music_fade+maxf(0.0,delta)/MUSIC_FADE_SECONDS)
+        music_fade = minf(1.0,music_fade+elapsed/MUSIC_FADE_SECONDS)
         # Equal-power fades keep perceived loudness stable even in menu
         # transitions, without an extra music bus or a CPU audio thread.
         var incoming: float = sin(music_fade*PI*0.5)
