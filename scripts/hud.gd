@@ -71,6 +71,7 @@ var next_layout_button: Button
 var results_exit_button: Button
 var result_overview: Label
 var result_photo_finish: Label
+var result_reveal: Tween
 var online_rematch_label: Label
 var results_scroll: ScrollContainer
 var results_card: PanelContainer
@@ -1815,6 +1816,12 @@ func _hide_all() -> void:
     menu_layer.visible = false
     perks_layer.visible = false
     hud_layer.visible = false
+    if result_reveal != null and result_reveal.is_valid():
+        result_reveal.kill()
+    if is_instance_valid(result_header):
+        result_header.modulate = Color.WHITE
+    if is_instance_valid(result_overview):
+        result_overview.modulate = Color.WHITE
     results_layer.visible = false
     sector_map_panel.hide()
     results_card.show()
@@ -3061,9 +3068,21 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         compare_performance.text = "TEST BALANCED" if game.graphics_setting == 0 else "TEST ECONOMY"
     var award := "DNF"
     if finished:
-        award = "3 STARS" if place <= 3 else ("2 STARS" if place <= 10 else "1 STAR")
+        award = "VICTORY" if place == 1 else ("PODIUM" if place <= 3 else "FINISHED")
+    var result_tint := Color("#f6d58a") if finished and place == 1 else (
+        TIME_GAIN if finished and place <= 3 else (TEXT if finished else TIME_LOSS))
     if is_instance_valid(result_header):
-        result_header.text = "%s  •  %s" % [game.track_title(),("ONLINE RACE" if game.net.is_active() else award)]
+        result_header.text = "%s  •  %s" % [game.track_title(),award]
+        result_header.add_theme_color_override("font_color",result_tint)
+        result_overview.add_theme_color_override("font_color",TEXT if finished else TIME_LOSS)
+        # Animate only presentation, never the buttons, layout, or timer.
+        # Economy retains an immediate, fully readable results screen.
+        if game.graphics_quality > 0:
+            result_header.modulate = Color(1.0,1.0,1.0,0.65)
+            result_overview.modulate = Color(1.0,1.0,1.0,0.78)
+            result_reveal = create_tween().set_parallel(true)
+            result_reveal.tween_property(result_header,"modulate",Color.WHITE,0.28)
+            result_reveal.tween_property(result_overview,"modulate",Color.WHITE,0.36)
     var record_text := "NEW BEST FINISH!" if bool(status.get("record",false)) else (
         "NEW GHOST RECORD!" if bool(status.get("ghost_record",false)) else "")
     var unlock_text := "NEXT CIRCUIT UNLOCKED!" if bool(status.get("unlocked",false)) else ""
@@ -3105,11 +3124,10 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             _gap_time(float(ghost_deltas[0])),_gap_time(float(ghost_deltas[1])),
             _gap_time(float(ghost_deltas[2]))]
     if summary:
-        summary.text = "TOP 5\n%s\nCLEAN PASSES  %d / 3  •  OVERTAKES %d\nBANKED APEXES  %d / 4\nBRIDGE GATES  %d / 3%s\nREAL LANDINGS  %d  •  BEST AIR %.2fs\n%s\n%s\n%s\n%s%s\n%s\n%s\nBEST  #%s" % [
+        summary.text = "TOP 5\n%s\nCLEAN PASSES  %d / 3  •  OVERTAKES %d\nBANKED APEXES  %d / 4\nBRIDGE GATES  %d / 3%s\nREAL LANDINGS  %d  •  BEST AIR %.2fs\n%s\n%s\n%s\n%s%s\nBEST  #%s" % [
             leaders,clean_passes,overtakes,apex_passes,bridge_gates,
             "  •  PERFECT!" if perfect_bridge else "",landings,best_air,
             precision_text,league_text,mastery_text,stars_text,checkpoint_text,
-            record_text,unlock_text,
             str(game.career.track_best[game.selected_track]) if game.career.track_best[game.selected_track] > 0 else "—"]
     var online: bool = game.net.is_active()
     if not online and finished and is_instance_valid(summary):
@@ -3123,7 +3141,20 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                 layout_text += "  •  %s VS PREVIOUS PB" % _gap_time(time-previous)
             if bool(status.get("layout_record",false)) and not bool(status.get("layout_first",false)):
                 layout_text += "  •  NEW RECORD"
-            summary.text += "\n%s\nLAYOUTS COMPLETED  %d/9" % [layout_text,game.career.layouts_completed()]
+            # Records are the first visible information, not buried
+            # underneath the ranking and lifetime career counters.
+            summary.text = "%s\nLAYOUTS COMPLETED  %d/9\n\n%s" % [
+                layout_text,game.career.layouts_completed(),summary.text]
+    if not online and is_instance_valid(summary):
+        var highlights: Array[String] = []
+        if not unlock_text.is_empty():
+            highlights.append(unlock_text)
+        if bool(status.get("league_promoted",false)):
+            highlights.append("LEAGUE PROMOTED!")
+        if not record_text.is_empty():
+            highlights.append(record_text)
+        if not highlights.is_empty():
+            summary.text = "\n".join(PackedStringArray(highlights))+"\n\n"+summary.text
     if online:
         # Solo challenge counters are not available on a display-only
         # multiplayer client: never show a false zero instead of the
