@@ -84,26 +84,30 @@ func setup(track: int, stage: Node3D) -> void:
             var x: float = float(side)*(11.0 + float(section%3)*0.65) + stage.track_center_at(z)
             var floor_y: float = stage.height_at(z)
             var bank_basis := Basis().scaled(Vector3(3.7,1.6+0.3*(section%3),4.3))
-            bases.append(Transform3D(bank_basis,Vector3(x,floor_y-1.7,z)))
+            # The entire terrain footprint must clear the elevated road,
+            # not only its center point. The largest horizontal radius is 4.3m.
+            var bank_x := bridge_safe_prop_x(stage.shortcut_route,x,z,side,4.3)
+            bases.append(Transform3D(bank_basis,Vector3(bank_x,floor_y-1.7,z)))
             var high := 0.78+float(section%4)*0.11
             var spire_z := z-2.0
             var spire_x := bridge_safe_prop_x(stage.shortcut_route,x+side*0.5+jitter,
                 spire_z,side,pillar_mesh.bottom_radius*high)
+            var spire_floor: float = stage.height_at(spire_z)
             spires.append(Transform3D(
                 Basis(Vector3.UP,float(section)*0.4).scaled(Vector3(high,high,high)),
-                Vector3(spire_x,floor_y+0.25+1.9*high,spire_z)))
+                Vector3(spire_x,spire_floor+0.25+1.9*high,spire_z)))
             if theme == 0:
                 # Evergreen canopy above short trunk, preserving the race sightline.
                 tops.append(Transform3D(Basis().scaled(Vector3(0.55,1.0,0.55)),
-                    Vector3(spire_x,floor_y+0.3,spire_z)))
+                    Vector3(spire_x,spire_floor+0.3,spire_z)))
             elif theme == 1:
                 var crystal_z := z+2.8
                 var crystal_x := bridge_safe_prop_x(stage.shortcut_route,x+side*2.0,crystal_z,side,0.25)
                 tops.append(Transform3D(Basis(Vector3.UP,1.0).scaled(Vector3(0.53,0.8,0.53)),
-                    Vector3(crystal_x,floor_y+0.9,crystal_z)))
+                    Vector3(crystal_x,stage.height_at(crystal_z)+0.9,crystal_z)))
             else:
                 tops.append(Transform3D(Basis().scaled(Vector3(0.8,0.42,0.8)),
-                    Vector3(spire_x,floor_y+4.1,spire_z)))
+                    Vector3(spire_x,spire_floor+4.1,spire_z)))
     _batch("RollingSideTerrain",slope_mesh,bases)
     _batch("SignatureWorldSpires",pillar_mesh,spires)
     _batch("WorldAccentForms",secondary,tops)
@@ -380,6 +384,8 @@ func _course_beacons(theme: int, stage: Node3D) -> void:
         var y: float = stage.height_at(z)+0.32
         for side in [-1.0,1.0]:
             var x: float = stage.track_center_at(z)+side*9.4
+            # Keep low-profile markers clear of the actual shortcut rails.
+            x = bridge_safe_prop_x(stage.shortcut_route,x,z,side,0.30)
             # Taller every third marker establishes a clear distance
             # cadence without a separate mesh or per-frame updates.
             var marker_height: float = 1.45 if section % 3 == 0 else 1.0
