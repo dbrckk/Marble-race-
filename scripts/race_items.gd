@@ -168,7 +168,8 @@ func setup(owner: Node3D, track: int, variation: int) -> void:
     for i in range(ITEM_Z.size()):
         var pickup := Node3D.new()
         pickup.name = "RarePickup_%02d" % i
-        var effect_index := effect_at(i,track,variation,game.net.role == "offline")
+        var effect_index := effect_at(i,track,variation,
+            not is_instance_valid(game.net) or game.net.role == "offline")
         var shell := MeshInstance3D.new()
         shell.name = "EffectCrystal"
         shell.mesh = RARE_ART.build(effect_index,COLORS[effect_index])
