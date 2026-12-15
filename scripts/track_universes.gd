@@ -353,7 +353,7 @@ static func foreground_mesh(theme: int) -> ArrayMesh:
                     Color("#775335"),Color("#53382a")]),8)
             for tier in range(3):
                 var bottom := -1.02+float(tier)*0.84
-                var width := [1.12,0.85,0.59][tier]
+                var width: float = [1.12,0.85,0.59][tier]
                 _skyline_profile(surface,PackedVector2Array([
                     Vector2(0,bottom),Vector2(width,bottom),
                     Vector2(width*0.77,bottom+0.25),Vector2(0,bottom+1.24)]),
