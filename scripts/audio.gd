@@ -333,12 +333,12 @@ func _process(delta: float) -> void:
     # marbles weave past each other or Android oscillates between 30/60 Hz.
     pack_pressure = lerpf(pack_pressure,pack_pressure_target,
         RaceFeedback.smooth_factor(delta,3.7))
-    collision_delay = maxf(0.0,collision_delay-delta)
-    boost_delay = maxf(0.0,boost_delay-delta)
-    haptic_cooldown = maxf(0.0,haptic_cooldown-delta)
+    collision_delay = maxf(0.0,collision_delay-elapsed)
+    boost_delay = maxf(0.0,boost_delay-elapsed)
+    haptic_cooldown = maxf(0.0,haptic_cooldown-elapsed)
     collision_duck = move_toward(collision_duck,0.0,delta*9.0)
-    pass_mix_seconds = maxf(0.0,pass_mix_seconds-delta)
-    hazard_cooldown = maxf(0.0,hazard_cooldown-delta)
+    pass_mix_seconds = maxf(0.0,pass_mix_seconds-elapsed)
+    hazard_cooldown = maxf(0.0,hazard_cooldown-elapsed)
     hazard_duck = move_toward(hazard_duck,0.0,delta*13.0)
     var priority_duck := maxf(collision_duck,hazard_duck)
     var warning_active := hazard_cooldown > 0.0
@@ -375,7 +375,7 @@ func _process(delta: float) -> void:
     var pace_target := -72.0
     var air_target := -72.0
     var speed := _rolling_speed()
-    _sample_acceleration(speed,delta)
+    _sample_acceleration(speed,elapsed)
     if enabled and speed >= 0.0:
         var energy := clampf((speed-3.0)/11.0,0.0,1.0)
         pace_target = -36.0 + energy*14.0 + finish_progress*5.0 + (
