@@ -2717,7 +2717,7 @@ func _update_camera(delta: float, force := false) -> void:
     if not is_finite(previous_lens):
         previous_lens = 0.0
     var lens_target := 0.0
-    var live_chase := cam_mode == 0 and race_state == "RACING" and not player.finished and not player.eliminated
+    var live_chase: bool = cam_mode == 0 and race_state == "RACING" and not player.finished and not player.eliminated
     if live_chase and not force and absf(racer_z-camera_previous_racer_z) <= 1.5+30.0*minf(delta,0.12):
         var draft: float = slipstream.strength if slipstream != null and not net.is_active() else 0.0
         lens_target = RaceFeedback.speed_lens_target(forward_speed,previous_speed,delta,
