@@ -506,7 +506,14 @@ func animate(elapsed: float) -> void:
     if not is_finite(elapsed):
         return
     clock = maxf(0.0,elapsed)
-    for i in range(obstacles.size()):
+    # A partially constructed or torn-down course may have fewer cue nodes
+    # than colliders. Never index parallel presentation arrays past their end.
+    var cue_count: int = mini(obstacles.size(),
+        mini(warning_rings.size(),mini(signs.size(),ring_flash_end.size())))
+    cue_count = mini(cue_count,ring_flash_strength.size())
+    if biome == 2:
+        cue_count = mini(cue_count,forge_approach_paint.size())
+    for i in range(cue_count):
         # Scene transitions and interrupted Android frames can invalidate a
         # presentation node before its last scheduled animation update.
         if not is_instance_valid(obstacles[i]) or not (
