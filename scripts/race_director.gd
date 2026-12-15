@@ -507,9 +507,18 @@ func animate(elapsed: float) -> void:
         return
     clock = maxf(0.0,elapsed)
     for i in range(obstacles.size()):
+        # Scene transitions and interrupted Android frames can invalidate a
+        # presentation node before its last scheduled animation update.
+        if not is_instance_valid(obstacles[i]) or not (
+                is_instance_valid(warning_rings[i]) and is_instance_valid(signs[i])):
+            continue
+        if biome == 2 and not is_instance_valid(forge_approach_paint[i]):
+            continue
         var phase := phase_at(i,clock)
         var extension := _piston_extension_at_phase(phase) if biome == 2 else 1.0
         var point := _gate_position(i,phase,extension)
+        if not point.is_finite():
+            continue
         obstacles[i].position = point
         var tint: Color = EVENT_COLORS[biome]
         var earned_flash := 0.0
