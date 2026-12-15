@@ -193,9 +193,26 @@ func _ribbon_visual(zone: Node3D) -> void:
     material.emission_enabled = true
     material.emission = TRACK_COLORS[track_id]
     material.emission_energy_multiplier = 0.32
+    # Authored station variation: each physical zone has a recognizable
+    # surface identity without spawning additional geometry or draw calls.
+    # Preserve contrast against the existing painted chevrons and grip cues.
+    var station: int = maxi(0,zones.size()-1)
     if track_id == 1:
-        material.albedo_color = Color("#388ab3")
+        var frost_palette := [
+            Color("#388ab3"),Color("#317f9d"),Color("#427cba"),
+            Color("#367fba"),Color("#397d9f")
+        ]
+        material.albedo_color = frost_palette[station%frost_palette.size()]
         material.emission = Color("#7ddaff")
+        material.roughness = 0.16+0.035*float(station%3)
+    else:
+        var wood_palette := [
+            Color("#cfa35b"),Color("#d3b06b"),Color("#c79551"),
+            Color("#d6aa61"),Color("#c9a06a")
+        ]
+        material.albedo_color = wood_palette[station%wood_palette.size()]
+        material.emission = Color("#e6b56e")
+        material.roughness = 0.45+0.055*float(station%3)
     art.material_override = material
     art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     zone.add_child(art)
