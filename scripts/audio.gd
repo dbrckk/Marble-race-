@@ -78,6 +78,8 @@ var race_active := false
 var finish_progress := 0.0
 var loudness_offset := 0.0
 var haptic_cooldown := 0.0
+var haptics_enabled := true
+var haptic_events := 0
 var channels: Array[AudioStreamPlayer] = []
 var spatial_channels: Array[AudioStreamPlayer3D] = []
 var mechanism: AudioStreamPlayer3D
@@ -135,6 +137,7 @@ func _ready() -> void:
     var cfg=ConfigFile.new()
     if cfg.load("user://marble_settings.cfg") == OK:
         enabled = bool(cfg.get_value("audio","enabled",true))
+        haptics_enabled = bool(cfg.get_value("audio","haptics",true))
     music = AudioStreamPlayer.new()
     music.name = "OriginalSoundtrack"
     music.stream = SCORE
@@ -302,10 +305,8 @@ func touchdown(grade: String, impact_speed: float) -> void:
     else:
         _voice(WOOD_HITS[1],lerpf(-29.0,-19.0,weight),lerpf(1.05,0.87,weight))
     collision_delay = maxf(collision_delay,0.12)
-    if enabled and grade == "BIG AIR" and impact_speed >= 3.0 and (
-            haptic_cooldown <= 0.0 and OS.has_feature("mobile")):
-        Input.vibrate_handheld(16)
-        haptic_cooldown = 0.42
+    if grade == "BIG AIR" and impact_speed >= 3.0:
+        _haptic_pulse(16,0.42)
 
 func _process(delta: float) -> void:
     flight_intensity = lerpf(flight_intensity,flight_intensity_target,
@@ -688,10 +689,12 @@ func item_pickup(kind: String) -> void:
     var cue: AudioStreamWAV = pickup_cues.get(kind)
     if cue != null:
         _voice(cue,-12.0)
+        _haptic_pulse(18 if kind == "aegis_break" else 10,0.36)
 
 func boost() -> void:
     if enabled and race_active and boost_delay <= 0.0 and hazard_cooldown <= 0.0:
         tone("boost")
+        _haptic_pulse(8,0.32)
         boost_delay = 1.5
 
 func _on_marble_collision(other: Node) -> void:
@@ -732,10 +735,33 @@ func _on_marble_collision(other: Node) -> void:
         loudness,rng.randf_range(0.94,1.08)*
         lerpf(0.90,1.08,intensity))
 
+static func impact_pulse_ms(intensity: float) -> int:
+    if not is_finite(intensity) or intensity <= 0.40:
+        return 0
+    return roundi(lerpf(10.0,28.0,smoothstep(0.40,1.0,intensity)))
+
+func _haptic_pulse(duration_ms: int, cooldown: float) -> bool:
+    # One shared, bounded event budget. Silent mode remains silent; the
+    # separate haptic setting additionally disables vibration on demand.
+    if not enabled or not haptics_enabled or not race_active or (
+            haptic_cooldown > 0.0 or duration_ms <= 0):
+        return false
+    haptic_cooldown = clampf(cooldown,0.30,0.60)
+    haptic_events += 1
+    if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
+        Input.vibrate_handheld(clampi(duration_ms,1,28))
+    return true
+
 func _collision_haptics(intensity: float) -> void:
-    if intensity > 0.40 and haptic_cooldown <= 0.0 and OS.has_feature("mobile"):
-        Input.vibrate_handheld(12 if intensity < 0.70 else 26)
-        haptic_cooldown = 0.48
+    _haptic_pulse(impact_pulse_ms(intensity),0.48)
+
+func toggle_haptics() -> bool:
+    haptics_enabled = not haptics_enabled
+    var cfg := ConfigFile.new()
+    cfg.load("user://marble_settings.cfg")
+    cfg.set_value("audio","haptics",haptics_enabled)
+    cfg.save("user://marble_settings.cfg")
+    return haptics_enabled
 
 func toggle_sound() -> bool:
     enabled = not enabled
