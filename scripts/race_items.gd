@@ -38,6 +38,8 @@ const PULSE_HORIZONTAL_IMPULSE := 4.15
 const PULSE_LIFT_IMPULSE := 1.10
 const PULSE_VISUAL_DURATION := 0.52
 const ACTIVATION_DURATION := 0.38
+const DASH_CHARGE := 0.32
+const EMPTY_PULSE_ESCAPE_SPEED := 3.8
 const ITEM_KINDS := ["turbo", "spring", "pulse", "stabilizer"]
 const ITEM_NAMES := ["TURBO", "JUMP", "SHOCKWAVE", "STEADY DASH"]
 const TRACK_PATH = preload("res://scripts/track_path.gd")
@@ -66,6 +68,7 @@ var activation_material: StandardMaterial3D
 var activation_remaining := 0.0
 var activation_kind := ""
 var activation_origin := Vector3.ZERO
+var last_dash_charge := 0.0
 
 static func kind_at(index: int, track: int) -> String:
     return ITEM_KINDS[posmod(index+clampi(track,0,2),ITEM_KINDS.size())]
@@ -238,7 +241,8 @@ func _present_pickup(kind: String, at: Vector3, hit_mask: int) -> void:
         if kind == "spring":
             game.airtime.begin_super_jump()
     game.audio.item_pickup(kind)
-    game.ui.show_item_pickup(kind,hit_mask)
+    game.ui.show_item_pickup(kind,hit_mask,last_dash_charge,
+        kind == "pulse" and hit_mask == 0 and game.net.role == "offline")
 
 func active_speed_item() -> int:
     if activation_remaining <= 0.0:
@@ -342,6 +346,7 @@ func reset_round() -> void:
     collector_previous.clear()
     collector_segments.clear()
     confirmed_pulses = 0
+    last_dash_charge = 0.0
     clear_activation()
     for i in range(items.size()):
         var item := items[i]
@@ -429,10 +434,13 @@ func mark_local_pickup(index: int, hit_mask := 0) -> void:
         at = game.player.global_position
     else:
         at.y = game.height_at(at.z)+0.39
+    last_dash_charge = 0.0
     _present_pickup(kind_at(index,game.selected_track),at,hit_mask)
 
 func _activate(kind: String, racer: RigidBody3D, racers: Array[RigidBody3D]) -> int:
     var hit_mask := 0
+    last_dash_charge = 0.0
+    var solo: bool = game.net.role == "offline" and racer == game.player
     if kind == "turbo":
         racer.apply_central_impulse(Vector3(0.0,0.8,-9.5)*racer.mass)
     elif kind == "spring":
@@ -452,9 +460,18 @@ func _activate(kind: String, racer: RigidBody3D, racers: Array[RigidBody3D]) -> 
                 continue
             opponent.apply_central_impulse(impulse*opponent.mass)
             hit_mask |= 1 << opponent.racer_id
-        racer.apply_central_impulse(Vector3(0.0,0.5,-2.4)*racer.mass)
-    else:
+        # A rare collectible should never feel wasted on an empty track.
+        # The solo fallback remains much weaker than a true turbo pickup.
+        var escape_speed := EMPTY_PULSE_ESCAPE_SPEED if solo and hit_mask == 0 else 2.4
+        racer.apply_central_impulse(Vector3(0.0,0.5,-escape_speed)*racer.mass)
+    elif kind == "stabilizer":
         racer.linear_velocity.x *= 0.25
         racer.angular_velocity *= 0.35
         racer.apply_central_impulse(Vector3(0.0,0.35,-4.0)*racer.mass)
+        # Refill only the local authoritative energy meter; the server's
+        # input protocol and existing multiplayer powers are unchanged.
+        if solo and is_finite(game.boost_energy):
+            var before: float = clampf(game.boost_energy,0.0,1.0)
+            game.boost_energy = minf(1.0,before+DASH_CHARGE)
+            last_dash_charge = game.boost_energy-before
     return hit_mask
