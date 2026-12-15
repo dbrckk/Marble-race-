@@ -142,12 +142,20 @@ static func _hot_in_window(index: int, clock: float, enter: float, leave: float)
 # drift forecast. Unlike a center-only chord, this detects an edge that
 # the player actually crosses before lateral prediction comes to rest.
 static func _circle_window(origin: Vector2, velocity: Vector2, duration: float) -> Vector2:
+    if not origin.is_finite() or not velocity.is_finite() or (
+            not is_finite(duration) or duration < 0.0):
+        return Vector2(INF,-INF)
     var speed_sq := velocity.length_squared()
+    var inside: bool = origin.length_squared() <= VENT_RADIUS_SQUARED
+    if speed_sq <= 0.000001:
+        return Vector2(0.0,duration) if inside else Vector2(INF,-INF)
     var dot := origin.dot(velocity)
     var discriminant := dot*dot-speed_sq*(origin.length_squared()-VENT_RADIUS_SQUARED)
-    if speed_sq <= 0.0 or discriminant <= 0.0 or duration < 0.0:
+    # A tangent is an instantaneous contact; a stationary marble already
+    # inside the vent remains exposed for the full prediction interval.
+    if discriminant < 0.0:
         return Vector2(INF,-INF)
-    var root := sqrt(discriminant)
+    var root := sqrt(maxf(0.0,discriminant))
     var enter := maxf(0.0,(-dot-root)/speed_sq)
     var leave := minf(duration,(-dot+root)/speed_sq)
     return Vector2(enter,leave) if enter <= leave else Vector2(INF,-INF)
