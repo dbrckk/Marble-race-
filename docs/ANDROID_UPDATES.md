@@ -105,6 +105,22 @@ remplacer directement.
 
 Les artefacts GitHub Actions ne sont conservés que pendant 21 jours.
 
+## Contrôle de la version candidate avant diffusion
+
+Les presets Android APK et Android Play AAB utilisent le même numéro de
+version candidat. Avant publication, vérifier dans Play Console que le
+versionCode est strictement supérieur à celui de toute version déjà publiée.
+
+Le rapport de signature stable inclut également le SHA-256 du fichier APK :
+il permet de contrôler que le fichier téléchargé correspond exactement à
+l'artefact signé de la révision indiquée. Un export refusé ou incomplet
+ne doit laisser aucun APK stable distribuable.
+
+La publication Play reste conditionnée à la clé d'upload, au modèle Gradle,
+aux SDK de monétisation effectivement configurés, à la validation AAB,
+à la conformité Play et à l'essai sur un appareil Android réel. Le preset
+AAB seul ne prouve pas que ces conditions sont réunies.
+
 ## Contrôle automatique réel de la signature (v1.27)
 
 La CI vérifie désormais **deux types d'exports Android**. Pour les essais,
