@@ -2785,7 +2785,8 @@ func _update_camera(delta: float, force := false) -> void:
     # Follow faster through sharp lateral motion while keeping the normal chase
     # camera smooth. This only affects presentation, never race physics.
     var lateral_speed: float = absf(velocity.x)
-    var lateral_response: float = clampf(lateral_speed/12.0,0.0,1.0)
+    var lateral_response: float = clampf(lateral_speed/12.0,0.0,1.0) if (
+        cam_mode == 0 and race_state == "RACING" and not force) else 0.0
     var follow_rate: float = lerpf(4.5,6.0,float(pose["pace"]))+2.0*lateral_response
     var step: float = RaceFeedback.smooth_factor(delta,follow_rate)
     var forward_step := Vector3.ZERO
