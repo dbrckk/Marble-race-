@@ -1787,6 +1787,8 @@ func _add_player_trail(m: RigidBody3D) -> void:
     trail = CPUParticles3D.new()
     trail.name = "CopperDustSpeedTrail"
     trail.position = Vector3(0,0,0.12)
+    trail.local_coords = false
+    trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     trail.amount = 28
     trail.lifetime = 0.52
     trail.explosiveness = 0.0
@@ -1804,6 +1806,13 @@ func _add_player_trail(m: RigidBody3D) -> void:
     dust.height = 0.105
     dust.radial_segments = 6
     dust.rings = 3
+    PremiumSkinVisuals.particle_material(dust)
+    trail.color_ramp = PremiumSkinVisuals.default_trail_ramp()
+    var dust_scale := Curve.new()
+    dust_scale.add_point(Vector2(0.0,0.50))
+    dust_scale.add_point(Vector2(0.22,1.0))
+    dust_scale.add_point(Vector2(1.0,0.12))
+    trail.scale_amount_curve = dust_scale
     trail.mesh = dust
     trail.emitting = false
     m.add_child(trail)
@@ -1813,6 +1822,8 @@ func _add_player_impact_sparks(m: RigidBody3D) -> void:
     impact_sparks = CPUParticles3D.new()
     impact_sparks.name = "PlayerImpactSparks"
     impact_sparks.amount = 9
+    impact_sparks.local_coords = false
+    impact_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     impact_sparks.lifetime = 0.23
     impact_sparks.one_shot = true
     impact_sparks.explosiveness = 1.0
@@ -1829,6 +1840,16 @@ func _add_player_impact_sparks(m: RigidBody3D) -> void:
     spark_mesh.height = 0.054
     spark_mesh.radial_segments = 4
     spark_mesh.rings = 2
+    PremiumSkinVisuals.particle_material(spark_mesh)
+    var spark_ramp := Gradient.new()
+    spark_ramp.offsets = PackedFloat32Array([0.0,0.35,1.0])
+    spark_ramp.colors = PackedColorArray([
+        Color.WHITE,Color(1.0,1.0,1.0,0.75),Color(1.0,1.0,1.0,0.0)])
+    impact_sparks.color_ramp = spark_ramp
+    var spark_scale := Curve.new()
+    spark_scale.add_point(Vector2(0.0,1.0))
+    spark_scale.add_point(Vector2(1.0,0.1))
+    impact_sparks.scale_amount_curve = spark_scale
     impact_sparks.mesh = spark_mesh
     impact_sparks.emitting = false
     m.add_child(impact_sparks)
@@ -1861,6 +1882,20 @@ func _camera_bump(body: Node) -> void:
     # Medium/high Android quality only. Reuse the same nine particles for
     # every qualifying contact; the existing cooldown bounds burst frequency.
     if graphics_quality > 0 and is_instance_valid(impact_sparks):
+        # The emitter must not inherit the rolling marble's orientation.
+        # Distinguish real contact materials and scale the same nine sparks.
+        impact_sparks.global_transform = Transform3D(Basis.IDENTITY,player.global_position)
+        var contact_kind: String = RaceFeedback.collision_kind(body)
+        if ice_impact:
+            impact_sparks.color = Color("#b9edff")
+        elif contact_kind == "glass":
+            impact_sparks.color = Color("#e8f4ff")
+        elif contact_kind == "mechanism":
+            impact_sparks.color = Color("#ffb565")
+        else:
+            impact_sparks.color = TRACK_COLORS[selected_track]
+        impact_sparks.initial_velocity_min = lerpf(0.8,1.8,intensity)
+        impact_sparks.initial_velocity_max = lerpf(2.0,4.0,intensity)
         impact_sparks.restart()
     camera_shake = minf(0.14,camera_shake+RaceFeedback.shake_strength(intensity))
     if not ice_impact:
@@ -2073,13 +2108,22 @@ func _process(delta: float) -> void:
             start_gate.set_signal(-1)
         if is_instance_valid(trail) and is_instance_valid(player):
             audio.update_progress(clampf(-player.position.z/absf(FINISH_Z),0.0,1.0))
-            var speed: float = replica_speed if net.is_client() else player.linear_velocity.length()
+            var speed: float = replica_speed if net.is_client() else (
+                Vector2(player.linear_velocity.x,player.linear_velocity.z).length())
+            if not is_finite(speed):
+                speed = 0.0
             # Hysteresis prevents the premium dust trail from flickering when
             # physics speed oscillates around the activation threshold.
             # Keep Economy mode particle-free and retain the existing pool.
             var trail_threshold := 3.3 if trail.emitting else 4.5
-            trail.emitting = graphics_quality > 0 and speed > trail_threshold
-            trail.initial_velocity_max = 2.6 if boosting else 0.75
+            trail.emitting = graphics_quality > 0 and (
+                speed > trail_threshold and not player.finished and not player.eliminated)
+            if trail.emitting and player.global_position.is_finite():
+                # Keep the wake behind the racer, not spinning with its glass.
+                trail.global_transform = Transform3D(Basis.IDENTITY,
+                    player.global_position+Vector3(0.0,0.0,0.12))
+            trail.initial_velocity_max = 2.6 if boosting else lerpf(
+                0.45,0.95,smoothstep(4.5,24.0,maxf(0.0,speed)))
             trail.color = PremiumSkinVisuals.trail_tint(self,boosting)
             if is_instance_valid(airtime) and not boosting and (
                     not is_instance_valid(skins) or skins.active_id() < 0):
