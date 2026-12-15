@@ -595,12 +595,16 @@ func tick(racers: Array[RigidBody3D], net: Node) -> void:
         return
     for i in range(obstacles.size()):
         var event: AnimatableBody3D = obstacles[i]
+        if not is_instance_valid(event) or not event.is_inside_tree():
+            continue
         if biome == 2 and not piston_up(i,clock):
             continue
         # Compute hazard world transform only once per tick. Reject marbles
         # outside its narrow physical timing gate before making string keys,
         # hashing dictionaries or checking lateral/y clearance.
         var event_position: Vector3 = event.global_position
+        if not event_position.is_finite():
+            continue
         for marble in racers:
             if not is_instance_valid(marble) or marble.finished or marble.eliminated or marble.freeze:
                 continue
