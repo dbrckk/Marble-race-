@@ -18,6 +18,29 @@ func _run() -> void:
     game.set_physics_process(false)
     var hud = game.ui
     hud.woodworks_guide_seen = false
+    # Exercise the actual first-race navigation, including the default
+    # recommendation and a deliberate alternate perk selection.
+    hud.selected_name = ""
+    hud.show_menu()
+    assert(hud.menu_race_button.text.contains(game.TRACK_NAMES[game.selected_track].to_upper()))
+    assert(hud.menu_race_button.text.contains("LAYOUT %d/3" % (game.race_variation+1)))
+    var saved_hand: bool = hud.left_handed
+    hud.left_handed = true
+    hud._refresh_menu_controls_hint()
+    assert(hud.menu_controls_hint.text.begins_with("Right thumb: steer"))
+    hud.left_handed = false
+    hud._refresh_menu_controls_hint()
+    assert(hud.menu_controls_hint.text.begins_with("Left thumb: steer"))
+    hud.left_handed = saved_hand
+    hud._refresh_menu_controls_hint()
+    hud.menu_race_button.pressed.emit()
+    assert(hud.perks_layer.visible and hud.selected_name == "Grip Tape")
+    assert(not hud.start_button.disabled and hud.start_button.text.contains("GRIP TAPE"))
+    hud._choose_perk("Lead Core")
+    hud.show_menu()
+    hud.show_perks()
+    assert(hud.selected_name == "Lead Core" and hud.start_button.text.contains("LEAD CORE"))
+    hud._choose_perk("Grip Tape")
     assert(hud.woodworks_guide_label.mouse_filter == Control.MOUSE_FILTER_IGNORE)
     assert(hud.woodworks_guide_label.get_parent().mouse_filter == Control.MOUSE_FILTER_IGNORE)
     game.start_race("Grip Tape")
