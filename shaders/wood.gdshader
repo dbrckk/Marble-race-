@@ -21,11 +21,20 @@ void fragment() {
     vec2 uv_dy = dFdy(uv);
     NORMAL_MAP = vec3(0.5,0.5,1.0);
     NORMAL_MAP_DEPTH = 0.27*detail;
+    // Filter the procedural roughness signal as well as the normal texture:
+    // near the horizon its narrow bands otherwise shimmer while moving.
+    // Upper-bound the phase gradient with the existing UV derivatives.
+    // No extra trigonometry is evaluated on distant, unresolved planks.
+    vec2 footprint = abs(uv_dx)+abs(uv_dy);
+    float phase_width = dot(footprint,vec2(115.0,11.7));
+    float filament_visibility = 1.0-smoothstep(0.65,3.141593,phase_width);
     float filament_roughness = 0.0;
     if (detail > 0.0) {
         NORMAL_MAP = textureGrad(oak_normal,uv,uv_dx,uv_dy).rgb;
-        float filaments = sin(uv.x * 115.0 + sin(uv.y * 9.0) * 1.3);
-        filament_roughness = filaments*0.045*detail;
+        if (filament_visibility > 0.0) {
+            float filament_phase = uv.x * 115.0 + sin(uv.y * 9.0) * 1.3;
+            filament_roughness = sin(filament_phase)*0.045*detail*filament_visibility;
+        }
     }
     ROUGHNESS = clamp(0.68 + filament_roughness + (1.0 - fibers.r) * 0.12, 0.53, 0.91);
     SPECULAR = 0.18;

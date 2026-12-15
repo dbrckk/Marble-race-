@@ -2468,9 +2468,11 @@ func _update_camera(delta: float, force := false) -> void:
     # course centreline. Never rotate a physics node or override overhead
     # camera choices. Stays below 2.6 degrees even at the 24m/s speed cap.
     var curve_delta: float = ahead_x-behind_x
+    # Online clients already selected a fresh replica velocity above.
+    # Banking must use the same motion sample as framing and FOV rather
+    # than the local proxy rigidbody, which may have no useful velocity.
     var target_bank: float = RaceFeedback.camera_roll(
-        player.linear_velocity.x,-player.linear_velocity.z,
-        curve_delta,cam_mode)
+        velocity.x,-velocity.z,curve_delta,cam_mode)
     # Smooth steering-induced banking to prevent one-frame twitching when
     # lateral velocity flips on mobile. Keep alternate views level.
     var previous_bank: float = float(camera.get_meta("smoothed_bank",0.0))

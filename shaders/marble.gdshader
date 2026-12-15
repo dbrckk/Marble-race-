@@ -46,12 +46,23 @@ void fragment() {
         stripes = 0.3+mod(rival_id,7.0)*0.29;
     }
     vec3 p = normalize(marble_local);
-    float theta = atan(p.z,p.x);
+    // Use whole angular harmonics: fractional winding counts split the
+    // pattern at the atan seam. Blend adjacent harmonics for variation.
+    float radial = length(p.xz);
+    float theta = 0.0;
+    if (radial > 0.0001) {
+        theta = atan(p.z,p.x);
+    }
+    float polar_fade = smoothstep(0.0,0.24,radial);
+    float winding = 3.0 + stripes*1.2;
+    float low_winding = floor(winding);
+    float wave = mix(sin(theta*low_winding+seed),
+        sin(theta*(low_winding+1.0)+seed),fract(winding));
     float swirl = p.y * (10.0 + stripes * 2.0);
-    swirl += sin(theta * (3.0 + stripes*1.2) + seed) * 1.6;
+    swirl += wave * 1.6 * polar_fade;
     swirl += sin(p.x * 16.0 + p.z * 12.0 + seed*4.2) * 0.43;
     float main_phase = swirl*1.85 + seed*3.2;
-    float vein_phase = swirl*3.2 + sin(theta*7.0 + p.y*9.0)*0.55 + seed*2.3;
+    float vein_phase = swirl*3.2 + sin(theta*7.0 + p.y*9.0)*0.55*polar_fade + seed*2.3;
     float layer = smoothstep(-0.18,0.58,sin(main_phase))*0.79;
     float milk = pow(smoothstep(0.38,0.92,sin(vein_phase)),2.1);
     // Unresolved bands converge to their cycle averages instead of flickering.
@@ -71,25 +82,37 @@ void fragment() {
         float aurora = sin(theta*(3.0+mod(skin_signature,4.0))+
             p.y*(10.0+mod(skin_signature,3.0)*4.0)+
             TIME*(0.45+mod(skin_signature,5.0)*0.15)+signature);
-        stardust = pow(max(0.0,aurora),5.0);
+        // The rotating polar highlight converges to an angular mean.
+        stardust = mix(0.169765,pow(max(0.0,aurora),5.0),polar_fade);
         glass = mix(glass,paint_vein,
             stardust*skin_radiance*0.52);
     }
-    float inner_glow = 0.84+0.13*sin(swirl*0.37 + theta*2.0);
+    float inner_glow = 0.84+0.13*sin(swirl*0.37 + theta*2.0)*polar_fade;
     glass *= inner_glow;
-    vec3 grain = p*(68.0+visual_quality*14.0)+seed*7.0;
-    float sparkle = step(0.994,hash_13(floor(grain)));
-    float grain_coverage = 1.0-smoothstep(0.50,1.45,length(fwidth(grain)));
-    glass += sparkle*grain_coverage*paint_vein*0.22;
+    // Economy uses the smooth glass layers without subpixel micrograin.
+    // The branch is uniform for the whole draw, so derivatives stay valid.
+    if (visual_quality >= 0.5) {
+        vec3 grain = p*(68.0+visual_quality*14.0)+seed*7.0;
+        float grain_coverage = 1.0-smoothstep(0.50,1.45,length(fwidth(grain)));
+        if (grain_coverage > 0.0) {
+            float sparkle = step(0.994,hash_13(floor(grain)));
+            glass += sparkle*grain_coverage*paint_vein*0.22;
+        }
+    }
     // Fake optical Fresnel: helps spheres read as glass without expensive transparency.
-    float facing = clamp(dot(normalize(NORMAL),normalize(VIEW)),0.0,1.0);
+    vec3 glass_normal = normalize(NORMAL);
+    vec3 glass_view = normalize(VIEW);
+    float facing = clamp(dot(glass_normal,glass_view),0.0,1.0);
     float fresnel = pow(1.0-facing,3.1);
     vec3 rim_color = mix(vec3(0.65,0.86,1.0),paint_vein,0.40);
     // Two broad photographic softbox reflections as a cheap fake studio environment.
     // Reflection moves naturally as the glass marble rolls (no screen-space reflections).
-    vec3 reflected = reflect(-normalize(VIEW),normalize(NORMAL));
+    vec3 reflected = reflect(-glass_view,glass_normal);
     float softbox_a = pow(max(dot(reflected,normalize(vec3(0.42,0.8,0.36))),0.0),18.0);
-    float softbox_b = pow(max(dot(reflected,normalize(vec3(-0.68,0.23,0.62))),0.0),42.0) * step(0.5,visual_quality);
+    float softbox_b = 0.0;
+    if (visual_quality >= 0.5) {
+        softbox_b = pow(max(dot(reflected,normalize(vec3(-0.68,0.23,0.62))),0.0),42.0);
+    }
     vec3 chrome_luster = vec3(0.98,0.94,0.84)*softbox_a*0.33
                          + vec3(0.78,0.91,1.0)*softbox_b*0.21;
     ALBEDO = clamp(mix(glass,rim_color,fresnel*0.58)+chrome_luster,vec3(0.0),vec3(1.0));
