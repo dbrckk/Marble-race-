@@ -12,6 +12,8 @@ const TRAFFIC_HEIGHT := 1.45
 const TRAFFIC_SAFE_LANE := 3.15
 const GLACIER_PASS_OFFSET := 1.75
 const TRAFFIC_SWITCH_MARGIN := 0.55
+const PASS_REAR_REACH := 9.0
+const PASS_PREDICTION := 0.42
 
 const ZONE_MECHANICS = preload("res://scripts/course_mechanics.gd")
 
@@ -36,6 +38,9 @@ static func swept_lane_gap(target_x: float, start_x: float, end_x: float) -> flo
 
 static func _lane_occupancy(target_x: float, own: RigidBody3D,
     rivals: Array[RigidBody3D], sweep_crossings := false) -> float:
+    if not is_instance_valid(own) or not is_finite(target_x) or (
+            not own.position.is_finite() or not own.linear_velocity.is_finite()):
+        return INF
     var penalty := 0.0
     var origin := own.position
     var own_speed_z := own.linear_velocity.z
@@ -44,17 +49,25 @@ static func _lane_occupancy(target_x: float, own: RigidBody3D,
             other.finished or other.eliminated):
             continue
         var other_at := other.position
+        var other_speed := other.linear_velocity
+        if not other_at.is_finite() or not other_speed.is_finite() or (
+                absf(other_at.y-origin.y) > TRAFFIC_HEIGHT):
+            continue
         var behind := other_at.z-origin.z
         var dz := absf(behind)
-        if dz > 5.5 or absf(other_at.y-origin.y) > TRAFFIC_HEIGHT:
+        var closing_speed := own_speed_z-other_speed.z
+        if dz > 5.5 and (not sweep_crossings or behind <= 0.0 or (
+                behind > PASS_REAR_REACH or closing_speed <= 2.0)):
             continue
-        # A rival changing lanes is dangerous before its current sphere
-        # overlaps the intended corridor. Predict only a short, bounded
-        # window from authoritative velocity; no physics or RNG is added.
-        var other_speed := other.linear_velocity
+        # Keep the established Glacier entry threshold. Committed passes
+        # and side-duel escapes use the same predicted longitudinal gap
+        # as normal overtakes, so a fast rear rival cannot be ignored.
+        if sweep_crossings:
+            dz = swept_lane_gap(0.0,behind,
+                behind-clampf(closing_speed,-20.0,20.0)*PASS_PREDICTION)
         var current_dx: float = absf(other_at.x-target_x)
         var predicted_x: float = other_at.x+clampf(
-            other_speed.x,-5.0,5.0)*0.42
+            other_speed.x,-5.0,5.0)*PASS_PREDICTION
         var future_dx: float = absf(predicted_x-target_x)
         var dx: float = minf(current_dx,future_dx)
         if sweep_crossings:
@@ -66,7 +79,6 @@ static func _lane_occupancy(target_x: float, own: RigidBody3D,
             # A faster racer approaching from behind has right of way.
             # Avoid cutting across their lane even if they are still
             # several metres back. Uses only existing velocity snapshots.
-            var closing_speed := own_speed_z-other_speed.z
             if behind > 0.0 and closing_speed > 2.0:
                 var time_to_contact: float = behind/closing_speed
                 penalty += (1.10-dx)*clampf(
@@ -88,8 +100,8 @@ static func side_duel_safe_lane(own: RigidBody3D,
     rivals: Array[RigidBody3D], preferred_offset: float,
     center_x: float) -> float:
     var preferred: float = clampf(preferred_offset,
-        -TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
-    if not is_instance_valid(own):
+        -TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE) if is_finite(preferred_offset) else 0.0
+    if not is_instance_valid(own) or not is_finite(center_x):
         return preferred
     var origin := own.position
     var own_speed_x := own.linear_velocity.x
@@ -105,7 +117,8 @@ static func side_duel_safe_lane(own: RigidBody3D,
         var other_at := other.position
         if not other_at.is_finite() or not other.linear_velocity.is_finite():
             continue
-        var dz := absf(other_at.z-origin.z)
+        var relative_z := other_at.z-origin.z
+        var dz := absf(relative_z)
         if dz > DUEL_Z_WINDOW or absf(other_at.y-origin.y) > DUEL_Y_WINDOW:
             continue
         var dx: float = other_at.x-origin.x
@@ -132,7 +145,13 @@ static func side_duel_safe_lane(own: RigidBody3D,
             # rival happens to occupy the first slot in the roster.
             var time_to_touch := maxf(0.0,absf(dx)-DUEL_SEPARATION)/maxf(0.45,
                 -relative_x_speed*signf(dx))
-            var urgency := time_to_touch+dz*0.055
+            # Ignore a lateral crossing if longitudinal separation will
+            # already be sufficient at the actual predicted touch time.
+            var contact_z := relative_z+clampf(
+                other.linear_velocity.z-own.linear_velocity.z,-24.0,24.0)*time_to_touch
+            if absf(contact_z) > DUEL_Z_WINDOW:
+                continue
+            var urgency := time_to_touch+absf(contact_z)*0.055
             if urgency < best_urgency-0.0001 or (
                     absf(urgency-best_urgency) <= 0.0001 and other.racer_id < best_id):
                 best_urgency = urgency
@@ -153,7 +172,10 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
     # Compare two physical side corridors before choosing an overtaking line.
     # Do not apply any impulses or manipulate positions/finishing times here.
     var preferred: float = clampf(preferred_offset,
-        -TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
+        -TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE) if is_finite(preferred_offset) else 0.0
+    if not is_instance_valid(own) or not is_finite(center_x) or (
+            not own.position.is_finite() or not own.linear_velocity.is_finite()):
+        return preferred
     var desired_x: float = center_x+preferred
     var leader: RigidBody3D = null
     var nearest_gap := INF
@@ -164,6 +186,8 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
             other.finished or other.eliminated):
             continue
         var other_at := other.position
+        if not other_at.is_finite() or not other.linear_velocity.is_finite():
+            continue
         var ahead := origin.z-other_at.z
         if ahead < 0.65 or ahead > TRAFFIC_AHEAD:
             continue
@@ -181,7 +205,8 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
         var speed_gain: float = other.linear_velocity.z-own_speed_z
         if speed_gain < 0.4 and ahead > 2.5:
             continue
-        if ahead < nearest_gap:
+        if ahead < nearest_gap-0.001 or (
+                absf(ahead-nearest_gap) <= 0.001 and is_instance_valid(leader) and other.racer_id < leader.racer_id):
             leader = other
             nearest_gap = ahead
     if leader == null:
@@ -202,20 +227,28 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
         if other == own or not is_instance_valid(other) or (
             other.finished or other.eliminated):
             continue
-        var dz: float = absf(other.position.z-own.position.z)
-        if dz > 5.5 or absf(other.position.y-own.position.y) > TRAFFIC_HEIGHT:
+        var other_at := other.position
+        var other_velocity := other.linear_velocity
+        if not other_at.is_finite() or not other_velocity.is_finite() or (
+                absf(other_at.y-origin.y) > TRAFFIC_HEIGHT):
             continue
-        var future_x: float = other.position.x+clampf(
-            other.linear_velocity.x,-5.0,5.0)*0.42
-        var proximity: float = 1.0-clampf(dz/5.5,0.0,1.0)
-        var behind: float = other.position.z-own.position.z
-        var closing_speed: float = own.linear_velocity.z-other.linear_velocity.z
+        var behind: float = other_at.z-origin.z
+        var dz := absf(behind)
+        var closing_speed := own_speed_z-other_velocity.z
+        # A fast rear rival outside the old 5.5m scan can still reach
+        # the passing line before its next cached steering decision.
+        if dz > 5.5 and (behind <= 0.0 or behind > PASS_REAR_REACH or closing_speed <= 2.0):
+            continue
+        var future_x: float = other_at.x+clampf(other_velocity.x,-5.0,5.0)*PASS_PREDICTION
+        var future_z := behind-clampf(closing_speed,-20.0,20.0)*PASS_PREDICTION
+        var gap := swept_lane_gap(0.0,behind,future_z)
+        var proximity: float = 1.0-clampf(gap/5.5,0.0,1.0)
         var rear_risk: float = 0.0
         if behind > 0.0 and closing_speed > 2.0:
             rear_risk = clampf((1.5-behind/closing_speed)/1.5,
                 0.0,1.0)*4.5
-        var dx_left: float = swept_lane_gap(left_x,other.position.x,future_x)
-        var dx_right: float = swept_lane_gap(right_x,other.position.x,future_x)
+        var dx_left: float = swept_lane_gap(left_x,other_at.x,future_x)
+        var dx_right: float = swept_lane_gap(right_x,other_at.x,future_x)
         if dx_left < 1.10:
             lane_penalties.x += (1.10-dx_left)*(
                 2.4*proximity+rear_risk)
@@ -230,7 +263,9 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
     # meaningfully safer. This hysteresis avoids oscillating left/right on
     # successive traffic scans while the same leader remains ahead.
     var previous: float = clampf(previous_offset,
-        -TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
+        -TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE) if is_finite(previous_offset) else preferred
+    # Do not let passing hysteresis retain a corridor with a clearly
+    # imminent occupant when the opposite lane is genuinely safer.
     if absf(previous-left) < 0.95 and (
         left_cost <= right_cost+TRAFFIC_SWITCH_MARGIN):
         return left
