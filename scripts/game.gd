@@ -2622,7 +2622,7 @@ func _update_marble_detail(delta: float) -> void:
         marble.update_render_detail(diameter_scale/maxf(depth,0.01),keep_detail)
 
 func _update_camera(delta: float, force := false) -> void:
-    if not is_instance_valid(camera):
+    if not is_instance_valid(camera) or not is_finite(delta) or delta < 0.0:
         return
     if race_state == "MENU" or not is_instance_valid(player):
         camera_shake = 0.0
@@ -2630,6 +2630,9 @@ func _update_camera(delta: float, force := false) -> void:
         camera.set_meta("previous_jitter",Vector3.ZERO)
         camera.set_meta("smoothed_bank",0.0)
         camera.set_meta("smoothed_fov",64.0)
+        camera.set_meta("lens_speed",NAN)
+        camera.set_meta("speed_lens",0.0)
+        camera.fov = 64.0
         _position_intro_camera(force)
         _update_roof_visibility()
         return
@@ -2639,7 +2642,8 @@ func _update_camera(delta: float, force := false) -> void:
     if not player.global_position.is_finite() or (
         not player.linear_velocity.is_finite()):
         camera_shake = 0.0
-        camera.set_meta("previous_jitter",Vector3.ZERO)
+        camera.set_meta("lens_speed",NAN)
+        camera.set_meta("speed_lens",0.0)
         return
     # Use the centerline ahead so the racer can see approaching turns.
     # Pure math; multiplayer does not need camera replication.
@@ -2706,6 +2710,24 @@ func _update_camera(delta: float, force := false) -> void:
     var desired: Vector3 = pose["position"]
     var focus: Vector3 = pose["focus"]
     var target_fov: float = pose["fov"]
+    # Measured motion, not boost input, drives this bounded optical accent.
+    var forward_speed := maxf(0.0,-velocity.z)
+    var previous_speed: float = float(camera.get_meta("lens_speed",NAN))
+    var previous_lens: float = float(camera.get_meta("speed_lens",0.0))
+    if not is_finite(previous_lens):
+        previous_lens = 0.0
+    var lens_target := 0.0
+    var live_chase: bool = cam_mode == 0 and race_state == "RACING" and not player.finished and not player.eliminated
+    if live_chase and not force and absf(racer_z-camera_previous_racer_z) <= 1.5+30.0*minf(delta,0.12):
+        var draft: float = slipstream.strength if slipstream != null and not net.is_active() else 0.0
+        lens_target = RaceFeedback.speed_lens_target(forward_speed,previous_speed,delta,
+            draft,float(pose["pace"]),float(pose["risk"]),airborne_weight)
+    var lens := lerpf(previous_lens,lens_target,
+        RaceFeedback.smooth_factor(delta,14.0 if lens_target > previous_lens else 5.0)) if (
+            live_chase and not force) else 0.0
+    camera.set_meta("lens_speed",forward_speed if live_chase else NAN)
+    camera.set_meta("speed_lens",lens)
+    target_fov = minf(RaceFeedback.FOV_MAX,target_fov+lens)
     if cam_mode == 0 and race_state == "RACING" and not player.finished and (
             not player.eliminated and is_instance_valid(race_items)):
         target_fov = minf(RaceFeedback.FOV_MAX,target_fov+RaceFeedback.pickup_lens_surge(
@@ -2773,6 +2795,10 @@ func _update_camera(delta: float, force := false) -> void:
     var snap_camera: bool = force or not base.is_finite() or (
         base.distance_squared_to(desired) > 36.0*36.0)
     camera.global_position = desired if snap_camera else base.lerp(desired,step)
+    # Damping between two safe endpoints is not necessarily safe over a
+    # convex crest. Clamp the integrated view, not only its desired pose.
+    camera.global_position = RaceFeedback.terrain_safe_camera(
+        camera.global_position,height_at(camera.global_position.z))
     var focus_step: float = RaceFeedback.smooth_factor(delta,7.0)
     var shifted_focus: Vector3 = camera_lookahead+forward_step
     var snap_focus: bool = snap_camera or not shifted_focus.is_finite() or (
@@ -2780,11 +2806,15 @@ func _update_camera(delta: float, force := false) -> void:
     camera_lookahead = focus if snap_focus else shifted_focus.lerp(
 
         focus,focus_step)
+    camera_lookahead = RaceFeedback.terrain_safe_focus(
+        camera_lookahead,height_at(camera_lookahead.z))
     # A recovery teleport is not a collision. Drop any residual shake so
     # the newly snapped camera does not jump on the very next rendered frame.
     if snap_camera:
         camera_shake = 0.0
         camera_impact_axis = Vector3.ZERO
+        camera.set_meta("speed_lens",0.0)
+        target_fov = maxf(RaceFeedback.FOV_MIN,target_fov-lens)
     camera_shake *= exp(-clampf(delta,0.0,0.12)*9.5)
     var oscillation := Vector3(sin(world_time*52.0),cos(world_time*47.0),0.0)*0.45
     var recoil := camera_impact_axis*0.70
@@ -2813,7 +2843,7 @@ func _update_camera(delta: float, force := false) -> void:
         previous_bank = 0.0
     var bank: float = lerpf(previous_bank,target_bank,
         RaceFeedback.smooth_factor(delta,9.0))
-    if force or not is_finite(bank):
+    if force or snap_camera or cam_mode != 0 or not is_finite(bank):
         bank = target_bank
     camera.set_meta("smoothed_bank",bank)
     camera.rotate_object_local(Vector3.FORWARD,bank)
@@ -2823,7 +2853,7 @@ func _update_camera(delta: float, force := false) -> void:
     if not is_finite(previous_fov):
         previous_fov = 64.0
     var fov_rate: float = 8.5 if target_fov > previous_fov else 3.8
-    var smoothed_fov: float = target_fov if force else lerpf(
+    var smoothed_fov: float = target_fov if snap_camera else lerpf(
         previous_fov,target_fov,RaceFeedback.smooth_factor(delta,fov_rate))
     camera.fov = clampf(smoothed_fov,63.0,78.0)
     camera.set_meta("smoothed_fov",camera.fov)
