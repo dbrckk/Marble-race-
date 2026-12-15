@@ -442,7 +442,7 @@ func _process(_delta: float) -> void:
         var intensity: float = vent_charge(i,t)
         var active: bool = t >= 0.0 and vent_active(i,t)
         var rim_material := vent_rims[i].material_override as StandardMaterial3D
-        var rim_tint := Color("#ff7549").lerp(Color("#ffd28a"),0.25+0.15*sin(t*9.0+i)) if active else (
+        var rim_tint := Color("#ff7549") if active else (
             Color("#46545c").lerp(Color("#ffd278"),intensity))
         if rim_material.albedo_color != rim_tint:
             rim_material.albedo_color = rim_tint
