@@ -2125,7 +2125,9 @@ func _camera_bump(body: Node) -> void:
             audio._on_marble_collision(body)
     if is_instance_valid(arcade_bumpers):
         arcade_bumpers.notify_contact(body,intensity)
-    if intensity < 0.17 or feedback_cooldown > 0.0:
+    # Do not let remote correction or tiny repeated contacts create
+    # excessive haptics-like camera motion on mobile.
+    if not is_finite(intensity) or intensity < 0.17 or feedback_cooldown > 0.0:
         return
     # Medium/high Android quality only. Reuse the same nine particles for
     # every qualifying contact; the existing cooldown bounds burst frequency.
@@ -2153,14 +2155,25 @@ func _camera_bump(body: Node) -> void:
             impact_sparks.color = Color("#ffb565")
         else:
             impact_sparks.color = TRACK_COLORS[selected_track]
-        impact_sparks.initial_velocity_min = lerpf(0.8,1.8,intensity)
-        impact_sparks.initial_velocity_max = lerpf(2.0,4.0,intensity)
-        impact_sparks.lifetime = lerpf(0.17,0.27,intensity)
+        # Distinguish a glancing tap from a hard hit without new emitters,
+        # materials or draw calls. A narrow, faster directional burst
+        # makes mechanisms feel heavier than rolling floor contacts.
+        var hard_contact: float = smoothstep(0.28,0.88,intensity)
+        if contact_kind == "mechanism":
+            impact_sparks.spread = lerpf(65.0,38.0,hard_contact)
+        elif contact_kind == "glass":
+            impact_sparks.spread = lerpf(75.0,105.0,hard_contact)
+        impact_sparks.initial_velocity_min = lerpf(0.8,2.1,intensity)
+        impact_sparks.initial_velocity_max = lerpf(2.0,5.2,intensity)
+        impact_sparks.lifetime = lerpf(0.14,0.29,intensity)
         impact_sparks.restart()
     camera_impact_axis = Vector3.ZERO
     if body is Node3D and body.is_inside_tree() and player.is_inside_tree():
         camera_impact_axis = RaceFeedback.impact_axis(player.global_position-body.global_position)
-    camera_shake = minf(0.14,camera_shake+RaceFeedback.shake_strength(intensity))
+    # Mechanism collisions get a short, controlled recoil. Light surface
+    # landings remain subtle, and the camera never exceeds its shake cap.
+    var impact_weight := 1.12 if RaceFeedback.collision_kind(body) == "mechanism" else 1.0
+    camera_shake = minf(0.14,camera_shake+RaceFeedback.shake_strength(intensity)*impact_weight)
     if not ice_impact:
         obstacle_notice = 0.46 if intensity > 0.45 else 0.22
     feedback_cooldown = RaceFeedback.feedback_interval(intensity)
