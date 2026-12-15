@@ -38,14 +38,19 @@ static func build(effect: int, tint: Color) -> ArrayMesh:
     for side in [-1.0,1.0]:
         _band(mesh,shell,side*0.19,rim,side*0.29,tint.darkened(0.43),tint.darkened(0.63))
         _band(mesh,rim,side*0.29,lens,side*0.32,tint.lightened(0.32),tint.darkened(0.22))
-        _panel(mesh,lens,side*0.32,tint.darkened(0.09),true)
+        # A beveled inner lens with a narrow polished edge and radial
+        # jewel facets. All triangles stay in the original cached surface.
+        var face := _scaled(lens,0.87)
+        _band(mesh,lens,side*0.32,face,side*0.345,
+            tint.lightened(0.58),tint.darkened(0.27))
+        _panel(mesh,face,side*0.345,tint.darkened(0.09),true)
         var mark := glyph(effect)
         var width: float = [0.24,0.27,0.38,0.33,0.35,0.36][effect]
         for i in mark.size():
             mark[i] *= Vector2(width,0.32)
             if side < 0.0:
                 mark[i].x = -mark[i].x
-        _panel(mesh,mark,side*0.333,DARK,false)
+        _panel(mesh,mark,side*0.356,DARK,false)
     var result := mesh.commit()
     cached_meshes[key] = result
     return result
@@ -74,7 +79,7 @@ static func _band(mesh: SurfaceTool, from: PackedVector2Array, a: float,
 static func _panel(mesh: SurfaceTool, points: PackedVector2Array, depth: float, tint: Color, faceted: bool) -> void:
     if faceted:
         for i in points.size():
-            var color := tint.lerp(Color.WHITE,0.09*float(i%4)).darkened(0.10*float(i%2))
+            var color := tint.lerp(Color.WHITE,0.12*float(i%4)).darkened(0.14*float(i%2))
             _triangle(mesh,Vector3(0,0,depth),_vertex(points[i],depth),
                 _vertex(points[(i+1)%points.size()],depth),color)
         return
