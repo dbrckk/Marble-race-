@@ -40,9 +40,11 @@ func _ready() -> void:
     visible = false
 
 func storage_key(track: int, variation: int, perk: String) -> String:
-    return "track_%d_variation_%d_perk_%s" % [
+    var base := "track_%d_variation_%d_perk_%s" % [
         clampi(track,0,2),clampi(variation,0,2),perk.sha256_text().substr(0,10)
     ]
+    # Retain old recordings on disk without replaying through new posts.
+    return base+"_late_sector_v2" if variation in [1,2] else base
 
 func begin(track: int, variation: int, perk: String, enabled: bool) -> void:
     recording.clear()
@@ -54,10 +56,6 @@ func begin(track: int, variation: int, perk: String, enabled: bool) -> void:
     race_enabled = enabled
     visible = false
     key = storage_key(track,variation,perk)
-    # The revised solo layouts have different physical trajectories.
-    # Preserve old recordings on disk, but never replay through new posts.
-    if enabled and variation in [1,2]:
-        key += "_late_sector_v2"
     if not enabled:
         return
     var cfg := ConfigFile.new()
