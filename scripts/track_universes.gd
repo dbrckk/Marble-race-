@@ -26,6 +26,7 @@ var distant_positions: Array[Vector3] = []
 var near_positions: Array[Vector3] = []
 var glow_positions: Array[Vector3] = []
 var visual_quality := 1
+static var _skyline_meshes: Dictionary = {}
 
 static func apply_atmosphere(env: Environment, sun: DirectionalLight3D, track: int) -> void:
     if not is_instance_valid(env):
@@ -204,10 +205,12 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
         near_transforms)
     near_forms.material_override = prop_material
     for index in range(near_transforms.size()):
-        var variation_tint: float = 0.86+0.14*(0.5+0.5*sin(
-            float(index)*2.39996+float(theme)*1.31))
-        near_forms.multimesh.set_instance_color(index,Color(
-            variation_tint,variation_tint,variation_tint,1.0))
+        var variation_tint: float = 0.5+0.5*sin(
+            float(index)*2.39996+float(theme)*1.31)
+        var shade: Color = [Color("#bfd4b5"),Color("#c1def2"),
+            Color("#e2c0a7")][theme]
+        near_forms.multimesh.set_instance_color(index,
+            shade.lerp(Color.WHITE,variation_tint))
 
     var accent := BoxMesh.new()
     accent.size = Vector3.ONE
@@ -235,25 +238,107 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
     accent_lights = _batch("BiomeAccentGlints_36",accent,glow_transforms)
     accent_lights.material_override = glass
 
+# Profiles are in the original normalized landmark envelope: radius <= 1,
+# height -0.5..0.5. Build each biome once, with flat facets and vertex paint.
+# The resulting ArrayMesh has one surface and replaces the old cylinder
+# inside the same MultiMesh, preserving the existing eight world batches.
+static func _skyline_triangle(surface: SurfaceTool, a: Vector3, b: Vector3,
+        c: Vector3, paint: Color) -> void:
+    var normal := (c-a).cross(b-a)
+    if normal.length_squared() < 0.00000001:
+        return
+    normal = normal.normalized()
+    for vertex in [a,b,c]:
+        surface.set_color(paint)
+        surface.set_normal(normal)
+        surface.add_vertex(vertex)
+
+static func _skyline_point(profile: Vector2, angle: float, offset: Vector3,
+        lean: Vector2) -> Vector3:
+    return offset+Vector3(cos(angle)*profile.x+lean.x*profile.y,
+        profile.y,sin(angle)*profile.x+lean.y*profile.y)
+
+static func _skyline_profile(surface: SurfaceTool, rings: PackedVector2Array,
+        colors: PackedColorArray, sides: int, offset := Vector3.ZERO,
+        lean := Vector2.ZERO, rotation := 0.0) -> void:
+    for band in range(rings.size()-1):
+        for side in range(sides):
+            var angle := rotation+TAU*float(side)/float(sides)
+            var next_angle := rotation+TAU*float(side+1)/float(sides)
+            var a := _skyline_point(rings[band],angle,offset,lean)
+            var b := _skyline_point(rings[band],next_angle,offset,lean)
+            var c := _skyline_point(rings[band+1],next_angle,offset,lean)
+            var d := _skyline_point(rings[band+1],angle,offset,lean)
+            var shade := 0.88+0.12*(0.5+0.5*cos(angle+0.6))
+            var color := colors[band]
+            var paint := Color(color.r*shade,color.g*shade,color.b*shade)
+            _skyline_triangle(surface,a,b,c,paint)
+            _skyline_triangle(surface,a,c,d,paint)
+
+static func skyline_mesh(theme: int) -> ArrayMesh:
+    if _skyline_meshes.has(theme):
+        return _skyline_meshes[theme]
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    match theme:
+        0:
+            # Carved timber trunk with three overlapping evergreen tiers.
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-0.5),Vector2(0.20,-0.5),Vector2(0.13,0.10),
+                Vector2(0,0.10)]),PackedColorArray([
+                Color("#5e422c"),Color("#8c6844"),Color("#6c4e35")]),7)
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-0.24),Vector2(0.88,-0.24),Vector2(0.12,0.14),
+                Vector2(0.68,0.04),Vector2(0.08,0.36),
+                Vector2(0.43,0.25),Vector2(0,0.5)]),PackedColorArray([
+                Color("#294b39"),Color("#497b53"),Color("#31593e"),
+                Color("#61956a"),Color("#3a6c49"),Color("#90bd83")]),7)
+        1:
+            # Large faceted crystal and two asymmetric satellite shards.
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-0.5),Vector2(0.43,-0.5),Vector2(0.52,0.10),
+                Vector2(0.31,0.36),Vector2(0,0.5)]),PackedColorArray([
+                Color("#396e8a"),Color("#639fbd"),Color("#b1e6f4"),
+                Color("#e2f9fa")]),5,Vector3.ZERO,Vector2(0.10,0.02),0.2)
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-0.5),Vector2(0.30,-0.5),Vector2(0.29,-0.04),
+                Vector2(0,0.21)]),PackedColorArray([
+                Color("#396c91"),Color("#7ab9d4"),Color("#b5f1fb")]),5,
+                Vector3(-0.49,0,0.06),Vector2(-0.16,0.05),0.7)
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-0.5),Vector2(0.27,-0.5),Vector2(0.29,-0.15),
+                Vector2(0,0.13)]),PackedColorArray([
+                Color("#315b82"),Color("#549ab5"),Color("#a9e9f4")]),5,
+                Vector3(0.48,0,-0.18),Vector2(0.12,-0.10),0.4)
+        _:
+            # Riveted foundry chimney silhouette: heavy plinth, taper,
+            # copper hot collar, dark rim and a recessed black vent mouth.
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-0.5),Vector2(0.81,-0.5),Vector2(0.81,-0.37),
+                Vector2(0.60,-0.30),Vector2(0.48,0.14),
+                Vector2(0.60,0.17),Vector2(0.60,0.23),
+                Vector2(0.47,0.26),Vector2(0.47,0.39),
+                Vector2(0.65,0.40),Vector2(0.65,0.5),
+                Vector2(0.45,0.5),Vector2(0.39,0.39),Vector2(0,0.39)]),
+                PackedColorArray([
+                Color("#242d35"),Color("#424952"),Color("#69717a"),
+                Color("#414a53"),Color("#9a5c3d"),Color("#f4a35a"),
+                Color("#8d543c"),Color("#505a63"),Color("#a37857"),
+                Color("#626970"),Color("#32363d"),Color("#272a30"),
+                Color("#1b2025")]),8)
+    var mesh := surface.commit()
+    _skyline_meshes[theme] = mesh
+    return mesh
+
 func _signature_landmarks(theme: int, stage: Node3D) -> void:
-    # Twelve distinctive skyline anchors per biome. The same simple mesh
-    # is GPU-instanced and entirely noncolliding: no additional physics,
-    # shadow maps, animated nodes, or mobile draw calls per landmark.
-    # Far enough from the shortcut for unimpeded aerial landings.
-    var mesh := CylinderMesh.new()
-    mesh.radial_segments = [7,5,8][theme]
-    mesh.top_radius = [0.05,0.0,0.55][theme]
-    mesh.bottom_radius = [0.90,1.0,0.82][theme]
-    mesh.height = 1.0
+    # Same instance count, placement and quality gates; richer geometry.
+    var mesh := skyline_mesh(theme)
     var material := StandardMaterial3D.new()
-    material.albedo_color = [
-        Color("#729c74"),Color("#a9e9f4"),Color("#a25b48")][theme]
-    material.roughness = [0.82,0.20,0.51][theme]
-    material.metallic = [0.0,0.16,0.64][theme]
-    material.emission_enabled = theme == 2
-    if theme == 2:
-        material.emission = Color("#f18a49")
-        material.emission_energy_multiplier = 0.30
+    material.albedo_color = Color.WHITE
+    material.vertex_color_use_as_albedo = true
+    material.vertex_color_is_srgb = true
+    material.roughness = [0.83,0.38,0.58][theme]
+    material.metallic = [0.0,0.12,0.43][theme]
     var instances: Array[Transform3D] = []
     var variation: int = posmod(int(stage.built_variation),3)
     for station in RIDGE_STATIONS:
