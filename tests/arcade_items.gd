@@ -25,6 +25,11 @@ func _run() -> void:
         game.start_race("Grip Tape")
         game.race_items.reset_round()
         var pickup: Node3D = game.race_items.items[0]
+        var authored_center: Vector3 = pickup.global_position
+        var shell := pickup.get_node("EffectCrystal") as MeshInstance3D
+        game.race_items._animate_pickup(pickup,0,0.5)
+        assert(pickup.global_position.is_equal_approx(authored_center) and absf(shell.position.y) > 0.05,
+            "The moving jewel must not move its physical collection sphere")
         var ai: RigidBody3D = game.racers[0]
         var human: RigidBody3D = game.player
         ai.global_position = pickup.global_position
@@ -107,6 +112,9 @@ func _run() -> void:
         assert(game.race_items.used.size() == 1,"Dedicated server must apply human pickup")
         assert(game.race_items.items[1].visible,
             "Online items remain claimable independently by other human peers")
+        var online_center: Vector3 = game.race_items.placement_at(1,track,game.built_variation,false)
+        assert(game.race_items.items[1].position.is_equal_approx(online_center),
+            "Server pickup center must remain at the shared authored coordinates")
         # Two authenticated humans can overlap the same shared collectible
         # on one tick; neither should lose its independently owned claim.
         game.race_items.reset_round()

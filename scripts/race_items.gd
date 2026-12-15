@@ -131,6 +131,8 @@ func nearest_available(at: Vector3, racer_id: int, max_distance: float = 28.0,
     # A collected client pickup stays hidden until reset.
     # A racer committed to the exterior bridge cannot reach main-road items
     # before the physical merge. Suppress misleading impossible pickup cues.
+    var best: Dictionary = {}
+    var nearest := max_distance
     var on_outer_bridge: bool = is_instance_valid(game.shortcut_route) and (
         str(game.shortcut_route.shortcut_hint(at,continuing_merge).get("mode","")) == "merge")
     for i in range(items.size()):
@@ -142,17 +144,21 @@ func nearest_available(at: Vector3, racer_id: int, max_distance: float = 28.0,
             pickup.position.z >= game.shortcut_route.EXIT_Z):
             continue
         var distance: float = at.z-pickup.position.z
-        if distance < 0.0 or distance > max_distance:
+        if not is_finite(distance) or distance < 0.0 or distance > nearest:
+            continue
+        if not best.is_empty() and is_equal_approx(distance,nearest):
             continue
         var side := "LEFT" if pickup.position.x < game.track_center_at(pickup.position.z) else "RIGHT"
-        return {"index":i, "distance":distance, "side":side,
+        nearest = distance
+        best = {"index":i, "distance":distance, "side":side,
             "kind":ITEM_KINDS[current_effect(i)],
             "label":ITEM_NAMES[current_effect(i)]}
-    return {}
+    return best
 
 func pickup_marker_ahead(at: Vector3, velocity: Vector3, continuing_merge: bool) -> int:
     var forward := -velocity.z
-    if forward < 5.0 or not velocity.is_finite() or not at.is_finite() or game.airtime.airborne:
+    if forward < 5.0 or not velocity.is_finite() or not at.is_finite() or (
+            not is_instance_valid(game.player) or not is_instance_valid(game.airtime) or game.airtime.airborne):
         return -1
     var hint := nearest_available(at,game.player.racer_id,PACK_MARK_REACH,continuing_merge)
     var index := int(hint.get("index",-1))
@@ -180,15 +186,15 @@ func setup(owner: Node3D, track: int, variation: int) -> void:
     for i in range(ITEM_Z.size()):
         var pickup := Node3D.new()
         pickup.name = "RarePickup_%02d" % i
-        var effect_index := effect_at(i,track,variation,
-            not is_instance_valid(game.net) or game.net.role == "offline")
+        var solo: bool = not is_instance_valid(game.net) or game.net.role == "offline"
+        var effect_index := effect_at(i,track,variation,solo)
         var shell := MeshInstance3D.new()
         shell.name = "EffectCrystal"
         shell.mesh = RARE_ART.build(effect_index,COLORS[effect_index])
         shell.material_override = finish
         shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         pickup.add_child(shell)
-        pickup.position = placement_at(i,track,variation)
+        pickup.position = placement_at(i,track,variation,solo)
         # Readable identity from the approach, without changing hitbox size.
         # One billboard per rare collectible; no extra lights or shadows.
         var title := Label3D.new()
@@ -347,8 +353,13 @@ func _update_activation() -> void:
     var drift := Vector3.ZERO
     var extent := Vector3.ONE
     var follows_player := activation_kind in ["turbo","stabilizer","slingshot"]
+    var heading := 0.0
     if follows_player and is_instance_valid(game.player) and game.player.global_position.is_finite():
         anchor = game.player.global_position
+        var velocity: Vector3 = game.net.local_replica_velocity() if game.net.is_client() else game.player.linear_velocity
+        if velocity.is_finite() and Vector2(velocity.x,velocity.z).length_squared() > 4.0:
+            # The speed glyph points toward travel, never the rotating glass.
+            heading = atan2(-velocity.x,-velocity.z)
     match activation_kind:
         "turbo":
             drift.y = 0.03
@@ -363,8 +374,8 @@ func _update_activation() -> void:
         "stabilizer":
             drift.y = 0.17
             extent.x = lerpf(1.55,0.81,progress)
-    activation_mesh.global_position = anchor+drift
-    activation_mesh.scale = extent
+    activation_mesh.global_transform = Transform3D(
+        Basis(Vector3.UP,heading).scaled_local(extent),anchor+drift)
     var tint: Color = COLORS[ITEM_KINDS.find(activation_kind)].lightened(0.22)
     tint.a = 0.94*(1.0-smoothstep(0.36,1.0,progress)) if follows_player else (
         0.94*pow(1.0-progress,1.6))
@@ -418,8 +429,10 @@ func clear_activation() -> void:
     pulse_hit_mask = 0
     activation_remaining = 0.0
     activation_kind = ""
-    pulse_ring.hide()
-    activation_mesh.hide()
+    if is_instance_valid(pulse_ring):
+        pulse_ring.hide()
+    if is_instance_valid(activation_mesh):
+        activation_mesh.hide()
 
 static func pulse_impulse(offset: Vector3) -> Vector3:
     # Zero means no hit; also makes distance falloff deterministic enough
@@ -455,6 +468,9 @@ func reset_round() -> void:
             not game.net.is_active())
         _refresh_pickup_identity(i)
         item.rotation.y = 0.0
+        var shell := item.get_node("EffectCrystal") as MeshInstance3D
+        shell.position = Vector3.ZERO
+        shell.rotation = Vector3.ZERO
         item.visible = true
 
 func _is_human(marble: RigidBody3D, net: Node) -> bool:
@@ -465,8 +481,12 @@ func _is_human(marble: RigidBody3D, net: Node) -> bool:
 func _animate_pickup(pickup: Node3D, index: int, seconds: float) -> void:
     if not is_finite(seconds):
         return
-    pickup.rotation.y = sin(seconds*1.65+index)*0.52
-    pickup.position.y = game.height_at(pickup.position.z)+1.05+sin(seconds*2.5+index)*0.16
+    # The physical collection sphere is fixed at the authored position.
+    # Only the existing crystal mesh floats and turns; HUD, map and
+    # authority use the same center, independent of clock or frame rate.
+    var shell := pickup.get_node("EffectCrystal") as MeshInstance3D
+    shell.rotation.y = sin(seconds*1.65+index)*0.52
+    shell.position.y = sin(seconds*2.5+index)*0.16
 
 func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
     if net.role == "client" or not is_finite(delta) or delta <= 0.0:
@@ -493,8 +513,8 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
         var previous: Vector3 = collector_previous.get(id,at)
         # Only bridge consecutive, physically plausible samples. A respawn,
         # network discontinuity or long frame must not collect items en route.
-        var max_step := maxf(0.35,marble.linear_velocity.length()*delta*1.8)
-        if delta > 0.10 or marble.freeze or previous.distance_to(at) > max_step:
+        var max_step := maxf(0.35,minf(marble.linear_velocity.length(),80.0)*delta*1.8)
+        if not previous.is_finite() or delta > 0.10 or marble.freeze or previous.distance_to(at) > max_step:
             previous = at
         collector_segments[id] = previous
         collector_next[id] = at
