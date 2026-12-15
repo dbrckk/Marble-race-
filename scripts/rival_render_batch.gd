@@ -8,6 +8,7 @@ const CULL_MARGIN := Racer.RADIUS+0.02
 
 var pools: Array[MultiMesh] = []
 var material: ShaderMaterial
+var distant_material: ShaderMaterial
 var slot_ids := PackedInt32Array()
 var quality := -1
 
@@ -15,6 +16,8 @@ func _ready() -> void:
     material = ShaderMaterial.new()
     material.shader = Racer.SHADER
     material.set_shader_parameter("instanced_rivals",true)
+    distant_material = material.duplicate() as ShaderMaterial
+    distant_material.set_shader_parameter("visual_quality",0.0)
     slot_ids.resize(CAPACITY*2)
     slot_ids.fill(-1)
     for i in 2:
@@ -27,7 +30,7 @@ func _ready() -> void:
         var batch := MultiMeshInstance3D.new()
         batch.name = "NearbyGlass" if i == 0 else "DistantGlass"
         batch.multimesh = pool
-        batch.material_override = material
+        batch.material_override = material if i == 0 else distant_material
         batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         add_child(batch)
         pools.append(pool)
@@ -55,13 +58,15 @@ func refresh(racers: Array[RigidBody3D], camera: Camera3D) -> void:
         if not is_instance_valid(body) or not body.is_visible_in_tree():
             continue
         var rival := body as Racer
-        if rival.is_player:
+        if rival == null or rival.is_player:
             continue
         var pose := rival.transform
-        if not _sphere_in_view(frustum,rival.global_position):
+        if not pose.is_finite() or not rival.global_position.is_finite() or not _sphere_in_view(frustum,rival.global_position):
             continue
         var lod := int(quality == 1 and rival.using_distant_mesh)
         var slot := counts[lod]
+        if slot >= CAPACITY:
+            continue
         var pool := pools[lod]
         pool.set_instance_transform(slot,pose)
         var cached := lod*CAPACITY+slot
