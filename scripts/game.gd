@@ -95,6 +95,14 @@ var audio: Node3D
 var camera: Camera3D
 var board: Node3D
 var moving_obstacles: Array[Node3D] = []
+var late_vane: AnimatableBody3D
+var late_vane_samples: Dictionary = {}
+var late_vane_clean: Dictionary = {}
+var late_vane_awarded: Dictionary = {}
+const VANE_SAFE_RADIUS := 1.0
+const VANE_SKILL_RADIUS := 1.42
+const VANE_SKILL_SPEED := 8.0
+const VANE_SKILL_BOOST := 0.65
 var opening_obstacle_art: MeshInstance3D
 var final_obstacle_art: MeshInstance3D
 var first_obstacle_entry_z := INF
@@ -1141,11 +1149,14 @@ func _make_course() -> void:
         selected_track == 1) else NAN
     forge_first_piston_z = RaceDirector.event_z_for(2,built_variation,0) if selected_track == 2 else NAN
     board.set_meta("solo_course_clearance",_uses_solo_course_clearance(built_variation))
+    board.set_meta("solo_late_variants",_uses_solo_late_variants(built_variation))
     var last_bank: int = CourseSculptures.BANK_SECTIONS.back()
     final_straight_z = CourseSculptures.bank_z(last_bank,built_variation)-(
         CourseSculptures.BANK_HALF_LENGTH+Racer.RADIUS)
     add_child(board)
     moving_obstacles.clear()
+    late_vane = null
+    _reset_vane_skill()
     # A freshly assembled course must not inherit the previous race's
     # hammer phase. Finishing faster on another track changes no start phase.
     kinetic_time = 0.0
@@ -1321,6 +1332,17 @@ func _uses_solo_course_clearance(layout: int) -> bool:
     return (selected_track == 2 or layout == (0 if selected_track == 1 else 2)) and (
         net != null and not net.is_active())
 
+# Preserve the original online/deployed-server layout and the first solo
+# variant. The late-sector remix is isolated from entry, bridge and finish.
+func _uses_solo_late_variants(layout: int) -> bool:
+    # Forge layout 2 has a sensitive final pack exit. Retain its proven
+    # original geometry until a full 30-racer balance pass can confirm a remix.
+    return layout > 0 and not (selected_track == 2 and layout == 1) and (
+        net != null and not net.is_active() and net.role == "offline")
+
+func _late_variant(section: int) -> bool:
+    return section == 13 and bool(board.get_meta("solo_late_variants",false))
+
 func _terrain_ramp(parent: Node3D, center_z: float, section: int) -> void:
     # Short, low physical crests alter suspension/rolling lines without
     # closing the entire lane or trapping the 30-marble pack.
@@ -1428,11 +1450,18 @@ func _pegs(parent: Node3D, center_z: float, n: int) -> void:
             shift += (float(race_variation)-1.0)*0.19*(1.0 if row%2==0 else -1.0)
             var x = (c - 2) * 2.20 + (0.56 if row % 2 == 1 else 0.0) + shift
             var peg_z: float = z
+            if _late_variant(n):
+                # Alternating row offsets form a weaving pinball corridor.
+                # All five posts keep their radius and intra-row spacing.
+                x += 0.38*(1.0 if (row+built_variation)%2 == 0 else -1.0)
             if selected_track == 0 and n == ShortcutRoute.EXIT_SECTION and row == 2 and c == 4:
                 x = 3.55
                 peg_z += 0.70
             var tint = BARRIER_COLORS[(n + c + row) % BARRIER_COLORS.size()]
-            _cylinder(parent, Vector3(x,height_at(peg_z)+0.8,peg_z),0.31,1.6,tint,n)
+            if _late_variant(n) and row == 1 and c == 2:
+                _late_deflector(parent,x,peg_z,tint,n)
+            else:
+                _cylinder(parent, Vector3(x,height_at(peg_z)+0.8,peg_z),0.31,1.6,tint,n)
 
 func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
     var batched_art := n == 1 or n == FINAL_OBSTACLE_SECTION
@@ -1440,10 +1469,17 @@ func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
         var z = center_z + 3.2 - row * (4.2 if selected_track == 2 else 6.0)
         for i in range(3):
             var x = -4.6 + i * 4.7 + (0.65 if row == 1 else 0.0)
+            if _late_variant(n) and i == 1:
+                # The center post offsets the choice of exit corridor
+                # without extending either rotating obstacle's sweep.
+                x += 0.65*(1.0 if (row+built_variation)%2 == 0 else -1.0)
             if selected_track == 0 and n == ShortcutRoute.EXIT_SECTION and row == 1 and i == 2:
                 x = 3.72
             var gate_color: Color = BARRIER_COLORS[(n+row+i)%6]
             var size := Vector3(0.91,1.37,1.25)
+            if _late_variant(n) and row == 1 and i == 1:
+                _late_deflector(parent,x,z,gate_color,n)
+                continue
             var block := _box(parent, Vector3(x,height_at(z)+0.67,z),
                 size,_lacquer(gate_color),true,true,not batched_art)
             block.name = "GatePost_%02d_%02d_%02d" % [n,row,i]
@@ -1525,7 +1561,127 @@ func _slalom(parent: Node3D, center_z: float, n: int) -> void:
             obstacle_finish.register_block(block.global_transform,size,slalom_color)
     for i in range(3):
         var z = center_z + 2.3 - i * 3.5
-        _cylinder(parent, Vector3(0, height_at(z)+0.65, z), 0.34, 1.3, BARRIER_COLORS[(n+2*i)%6],n)
+        var peg_x := 0.0
+        if _late_variant(n):
+            # Leave a wide through-line on alternating sides of the
+            # central obstacles instead of three identical center posts.
+            peg_x = 0.82*(1.0 if (i+built_variation)%2 == 0 else -1.0)
+        if _late_variant(n) and i == 1:
+            _late_deflector(parent,peg_x,z,BARRIER_COLORS[(n+2*i)%6],n)
+        else:
+            _cylinder(parent, Vector3(peg_x, height_at(z)+0.65, z), 0.34, 1.3, BARRIER_COLORS[(n+2*i)%6],n)
+
+func _late_deflector(parent: Node3D, x: float, z: float, tint: Color, section: int) -> void:
+    # A physical angled rebound vane replaces one post, not an extra
+    # obstruction. Its projected footprint stays under one metre.
+    # Impacts are ordinary Godot contacts, with no scripted velocity.
+    var size := Vector3(0.48,1.24,0.86)
+    var vane: StaticBody3D
+    if built_variation == 2:
+        # Keep the same bounded footprint but make the rebound angle
+        # oscillate. All trim follows the authoritative physical body.
+        var motor := AnimatableBody3D.new()
+        motor.sync_to_physics = true
+        motor.position = Vector3(x,height_at(z)+0.60,z)
+        var collision := CollisionShape3D.new()
+        var shape := BoxShape3D.new()
+        shape.size = size
+        collision.shape = shape
+        motor.add_child(collision)
+        var art := MeshInstance3D.new()
+        art.mesh = Visuals.rounded_box(size,0.10)
+        art.material_override = _lacquer(tint.lightened(0.15))
+        motor.add_child(art)
+        var cap := MeshInstance3D.new()
+        var cap_mesh := BoxMesh.new()
+        cap_mesh.size = Vector3(0.40,0.035,0.74)
+        cap.mesh = cap_mesh
+        cap.position.y = size.y*0.5
+        cap.material_override = _mat(Color("#f5d18a"),0.31,0.55)
+        cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        motor.add_child(cap)
+        parent.add_child(motor)
+        late_vane = motor
+        vane = motor
+    else:
+        vane = _box(parent,Vector3(x,height_at(z)+0.60,z),
+            size,_lacquer(tint.lightened(0.15)),true,false) as StaticBody3D
+    vane.name = "AngledReboundVane_%02d" % section
+    vane.rotation.y = deg_to_rad(30.0 if built_variation == 1 else -30.0)
+    var surface := PhysicsMaterial.new()
+    surface.friction = 0.18
+    surface.bounce = 0.35
+    vane.physics_material_override = surface
+    vane.set_meta("angled_rebound_vane",true)
+    if not (vane is AnimatableBody3D):
+        obstacle_finish.register_block(vane.global_transform,size,tint)
+    _register_exit_obstacle(vane,Vector2(0.5,0.5),"REBOUND VANE")
+
+func _reset_vane_skill() -> void:
+    late_vane_samples.clear()
+    late_vane_clean.clear()
+    late_vane_awarded.clear()
+
+func _tick_vane_skill(delta: float) -> void:
+    if not is_instance_valid(late_vane) or net.role != "offline":
+        return
+    if not is_finite(delta) or delta <= 0.0 or delta > 0.12:
+        late_vane_samples.clear()
+        late_vane_clean.clear()
+        return
+    var center := late_vane.global_position
+    for marble in racers:
+        if not is_instance_valid(marble):
+            continue
+        var id: int = marble.racer_id
+        if marble.freeze or marble.finished or marble.eliminated:
+            late_vane_samples.erase(id)
+            late_vane_clean.erase(id)
+            continue
+        if late_vane_awarded.has(id):
+            continue
+        var at := marble.global_position
+        if not at.is_finite() or not marble.linear_velocity.is_finite():
+            late_vane_samples.erase(id)
+            late_vane_clean.erase(id)
+            continue
+        var dz := at.z-center.z
+        if absf(dz) > 2.5:
+            late_vane_samples.erase(id)
+            late_vane_clean.erase(id)
+            continue
+        var previous: Vector3 = late_vane_samples.get(id,at)
+        late_vane_samples[id] = at
+        var forward := -marble.linear_velocity.z
+        var step := previous.z-at.z
+        if step <= 0.0 or previous.distance_to(at) > maxf(
+                0.60,marble.linear_velocity.length()*delta*2.2) or (
+                absf(at.y-center.y) > 0.65 or forward < VANE_SKILL_SPEED):
+            late_vane_clean.erase(id)
+            continue
+        # Verify the full traversal of a conservative circular envelope.
+        # It contains every vane angle plus a marble radius and margin.
+        var from := Vector2(previous.x-center.x,previous.z-center.z)
+        var to := Vector2(at.x-center.x,dz)
+        var distance := Geometry2D.get_closest_point_to_segment(Vector2.ZERO,from,to).length()
+        if previous.z >= center.z+1.1 and at.z < center.z+1.1:
+            late_vane_clean[id] = false
+        if not late_vane_clean.has(id):
+            continue
+        if distance < VANE_SAFE_RADIUS:
+            late_vane_clean.erase(id)
+            continue
+        if previous.z > center.z and dz <= 0.0:
+            var crossing := previous.lerp(at,clampf((previous.z-center.z)/step,0.0,1.0))
+            late_vane_clean[id] = absf(crossing.x-center.x) <= VANE_SKILL_RADIUS
+        if previous.z >= center.z-1.1 and at.z < center.z-1.1:
+            if bool(late_vane_clean.get(id,false)):
+                late_vane_awarded[id] = true
+                marble.apply_central_impulse(Vector3(0.0,0.0,-VANE_SKILL_BOOST)*marble.mass)
+                if marble.is_player:
+                    audio.course_event("near_miss_precision")
+                    ui.show_race_moment("PRECISION VANE  •  SPEED BONUS",1.0)
+            late_vane_clean.erase(id)
 
 func _register_exit_obstacle(body: Node3D, half_size: Vector2, label: String, peg := false, moving := false) -> void:
     var center := body.global_position
@@ -1946,7 +2102,8 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     # without changing the course identity or difficulty.
     if not is_instance_valid(board) or race_variation != built_variation or (
         int(board.get_meta("track_index",-1)) != selected_track or
-        board.get_meta("solo_course_clearance") != _uses_solo_course_clearance(race_variation)):
+        board.get_meta("solo_course_clearance") != _uses_solo_course_clearance(race_variation) or
+        board.get_meta("solo_late_variants") != _uses_solo_late_variants(race_variation)):
         _make_course()
         audio.bind_mechanisms(moving_obstacles)
         audio.set_track_theme(selected_track)
@@ -1995,6 +2152,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     var checkpoint_art := board.get_node_or_null("PolishedToyDetails")
     if is_instance_valid(checkpoint_art):
         checkpoint_art.reset_round()
+    _reset_vane_skill()
     best_ghost.begin(selected_track,built_variation,selected_perk,not net.is_active())
     audio.bind_marble(player)
     player.body_entered.connect(_camera_bump)
@@ -2260,6 +2418,8 @@ func _physics_process(delta: float) -> void:
         else:
             obj.rotation.z = sin(kinetic_time*float(
                 obj.get_meta("speed"))+float(obj.get_meta("phase")))*0.65
+    if is_instance_valid(late_vane):
+        late_vane.rotation.y = -PI/6.0+sin(kinetic_time*1.35)*0.28
     if is_instance_valid(race_director) and race_state == "RACING":
         # All clients animate the same scripted hazards; only authority
         # awards gameplay physics when a marble actually makes a near-miss.
@@ -2281,6 +2441,7 @@ func _physics_process(delta: float) -> void:
         race_director.tick(racers,net)
     if is_instance_valid(course_sculptures):
         course_sculptures.tick(racers,net)
+    _tick_vane_skill(delta)
     draft_cue_cooldown = maxf(0.0,draft_cue_cooldown-delta)
     # Drafting rewards actually following the same-elevation opponent.
     # Scan at 7Hz; apply only a bounded physical force on the authoritative

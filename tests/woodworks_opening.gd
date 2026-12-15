@@ -87,14 +87,21 @@ func _run() -> void:
     hud.next_layout_button.pressed.emit()
     assert(game.race_state == "COUNTDOWN" and game.built_variation == 1)
     assert("LAYOUT 2 / 3" in hud.remaining_label.text and "POSTS & PADDLE" in hud.opening_grid_title.text)
+    var vane := game.board.get_node("Course_13/AngledReboundVane_13") as StaticBody3D
+    assert(is_instance_valid(vane) and vane.physics_material_override.bounce > 0.0)
+    assert(vane.get_child(0) is CollisionShape3D and
+        absf(vane.rotation.y) > 0.4,
+        "Remixed solo layout must contain a real angled rebound surface")
 
-    # Starting a multiplayer round can reuse the already-built solo scene.
-    # Its pickups must revert even when _make_course is not called.
+    # Revised solo geometry must not leak into a multiplayer round.
+    # Both geometry and pickups must return to the deployed online layout.
     var prior_board: Node3D = game.board
     game.race_variation = game.built_variation
     game.net.role = "client"
     game.start_race("Grip Tape")
-    assert(game.board == prior_board and not hud.woodworks_guide_active)
+    assert(game.board != prior_board and not hud.woodworks_guide_active)
+    assert(not game.board.get_meta("solo_late_variants"))
+    assert(not game.board.has_node("Course_13/AngledReboundVane_13"))
     for i in range(game.race_items.items.size()):
         var online: Vector3 = ITEMS.placement_at(i,0,game.built_variation,false)
         assert(online.z == ITEMS.ITEM_Z[i])
@@ -102,12 +109,31 @@ func _run() -> void:
     game.net.role = "offline"
     game.race_variation = game.built_variation
     game.start_race("Grip Tape")
-    assert(game.board == prior_board)
+    assert(game.board != prior_board and game.board.get_meta("solo_late_variants"))
     assert(game.race_items.items[0].position.is_equal_approx(
         ITEMS.placement_at(0,0,game.built_variation)))
 
     _verify_main_track(game)
     await _verify_pickup_approaches(game)
+    game.return_to_menu()
+    assert(game.set_track(0))
+    game.race_variation = 2
+    game.start_race("Grip Tape")
+    game.race_state = "RACING"
+    var moving: AnimatableBody3D = game.late_vane
+    assert(is_instance_valid(moving) and moving.get_child(0) is CollisionShape3D)
+    var center: Vector3 = moving.global_position
+    var human: RigidBody3D = game.player
+    human.freeze = false
+    human.linear_velocity = Vector3(0,0,-12.0)
+    # A sequence of continuous physical samples clears the vane safely.
+    for sample in range(13):
+        human.global_position = center+Vector3(1.20,0,1.8-float(sample)*0.27)
+        game._tick_vane_skill(0.025)
+    assert(game.late_vane_awarded.has(human.racer_id),
+        "Clean approach, crossing and exit must earn a single skill reward")
+    game.retry_current_layout()
+    assert(game.late_vane_awarded.is_empty() and game.late_vane_samples.is_empty())
     game.queue_free()
     await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path("user://qa_woodworks_opening.cfg"))
