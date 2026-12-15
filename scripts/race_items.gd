@@ -61,6 +61,7 @@ var clock := 0.0
 var eligible_collectors: Array[RigidBody3D] = []
 var collector_previous: Dictionary = {}
 var collector_segments: Dictionary = {}
+var collector_next: Dictionary = {}
 var pulse_ring: MeshInstance3D
 var pulse_material: StandardMaterial3D
 var pulse_remaining := 0.0
@@ -435,6 +436,7 @@ func reset_round() -> void:
     used.clear()
     collector_previous.clear()
     collector_segments.clear()
+    collector_next.clear()
     confirmed_pulses = 0
     last_dash_charge = 0.0
     clear_activation()
@@ -461,13 +463,16 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
     if net.role == "client" or not is_finite(delta) or delta <= 0.0:
         collector_previous.clear()
         collector_segments.clear()
+        collector_next.clear()
+        eligible_collectors.clear()
         return
     clock += delta
     if has_aegis() and game.player.linear_velocity.is_finite():
         aegis_forward = maxf(0.0,-game.player.linear_velocity.z)
     eligible_collectors.clear()
     collector_segments.clear()
-    var next_previous: Dictionary = {}
+    collector_next.clear()
+    var offline: bool = net.role == "offline"
     for marble in racers:
         if not is_instance_valid(marble) or marble.finished or (
                 marble.eliminated) or not _is_human(marble,net):
@@ -483,12 +488,15 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
         if delta > 0.10 or marble.freeze or previous.distance_to(at) > max_step:
             previous = at
         collector_segments[id] = previous
-        next_previous[id] = at
+        collector_next[id] = at
         eligible_collectors.append(marble)
-    collector_previous = next_previous
+    # Swap the two scratch dictionaries rather than allocate one per tick.
+    var old_previous := collector_previous
+    collector_previous = collector_next
+    collector_next = old_previous
     for i in range(items.size()):
         var pickup := items[i]
-        if not is_instance_valid(pickup):
+        if not is_instance_valid(pickup) or (offline and not pickup.visible):
             continue
         _animate_pickup(pickup,i,clock)
         for marble in eligible_collectors:
