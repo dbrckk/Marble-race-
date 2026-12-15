@@ -3,6 +3,32 @@ extends RefCounted
 ## RigidBody3D mass, impulses, friction, velocity or online authority.
 const SKINS = preload("res://scripts/temporary_skins.gd")
 const RACER = preload("res://scripts/marble.gd")
+# Per-skin lifetime, spread, vertical drift, radius, aspect ratio and
+# mid-life scale. Cosmetic-only; never modifies particle pool capacity.
+const TRAIL_PROFILES := [
+    [0.72,24.0,-0.05,0.048,1.0,0.95], # Nebula stardust
+    [0.56,22.0,0.68,0.065,1.55,0.80], # Solar flame
+    [0.66,35.0,0.08,0.086,0.75,1.10], # Void aura
+    [0.92,12.0,-0.04,0.079,1.80,0.90], # Aurora ribbon
+    [0.68,48.0,-0.32,0.079,0.62,0.85], # Glacial flakes
+    [0.61,32.0,0.85,0.045,1.30,0.72], # Dragonfire embers
+    [0.78,54.0,-0.18,0.079,0.55,0.92], # Lotus petals
+    [0.48,18.0,0.02,0.041,1.65,0.70], # Quantum sparks
+    [0.92,54.0,0.55,0.115,1.0,1.20], # Obsidian smoke
+    [0.88,10.0,-0.08,0.053,1.95,0.98] # Royal comet
+]
+static var trail_curves: Dictionary = {}
+static var trail_palettes: Dictionary = {}
+
+static func scale_profile(index: int) -> Curve:
+    if not trail_curves.has(index):
+        var curve := Curve.new()
+        curve.max_value = 1.3
+        curve.add_point(Vector2(0.0,0.50 if index < 0 else (0.32 if index == 8 else 0.62)))
+        curve.add_point(Vector2(0.22,1.0 if index < 0 else float(TRAIL_PROFILES[index][5])))
+        curve.add_point(Vector2(1.0,0.12 if index < 0 else (0.90 if index == 8 else 0.05)))
+        trail_curves[index] = curve
+    return trail_curves[index]
 
 # The CPU particle instance color (including age alpha) is only visible
 # with a material that explicitly consumes vertex color.
@@ -38,6 +64,7 @@ static func apply(game: Node3D) -> void:
             game.trail.spread = 20.0
             game.trail.gravity = Vector3(0.0,-0.12,0.0)
             game.trail.color_ramp = default_trail_ramp()
+            game.trail.scale_amount_curve = scale_profile(-1)
             var default_mesh: SphereMesh = game.trail.mesh as SphereMesh
             if default_mesh != null:
                 default_mesh.radius = 0.053
@@ -59,22 +86,26 @@ static func apply(game: Node3D) -> void:
         var category := str(definition["fx"])
         # Existing CPUParticles3D, no extra particle system for the ten
         # different exclusive trails, smoke, embers, frost and stardust.
-        game.trail.lifetime = 0.92 if category in [
-            "smoke","ribbon","comet"] else 0.60
-        game.trail.spread = 54.0 if category in [
-            "smoke","petals","frost"] else 16.0
-        game.trail.gravity = Vector3(0.0,
-            0.55 if category in ["smoke","ember","flame"] else -0.12,0.0)
+        var profile: Array = TRAIL_PROFILES[index]
+        game.trail.lifetime = profile[0]
+        game.trail.spread = profile[1]
+        game.trail.gravity = Vector3(0.0,profile[2],0.0)
+        game.trail.scale_amount_curve = scale_profile(index)
         game.trail.color = accent
         var puff: SphereMesh = game.trail.mesh as SphereMesh
         if puff != null:
-            puff.radius = 0.115 if category == "smoke" else (
-                0.079 if category in ["frost","petals","ribbon"] else 0.053)
-            puff.height = puff.radius*2.0
+            puff.radius = profile[3]
+            puff.height = puff.radius*2.0*float(profile[4])
         # Each specialty family has a different luminous age profile.
         # One 1D 32-pixel gradient feeds the EXISTING mobile particle system,
         # avoiding ten simultaneous emitters, sprite textures or shadow pass.
-        var palette := Gradient.new()
+        var palette: Gradient = trail_palettes.get(index)
+        if palette != null:
+            game.trail.color_ramp = palette
+            if puff != null:
+                particle_material(puff)
+            return
+        palette = Gradient.new()
         palette.offsets = PackedFloat32Array([0.0,0.32,1.0])
         var core: Color = Color.WHITE
         var tip: Color = Color.WHITE
@@ -97,6 +128,7 @@ static func apply(game: Node3D) -> void:
             Color(tip.r,tip.g,tip.b,0.0)])
         # CPUParticles3D.color_ramp is a Gradient (not a GPU
         # GradientTexture1D). Use its native CPU age-colour path.
+        trail_palettes[index] = palette
         game.trail.color_ramp = palette
         if puff != null:
             particle_material(puff)
