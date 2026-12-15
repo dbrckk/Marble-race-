@@ -2911,7 +2911,8 @@ func show_item_pickup(kind: String, hit_mask := 0, dash_charge := 0.0,
         "spring": "RARE ITEM  /  SUPER JUMP!",
         "pulse": "RARE ITEM  /  SHOCKWAVE!",
         "stabilizer": "RARE ITEM  /  STEADY DASH!",
-        "slingshot": "RARE ITEM  /  SLINGSHOT!"
+        "slingshot": "RARE ITEM  /  SLINGSHOT!",
+        "aegis": "AEGIS  •  ONE HIT / 5s"
     }
     checkpoint_label.text = str(labels.get(kind,"RARE ITEM!"))
     if kind == "pulse" and hit_mask > 0:
