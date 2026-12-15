@@ -91,46 +91,79 @@ static func _floor_arc(surface: SurfaceTool, game: Node3D, hub: Vector3,
             surface.set_normal(Vector3.UP)
             surface.add_vertex(Vector3(hub.x+point.x,maxf(plane_y,game.height_at(z))+lift,z))
 
+# Bake the moving metalwork once per mechanism and material. Local
+# transforms stay attached to the original authoritative moving body.
+static var _clockwork_meshes: Dictionary = {}
+
+static func _metal_cylinder(surface: SurfaceTool, radius: float, tall: float,
+        at: Vector3, basis := Basis.IDENTITY, sides := 24) -> void:
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = tall
+    mesh.radial_segments = sides
+    surface.append_from(mesh,0,Transform3D(basis,at))
+
+static func _metal_box(surface: SurfaceTool, size: Vector3, at: Vector3) -> void:
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    surface.append_from(mesh,0,Transform3D(Basis.IDENTITY,at))
+
+static func clockwork_mesh(kind: String, golden: bool) -> ArrayMesh:
+    var key := "%s_%s" % [kind,str(golden)]
+    if _clockwork_meshes.has(key):
+        return _clockwork_meshes[key]
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var sideways := Basis(Vector3.RIGHT,PI*0.5)
+    if kind == "spinner":
+        if golden:
+            _metal_cylinder(surface,0.49,0.18,Vector3(0,-0.47,0))
+            _metal_cylinder(surface,0.50,0.17,Vector3(0,0.39,0))
+            for side in [-1.0,1.0]:
+                _metal_cylinder(surface,0.18,0.39,Vector3(side*3.46,0,0),sideways)
+            # Six tiny machined fastener heads remain inside the cap radius.
+            for bolt in range(6):
+                var angle := TAU*float(bolt)/6.0
+                _metal_cylinder(surface,0.043,0.027,
+                    Vector3(cos(angle)*0.37,0.488,sin(angle)*0.37),Basis.IDENTITY,6)
+        else:
+            _metal_cylinder(surface,0.17,1.45,Vector3(0,0.02,0))
+            _metal_cylinder(surface,0.26,0.035,Vector3(0,0.49,0))
+            _metal_cylinder(surface,0.22,0.055,Vector3(0,-0.35,0))
+    elif golden:
+        _metal_cylinder(surface,0.15,0.98,Vector3(0,-0.20,0))
+        _metal_cylinder(surface,0.27,0.20,Vector3(0,0,0.48),sideways)
+        for bolt in range(6):
+            var angle := TAU*float(bolt)/6.0
+            _metal_cylinder(surface,0.035,0.024,
+                Vector3(cos(angle)*0.20,sin(angle)*0.20,0.59),sideways,6)
+    else:
+        _metal_cylinder(surface,0.37,0.17,Vector3(0,0,0.36),sideways)
+        for side in [-1.0,1.0]:
+            _metal_box(surface,Vector3(0.24,0.62,0.75),Vector3(side*1.05,-0.45,0))
+    var result := surface.commit()
+    _clockwork_meshes[key] = result
+    return result
+
+static func _attach_clockwork(body: Node3D, kind: String, brass: Material,
+        graphite: Material) -> void:
+    for golden in [true,false]:
+        var art := MeshInstance3D.new()
+        art.name = "ClockworkBrassBatch" if golden else "ClockworkGraphiteBatch"
+        art.mesh = clockwork_mesh(kind,golden)
+        art.material_override = brass if golden else graphite
+        art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        body.add_child(art)
+
 static func decorate_spinner(pivot: Node3D, track: Node3D, brass: Material, graphite: Material) -> void:
-    # Static bearing at floor level, under a moving brass spindle.
     var base := _cylinder(0.59,0.22,graphite,"MotorMount")
-    base.position = pivot.position + Vector3(0,-0.60,0)
+    base.position = pivot.position+Vector3(0,-0.60,0)
     track.add_child(base)
-    var plinth := _cylinder(0.49,0.18,brass,"BearingBezel")
-    plinth.position.y = -0.47
-    pivot.add_child(plinth)
-    var spindle := _cylinder(0.17,1.45,graphite,"SteelDriveShaft")
-    spindle.position.y = 0.02
-    pivot.add_child(spindle)
-    var boss := _cylinder(0.50,0.17,brass,"PolishedCenterCap")
-    boss.position.y = 0.39
-    pivot.add_child(boss)
-    var pin := _cylinder(0.26,0.035,graphite,"CenterBadge")
-    pin.position.y = 0.49
-    pivot.add_child(pin)
-    for side in [-1.0,1.0]:
-        var end := _cylinder(0.18,0.39,brass,"RoundedPaddleEnd")
-        end.rotation.x = PI * 0.5
-        end.position = Vector3(side*3.46,0,0)
-        pivot.add_child(end)
+    _attach_clockwork(pivot,"spinner",brass,graphite)
 
 static func decorate_hammer(hinge: Node3D, track: Node3D, brass: Material, graphite: Material) -> void:
-    # Visible wall-mounted oscillating joint, arm and screws.
     var mount := _cylinder(0.47,0.33,graphite,"PendulumFloorBearing")
-    mount.position = hinge.position + Vector3(0,-0.81,0)
+    mount.position = hinge.position+Vector3(0,-0.81,0)
     track.add_child(mount)
-    var shaft := _cylinder(0.15,0.98,brass,"PendulumConnectingRod")
-    shaft.position.y = -0.20
-    hinge.add_child(shaft)
-    var ring := _cylinder(0.37,0.17,graphite,"OscillatorAxis")
-    ring.rotation.x = PI*0.5
-    ring.position = Vector3(0,0,0.36)
-    hinge.add_child(ring)
-    var brass_cap := _cylinder(0.27,0.20,brass,"OscillatorCenterCap")
-    brass_cap.rotation.x = PI*0.5
-    brass_cap.position = Vector3(0,0,0.48)
-    hinge.add_child(brass_cap)
-    for side in [-1.0,1.0]:
-        var bumper := _box(Vector3(0.24,0.62,0.75),graphite,"SoftHammerTip")
-        bumper.position = Vector3(side*1.05,-0.45,0)
-        hinge.add_child(bumper)
+    _attach_clockwork(hinge,"hammer",brass,graphite)
