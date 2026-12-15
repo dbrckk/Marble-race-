@@ -83,6 +83,10 @@ var spatial_channels: Array[AudioStreamPlayer3D] = []
 var mechanism: AudioStreamPlayer3D
 var moving_props: Array[Node3D] = []
 var mechanism_timer := 0.0
+var audible_mechanism: Node3D
+var desired_mechanism: Node3D
+var mechanism_level := -80.0
+var mechanism_pitch := 1.0
 var collision_duck := 0.0
 var last_impact_intensity := 0.0
 var pass_mix_seconds := 0.0
@@ -213,6 +217,12 @@ func _ready() -> void:
 
 func bind_mechanisms(props: Array[Node3D]) -> void:
     moving_props = props.duplicate()
+    audible_mechanism = null
+    desired_mechanism = null
+    mechanism_timer = 0.0
+    mechanism_level = -80.0
+    if is_instance_valid(mechanism):
+        mechanism.volume_db = -80.0
 
 func bind_marble(marble: RigidBody3D) -> void:
     target_marble = marble
@@ -347,6 +357,7 @@ func _process(delta: float) -> void:
     if mechanism_timer <= 0.0:
         mechanism_timer = 0.20
         _update_mechanism_sound()
+    _mix_mechanism_sound(delta)
     var pace_target := -72.0
     var air_target := -72.0
     var speed := _rolling_speed()
@@ -455,28 +466,71 @@ func _update_rolling(delta: float) -> void:
     if not bridge_rolling.playing:
         bridge_rolling.play()
 
+# Prefer the real upcoming mechanism without making an adjacent or
+# just-passed source jump abruptly between stereo positions.
+static func mechanism_cost(origin: Vector3, source: Vector3) -> float:
+    if not origin.is_finite() or not source.is_finite():
+        return INF
+    var offset := source-origin
+    var distance := offset.length()
+    if distance >= 30.0:
+        return INF
+    return distance+maxf(0.0,offset.z)*0.45+absf(offset.y)*0.30
+
 func _update_mechanism_sound() -> void:
-    if not enabled or not race_active or not is_instance_valid(target_marble):
-        mechanism.volume_db = -80.0
+    desired_mechanism = null
+    if not enabled or not race_active or not is_instance_valid(target_marble) or (
+            target_marble.finished or target_marble.eliminated):
         return
-    var best_dist := 30.0
-    var nearest: Node3D = null
+    var origin := target_marble.global_position
+    var best_cost := INF
     for prop in moving_props:
-        if not is_instance_valid(prop):
+        if not is_instance_valid(prop) or not prop.is_inside_tree():
             continue
-        var dist := prop.global_position.distance_to(target_marble.global_position)
-        if dist < best_dist:
-            best_dist = dist
-            nearest = prop
-    if nearest:
-        mechanism.global_position = nearest.global_position
-        mechanism.volume_db = -24.0 + clampf(best_dist* -0.34,-16.0,0.0)
-        # Rotation direction must not change motor pitch. Hammers use
-        # their actual oscillation rate, rather than a constant default.
-        var rate := absf(float(nearest.get_meta("spin_speed",nearest.get_meta("speed",1.1))))
-        mechanism.pitch_scale = clampf(rate,0.82,1.3) if is_finite(rate) else 1.0
-    else:
+        var cost := mechanism_cost(origin,prop.global_position)
+        if prop == audible_mechanism and is_finite(cost):
+            cost -= 2.0
+        if cost < best_cost:
+            best_cost = cost
+            desired_mechanism = prop
+
+func _mix_mechanism_sound(delta: float) -> void:
+    if not is_finite(delta) or delta <= 0.0:
+        return
+    if not enabled or not race_active or not is_instance_valid(target_marble) or (
+            target_marble.finished or target_marble.eliminated):
+        mechanism_level = -80.0
         mechanism.volume_db = -80.0
+        audible_mechanism = null
+        desired_mechanism = null
+        return
+    var target_level := -80.0
+    if not is_instance_valid(audible_mechanism):
+        mechanism_level = -80.0
+        audible_mechanism = desired_mechanism if is_instance_valid(desired_mechanism) else null
+    # Fade out before repositioning the one existing 3D emitter.
+    if audible_mechanism != desired_mechanism:
+        mechanism_level = move_toward(mechanism_level,-80.0,delta*240.0)
+        if mechanism_level <= -65.0:
+            audible_mechanism = desired_mechanism if is_instance_valid(desired_mechanism) else null
+            mechanism_level = -80.0
+        mechanism.volume_db = mechanism_level
+        return
+    if is_instance_valid(audible_mechanism):
+        var source := audible_mechanism.global_position
+        var distance := source.distance_to(target_marble.global_position)
+        if source.is_finite() and is_finite(distance):
+            mechanism.global_position = source
+            var motion := absf(float(audible_mechanism.get_meta(
+                "spin_speed",audible_mechanism.get_meta("speed",1.1))))
+            mechanism_pitch = clampf(motion,0.82,1.30) if is_finite(motion) else 1.0
+            target_level = -24.0-clampf(distance*0.34,0.0,16.0)
+            target_level -= maxf(hazard_duck*1.6,collision_duck)
+            target_level = lerpf(target_level,-80.0,smoothstep(22.0,30.0,distance))
+    mechanism_level = move_toward(mechanism_level,target_level,delta*100.0)
+    mechanism.volume_db = mechanism_level
+    mechanism.pitch_scale = lerpf(mechanism.pitch_scale,mechanism_pitch,
+        RaceFeedback.smooth_factor(delta,7.0))
 
 func _spatial_voice(stream: AudioStream, at: Vector3, loudness: float, pitch: float) -> void:
     if not enabled:
@@ -569,6 +623,10 @@ func menu_music() -> void:
     race_active = false
     finish_progress = 0.0
     target_marble = null
+    audible_mechanism = null
+    desired_mechanism = null
+    mechanism_level = -80.0
+    mechanism.volume_db = -80.0
     _reset_priority_mix()
     _clear_bridge_roll()
 
