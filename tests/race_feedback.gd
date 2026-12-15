@@ -318,6 +318,25 @@ func _run() -> void:
 func _verify_race_mix(stage: Node3D, opponent: RigidBody3D, hammer: Node3D) -> bool:
     var sound: Node3D = stage.audio
     sound._reset_priority_mix()
+    var original_theme: int = sound.track_theme
+    var original_enabled: bool = sound.enabled
+    var original_loudness: float = sound.loudness_offset
+    for theme in range(3):
+        sound.track_theme = theme
+        var landing_channel: int = sound.current_channel
+        sound.touchdown("LANDING",3.0)
+        var landing: AudioStreamPlayer = sound.channels[landing_channel]
+        assert(landing.stream == [sound.WOOD_HITS[1],sound.GLASS_HITS[1],sound.METAL_HITS[0]][theme],
+            "A normal landing uses the current biome's actual Foley")
+    sound.track_theme = original_theme
+    sound.enabled = false
+    sound.loudness_offset = 5.0
+    sound._process(0.016)
+    assert(sound.music.volume_db <= -80.0 and sound.music_previous.volume_db <= -80.0,
+        "Persisted mute cannot leak music through a compensated crossfade")
+    sound.enabled = original_enabled
+    sound.loudness_offset = original_loudness
+    sound._reset_priority_mix()
     stage.player.linear_velocity = Vector3(0,0,-18)
     for frame in range(40):
         sound._process(0.10)
