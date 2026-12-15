@@ -4,6 +4,25 @@ extends RefCounted
 const SKINS = preload("res://scripts/temporary_skins.gd")
 const RACER = preload("res://scripts/marble.gd")
 
+# The CPU particle instance color (including age alpha) is only visible
+# with a material that explicitly consumes vertex color.
+static func particle_material(mesh: Mesh) -> void:
+    if mesh.material is StandardMaterial3D:
+        return
+    var material := StandardMaterial3D.new()
+    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    material.vertex_color_use_as_albedo = true
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mesh.material = material
+
+static func default_trail_ramp() -> Gradient:
+    var ramp := Gradient.new()
+    ramp.offsets = PackedFloat32Array([0.0,0.12,0.55,1.0])
+    ramp.colors = PackedColorArray([
+        Color(1.0,1.0,1.0,0.25),Color(1.0,1.0,1.0,0.80),
+        Color(0.90,0.95,1.0,0.36),Color(0.90,0.95,1.0,0.0)])
+    return ramp
+
 static func apply(game: Node3D) -> void:
     if not is_instance_valid(game.player) or not is_instance_valid(game.player.glass_material):
         return
@@ -18,12 +37,12 @@ static func apply(game: Node3D) -> void:
             game.trail.lifetime = 0.52
             game.trail.spread = 20.0
             game.trail.gravity = Vector3(0.0,-0.12,0.0)
-            game.trail.color_ramp = null
+            game.trail.color_ramp = default_trail_ramp()
             var default_mesh: SphereMesh = game.trail.mesh as SphereMesh
             if default_mesh != null:
                 default_mesh.radius = 0.053
                 default_mesh.height = 0.105
-                default_mesh.material = null
+                particle_material(default_mesh)
         return
     var definition: Dictionary = SKINS.SKINS[index]
     var base := Color(str(definition["base"]))
@@ -80,11 +99,7 @@ static func apply(game: Node3D) -> void:
         # GradientTexture1D). Use its native CPU age-colour path.
         game.trail.color_ramp = palette
         if puff != null:
-            var particle_material := StandardMaterial3D.new()
-            particle_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-            particle_material.vertex_color_use_as_albedo = true
-            particle_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-            puff.material = particle_material
+            particle_material(puff)
 
 static func trail_tint(game: Node3D, boosting: bool) -> Color:
     if not is_instance_valid(game.skins) or game.skins.active_id() < 0:
