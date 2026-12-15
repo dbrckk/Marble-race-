@@ -20,6 +20,11 @@ static func temperament(racer_id: int, track: int, variation: int) -> int:
     # 0 defensive, 1 balanced, 2 opportunistic. No random client input.
     return posmod(racer_id*7 + track*5 + variation*4,3)
 
+# Distance to the entire lateral sweep, not merely its two endpoints.
+# A rival can cross a lane completely between the existing 0.42s samples.
+static func swept_lane_gap(target_x: float, start_x: float, end_x: float) -> float:
+    return absf(target_x-clampf(target_x,minf(start_x,end_x),maxf(start_x,end_x)))
+
 static func _lane_occupancy(target_x: float, own: RigidBody3D,
     rivals: Array[RigidBody3D], sweep_crossings := false) -> float:
     var penalty := 0.0
@@ -45,9 +50,7 @@ static func _lane_occupancy(target_x: float, own: RigidBody3D,
         var dx: float = minf(current_dx,future_dx)
         if sweep_crossings:
             # A sideways rival can cross the line between both samples.
-            var crossed_x := clampf(target_x,minf(other_at.x,predicted_x),
-                maxf(other_at.x,predicted_x))
-            dx = absf(crossed_x-target_x)
+            dx = swept_lane_gap(target_x,other_at.x,predicted_x)
         if dx < 1.10:
             penalty += (1.10-dx)*2.4*(
                 1.0-clampf(dz/5.5,0.0,1.0))
@@ -99,13 +102,12 @@ static func side_duel_safe_lane(own: RigidBody3D,
             continue
         var projected_dx: float = dx+clampf(relative_x_speed,-6.0,6.0)*(
             DUEL_FUTURE_SECONDS)
-        if absf(projected_dx) >= DUEL_SEPARATION or (
-            signf(projected_dx) != signf(dx)):
+        if swept_lane_gap(0.0,dx,projected_dx) >= DUEL_SEPARATION:
             continue
         var alternative: float = clampf(preferred-signf(dx)*DUEL_YIELD,
             -TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
-        # Only yield if the rival is closer to the proposed lane than the
-        # old lane, and the change actually opens useful physical space.
+        # Yield only if the proposed lane opens useful physical space
+        # relative to the rival, within the existing rail margins.
         var current_gap: float = absf(other_at.x-(center_x+preferred))
         var improved_gap: float = absf(other_at.x-(center_x+alternative))
         if improved_gap >= current_gap+0.45 and (
@@ -141,8 +143,7 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
         # a static snapshot alone misses many side-to-side collisions.
         var future_x: float = other.position.x+clampf(
             other.linear_velocity.x,-5.0,5.0)*0.42
-        if minf(absf(other.position.x-desired_x),
-            absf(future_x-desired_x)) > TRAFFIC_WIDTH:
+        if swept_lane_gap(desired_x,other.position.x,future_x) > TRAFFIC_WIDTH:
 
             continue
         # A faster marble approaching from behind is not an obstruction.
@@ -182,10 +183,8 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
         if behind > 0.0 and closing_speed > 2.0:
             rear_risk = clampf((1.5-behind/closing_speed)/1.5,
                 0.0,1.0)*4.5
-        var dx_left: float = minf(absf(other.position.x-left_x),
-            absf(future_x-left_x))
-        var dx_right: float = minf(absf(other.position.x-right_x),
-            absf(future_x-right_x))
+        var dx_left: float = swept_lane_gap(left_x,other.position.x,future_x)
+        var dx_right: float = swept_lane_gap(right_x,other.position.x,future_x)
         if dx_left < 1.10:
             lane_penalties.x += (1.10-dx_left)*(
                 2.4*proximity+rear_risk)
