@@ -144,7 +144,8 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
         var marker := MeshInstance3D.new()
         marker.name = "WarningHalo_%02d" % i
         marker.mesh = piston_signals[flank] if biome == 2 else ring_mesh
-        marker.material_override = glow.duplicate() if biome == 2 else glow
+        # Independent cue colors for each physical gate; shared geometry.
+        marker.material_override = glow.duplicate()
         if biome == 2:
             marker.transform = _forge_deck_frame(z,x)
         else:
@@ -397,28 +398,16 @@ func threatens_line(index: int, elapsed: float, eta: float,
     var future_x: float = FEEDBACK.projected_lane_x(current_x,lateral_speed,eta)
     return absf(future_x-obstacle_x) < LANE_THREAT_RADIUS
 
-func glacier_shutter_threatens_crossing(index: int, eta: float, forward_speed: float,
-        current_x: float, lateral_speed: float) -> bool:
-    # A slower sphere stays in the collider's longitudinal footprint
-    # longer. Predict up to twice the time from its nose to its center.
-    var half_window := (BODY_DEPTH*0.5+MARBLE_CLEARANCE)/maxf(2.0,forward_speed)
-    var first := maxf(0.0,eta-half_window)
-    var last := maxf(0.0,eta+half_window)
-    var previous_gap := INF
-    for sample in range(3):
-        var t := lerpf(first,last,float(sample)*0.5)
-        var gap := FEEDBACK.projected_lane_x(current_x,lateral_speed,t)-(
-            position_at(index,clock+t).x)
-        if absf(gap) < LANE_THREAT_RADIUS or (previous_gap != INF and gap*previous_gap < 0.0):
-            return true
-        previous_gap = gap
-    return false
-
-func woodworks_arm_contact_eta(eta: float, speed: float, world_x: float, lateral_speed: float) -> float:
-    if biome != 0 or speed < 2.0 or not is_finite(speed) or not is_finite(eta) or (
+# The phone samples a complete sphere/body crossing, not just its center.
+# Five samples share the exact deterministic motion of the collider; an
+# interpolated entry catches a lane boundary crossed between samples.
+func sweep_contact_eta(index: int, elapsed: float, eta: float, forward_speed: float,
+        world_x: float, lateral_speed: float) -> float:
+    if biome == 2 or index < 0 or index >= obstacles.size() or forward_speed < 2.0 or (
+            not is_finite(elapsed) or not is_finite(eta) or not is_finite(forward_speed) or
             not is_finite(world_x) or not is_finite(lateral_speed)):
         return INF
-    var half_window := (BODY_DEPTH*0.5+MARBLE_CLEARANCE)/speed
+    var half_window := (BODY_DEPTH*0.5+MARBLE_CLEARANCE)/forward_speed
     var first := maxf(0.0,eta-half_window)
     var last := eta+half_window
     if last < first:
@@ -427,7 +416,7 @@ func woodworks_arm_contact_eta(eta: float, speed: float, world_x: float, lateral
     var previous_t := first
     for sample in range(5):
         var t := lerpf(first,last,float(sample)*0.25)
-        var gap := FEEDBACK.projected_lane_x(world_x,lateral_speed,t)-position_at(WOODWORKS_RETURN_ARM,clock+t).x
+        var gap := FEEDBACK.projected_lane_x(world_x,lateral_speed,t)-position_at(index,elapsed+t).x
         if is_finite(previous) and absf(previous) >= LANE_THREAT_RADIUS and (
                 absf(gap) < LANE_THREAT_RADIUS or previous*gap < 0.0):
             return lerpf(previous_t,t,(previous-signf(previous)*LANE_THREAT_RADIUS)/(previous-gap))
@@ -436,6 +425,16 @@ func woodworks_arm_contact_eta(eta: float, speed: float, world_x: float, lateral
         previous = gap
         previous_t = t
     return INF
+
+func glacier_shutter_threatens_crossing(index: int, eta: float, forward_speed: float,
+        current_x: float, lateral_speed: float) -> bool:
+    return is_finite(sweep_contact_eta(index,clock,eta,maxf(2.0,forward_speed),current_x,lateral_speed)) if (
+        biome == 1 and is_finite(forward_speed)) else false
+
+func woodworks_arm_contact_eta(eta: float, speed: float, world_x: float, lateral_speed: float) -> float:
+    if biome != 0:
+        return INF
+    return sweep_contact_eta(WOODWORKS_RETURN_ARM,clock,eta,speed,world_x,lateral_speed)
 
 func first_gate_contact_eta(at: Vector3, velocity: Vector3) -> float:
     var speed := -velocity.z
@@ -504,6 +503,8 @@ static func hazard_phase_cue(track: int, extension: float,
         "SWEEP RIGHT" if lateral_speed > 0.05 else "REVERSING")
 
 func animate(elapsed: float) -> void:
+    if not is_finite(elapsed):
+        return
     clock = maxf(0.0,elapsed)
     for i in range(obstacles.size()):
         var phase := phase_at(i,clock)
@@ -542,6 +543,14 @@ func animate(elapsed: float) -> void:
             warning_rings[i].scale = Vector3.ONE*(
                 1.10+0.13*sin(clock*TAU/period()+float(i)*1.7)+0.48*earned_flash)
             motion = (position_at(i,clock+0.08).x-point.x)/0.08
+            # At the reversal the gate still occupies its physical lane.
+            # Highlight the turning point without suggesting it is open.
+            var signal_material := warning_rings[i].material_override as StandardMaterial3D
+            var signal_tint := tint.lerp(MOVING_COLOR,0.65*(1.0-smoothstep(0.02,0.24,absf(motion))))
+            signal_tint = signal_tint.lerp(Color.WHITE,0.50*earned_flash)
+            if signal_material.albedo_color != signal_tint:
+                signal_material.albedo_color = signal_tint
+                signal_material.emission = signal_tint
         var cue := "GET READY" if preparing else hazard_phase_cue(biome,extension,motion)
         var separator := "\n" if biome == 2 and i == FORGE_EXIT_GATE else " / "
         var sign_text: String = EVENT_NAMES[biome]+separator+cue
@@ -563,6 +572,8 @@ func reset_round() -> void:
     animate(0.0)
 
 func event_ahead(z: float, downstream_limit := INF, reach := HAZARD_LOOKAHEAD) -> Dictionary:
+    if not is_finite(z) or is_nan(downstream_limit) or not is_finite(reach) or reach <= 0.0:
+        return {}
     var nearest: float = reach
     var result: Dictionary = {}
     for i in range(EVENT_Z.size()):
@@ -594,6 +605,8 @@ func tick(racers: Array[RigidBody3D], net: Node) -> void:
             if not is_instance_valid(marble) or marble.finished or marble.eliminated or marble.freeze:
                 continue
             var position: Vector3 = marble.global_position
+            if not position.is_finite() or not marble.linear_velocity.is_finite():
+                continue
             var dz: float = position.z-event_position.z
             if dz > -0.35 or dz < -EVENT_LENGTH:
                 continue
