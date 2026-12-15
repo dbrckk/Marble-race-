@@ -26,13 +26,70 @@ static func _box(size: Vector3, material: Material, name_text: String) -> MeshIn
     return mi
 
 static func stripe_arm(spoke: Node3D, size: Vector3, ink: Material) -> void:
-    # Black molded warning inlays travel exactly with the actual motor arm.
+    # Six inlays share one draw per moving spoke. Keep their exact
+    # local transforms so paint still follows the physical arm.
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3(0.16,0.014,size.z*0.84)
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.mesh = mesh
+    batch.instance_count = 6
+    var index := 0
+    var rotation := Basis(Vector3.UP,0.36)
     for side in [-1.0,1.0]:
         for j in range(3):
-            var mark := _box(Vector3(0.16,0.014,size.z*0.84),ink,"InlaidHazardStripe")
-            mark.position = Vector3(side*(size.x*0.5 - 0.55 - j*0.28),size.y*0.5+0.007,0.0)
-            mark.rotation.y = 0.36
-            spoke.add_child(mark)
+            var origin := Vector3(side*(size.x*0.5-0.55-j*0.28),
+                size.y*0.5+0.007,0.0)
+            batch.set_instance_transform(index,Transform3D(rotation,origin))
+            index += 1
+    var marks := MultiMeshInstance3D.new()
+    marks.name = "InlaidHazardStripeBatch"
+    marks.multimesh = batch
+    marks.material_override = ink
+    marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    spoke.add_child(marks)
+
+static func spinner_floor_guide(game: Node3D, hub: Vector3,
+        floor_z: float, radius: float) -> MeshInstance3D:
+    # One single-surface, two-tone warning ring outside the real sweep.
+    # Its inner edge marks the collision reach; it is not a collider.
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for index in range(16):
+        var start := TAU*float(index)/16.0
+        var end := start+TAU*0.70/16.0
+        _floor_arc(surface,game,hub,floor_z,radius-0.04,radius+0.26,
+            start,end,Color("#242936"),0.064)
+        _floor_arc(surface,game,hub,floor_z,radius+0.02,radius+0.16,
+            start+0.02,end-0.02,Color("#f5b74d"),0.077)
+    var guide := MeshInstance3D.new()
+    guide.name = "SpinnerSweepGuide_Batch"
+    guide.mesh = surface.commit()
+    var paint := StandardMaterial3D.new()
+    paint.vertex_color_use_as_albedo = true
+    paint.vertex_color_is_srgb = true
+    paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+    guide.material_override = paint
+    guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    return guide
+
+static func _floor_arc(surface: SurfaceTool, game: Node3D, hub: Vector3,
+        floor_z: float, inner: float, outer: float, start: float,
+        end: float, color: Color, lift: float) -> void:
+    for part in range(2):
+        var a := lerpf(start,end,float(part)*0.5)
+        var b := lerpf(start,end,float(part+1)*0.5)
+        var points := [
+            Vector2.from_angle(a)*inner,Vector2.from_angle(a)*outer,
+            Vector2.from_angle(b)*outer,Vector2.from_angle(b)*inner]
+        for corner in [0,1,2,0,2,3]:
+            var point: Vector2 = points[corner]
+            var z := hub.z+point.y
+            var plane_y: float = game.height_at(floor_z)+(z-floor_z)*game.track_grade_at(floor_z)
+            surface.set_color(color)
+            surface.set_normal(Vector3.UP)
+            surface.add_vertex(Vector3(hub.x+point.x,maxf(plane_y,game.height_at(z))+lift,z))
 
 static func decorate_spinner(pivot: Node3D, track: Node3D, brass: Material, graphite: Material) -> void:
     # Static bearing at floor level, under a moving brass spindle.
