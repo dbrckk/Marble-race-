@@ -87,6 +87,11 @@ func _run() -> void:
     hud.next_layout_button.pressed.emit()
     assert(game.race_state == "COUNTDOWN" and game.built_variation == 1)
     assert("LAYOUT 2 / 3" in hud.remaining_label.text and "POSTS & PADDLE" in hud.opening_grid_title.text)
+    var vane := game.board.get_node("Course_13/AngledReboundVane_13") as StaticBody3D
+    assert(is_instance_valid(vane) and vane.physics_material_override.bounce > 0.0)
+    assert(vane.get_child(0) is CollisionShape3D and
+        absf(vane.rotation.y) > 0.4,
+        "Remixed solo layout must contain a real angled rebound surface")
 
     # Revised solo geometry must not leak into a multiplayer round.
     # Both geometry and pickups must return to the deployed online layout.
@@ -96,6 +101,7 @@ func _run() -> void:
     game.start_race("Grip Tape")
     assert(game.board != prior_board and not hud.woodworks_guide_active)
     assert(not game.board.get_meta("solo_late_variants"))
+    assert(not game.board.has_node("Course_13/AngledReboundVane_13"))
     for i in range(game.race_items.items.size()):
         var online: Vector3 = ITEMS.placement_at(i,0,game.built_variation,false)
         assert(online.z == ITEMS.ITEM_Z[i])
