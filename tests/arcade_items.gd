@@ -74,6 +74,22 @@ func _run() -> void:
         if local_kind == "pulse":
             game.ui.show_item_pickup("pulse",1 << ai.racer_id)
             assert(game.ui.checkpoint_label.text.contains("1 HIT"))
+        # The solo steady dash restores a bounded, actually missing charge.
+        game.race_items.reset_round()
+        var dash_index: int = posmod(3-track,4)
+        game.boost_energy = 0.20
+        human.global_position = game.race_items.items[dash_index].global_position
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(is_equal_approx(game.boost_energy,0.52))
+        assert(game.ui.checkpoint_label.text.contains("+32% BOOST"))
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(is_equal_approx(game.boost_energy,0.52),"A used dash cannot recharge twice")
+        game.race_items.reset_round()
+        game.boost_energy = 0.95
+        human.global_position = game.race_items.items[dash_index].global_position
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(is_equal_approx(game.boost_energy,1.0))
+        assert(game.ui.checkpoint_label.text.contains("+5% BOOST"))
         human.freeze = was_frozen
         # Emulate the authenticated dedicated-server slot: AI cannot collect,
         # accepted remote-controlled human can. Never trust a client-side flag.
