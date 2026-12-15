@@ -67,6 +67,8 @@ func _run() -> void:
     for quad in stage.ui.speed_stripes:
         assert(quad.mouse_filter == Control.MOUSE_FILTER_IGNORE,
             "Speed FX must never steal joystick or boost touches")
+        assert(quad.material == stage.ui.speed_streak_material and quad.material is ShaderMaterial,
+            "All four streaks share one lightweight material")
     var locator: Control = stage.ui.player_locator
     var camera_pose: Transform3D = stage.camera.global_transform
     stage.race_state = "COUNTDOWN"
@@ -258,6 +260,10 @@ func _run() -> void:
         stage.ui.label_timer = 0.50
         for frame in range(16):
             stage.ui.update_hud()
+        assert(stage.ui.speed_streak_phase >= 0.0 and stage.ui.speed_streak_phase < 1.0)
+        if quality > 0:
+            var pace: float = stage.ui.speed_streak_material.get_shader_parameter("flow_pace")
+            assert(pace > 0.0 and pace <= 1.0)
         for streak in stage.ui.speed_stripes:
             assert(streak.visible == (quality > 0),
                 "Only BALANCED and ULTRA are allowed speed streaks")

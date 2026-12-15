@@ -149,6 +149,8 @@ var race_moment_label: Label
 var race_notification_backdrop: Panel
 var speed_stripes: Array[ColorRect] = []
 var speed_stripe_opacity := 0.0
+var speed_streak_material: ShaderMaterial
+var speed_streak_phase := 0.0
 var moment_remaining := 0.0
 var moment_priority := 0
 var final_danger_active := false
@@ -1245,6 +1247,8 @@ func _build_race_hud() -> void:
     guide_panel.hide()
     # Four noninteractive screen streaks cost only four UI rectangles,
     # keep joystick/boost touch targets clear, and disappear in ECONOMY.
+    speed_streak_material = ShaderMaterial.new()
+    speed_streak_material.shader = preload("res://shaders/speed_streak.gdshader")
     var streak_x := [0.225,0.250,0.745,0.770]
     for i in range(streak_x.size()):
         var streak := ColorRect.new()
@@ -1254,6 +1258,7 @@ func _build_race_hud() -> void:
         streak.anchor_top = 0.35+float(i%2)*0.07
         streak.anchor_bottom = 0.63+float(i%2)*0.07
         streak.color = Color(0.65,0.88,1.0,0.0)
+        streak.material = speed_streak_material
         streak.mouse_filter = Control.MOUSE_FILTER_IGNORE
         streak.visible = false
         hud_layer.add_child(streak)
@@ -1995,6 +2000,7 @@ func show_race_ui() -> void:
     for streak in speed_stripes:
         streak.visible = false
     speed_stripe_opacity = 0.0
+    speed_streak_phase = 0.0
     if is_instance_valid(position_feedback):
         position_feedback.visible = false
     bridge_approach_active = false
@@ -2189,6 +2195,13 @@ func update_hud() -> void:
     elif ice_impact:
         speed_label.self_modulate = Color("#ffb2b9")
     var stripe_visible := speed_stripe_opacity >= 0.01
+    if stripe_visible and is_instance_valid(speed_streak_material):
+        # The light travels at the actual measured forward pace, never at
+        # a constant movie speed. Freeze decorative flow outside the race.
+        var pace := clampf(-velocity.z/24.0,0.0,1.0)
+        speed_streak_phase = fposmod(speed_streak_phase+clampf(elapsed,0.0,0.10)*pace*1.65,1.0)
+        speed_streak_material.set_shader_parameter("flow_phase",speed_streak_phase)
+        speed_streak_material.set_shader_parameter("flow_pace",pace)
     var stripe_color := Color(speed_tint,speed_stripe_opacity)
     for line in speed_stripes:
         if line.visible != stripe_visible:
