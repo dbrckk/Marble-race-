@@ -57,20 +57,22 @@ func update_shadows() -> void:
         var p := marble.global_position
         if not p.is_finite():
             continue
-        var sample := shadow_sample(stage,bridge,p)
-        if sample.is_empty():
+        var pose := shadow_pose(stage,bridge,p)
+        if not pose.origin.is_finite():
             continue
-        pool.set_instance_transform(count,sample["pose"])
-        pool.set_instance_custom_data(count,Color(1.0,1.0,1.0,float(sample["alpha"])))
+        var gap := maxf(0.0,p.y-pose.origin.y+0.065-0.39)
+        var alpha := 1.0-smoothstep(0.0,2.8,gap)
+        pool.set_instance_transform(count,pose)
+        pool.set_instance_custom_data(count,Color(1.0,1.0,1.0,alpha))
         count += 1
     if pool.visible_instance_count != count:
         pool.visible_instance_count = count
 
 # CPU-side pose is shared by the renderer and headless geometry regression.
 # The dummy rendering backend does not guarantee MultiMesh transform readback.
-static func shadow_sample(stage: Node3D, bridge: Node3D, p: Vector3) -> Dictionary:
+static func shadow_pose(stage: Node3D, bridge: Node3D, p: Vector3) -> Transform3D:
     if not p.is_finite():
-        return {}
+        return Transform3D(Basis.IDENTITY,Vector3.INF)
     var road_height: float = stage.height_at(p.z)
     var road_normal := Vector3.ZERO
     # The bypass uses its actual banked collision planes, not the
@@ -89,11 +91,10 @@ static func shadow_sample(stage: Node3D, bridge: Node3D, p: Vector3) -> Dictiona
                 road_normal = normal
     var gap := maxf(0.0,p.y-road_height-0.39)
     if gap >= 2.8:
-        return {}
+        return Transform3D(Basis.IDENTITY,Vector3.INF)
     var radius := clampf(1.0 + gap*0.14,0.8,1.55)
     # A high marble must not look glued to the board. The soft disc
     # expands and fades continuously without extra lights or meshes.
-    var contact_alpha := 1.0-smoothstep(0.0,2.8,gap)
     var location := Vector3(p.x,road_height+0.065,p.z)
     var axis: Basis
     if road_normal == Vector3.ZERO:
@@ -101,7 +102,7 @@ static func shadow_sample(stage: Node3D, bridge: Node3D, p: Vector3) -> Dictiona
     else:
         axis = Basis(Quaternion(Vector3.UP,road_normal))*Basis(Vector3.RIGHT,-PI*0.5)
     var basis := axis.scaled(Vector3(radius,radius,radius))
-    return {"pose":Transform3D(basis,location),"alpha":contact_alpha}
+    return Transform3D(basis,location)
 
 func _process(delta: float) -> void:
     if not visible or racers.is_empty() or not is_finite(delta) or delta <= 0.0:
