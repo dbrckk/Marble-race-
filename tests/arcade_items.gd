@@ -189,7 +189,7 @@ func _run() -> void:
         assert(item.get_node("ImmediateEffectLabel").text == "STEADY DASH")
         game.net.role = "offline"
         game.return_to_menu()
-    # Aegis replaces the shockwave only in the second solo variant.
+    # Aegis replaces the steady dash only in the second solo variant.
     game.set_track(2)
     game.race_variation = 1
     game.start_race("Grip Tape")
@@ -197,9 +197,9 @@ func _run() -> void:
     var human: RigidBody3D = game.player
     human.freeze = false
     var items: Node3D = game.race_items
-    assert(items.current_effect(0) == 5)
-    assert(items.items[0].get_node("ImmediateEffectLabel").text == "AEGIS")
-    human.global_position = items.items[0].global_position
+    assert(items.current_effect(1) == 5)
+    assert(items.items[1].get_node("ImmediateEffectLabel").text == "AEGIS")
+    human.global_position = items.items[1].global_position
     items.tick(0.016,game.racers,game.net)
     assert(items.has_aegis() and items.active_speed_item() == 5)
     game.set_graphics_quality(0)
@@ -216,14 +216,14 @@ func _run() -> void:
         "Absorbing a real eruption must still consume its physical event")
     assert(not items.consume_aegis(human),"Protection cannot be reused")
     items.reset_round()
-    human.global_position = items.items[0].global_position
+    human.global_position = items.items[1].global_position
     items.tick(0.016,game.racers,game.net)
     items.clock += 5.01
     items._process(0.016)
     assert(not items.has_aegis() and not items.aegis_mesh.visible)
     game.net.role = "client"
     items.reset_round()
-    assert(items.current_effect(0) == 2 and not items.has_aegis())
+    assert(items.current_effect(1) == 3 and not items.has_aegis())
     game.net.role = "offline"
     game.return_to_menu()
     print("ARCADE_ITEMS_AND_WORLDS_PASS:")
