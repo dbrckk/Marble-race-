@@ -6,7 +6,7 @@ const RACER = preload("res://scripts/marble.gd")
 
 # The CPU particle instance color (including age alpha) is only visible
 # with a material that explicitly consumes vertex color.
-static func particle_material(mesh: Mesh) -> void:
+static func particle_material(mesh: PrimitiveMesh) -> void:
     if mesh.material is StandardMaterial3D:
         return
     var material := StandardMaterial3D.new()
