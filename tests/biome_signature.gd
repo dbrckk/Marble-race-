@@ -49,6 +49,9 @@ func _run() -> void:
         # instance transforms (it can return identity for every instance).
         # Validate the exact CPU poses used to fill those MultiMesh batches.
         assert(art.landmark_positions.size() == 12)
+        assert(art.hero.multimesh.use_colors and art.landmark_tints.size() == 12)
+        assert(art.landmark_tints[0] != art.landmark_tints[1],
+            "Neighboring hero landmarks retain authored patina variation")
         assert(art.mote_positions.size() == 72)
         for pos in art.landmark_positions:
             assert(pos.is_finite())
@@ -75,6 +78,9 @@ func _run() -> void:
         assert(art.detail_origins.size() == art.details.multimesh.instance_count)
         assert(art.detail_bases.size() == art.detail_origins.size())
         for origin in art.detail_origins:
+            assert(art.details.custom_aabb.has_point(origin+Vector3.ONE*0.17) and
+                art.details.custom_aabb.has_point(origin-Vector3.ONE*0.17),
+                "Animated silhouette bounds retain movement margin")
             assert(origin.is_finite() and absf(origin.x-game.track_center_at(origin.z)) > 12.5,
                 "Animated landmarks must stay beyond shortcut physics")
         art.motion_accumulator = 0.0

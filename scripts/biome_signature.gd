@@ -29,6 +29,7 @@ var signs: Array[Label3D] = []
 ## Headless RenderingServer does not retain GPU MultiMesh instance transforms;
 ## preserve small CPU positions for safety regression and editor diagnostics.
 var landmark_positions: Array[Vector3] = []
+var landmark_tints: Array[Color] = []
 var mote_positions: Array[Vector3] = []
 var quality := 1
 var motion_clock := 0.0
@@ -47,8 +48,8 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
     dark.albedo_color = Color.WHITE
     dark.vertex_color_use_as_albedo = true
     dark.vertex_color_is_srgb = true
-    dark.roughness = 0.77 if biome == 0 else 0.37
-    dark.metallic = 0.12 if biome < 2 else 0.54
+    dark.roughness = [0.72,0.26,0.39][biome]
+    dark.metallic = [0.06,0.10,0.62][biome]
     var accent := StandardMaterial3D.new()
     detail_material = accent
     accent.albedo_color = COLORS[biome]
@@ -94,6 +95,12 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
             var ground: float = stage.height_at(site_z)
             var origin := Vector3(x,ground+h*0.5-0.35,site_z)
             landmark_positions.append(origin)
+            # Subtle deterministic patina per site, not a random color
+            # change at rematch or a separate material per monument.
+            var patina := float((index*3+int(side>0.0)+layout)%5)/4.0
+            landmark_tints.append(Color.WHITE.lerp(
+                [Color("#d8c0a3"),Color("#c4deef"),Color("#d5b9a2")][biome],
+                patina*0.42))
             core_at.append(Transform3D(
                 Basis(Vector3.UP,float(section)*0.21+side*0.19),origin))
             if biome == 0:
@@ -133,8 +140,19 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
                 sign.position = Vector3(x,ground+h+1.55,site_z)
                 add_child(sign)
                 signs.append(sign)
-    hero = _batch(CORE_NAMES[biome],core_mesh,dark,core_at)
+    hero = _batch(CORE_NAMES[biome],core_mesh,dark,core_at,landmark_tints)
     details = _batch(DETAIL_NAMES[biome],detail_mesh,accent,detail_at)
+    # A conservative fixed bound contains the entire animated silhouette,
+    # even when the windmill is diagonal or the furnace collar rises.
+    var detail_bounds := AABB(detail_at[0].origin,Vector3.ZERO)
+    var local_bounds := detail_mesh.get_aabb()
+    var radius := maxf(local_bounds.position.length(),local_bounds.end.length())
+    for pose in detail_at:
+        var scale := pose.basis.get_scale().abs()
+        var extent := radius*maxf(scale.x,maxf(scale.y,scale.z))*1.05+0.18
+        var margin := Vector3.ONE*extent
+        detail_bounds = detail_bounds.expand(pose.origin-margin).expand(pose.origin+margin)
+    details.custom_aabb = detail_bounds
     for transform in detail_at:
         detail_origins.append(transform.origin)
         detail_bases.append(transform.basis)
@@ -187,7 +205,11 @@ static func hero_mesh(theme: int) -> ArrayMesh:
             _append_taper(surface,0.92,0.92,0.30,-h*0.5+0.15,10,Color("#8d8270"))
             _append_taper(surface,0.55,0.73,h-0.65,-0.175,10,Color("#b28a58"))
             _append_taper(surface,0.10,0.86,0.65,h*0.5-0.325,10,Color("#795746"))
+            # Copper eaves, stone footing lip and warm roof cap.
+            _append_taper(surface,0.84,0.91,0.12,h*0.5-0.66,10,Color("#bc8758"))
+            _append_taper(surface,0.77,0.88,0.10,-h*0.5+0.34,10,Color("#b5a48b"))
             _append_taper(surface,0.39,0.39,0.22,1.93,10,Color("#c79e64"))
+            _append_taper(surface,0.045,0.14,0.18,h*0.5+0.045,8,Color("#d1a26e"))
             for y in [-1.76,-0.72,0.68,1.50]:
                 var radius := lerpf(0.76,0.60,clampf((float(y)+1.76)/3.26,0.0,1.0))
                 _append_taper(surface,radius,radius,0.11,y,10,Color("#60452e"))
@@ -199,6 +221,11 @@ static func hero_mesh(theme: int) -> ArrayMesh:
                     spin*Vector3(0,0.30,0.65),Color("#f5d399"))
                 _append_box(surface,Vector3(0.045,0.45,0.15),spin,
                     spin*Vector3(0,0.30,0.66),Color("#775537"))
+                _append_box(surface,Vector3(0.33,0.045,0.16),spin,
+                    spin*Vector3(0,0.30,0.66),Color("#775537"))
+                # Carved timber door with a contrasting foot lintel.
+                _append_box(surface,Vector3(0.33,0.64,0.12),spin,
+                    spin*Vector3(0,-1.34,0.71),Color("#6b4931"))
         1:
             # Two-tone crystalline facets with a darker mineral foot.
             _append_taper(surface,0.84,1.02,0.55,-h*0.5+0.275,6,Color("#406f8b"))
@@ -211,12 +238,23 @@ static func hero_mesh(theme: int) -> ArrayMesh:
                     Color("#a3e6f4") if facet%2 == 0 else Color("#589aba"),
                     spin*Vector3(0,0,0.78),spin*Basis(Vector3.RIGHT,0.32))
             _append_taper(surface,0.85,0.92,0.13,-2.36,6,Color("#d1f6ff"))
+            # Smaller mineral shards echo the large six-sided crystal,
+            # with offset height and a cool blue mineral base.
+            for facet in range(3):
+                var spin := Basis(Vector3.UP,float(facet)*TAU/3.0+1.25)
+                _append_taper(surface,0.0,0.23,0.94,-2.02,5,
+                    Color("#5598bb"),spin*Vector3(0,0,0.98),
+                    spin*Basis(Vector3.RIGHT,0.26))
+            _append_taper(surface,0.81,0.83,0.11,-1.85,6,Color("#9ad6e6"))
         _:
             # Gunmetal furnace, copper bands, vents and a bolted plinth.
             _append_taper(surface,1.02,1.05,0.46,-h*0.5+0.23,12,Color("#53555c"))
             _append_taper(surface,0.63,0.84,3.80,-0.14,10,Color("#777078"))
             _append_taper(surface,0.84,0.70,0.26,1.85,12,Color("#c78d56"))
             _append_taper(surface,0.84,0.84,0.38,2.17,12,Color("#45464e"))
+            # Recessed-looking dark throat and polished upper collar.
+            _append_taper(surface,0.65,0.65,0.04,2.38,12,Color("#24262c"))
+            _append_taper(surface,0.86,0.87,0.08,2.30,12,Color("#bb8355"))
             for band in range(3):
                 var y := -1.65+float(band)*1.12
                 var radius := 0.85-float(band)*0.065
@@ -228,6 +266,11 @@ static func hero_mesh(theme: int) -> ArrayMesh:
                 for slat in range(3):
                     _append_box(surface,Vector3(0.29,0.095,0.16),spin,
                         spin*Vector3(0,-0.96+float(slat)*0.24,0.81),Color("#d3985b"))
+                # Exterior rivet heads and dark mounting rails are baked
+                # into the same opaque furnace surface.
+                for side in [-1.0,1.0]:
+                    _append_box(surface,Vector3(0.085,0.085,0.10),spin,
+                        spin*Vector3(side*0.24,-1.16,0.87),Color("#b8aa9a"))
     var result := surface.commit()
     hero_meshes[theme] = result
     return result
@@ -269,8 +312,16 @@ static func _append_tinted(surface: SurfaceTool, primitive: PrimitiveMesh,
     # Bake material variation into a single opaque vertex-colored surface.
     var arrays := primitive.surface_get_arrays(0)
     var colors := PackedColorArray()
-    colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
-    colors.fill(tint)
+    var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+    colors.resize(vertices.size())
+    # Restrained authored tonal variation on facets and bevels. Baked
+    # once at mesh creation; no new shader samples or per-frame work.
+    var paint_axis := Vector3(0.48,0.80,0.36).normalized()
+    for i in range(vertices.size()):
+        var normal := (pose.basis*normals[i]).normalized()
+        var tone := clampf(normal.dot(paint_axis),-1.0,1.0)
+        colors[i] = tint.lightened(tone*0.07) if tone >= 0.0 else tint.darkened(-tone*0.10)
     arrays[Mesh.ARRAY_COLOR] = colors
     var colored := ArrayMesh.new()
     colored.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
@@ -283,19 +334,23 @@ func _process(delta: float) -> void:
         return
     if not is_finite(delta) or delta <= 0.0:
         return
-    motion_accumulator += minf(delta,0.10)
+    var step := minf(delta,0.10)
+    motion_accumulator += step
+    motion_clock += step
     if motion_accumulator < MOTION_STEP:
         return
-    var step: float = motion_accumulator
-    motion_accumulator = 0.0
-    motion_clock += step
+    # Keep fractional time instead of discarding it at 30Hz. Upload at
+    # most once per frame, averaging the original 20Hz budget.
+    motion_accumulator = fposmod(motion_accumulator,MOTION_STEP)
     motion_frame_count += 1
     if biome == 0:
         # The two blades on each of 12 windmills rotate as a paired rotor.
         for i in range(detail_origins.size()):
             # Continue from the exact authored starting pose, rather than
             # snapping the paired rotor to a different phase on frame one.
-            var basis := Basis(Vector3.FORWARD,motion_clock*1.75)*detail_bases[i]
+            var rotor := floori(float(i)*0.5)
+            var rate := 1.48+0.12*float(posmod(rotor,5))
+            var basis := Basis(Vector3.FORWARD,motion_clock*rate)*detail_bases[i]
             details.multimesh.set_instance_transform(i,
                 Transform3D(basis,detail_origins[i]))
     elif biome == 1:
@@ -318,13 +373,16 @@ func _process(delta: float) -> void:
                 0.87+0.13*sin(motion_clock*1.9) if biome > 0 else 1.0))
 
 func _batch(label: String, geometry: Mesh, shader: Material,
-    poses: Array[Transform3D]) -> MultiMeshInstance3D:
+    poses: Array[Transform3D], colors: Array[Color] = []) -> MultiMeshInstance3D:
     var batch := MultiMesh.new()
     batch.transform_format = MultiMesh.TRANSFORM_3D
     batch.mesh = geometry
+    batch.use_colors = colors.size() == poses.size()
     batch.instance_count = poses.size()
     for i in range(poses.size()):
         batch.set_instance_transform(i,poses[i])
+        if batch.use_colors:
+            batch.set_instance_color(i,colors[i])
     var node := MultiMeshInstance3D.new()
     node.name = label
     node.multimesh = batch
