@@ -273,6 +273,13 @@ func _update_activation() -> void:
 func _process(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
+    # The authority ticks pickups in physics. Remote clients never run
+    # that path, but must see the same animated collectible presentation.
+    if is_instance_valid(game) and game.net.is_client() and game.race_state == "RACING":
+        for i in range(items.size()):
+            var pickup := items[i]
+            if is_instance_valid(pickup) and pickup.visible:
+                _animate_pickup(pickup,i,game.race_time)
     if activation_remaining > 0.0:
         activation_remaining = maxf(0.0,activation_remaining-delta)
         if activation_remaining > 0.0 and visual_quality > 0:
@@ -290,7 +297,9 @@ func _process(delta: float) -> void:
         pulse_ring.visible = false
         return
     var progress: float = 1.0-pulse_remaining/PULSE_VISUAL_DURATION
-    var radius: float = lerpf(0.36,PULSE_RANGE,progress)
+    # The torus mesh extends to 1.03 in local space. Its outer edge,
+    # rather than its centerline, represents the actual impulse limit.
+    var radius: float = lerpf(0.36,PULSE_RANGE,progress)/1.03
     pulse_ring.scale = Vector3(radius,1.0,radius)
     var fade: Color = COLORS[2]
     fade.a = 0.88*pow(1.0-progress,1.4)
@@ -339,6 +348,12 @@ func _is_human(marble: RigidBody3D, net: Node) -> bool:
         return marble.network_controlled and net.joined_slots.values().has(marble.racer_id)
     return net.role == "offline" and marble.is_player
 
+func _animate_pickup(pickup: Node3D, index: int, seconds: float) -> void:
+    if not is_finite(seconds):
+        return
+    pickup.rotation.y = sin(seconds*1.65+index)*0.52
+    pickup.position.y = game.height_at(pickup.position.z)+1.05+sin(seconds*2.5+index)*0.16
+
 func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
     clock += delta
     eligible_collectors.clear()
@@ -350,8 +365,7 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
         var pickup := items[i]
         if not is_instance_valid(pickup):
             continue
-        pickup.rotation.y = sin(clock*1.65+i)*0.52
-        pickup.position.y = game.height_at(pickup.position.z)+1.05+sin(clock*2.5+i)*0.16
+        _animate_pickup(pickup,i,clock)
         for marble in eligible_collectors:
             var key := "%d:%d" % [i,marble.racer_id]
             if used.has(key):
@@ -366,9 +380,10 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
             if net.role == "offline":
                 pickup.visible = false
                 _present_pickup(kind,marble.global_position,hit_mask)
-            # Shared pickups remain visible in multiplayer: each human can
-            # independently claim each one exactly once on the authority.
-            break
+                break
+            # Online claims are independent per authenticated human.
+            # Do not stop at the first peer: another marble may also enter
+            # the collection radius this tick and leave before the next.
 
 func mark_local_pickup(index: int, hit_mask := 0) -> void:
     # Client display only: the dedicated server already applied the effect.
