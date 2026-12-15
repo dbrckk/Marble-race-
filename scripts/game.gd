@@ -2798,11 +2798,14 @@ func _unhandled_input(event: InputEvent) -> void:
         elif event.keycode == KEY_C and event.pressed:
             cycle_camera()
 
-func _burst(where: Vector3, finale: bool) -> void:
+func _burst(where: Vector3, finale: bool, place := 0) -> void:
     # Short-lived particles carry no collision meshes and remain inexpensive on mobile.
     var n := CPUParticles3D.new()
     n.name = "FinishConfetti" if finale else "CheckpointGlitter"
-    n.amount = [32,68,100][graphics_quality] if finale else [12,24,45][graphics_quality]
+    var top_finish := finale and place >= 1 and place <= 3
+    n.amount = ([32,68,100][graphics_quality] if place == 1 else (
+        [24,48,72][graphics_quality] if top_finish else [16,28,44][graphics_quality])) if finale else [12,24,45][graphics_quality]
+    n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     n.lifetime = (1.3 if graphics_quality == 0 else 1.9) if finale else 0.9
     n.one_shot = true
     n.explosiveness = 0.96
@@ -2815,14 +2818,22 @@ func _burst(where: Vector3, finale: bool) -> void:
     n.initial_velocity_min = 2.0
     n.initial_velocity_max = 7.5 if finale else 3.5
     var candy = Gradient.new()
-    candy.set_color(0, Color("#fff5ac"))
-    candy.set_color(1, Color("#ff687a") if finale else Color("#9df2ee"))
+    candy.set_color(0, Color("#fff5ac") if place == 1 or not finale else Color("#e6f4ff"))
+    candy.set_color(1, Color("#ffb44c") if place == 1 else (
+        Color("#8decd6") if top_finish else TRACK_COLORS[selected_track].lightened(0.35)))
+    candy.add_point(0.65,Color("#fff5ac") if place == 1 else Color("#ffffff"))
+    candy.set_color(candy.get_point_count()-1,Color(candy.get_color(candy.get_point_count()-1),0.0))
     n.color_ramp = candy
     var art = SphereMesh.new()
     art.radius = 0.07 if finale else 0.04
     art.height = 0.10 if finale else 0.07
     art.radial_segments = 5
     art.rings = 3
+    var particle_mat := StandardMaterial3D.new()
+    particle_mat.vertex_color_use_as_albedo = true
+    particle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    particle_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    art.material = particle_mat
     n.mesh = art
     n.position = where + Vector3.UP * 0.5
     add_child(n)
@@ -2834,8 +2845,9 @@ func _end_race() -> void:
         return
     start_gate.set_signal(-1)
     ui.hide_countdown()
-    if is_instance_valid(player) and player.finished:
-        _burst(player.global_position, true)
+    var finish_place := player_rank() if is_instance_valid(player) and player.finished else 0
+    if finish_place > 0 and net.role != "server":
+        _burst(player.global_position,true,finish_place)
     race_state = "RESULTS"
     if is_instance_valid(race_items):
         race_items.clear_activation()
@@ -2956,9 +2968,7 @@ func _end_race() -> void:
             last_result["league_next"] = league["next"]
     if net.is_host():
         net.on_host_finish()
-    audio.tone("finish")
-    if is_instance_valid(player) and player.finished:
-        audio.finish_fanfare()
+    audio.finish_fanfare(finish_place)
     audio.menu_music()
     var recorded_time: float = player.finish_time if is_instance_valid(player) and player.finished else race_time
     var rankings := get_rankings()
