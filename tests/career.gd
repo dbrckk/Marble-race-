@@ -49,6 +49,24 @@ func _verify() -> void:
     assert(reloaded.layout_best_time(0,0) == 86.0 and
         reloaded.layout_best_time(0,1) == 95.0 and reloaded.layout_best_time(0,2) == 0.0)
     assert(reloaded.layout_places[0] == 8 and reloaded.layout_places[1] == 6)
+    assert(reloaded.layout_goal(0,2) == "FINISH THIS LAYOUT")
+    assert(reloaded.layout_goal(0,0) == "EARN A PODIUM")
+    assert(reloaded.layout_achievement_count(10) == 2 and reloaded.layout_achievement_count(3) == 0)
+    reloaded.starts += 4
+    var podium: Dictionary = reloaded.complete(0,3,95.0,true,0)
+    assert(podium["layout_first_podium"] and not podium["layout_record"] and podium["layout_goal"] == "WIN THIS LAYOUT",
+        "A podium is a new achievement even when the time record remains faster")
+    var victory: Dictionary = reloaded.complete(0,1,96.0,true,0)
+    assert(victory["layout_first_win"] and not victory["layout_first_podium"])
+    assert(victory["layout_goal"] == "BEAT YOUR PERSONAL BEST")
+    assert(not reloaded.complete(0,1,97.0,true,0)["layout_first_win"],
+        "A repeat win must not announce the same milestone again")
+    var finishes_before: int = reloaded.finishes
+    assert(not reloaded.complete(0,1,NAN,true,2)["finished"])
+    assert(reloaded.finishes == finishes_before and reloaded.layout_best_place(0,2) == 0,
+        "Invalid finish time cannot fabricate a layout win")
+    restored.load_save()
+    assert(restored.layout_achievement_count(1) == 1 and restored.layout_achievement_count(3,0) == 1)
     print("CAREER_PASS: persisted medals, completion gate, unlocks, best positions")
     var root_dir=DirAccess.open("user://")
     if root_dir: root_dir.remove("test_marble_career.cfg")

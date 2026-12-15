@@ -41,6 +41,13 @@ const PERKS := [
     ["Head Start", "JUMP THE GUN", "Begin a few metres ahead of the pack."]
 ]
 
+const RACE_CHALLENGE = preload("res://scripts/race_challenge.gd")
+var duel_dialog: ConfirmationDialog
+var duel_input: LineEdit
+var duel_caption: Label
+var duel_copy_mode := false
+var duel_share_button: Button
+
 var game: Node3D
 var root: Control
 const PREMIUM_COLLECTION = preload("res://scripts/temporary_skins.gd")
@@ -77,6 +84,8 @@ var next_layout_button: Button
 var results_exit_button: Button
 var result_overview: Label
 var result_photo_finish: Label
+var result_highlight: Label
+var result_highlight_panel: PanelContainer
 var result_reveal: Tween
 var online_rematch_label: Label
 var results_scroll: ScrollContainer
@@ -213,6 +222,7 @@ func attach_game(owner_game: Node3D) -> void:
     _build_perks()
     _build_race_hud()
     _build_results()
+    _build_duel_dialog()
     _build_pause_menu()
     _build_online_lobby()
     _build_online_leave_dialog()
@@ -321,7 +331,16 @@ func _build_menu() -> void:
     menu_race_button.custom_minimum_size.y = 64
     menu_race_button.add_theme_font_size_override("font_size",22)
     menu_race_button.pressed.connect(show_perks)
-    col.add_child(menu_race_button)
+    var start_row := HBoxContainer.new()
+    start_row.add_theme_constant_override("separation",8)
+    menu_race_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    start_row.add_child(menu_race_button)
+    var duel := _action("DUEL CODE",Color("#375d63"))
+    duel.name = "OpenFriendDuel"
+    duel.add_theme_font_size_override("font_size",17)
+    duel.pressed.connect(_open_duel_dialog.bind(false))
+    start_row.add_child(duel)
+    col.add_child(start_row)
     var wifi := _action("INTERNET MULTIPLAYER  →",Color("#375d63"))
     wifi.name = "WifiMultiplayer"
     wifi.custom_minimum_size.y = 47
@@ -391,6 +410,70 @@ func _build_menu() -> void:
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.size_flags_vertical = Control.SIZE_EXPAND_FILL
         options.add_child(button)
+
+func _build_duel_dialog() -> void:
+    duel_dialog = ConfirmationDialog.new()
+    duel_dialog.title = "Friend time challenge"
+    duel_dialog.dialog_hide_on_ok = false
+    duel_dialog.confirmed.connect(_duel_confirm)
+    duel_dialog.get_cancel_button().text = "CLOSE"
+    add_child(duel_dialog)
+    var content := _column(10)
+    content.custom_minimum_size = Vector2(405,105)
+    duel_dialog.add_child(content)
+    duel_caption = _text("",17,DIM)
+    duel_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    content.add_child(duel_caption)
+    duel_input = LineEdit.new()
+    duel_input.name = "FriendDuelCode"
+    duel_input.max_length = 96
+    duel_input.placeholder_text = "Paste the MR1 code"
+    duel_input.custom_minimum_size.y = 44
+    duel_input.text_changed.connect(_refresh_duel_preview)
+    duel_input.text_submitted.connect(func(_value: String): _duel_confirm())
+    content.add_child(duel_input)
+
+func _open_duel_dialog(copy_mode: bool) -> void:
+    var code: String = game.friend_challenge_code() if copy_mode else ""
+    if copy_mode and code.is_empty():
+        return
+    duel_copy_mode = copy_mode
+    duel_input.editable = not copy_mode
+    duel_input.text = code
+    duel_dialog.ok_button_text = "COPY CODE" if copy_mode else "RACE THIS DUEL"
+    _refresh_duel_preview(code)
+    duel_dialog.popup_centered()
+    duel_input.grab_focus()
+    if copy_mode:
+        duel_input.select_all()
+
+func _refresh_duel_preview(value: String) -> void:
+    var target := RACE_CHALLENGE.parse(value)
+    duel_dialog.get_ok_button().disabled = target.is_empty()
+    if target.is_empty():
+        duel_caption.text = ("Race the same layout and perk. No account or career changes."
+            if value.is_empty() else "Code invalid or unsupported. Paste the complete MR1 code.")
+        return
+    var targets: PackedInt32Array = target["targets"]
+    duel_caption.text = "%s  /  LAYOUT %d  /  %s\nTIME TO BEAT: %.3fs  •  %s" % [
+        game.TRACK_NAMES[int(target["track"])],int(target["layout"])+1,
+        str(target["perk"]).to_upper(),float(targets[3])/1000.0,
+        "SEND THIS CODE TO A FRIEND" if duel_copy_mode else "OFFLINE DUEL"]
+
+func _duel_confirm() -> void:
+    if RACE_CHALLENGE.parse(duel_input.text).is_empty():
+        return
+    if duel_copy_mode:
+        if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+            DisplayServer.clipboard_set(duel_input.text)
+            if DisplayServer.clipboard_get() == duel_input.text:
+                duel_caption.text += "\nCOPIED" if not duel_caption.text.ends_with("COPIED") else ""
+                return
+        duel_input.select_all()
+        duel_caption.text = "Clipboard not confirmed. Select and copy the code manually."
+        return
+    if game.start_friend_challenge(duel_input.text):
+        duel_dialog.hide()
 
 func _build_backup_dialog() -> void:
     # Large-touch-target modal for Android without storage permissions.
@@ -1617,6 +1700,17 @@ func _build_results() -> void:
     result_photo_finish.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     result_photo_finish.hide()
     col.add_child(result_photo_finish)
+    # A compact, one-line award strip shows only earned achievements.
+    # It replaces empty space rather than competing with the race actions.
+    result_highlight_panel = PanelContainer.new()
+    result_highlight_panel.name = "EarnedRaceHighlight"
+    result_highlight_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_highlight_panel.hide()
+    result_highlight = _text("",17,Color("#f6e8b6"))
+    result_highlight.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    result_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_highlight_panel.add_child(result_highlight)
+    col.add_child(result_highlight_panel)
     _build_sector_results(col)
     # Keep the timing and race actions in view while mastery and rankings scroll.
     var detail_scroll := ScrollContainer.new()
@@ -1663,6 +1757,7 @@ func _build_results() -> void:
     var replay = _action("RETRY SAME LAYOUT", ORANGE, Color("#251b0d"))
     replay.name = "Replay"
     replay.pressed.connect(func(): game.retry_current_layout())
+    replay.add_theme_font_size_override("font_size",18)
     replay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     race_actions.add_child(replay)
     replay_button_ref = replay
@@ -1671,6 +1766,11 @@ func _build_results() -> void:
     next_layout_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     next_layout_button.pressed.connect(func(): game.restart_race())
     race_actions.add_child(next_layout_button)
+    duel_share_button = _action("SHARE TIME",Color("#375d63"))
+    duel_share_button.name = "ShareFriendDuel"
+    duel_share_button.add_theme_font_size_override("font_size",18)
+    duel_share_button.pressed.connect(_open_duel_dialog.bind(true))
+    race_actions.add_child(duel_share_button)
     next_course_button = _action("NEXT CIRCUIT  →",Color("#4c6b67"))
     next_course_button.pressed.connect(_continue_championship)
     col.add_child(next_course_button)
@@ -1918,12 +2018,17 @@ func _hide_all() -> void:
         result_header.modulate = Color.WHITE
     if is_instance_valid(result_overview):
         result_overview.modulate = Color.WHITE
+    if is_instance_valid(result_highlight_panel):
+        result_highlight_panel.modulate = Color.WHITE
+        result_highlight_panel.hide()
     results_layer.visible = false
     sector_map_panel.hide()
     results_card.show()
     performance_copy_request += 1
     if is_instance_valid(performance_report_dialog):
         performance_report_dialog.hide()
+    if is_instance_valid(duel_dialog):
+        duel_dialog.hide()
     if is_instance_valid(lan_layer):
         lan_layer.visible = false
     if is_instance_valid(pause_layer):
@@ -1964,6 +2069,11 @@ func show_perks() -> void:
         if not game.net.is_active():
             var layout_best: float = game.career.layout_best_time(game.selected_track,game.race_variation)
             briefing_notes.text += "\nLAYOUT PB  " + ("%.2fs" % layout_best if layout_best > 0.0 else "SET YOUR FIRST TIME")
+            var layout_place: int = game.career.layout_best_place(game.selected_track,game.race_variation)
+            if layout_place > 0:
+                briefing_notes.text += "  ·  BEST #%d" % layout_place
+            briefing_notes.text += "\nNEXT GOAL: "+game.career.layout_goal(
+                game.selected_track,game.race_variation)
             briefing_notes.text += "\nFollow a rival to recharge boost. Skim 1 / 2 / 3 moving gates for bronze / silver / gold."
     if is_instance_valid(perk_scroll):
         perk_scroll.scroll_vertical = 0
@@ -1989,7 +2099,7 @@ func show_race_ui() -> void:
     practice_sector_label.hide()
     race_notification_backdrop.hide()
     woodworks_guide_active = game.selected_track == 0 and not game.net.is_active() and (
-        not woodworks_guide_seen and game.career.finishes == 0)
+        game.friend_challenge.is_empty() and not woodworks_guide_seen and game.career.finishes == 0)
     woodworks_steered = false
     woodworks_boosted = false
     woodworks_guide_label.get_parent().hide()
@@ -2128,10 +2238,11 @@ func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool
     var prompt := ""
     if not woodworks_steered:
         prompt = "DRAG LEFT OR RIGHT TO STEER" if OS.has_feature("mobile") else "A / D OR DRAG TO STEER"
+    elif at.z > game.first_obstacle_entry_z and at.z <= game.first_obstacle_entry_z+12.0 and (
+        woodworks_boosted or game.race_start_z-at.z >= 5.0):
+        prompt = "FOLLOW THE MINT CHEVRONS THROUGH THE GAP"
     elif not woodworks_boosted:
         prompt = "HOLD BOOST WITH YOUR OTHER THUMB" if OS.has_feature("mobile") else "HOLD SPACE OR BOOST TO ACCELERATE"
-    elif at.z > game.first_obstacle_entry_z and at.z <= game.first_obstacle_entry_z+12.0:
-        prompt = "AIM FOR THE MINT CHEVRONS"
     elif turbo_ahead:
         prompt = "ROLL THROUGH THE DIAMOND TO ACTIVATE IT"
     elif route_mode == "fork":
@@ -3055,11 +3166,11 @@ func _gap_color(seconds: float) -> Color:
     return TIME_LOSS if seconds >= VISIBLE_TIME_GAP else TEXT
 
 func show_checkpoint(number: int, sector_time: float = 0.0, best_before: float = 0.0,
-        ghost_delta: float = NAN) -> void:
+        ghost_delta: float = NAN, friend_target := false) -> void:
     var timing := "  •  %.2fs" % sector_time if sector_time > 0.0 else ""
     var comparison := ""
     if is_finite(ghost_delta):
-        comparison = "\n%s VS GHOST" % _gap_time(ghost_delta)
+        comparison = ("\n%+.3fs VS TARGET" % ghost_delta if friend_target else "\n%s VS GHOST" % _gap_time(ghost_delta))
         checkpoint_label.add_theme_color_override("font_color",_gap_color(ghost_delta))
     elif best_before > 0.0 and sector_time > 0.0:
         var delta := sector_time-best_before
@@ -3142,6 +3253,32 @@ func _show_sector_results(status: Dictionary, finished_solo: bool) -> void:
         sector_result_hint.text = "SECTOR %d  •  PASSAGE %d  %s    →    VIEW MAP" % [
             int(practice["sector"])+1,hotspot["number"],_gap_time(hotspot["loss"])]
 
+# Presentation only: priority reflects the actual trusted solo result.
+# No achievements are awarded here, and online/DNF cannot inherit a medal.
+static func earned_result_highlight(status: Dictionary, online: bool, place: int) -> String:
+    if online or not bool(status.get("finished",false)) or place < 1:
+        return ""
+    if bool(status.get("unlocked",false)):
+        return "NEW CIRCUIT UNLOCKED"
+    var styles: Array = status.get("mastery_styles",[])
+    if not styles.is_empty():
+        return "NEW MARBLE  •  "+str(styles.back())
+    if bool(status.get("league_promoted",false)):
+        return "LICENSE PROMOTION  •  "+str(status.get("league_tier",""))
+    if bool(status.get("layout_first_win",false)):
+        return "FIRST LAYOUT VICTORY"
+    if bool(status.get("layout_first_podium",false)):
+        return "FIRST LAYOUT PODIUM"
+    if bool(status.get("precision_new_record",false)):
+        return "PRECISION MEDAL  •  "+str(status.get("precision_medal",""))
+    if bool(status.get("ghost_record",false)) or bool(status.get("layout_record",false)):
+        return "PERSONAL BEST"
+    if bool(status.get("perfect_bridge",false)):
+        return "PERFECT BRIDGE  •  3/3 GATES"
+    if int(status.get("precision_passes",0)) == 3:
+        return "PERFECT PRECISION  •  3/3"
+    return ""
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -3150,7 +3287,10 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var summary = results_layer.find_child("Summary", true, false) as Label
     results_scroll.set_deferred("scroll_vertical", 0)
     var rival: RigidBody3D = game.race_moments.photo_finish_rival()
-    var photo := is_instance_valid(rival)
+    var status: Dictionary = game.last_result
+    var finished: bool = bool(status.get("finished",false))
+    var photo: bool = finished and is_instance_valid(rival) and is_finite(time) and (
+        is_finite(rival.finish_time) and rival.finish_time > 0.0)
     result_photo_finish.visible = photo
     if photo:
         var gap: float = rival.finish_time-time
@@ -3165,16 +3305,15 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var finisher_count := 0
     var row := "%02d  %s  %.3fs\n" if photo else "%02d  %s  %.2fs\n"
     for marble in ranking:
-        if not marble.finished:
-            break
+        if not is_instance_valid(marble) or not marble.finished or (
+            not is_finite(marble.finish_time) or marble.finish_time <= 0.0):
+            continue
         finisher_count += 1
         leaders += row % [finisher_count,marble.display_name,marble.finish_time]
         if finisher_count == 5:
             break
     if leaders.is_empty():
         leaders = "No finishers yet\n"
-    var status: Dictionary = game.last_result
-    var finished: bool = bool(status.get("finished",false))
     _show_sector_results(status,finished and not game.net.is_active())
     var outcome: String = str(status.get("outcome", "FINISHED" if finished else "DNF"))
     var course := "LAYOUT %d / 3" % (game.built_variation + 1)
@@ -3193,13 +3332,25 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         copy_performance.disabled = false
         compare_performance.visible = not game.net.is_active()
         compare_performance.text = "TEST BALANCED" if game.graphics_setting == 0 else "TEST ECONOMY"
+    var duel: bool = not game.friend_challenge.is_empty()
     var award := "DNF"
     if finished:
         award = "VICTORY" if place == 1 else ("PODIUM" if place <= 3 else "FINISHED")
-        if not game.net.is_active():
+        if not game.net.is_active() and not duel:
             award += " / "+("3 STARS" if place <= 3 else ("2 STARS" if place <= 10 else "1 STAR"))
     var result_tint := Color("#f6d58a") if finished and place == 1 else (
         TIME_GAIN if finished and place <= 3 else (TEXT if finished else TIME_LOSS))
+    var highlight := earned_result_highlight(status,game.net.is_active(),place)
+    result_highlight.text = highlight
+    # Keep the fixed footer and timing grid readable. The large sector
+    # report already contains achievements in its scrollable summary.
+    result_highlight_panel.visible = not highlight.is_empty() and not sector_results.visible
+    if result_highlight_panel.visible:
+        var highlight_style := _surface(Color("#24302f"),result_tint.darkened(0.25),9)
+        highlight_style.content_margin_top = 4
+        highlight_style.content_margin_bottom = 4
+        result_highlight_panel.add_theme_stylebox_override("panel",highlight_style)
+        result_highlight.add_theme_color_override("font_color",Color("#f6e8b6"))
     if is_instance_valid(result_header):
         result_header.text = "%s  •  %s" % [game.track_title(),award]
         result_header.add_theme_color_override("font_color",result_tint)
@@ -3212,6 +3363,9 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             result_reveal = create_tween().set_parallel(true)
             result_reveal.tween_property(result_header,"modulate",Color.WHITE,0.28)
             result_reveal.tween_property(result_overview,"modulate",Color.WHITE,0.36)
+            if result_highlight_panel.visible:
+                result_highlight_panel.modulate = Color(1.0,1.0,1.0,0.55)
+                result_reveal.tween_property(result_highlight_panel,"modulate",Color.WHITE,0.42)
     var record_text := "NEW BEST FINISH!" if bool(status.get("record",false)) else (
         "NEW GHOST RECORD!" if bool(status.get("ghost_record",false)) else "")
     var unlock_text := "NEXT CIRCUIT UNLOCKED!" if bool(status.get("unlocked",false)) else ""
@@ -3272,8 +3426,14 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                 layout_text += "  •  NEW RECORD"
             # Records are the first visible information, not buried
             # underneath the ranking and lifetime career counters.
-            summary.text = "%s\nLAYOUTS COMPLETED  %d/9\n\n%s" % [
-                layout_text,game.career.layouts_completed(),summary.text]
+            if bool(status.get("layout_first_win",false)):
+                layout_text += "  •  FIRST WIN!"
+            elif bool(status.get("layout_first_podium",false)):
+                layout_text += "  •  FIRST PODIUM!"
+            summary.text = "%s\nLAYOUTS %d/9  ·  PODIUMS %d/9  ·  WINS %d/9\nNEXT GOAL: %s\n\n%s" % [
+                layout_text,game.career.layouts_completed(),
+                game.career.layout_achievement_count(3),game.career.layout_achievement_count(1),
+                str(status.get("layout_goal","BEAT YOUR PERSONAL BEST")),summary.text]
     if not online and is_instance_valid(summary):
         var highlights: Array[String] = []
         if not unlock_text.is_empty():
@@ -3289,7 +3449,34 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         # multiplayer client: never show a false zero instead of the
         # server-authoritative remote clean-pass count.
         summary.text = "TOP FINISHERS\n%s" % leaders
+    duel_share_button.visible = not online and finished and not game.friend_challenge_code().is_empty()
+    replay_button_ref.text = "RETRY DUEL" if duel else "RETRY SAME LAYOUT"
+    if not online and not duel:
+        var goal: String = game.career.layout_goal(game.selected_track,game.built_variation)
+        if goal == "BEAT YOUR PERSONAL BEST":
+            goal = "BEAT YOUR BEST"
+        if not goal.is_empty():
+            replay_button_ref.text = "RETRY  •  "+goal
+    next_layout_button.visible = not duel
+    if duel:
+        var target_ms: int = status.get("duel_target_ms",0)
+        var elapsed_ms: int = status.get("duel_time_ms",0)
+        var verdict := "DID NOT FINISH"
+        if finished:
+            verdict = "TIME BEATEN" if elapsed_ms < target_ms else ("TIED" if elapsed_ms == target_ms else "TARGET NOT BEATEN")
+        result_header.text = "FRIEND DUEL  •  "+verdict
+        var rows := PackedStringArray()
+        var splits: PackedInt32Array = status.get("duel_splits",PackedInt32Array())
+        var targets: PackedInt32Array = game.friend_challenge["targets"]
+        for i in mini(splits.size(),3):
+            rows.append("CHECKPOINT %d  %+.3fs" % [i+1,float(splits[i]-targets[i])/1000.0])
+        if finished:
+            rows.append("FINISH  %+.3fs" % (float(elapsed_ms-target_ms)/1000.0))
+        summary.text = "TARGET  %.3fs\n%s\nCareer unchanged." % [float(target_ms)/1000.0,"\n".join(rows)]
+        result_photo_finish.hide()
+        result_highlight_panel.hide()
+        sector_results.hide()
     replay_button_ref.get_parent().visible = not online
-    next_course_button.visible = not online and game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1)
+    next_course_button.visible = not online and not duel and game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1)
     results_exit_button.text = "LEAVE ROOM" if online else "MAIN MENU"
     update_online_rematch()

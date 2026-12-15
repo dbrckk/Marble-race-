@@ -33,6 +33,10 @@ const PerformanceBudget = preload("res://scripts/performance_budget.gd")
 const RaceDirector = preload("res://scripts/race_director.gd")
 const ShortcutRoute = preload("res://scripts/shortcut_route.gd")
 const Career = preload("res://scripts/career.gd")
+const RaceChallenge = preload("res://scripts/race_challenge.gd")
+var friend_challenge: Dictionary = {}
+var challenge_return_track := -1
+
 const BestGhost = preload("res://scripts/best_ghost.gd")
 const InternetSession = preload("res://scripts/internet_session.gd")
 const StudioPolish = preload("res://scripts/studio_polish.gd")
@@ -2181,6 +2185,27 @@ func _camera_bump(body: Node) -> void:
 func sector_entry_z(sector: int) -> float:
     return race_start_z if sector == 0 else CHECKPOINT_Z[sector-1]
 
+func start_friend_challenge(code: String) -> bool:
+    if net.is_active() or race_state != "MENU" or not friend_challenge.is_empty():
+        return false
+    var target := RaceChallenge.parse(code)
+    if target.is_empty():
+        return false
+    challenge_return_track = selected_track
+    friend_challenge = target
+    selected_track = int(target["track"])
+    race_variation = int(target["layout"])
+    start_race(str(target["perk"]))
+    return true
+
+func friend_challenge_code() -> String:
+    if race_state != "RESULTS" or net.is_active() or not bool(last_result.get("finished",false)):
+        return ""
+    if not is_instance_valid(player) or not player.finished:
+        return ""
+    return RaceChallenge.make(selected_track,built_variation,selected_perk,
+        checkpoint_splits,player.finish_time)
+
 func start_race(perk_name: String, sector_to_practice := -1, previous_sector_time := NAN,
         previous_passages := PackedFloat64Array(), passage_to_practice := 0) -> void:
     selected_perk = perk_name
@@ -2192,7 +2217,9 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
         practice_sector >= 0 and is_finite(previous_sector_time) and previous_sector_time > 0.0) else NAN
     practice_previous_passages = previous_passages if is_finite(practice_previous_time) else PackedFloat64Array()
     if not net.is_active():
-        career.begin()
+        kinetic_time = 0.0 # Same timed-hazard opening for offline attempts.
+        if friend_challenge.is_empty():
+            career.begin()
     result_saved = false
     last_result = {}
     # Alternating geometry order on repeat attempts avoids an identical course
@@ -2251,7 +2278,8 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     if is_instance_valid(checkpoint_art):
         checkpoint_art.reset_round()
     _reset_vane_skill()
-    best_ghost.begin(selected_track,built_variation,selected_perk,not net.is_active())
+    best_ghost.begin(selected_track,built_variation,selected_perk,
+        not net.is_active() and friend_challenge.is_empty())
     audio.bind_marble(player)
     player.body_entered.connect(_camera_bump)
     audio.begin_race()
@@ -2262,6 +2290,9 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     _update_camera(0.1, true)
 
 func restart_race() -> void:
+    if not friend_challenge.is_empty():
+        retry_current_layout()
+        return
     start_race(selected_perk)
 
 func retry_current_layout(sector_to_practice := -1) -> void:
@@ -2317,6 +2348,10 @@ func return_to_menu() -> void:
     rival_render.clear()
     start_gate.set_signal(-1)
     race_state = "MENU"
+    if not friend_challenge.is_empty():
+        friend_challenge.clear()
+        set_track(challenge_return_track)
+        challenge_return_track = -1
     audio.menu_music()
     ui.show_menu()
 
@@ -2444,7 +2479,12 @@ func _process(delta: float) -> void:
                     var ghost_delta: float = NAN
                     if not net.is_active() and checkpoint_splits.size() == sector+1:
                         ghost_delta = best_ghost.crossing_delta(sector,race_time)
-                    ui.show_checkpoint(sector+1,duration,prior_best,ghost_delta)
+                    if not friend_challenge.is_empty():
+                        var targets: PackedInt32Array = friend_challenge["targets"]
+                        ghost_delta = float(roundi(race_time*1000.0)-targets[sector])/1000.0
+                        prior_best = 0.0
+                    ui.show_checkpoint(sector+1,duration,prior_best,ghost_delta,
+                        not friend_challenge.is_empty())
                     audio.tone("checkpoint")
                     var cosmetics := board.get_node_or_null("PolishedToyDetails")
                     if is_instance_valid(cosmetics):
@@ -3056,13 +3096,22 @@ func _end_race() -> void:
                 ghost_deltas.append(best_ghost.crossing_delta(CHECKPOINT_Z.size(),player.finish_time))
             ghost_record = best_ghost.finish(player.finish_time if completed else race_time,
                 completed,PackedFloat64Array(checkpoint_splits))
-        if net.is_active():
-            # Network races have physical results but never rewrite solo career.
+        var career_race: bool = not net.is_active() and friend_challenge.is_empty()
+        if not career_race:
+            # Network and friendly time targets never rewrite solo career.
             last_result = {"finished":completed,"stars":0,"record":false,"unlocked":false}
         else:
             last_result = career.complete(selected_track,player_rank(),
                 player.finish_time if completed else race_time,completed,built_variation)
         last_result["outcome"] = outcome
+        if not friend_challenge.is_empty():
+            var targets: PackedInt32Array = friend_challenge["targets"]
+            var splits := PackedInt32Array()
+            for crossing in checkpoint_splits:
+                splits.append(roundi(crossing*1000.0))
+            last_result["duel_splits"] = splits
+            last_result["duel_time_ms"] = roundi(player.finish_time*1000.0) if completed else 0
+            last_result["duel_target_ms"] = targets[targets.size()-1]
         last_result["ghost_record"] = ghost_record
         last_result["ghost_deltas"] = ghost_deltas
         last_result["clean_passes"] = race_director.clean_pass_count(player.racer_id) if (
@@ -3096,7 +3145,7 @@ func _end_race() -> void:
         last_result["overtakes"] = race_moments.unique_overtakes if (
             not net.is_active() and race_moments != null) else 0
         last_result["sector_times"] = durations
-        last_result["sector_records"] = career.record_sectors(selected_track,durations) if completed and not net.is_active() else [false,false,false,false]
+        last_result["sector_records"] = career.record_sectors(selected_track,durations) if completed and career_race else [false,false,false,false]
         if completed and complete_sectors and not net.is_active():
             var passage_times: Array[PackedFloat64Array] = []
             for sector in durations.size():
@@ -3114,7 +3163,7 @@ func _end_race() -> void:
                         practice_previous_passages,current_passages)}
         # An offline, genuinely finished race is the only source of mastery.
         # Client snapshots and server online races must never modify career.
-        if not net.is_active():
+        if career_race:
             var clean_count: int = race_director.clean_pass_count(player.racer_id) if (
                 is_instance_valid(race_director) and is_instance_valid(player)) else 0
             var used_bypass: bool = is_instance_valid(shortcut_route) and (

@@ -142,6 +142,10 @@ func _run() -> void:
     var game = load("res://scenes/main.tscn").instantiate()
     root.add_child(game)
     await process_frame
+    # Isolate the simulated installed career from user:// progress left
+    # by earlier integration scenarios. Resetting only starts/finishes
+    # would retain unrelated medals and make the rollback baseline invalid.
+    game.career = Career.new()
     game.career.save_path = RESTORE_PATH
     game.career.starts = 1
     game.career.finishes = 0
@@ -161,7 +165,7 @@ func _run() -> void:
         "Display backup provenance before user explicitly confirms overwrite")
     game.ui._confirm_restore_backup()
     assert(game.ui.backup_confirm_button.disabled)
-    assert(game.career.starts == 14 and game.career.league_points == 453)
+    assert(game.career.starts == 14 and game.career.league_points == 453,game.ui.backup_status.text)
     assert(not game.ui.backup_previous_button.disabled,
         "A successful import should expose reversible previous save")
     game.ui._preview_previous_import()

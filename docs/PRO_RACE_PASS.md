@@ -1,0 +1,23 @@
+# Marble Race: competitive race pass
+
+Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (traffic), #112 (layout goals) and #113 (results). No Play rollout, billing change, save migration or signing-key change is part of this candidate.
+
+## Player flow
+
+- Woodworks teaches steering, boost and the first gap in context. Approaching that gap takes precedence over the boost prompt; urgent physical warnings still take priority. The result footer offers the next target for the same layout, while **Next layout** remains optional.
+- Bots reject rail-clipped and occupied passes and wait when both corridors are closed. They resume on the next usable sampled lane; no teleport, rank injection or rubber-band boost is introduced.
+- **Share time** after a full solo finish copies an `MR1-` code. A friend opens **Duel code** from the main menu, pastes it, checks the layout, perk and target time, then races. It opens a temporary exhibition even on a locked circuit, without unlocking it or recording career, personal ghosts, sector PBs, stars or rewards. Returning restores the previous circuit. Individual physics and touch inputs need not replay identically across devices.
+- The target includes track, layout, perk and four increasing millisecond timestamps. A checksum catches typical mistypes; the code is neither a verified record nor a leaderboard entry. Winning means strictly faster at the precision shown. Ties and incomplete runs are not wins. Bump the prefix when layout, start timing or competitive physics becomes incompatible. An actual trajectory remains private; only checkpoint and finish times are sent.
+
+## Release gates
+
+| Gate | Measure on the final integrated revision |
+| --- | --- |
+| First race | 4 of 5 new players finish Woodworks unguided and can name their replay target. Note wrong turns and missed prompts. |
+| Traffic | Same three seeds and layout per biome; compare safe passes, forced rail contact, jams and time to recover. No forced pass when both corridors are blocked. |
+| Three visual moments | Review the Woodworks bridge, recovery after the Glacier ice and the Forge piston opening at game camera distance. Compare Economy and Balanced with the existing instancing and warning priority. No decorative occlusion or visual-only false opening. |
+| Sharing | Copy and open a real code between two independent installations; compare layout, perk and split targets. Try a typo, tie, replay and DNF. Confirm an exhibition never updates career or ghosts. |
+| Android performance | Existing on-device reports: at least 95% of rendered intervals at or below 33.3ms during the 30-marble start and bridge return in Economy on the reference handset, including after 15 min. Record device/OS and untouched comparison build. |
+| Distribution | Match package and signer and use a strictly increasing versionCode. Archive the career export externally, upgrade without uninstalling, check career, layouts, medals and controls, and compare the build identity. A green debug APK is not a Play-signed AAB. |
+
+No test on the owner's smartphone is required for preparing or building this candidate. The hardware, signer and first-observation gates remain open until documented with the exact revision.
