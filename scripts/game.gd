@@ -1501,18 +1501,30 @@ func _prism_bumper(parent: Node3D, x: float, z: float, tint: Color) -> void:
     surface.friction = 0.22
     surface.bounce = 0.38
     body.physics_material_override = surface
-    var prism := CylinderMesh.new()
-    prism.top_radius = 0.31
-    prism.bottom_radius = 0.31
-    prism.height = 1.6
-    prism.radial_segments = 3
-    prism.rings = 0
+    # Build exactly the same six corners as the convex collider; the
+    # CylinderMesh primitive clamps its radial segment count above three.
+    var surface_tool := SurfaceTool.new()
+    surface_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+    _prism_face(surface_tool,points[0],points[1],points[2])
+    _prism_face(surface_tool,points[3],points[5],points[4])
+    for corner in range(3):
+        var next_corner := (corner+1)%3
+        _prism_face(surface_tool,points[corner],points[corner+3],points[next_corner+3])
+        _prism_face(surface_tool,points[corner],points[next_corner+3],points[next_corner])
     var art := MeshInstance3D.new()
-    art.mesh = prism
+    art.mesh = surface_tool.commit()
     art.material_override = _lacquer(tint.lightened(0.18))
     art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     body.add_child(art)
     _register_exit_obstacle(body,Vector2.ONE*0.31,"PRISM BUMPER",true)
+
+static func _prism_face(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+    # Godot front faces use clockwise winding. Flat outward normals
+    # keep the polished prism's three contact faces visually distinct.
+    var normal := -(b-a).cross(c-a).normalized()
+    for vertex in [a,b,c]:
+        surface.set_normal(normal)
+        surface.add_vertex(vertex)
 
 func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
     var batched_art := n == 1 or n == FINAL_OBSTACLE_SECTION
