@@ -57,6 +57,11 @@ func _run() -> void:
         for pos in art.mote_positions:
             assert(absf(pos.x-game.track_center_at(pos.z)) > 13.3,
                 "Atmosphere must not obscure the competitive center lane")
+            var margin := Vector3.ONE*(SIGNATURE.MOTE_MOTION_MARGIN-0.01)
+            assert(art.motes.custom_aabb.has_point(pos-margin))
+            assert(art.motes.custom_aabb.has_point(pos+margin),
+                "Culling bounds must contain the entire shader-driven motion")
+        assert(art.motes.material_override.get_shader_parameter("motion_style") == track)
         for level in range(3):
             game.set_graphics_quality(level)
             assert(art.hero.visible, "Strong biome silhouettes survive economy mode")
@@ -64,6 +69,8 @@ func _run() -> void:
             assert(art.motes.visible == (level >= 1),
                 "Budget-friendly quality tiers should hide glowing motes")
             assert(art.signs[0].visible == (level >= 1))
+            assert(is_equal_approx(float(art.motes.material_override.get_shader_parameter(
+                "visual_quality")),1.0 if level == 2 else 0.0))
         game.set_graphics_quality(1)
         assert(art.detail_origins.size() == art.details.multimesh.instance_count)
         assert(art.detail_bases.size() == art.detail_origins.size())
