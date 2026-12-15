@@ -28,6 +28,7 @@ const PULSE_REARM := 0.14
 var ring_origins: Array[Transform3D] = []
 var collar_origins: Array[Transform3D] = []
 var marker_rest: Array[float] = []
+var marker_tiers: Array[int] = []
 var pulse_strength: Array[float] = []
 var pulse_cooldowns: Array[float] = []
 var pulse_events := 0
@@ -76,6 +77,7 @@ func setup(track: int, next_layout: int, is_solo: bool) -> void:
             post.position = where
             var phase: int = posmod(station+layout+(1 if side > 0 else 0),3)
             spring_levels.append(phase)
+            marker_tiers.append(phase)
             var spring_factor: float = [0.86,0.94,1.0][phase]
             var spring_bounce: float = clampf(BOUNCE[biome]*spring_factor,
                 0.0,0.98)
@@ -168,7 +170,7 @@ func setup(track: int, next_layout: int, is_solo: bool) -> void:
         var rest: float = 0.66+float(spring_levels[index])*0.11
         marker_rest.append(rest)
         approach_markers.multimesh.set_instance_color(index,
-            Color(rest,rest,rest,1.0))
+            _marker_tint(index,rest))
     var torus := TorusMesh.new()
     # A thin halo remains legible without obscuring the track edge.
     torus.inner_radius = 0.73
@@ -247,6 +249,15 @@ func _write_ring_pair(index: int) -> void:
         glow_rings.multimesh.set_instance_color(slot,rest.lerp(
             Color(1.0,0.96,0.86),flash))
 
+# Hue encodes the physical spring tier in every quality preset. A quick
+# glance reveals stronger posts before contact without extra geometry.
+func _marker_tint(index: int, brightness: float) -> Color:
+    var tier: int = marker_tiers[index]
+    var tint: Color = [
+        Color("#b4dfcf"),Color("#ffe3a2"),Color("#ffab87")
+    ][tier]
+    return tint*brightness
+
 func reset_pulses() -> void:
     pulse_events = 0
     for index in range(pulse_strength.size()):
@@ -255,7 +266,7 @@ func reset_pulses() -> void:
         if is_instance_valid(approach_markers):
             var rest: float = marker_rest[index]
             approach_markers.multimesh.set_instance_color(index,
-                Color(rest,rest,rest,1.0))
+                _marker_tint(index,rest))
         _write_ring_pair(index)
 
 func notify_contact(body: Node, intensity: float) -> bool:
@@ -274,7 +285,7 @@ func notify_contact(body: Node, intensity: float) -> bool:
     pulse_events += 1
     if quality_level > 0 and is_instance_valid(approach_markers):
         approach_markers.multimesh.set_instance_color(index,
-            Color(1.0,1.0,1.0,1.0))
+            _marker_tint(index,1.0))
     _write_ring_pair(index)
     return true
 
@@ -293,8 +304,8 @@ func advance_visuals(delta: float) -> void:
         if quality_level > 0 and is_instance_valid(approach_markers):
             var marker_brightness: float = lerpf(marker_rest[index],1.0,
                 clampf(pulse_strength[index],0.0,1.0))
-            approach_markers.multimesh.set_instance_color(index,Color(
-                marker_brightness,marker_brightness,marker_brightness,1.0))
+            approach_markers.multimesh.set_instance_color(index,
+                _marker_tint(index,marker_brightness))
 
 func set_quality(quality: int) -> void:
     # All six real collision posts persist on every mobile tier.
@@ -313,8 +324,8 @@ func set_quality(quality: int) -> void:
         for index in range(pulse_strength.size()):
             var strength: float = clampf(pulse_strength[index],0.0,1.0) if quality_level > 0 else 0.0
             var brightness: float = lerpf(marker_rest[index],1.0,strength)
-            approach_markers.multimesh.set_instance_color(index,Color(
-                brightness,brightness,brightness,1.0))
+            approach_markers.multimesh.set_instance_color(index,
+                _marker_tint(index,brightness))
     if is_instance_valid(glow_rings):
         glow_rings.visible = quality_level > 0
         if quality_level > 0:
