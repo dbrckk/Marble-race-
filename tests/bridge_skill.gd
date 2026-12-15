@@ -109,8 +109,32 @@ func _check() -> void:
             assert(road.precision_complete.is_empty() and
                 road.precision_progress.is_empty() and
                 road.precision_last_z.is_empty() and
+                road.precision_last_position.is_empty() and
                 road.precision_failed.is_empty())
             assert(road.bridge_gate_count(human.racer_id) == 0)
+
+            # A diagonal line may leave the opening immediately after
+            # crossing it. Judge the crossing, not the next sample.
+            _entry(road,human,game)
+            var plane: Vector3 = road.point_at(BYPASS.BRIDGE_POST_Z[0])
+            human.linear_velocity = Vector3(5.0,0.0,-13.0)
+            human.global_position = plane+Vector3(0.45,0.68,0.30)
+            road.tick(0.016,game.racers,game.net)
+            human.global_position = plane+Vector3(1.25,0.68,-0.20)
+            road.tick(0.016,game.racers,game.net)
+            assert(road.bridge_gate_count(human.racer_id) == 1,
+                "A clean crossing must count even if the next sample is outside")
+            road.reset_round()
+            _entry(road,human,game)
+            human.linear_velocity = Vector3(-5.0,0.0,-13.0)
+            human.global_position = plane+Vector3(1.55,0.68,0.30)
+            road.tick(0.016,game.racers,game.net)
+            human.global_position = plane+Vector3(0.90,0.68,-0.20)
+            road.tick(0.016,game.racers,game.net)
+            assert(road.bridge_gate_count(human.racer_id) == 0 and
+                road.precision_failed.has(human.racer_id),
+                "A late correction cannot turn a missed crossing into a reward")
+            road.reset_round()
 
             # Slow, off-center or teleported approaches fail closed.
             _entry(road,human,game)
