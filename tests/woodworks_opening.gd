@@ -150,7 +150,19 @@ func _run() -> void:
         assert(Vector2(vertex.x,vertex.z).length() <= 0.3101,
             "The prism must stay within the peg's original footprint")
     assert(prism.physics_material_override.bounce > 0.0)
-    assert((prism.get_child(1) as MeshInstance3D).mesh.radial_segments == 3)
+    var prism_mesh := (prism.get_child(1) as MeshInstance3D).mesh as ArrayMesh
+    assert(prism_mesh != null and prism_mesh.get_surface_count() == 1)
+    var arrays: Array = prism_mesh.surface_get_arrays(0)
+    var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+    assert(vertices.size() == 24 and normals.size() == 24)
+    for vertex in vertices:
+        assert(hull.points.has(vertex),
+            "Visual prism vertices must exactly match the six physical corners")
+    for face in range(8):
+        var face_center: Vector3 = (vertices[face*3]+vertices[face*3+1]+vertices[face*3+2])/3.0
+        assert(normals[face*3].dot(face_center) > 0.0,
+            "Every prism face must have an outward-facing normal")
     game.race_variation = 2
     game.net.role = "client"
     game.start_race("Grip Tape")
