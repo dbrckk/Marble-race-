@@ -80,23 +80,43 @@ void fragment() {
     if (skin_radiance > 0.001) {
         float signature = skin_signature*0.71;
         float t = TIME*(0.45+mod(skin_signature,5.0)*0.15);
-        float phase = theta*(3.0+mod(skin_signature,4.0))+
-            p.y*(10.0+mod(skin_signature,3.0)*4.0)+t+signature;
+        float harmonic = 3.0+mod(skin_signature,4.0);
+        float latitude_rate = 10.0+mod(skin_signature,3.0)*4.0;
+        float phase = theta*harmonic+p.y*latitude_rate+t+signature;
         // Six coherent optical families, with per-skin palette and
         // harmonic variation. No discontinuity at the angular seam.
         if (skin_signature == 1.0 || skin_signature == 5.0) {
             phase += sin(p.y*8.0-t*2.0)*1.5;
+            latitude_rate += 12.0;
         } else if (skin_signature == 2.0 || skin_signature == 8.0) {
-            phase = theta*2.0+p.y*5.0+t*0.45+signature;
+            harmonic = 2.0;
+            latitude_rate = 5.0;
+            phase = theta*harmonic+p.y*5.0+t*0.45+signature;
         } else if (skin_signature == 3.0) {
-            phase = theta*4.0+p.y*8.0+sin(p.y*6.0+t)*2.0;
+            harmonic = 4.0;
+            latitude_rate = 20.0;
+            phase = theta*harmonic+p.y*8.0+sin(p.y*6.0+t)*2.0;
         } else if (skin_signature == 4.0 || skin_signature == 7.0) {
-            phase = theta*6.0+abs(p.y)*13.0+t;
+            harmonic = 6.0;
+            latitude_rate = 13.0;
+            phase = theta*harmonic+abs(p.y)*13.0+t;
         } else if (skin_signature == 6.0) {
-            phase = theta*5.0+sin(p.y*8.0)*2.0+t;
+            harmonic = 5.0;
+            latitude_rate = 16.0;
+            phase = theta*harmonic+sin(p.y*8.0)*2.0+t;
         }
         float aurora = sin(phase);
-        float resolved = 1.0-smoothstep(1.0,3.8,fwidth(phase));
+        // A raw derivative of atan-based phase jumps by whole cycles at
+        // the longitude seam. Bound the local angular gradient from the
+        // continuous unit sphere instead, and fade unresolved polar detail.
+        vec3 px = dFdx(p);
+        vec3 py = dFdy(p);
+        float inv_radius2 = 1.0/max(radial*radial,0.008);
+        float angular_width = (abs(p.x*px.z-p.z*px.x)+
+            abs(p.x*py.z-p.z*py.x))*inv_radius2;
+        float phase_width = harmonic*angular_width+
+            latitude_rate*(abs(px.y)+abs(py.y));
+        float resolved = 1.0-smoothstep(1.0,3.8,phase_width);
         float highlight = mix(0.169765,pow(max(0.0,aurora),5.0),resolved*polar_fade);
         stardust = highlight;
         glass = mix(glass,paint_vein,
@@ -132,15 +152,23 @@ void fragment() {
                          + vec3(0.78,0.91,1.0)*softbox_b*0.21;
     ALBEDO = clamp(mix(glass,rim_color,fresnel*0.58)+chrome_luster,vec3(0.0),vec3(1.0));
     float exclusive_roughness = 0.0;
+    float coat_strength = 0.91;
     if (skin_radiance > 0.001) {
         // Obsidian/void are satin dark glass, ice/quantum sharper crystal.
         exclusive_roughness = (skin_signature == 2.0 || skin_signature == 8.0) ? 0.10 :
             ((skin_signature == 4.0 || skin_signature == 7.0) ? -0.035 : 0.0);
+        // Dark smoke glass has a satin shell, while ice and quantum
+        // retain a crisp polished shell. No change to ordinary rivals.
+        if (skin_signature == 2.0 || skin_signature == 8.0) {
+            coat_strength = 0.68;
+        } else if (skin_signature == 4.0 || skin_signature == 7.0) {
+            coat_strength = 0.98;
+        }
     }
     ROUGHNESS = clamp(mix(0.12,0.056,boost_strength) + layer*0.028+exclusive_roughness,0.05,0.30);
     METALLIC = 0.03;
     SPECULAR = 0.96;
-    CLEARCOAT = 0.91;
+    CLEARCOAT = coat_strength;
     RIM = 0.23 + boost_strength*0.18;
     RIM_TINT = 0.26;
     EMISSION = glass*(0.022+boost_strength*0.09+skin_radiance*(0.21+stardust*0.34));
