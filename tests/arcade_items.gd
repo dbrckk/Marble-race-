@@ -181,7 +181,8 @@ func _run() -> void:
         game.race_items.tick(0.016,game.racers,game.net)
         assert(game.race_items.activation_kind == "slingshot")
         assert(game.race_items.active_speed_item() == 4)
-        assert(game.ui.checkpoint_label.text.contains("SLINGSHOT"))
+        assert(game.ui.checkpoint_label.text.contains("PERFECT DRAFT"))
+        assert(is_equal_approx(game.race_items.last_slingshot_strength,1.0))
         assert(game.audio.pickup_cues.has("slingshot"))
         game.net.role = "client"
         game.race_items.reset_round()
@@ -202,8 +203,13 @@ func _run() -> void:
     human.global_position = items.items[1].global_position
     items.tick(0.016,game.racers,game.net)
     assert(items.has_aegis() and items.active_speed_item() == 5)
+    assert(is_equal_approx(items.aegis_fraction(),1.0))
+    items.clock += 2.5
+    assert(is_equal_approx(items.aegis_fraction(),0.5))
     game.set_graphics_quality(0)
     assert(not items.aegis_mesh.visible and items.has_aegis())
+    assert(is_equal_approx(items.aegis_fraction(),0.5),
+        "Economy must preserve the real protection timer")
     game.set_graphics_quality(1)
     assert(items.aegis_mesh.visible)
     assert(not items.consume_aegis(game.racers[0]))
@@ -212,6 +218,7 @@ func _run() -> void:
     mechanic.race_clock = 0.1
     mechanic.tick(0.016,game.racers,game.net)
     assert(not items.has_aegis() and not items.aegis_mesh.visible)
+    assert(items.aegis_fraction() == 0.0)
     assert(mechanic.last_burst.has("0:%d" % human.racer_id),
         "Absorbing a real eruption must still consume its physical event")
     assert(not items.consume_aegis(human),"Protection cannot be reused")
