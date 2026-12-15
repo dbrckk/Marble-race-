@@ -455,18 +455,30 @@ func _process(_delta: float) -> void:
             flame.visible = show_flame
         if not show_flame:
             continue
+        # Keep the hitbox and authority unchanged: the existing flame mesh
+        # conveys charge, eruption and decay entirely through its transform.
+        # Avoid fast oscillation in Economy to reduce distraction and CPU work.
+        var economy: bool = game.graphics_quality == 0
         if active:
-            # Elongate the plume, lift its center with its height and
-            # brighten the core. One existing mesh, no new particles.
-            var lift := 0.92+0.27*sin(t*14.0+i)
-            flame.position.y = 0.56*lift
-            flame.scale = Vector3(0.86,lift,0.86)
+            var phase: float = fposmod(t+float(i)*1.19,LAVA_CYCLE)
+            var attack: float = smoothstep(0.0,0.16,phase)
+            var release: float = 1.0-smoothstep(
+                LAVA_ACTIVE-0.24,LAVA_ACTIVE,phase)
+            var envelope: float = maxf(0.28,attack*release)
+            var flutter: float = 0.0 if economy else 0.12*sin(t*11.0+float(i)*2.1)
+            var lift: float = (0.94+flutter)*envelope
+            flame.position.y = 0.17+0.43*lift
+            flame.scale = Vector3(0.74+0.12*envelope,
+                maxf(0.12,lift),0.74+0.12*envelope)
         else:
-            # A small growing ember clearly telegraphs the next launch.
-            # Same existing mesh/material, zero extra Android draws.
-            flame.position.y = 0.18+0.38*intensity
-            flame.scale = Vector3(0.45+0.48*intensity,
-                0.12+0.60*intensity,0.45+0.48*intensity)
+            # A charge ramps smoothly, then pulses gently near ignition.
+            # Economy uses a static ramp for stable low-end readability.
+            var warning_pulse: float = 0.0 if economy else (
+                0.06*sin(t*9.0+float(i))*intensity)
+            var charge: float = clampf(intensity+warning_pulse,0.0,1.0)
+            flame.position.y = 0.18+0.38*charge
+            flame.scale = Vector3(0.45+0.48*charge,
+                0.12+0.60*charge,0.45+0.48*charge)
 
 func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
     # Defense in depth: no rendering-only client can trigger zone physics.
