@@ -2535,8 +2535,7 @@ func update_hud() -> void:
         if woodworks_guide_active and opening_turbo:
             rare_item_label.text = "INSTANT TURBO DIAMOND  •  %s  •  %dm" % [
                 str(next_item["side"]),int(ceil(float(next_item["distance"])))]
-        var color_index: int = posmod(int(next_item["index"])+game.selected_track,
-            RARE_ITEMS.COLORS.size())
+        var color_index: int = game.race_items.current_effect(int(next_item["index"]))
         rare_item_label.add_theme_color_override("font_color",
             RARE_ITEMS.COLORS[color_index].lightened(0.20))
     if merge_traffic != 0 or final_danger_active or timed_gate_backdrop.visible:
@@ -2911,7 +2910,8 @@ func show_item_pickup(kind: String, hit_mask := 0, dash_charge := 0.0,
         "turbo": "RARE ITEM  /  INSTANT TURBO!",
         "spring": "RARE ITEM  /  SUPER JUMP!",
         "pulse": "RARE ITEM  /  SHOCKWAVE!",
-        "stabilizer": "RARE ITEM  /  STEADY DASH!"
+        "stabilizer": "RARE ITEM  /  STEADY DASH!",
+        "slingshot": "RARE ITEM  /  SLINGSHOT!"
     }
     checkpoint_label.text = str(labels.get(kind,"RARE ITEM!"))
     if kind == "pulse" and hit_mask > 0:
