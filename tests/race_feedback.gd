@@ -147,6 +147,20 @@ func _run() -> void:
     if not _verify_drive_transition(stage):
         quit(1)
         return
+    # A finish produces exactly one outcome-specific voice, never a
+    # victory fanfare for a player who failed to complete the race.
+    for place in [1,2,7,0]:
+        var channel: int = stage.audio.current_channel
+        stage.audio.finish_fanfare(place)
+        assert(stage.audio.current_channel == (channel+1)%stage.audio.channels.size())
+        var voice: AudioStreamPlayer = stage.audio.channels[channel]
+        assert(voice.stream == (stage.audio.FANFARE if place in [1,2] else stage.audio.TONES["finish"]))
+    stage._burst(stage.player.global_position,true,1)
+    var confetti := stage.get_node("FinishConfetti") as CPUParticles3D
+    assert(confetti.amount <= 100 and confetti.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+    assert(confetti.mesh.material.vertex_color_use_as_albedo)
+    assert(confetti.color_ramp.get_color(confetti.color_ramp.get_point_count()-1).a == 0.0)
+    confetti.queue_free()
     var strength_before: float = stage.camera_shake
     for mode in range(3):
         stage.cam_mode = mode
