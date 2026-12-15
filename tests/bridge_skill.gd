@@ -146,6 +146,12 @@ func _check() -> void:
             _entry(road,human,game)
             _cross(road,human,game,0,1.38)
             assert(road.precision_failed.has(human.racer_id))
+            assert(game.ui.checkpoint_label.text == "GATE MISSED  /  SHORTCUT STILL OPEN")
+            game.ui.checkpoint_label.text = "NEXT EVENT"
+            _cross(road,human,game,1)
+            assert(game.ui.checkpoint_label.text == "NEXT EVENT" and
+                road.bridge_gate_count(human.racer_id) == 0,
+                "A failed chain cannot repeat the notification or award a later gate")
             road.reset_round()
             _entry(road,human,game)
             _cross(road,human,game,0,0.0,3.10)
