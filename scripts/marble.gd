@@ -254,8 +254,15 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
             glass_material.set_shader_parameter("boost_strength",boost_glow)
         if is_instance_valid(boost_ring):
             boost_ring.visible = boost_glow > 0.02
-            boost_ring.rotation.y += delta*7.0*maxf(0.2,boost_glow)
-            boost_ring.scale = Vector3.ONE*(0.92+0.11*sin(elapsed*12.0))
+            # Counter the rigid body's rolling basis so the energy band
+            # stays level with travel instead of tumbling with the glass.
+            var halo_scale := 0.92+0.11*sin(elapsed*12.0)
+            var halo_basis := Basis(Vector3.UP,elapsed*7.0)*Basis(Vector3.RIGHT,0.15)
+            boost_ring.global_transform = Transform3D(halo_basis.scaled(Vector3.ONE*halo_scale),global_position)
+            var halo_material := boost_ring.material_override as StandardMaterial3D
+            if halo_material != null:
+                halo_material.albedo_color = Color(0.49,0.93,1.0,0.65*boost_glow)
+                halo_material.emission_energy_multiplier = 1.9*boost_glow
     # Downhill assistance counteracts stalls without prescribing a trajectory.
     var drive_force := 12.5
     if perk == "Aerodynamic":
@@ -609,6 +616,11 @@ func teleport_to_start(new_position: Vector3) -> void:
     collision_layer = 1
     collision_mask = 1
     finish_time = 0.0
+    boost_glow = 0.0
+    if is_instance_valid(glass_material):
+        glass_material.set_shader_parameter("boost_strength",0.0)
+    if is_instance_valid(boost_ring):
+        boost_ring.visible = false
     stuck_seconds = 0.0
     recovery_count = 0
     progress_anchor_z = new_position.z
