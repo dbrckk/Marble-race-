@@ -148,6 +148,38 @@ func _run() -> void:
         quit(1)
         return
     var feedback: Node3D = stage.audio
+    var motor_a := Node3D.new()
+    var motor_b := Node3D.new()
+    stage.add_child(motor_a)
+    stage.add_child(motor_b)
+    var motor_origin: Vector3 = stage.player.global_position
+    motor_a.global_position = motor_origin+Vector3(0,0,-10)
+    motor_b.global_position = motor_origin+Vector3(0,0,-9)
+    motor_a.set_meta("motion_kind","hammer")
+    motor_a.set_meta("speed",1.1)
+    motor_b.set_meta("motion_kind","spinner")
+    motor_b.set_meta("spin_speed",-1.1)
+    var motors: Array[Node3D] = [motor_a,motor_b]
+    var original_motors: Array[Node3D] = feedback.moving_props.duplicate()
+    assert(feedback.mechanism_source_for(motor_origin,motors,null) == motor_b)
+    assert(feedback.mechanism_source_for(motor_origin,motors,motor_a) == motor_a,
+        "An almost equidistant motor must not steal the active spatial source")
+    assert(feedback.mechanism_pitch(motor_a,0) < feedback.mechanism_pitch(motor_b,0))
+    assert(feedback.mechanism_source_for(Vector3.INF,motors,null) == null)
+    feedback.bind_mechanisms(motors)
+    feedback._update_mechanism_sound()
+    assert(feedback.mechanism_source == motor_b)
+    assert(feedback.mechanism.global_position.is_equal_approx(motor_b.global_position))
+    motor_b.global_position = motor_origin+Vector3(0,0,-45)
+    feedback._update_mechanism_sound()
+    assert(feedback.mechanism_source == motor_a)
+    assert(feedback.mechanism.volume_db <= -43.0)
+    motor_a.global_position = motor_origin+Vector3(0,0,-46)
+    feedback._update_mechanism_sound()
+    assert(feedback.mechanism_source == null and feedback.mechanism_target_db == -80.0)
+    feedback.bind_mechanisms(original_motors)
+    motor_a.free()
+    motor_b.free()
     var old_enabled: bool = feedback.enabled
     var old_haptics: bool = feedback.haptics_enabled
     var old_active: bool = feedback.race_active
