@@ -977,6 +977,11 @@ func _precision_tick(marble: RigidBody3D, at: Vector3,
     if not bounded or not valid_precision_line(
             crossing.x-line.x,crossing.y-line.y,forward_speed,step):
         precision_failed[id] = true
+        # A failed chain is permanent for this run, but the physical
+        # bridge shortcut remains usable. Explain it once to the local
+        # human, without changing server messages or any racing force.
+        if net.role == "offline" and marble.is_player:
+            stage.ui.show_course_event("bridge_missed")
         return
     var score: int = next_gate+1
     precision_progress[id] = score
