@@ -2975,6 +2975,7 @@ func show_course_event(kind: String) -> void:
         "bridge_gate_1": "BRIDGE SKILL  /  GATE 1 OF 3!",
         "bridge_gate_2": "BRIDGE SKILL  /  GATE 2 OF 3!",
         "bridge_perfect": "PERFECT BRIDGE  /  TRIPLE-GATE BOOST!",
+        "bridge_missed": "GATE MISSED  /  SHORTCUT STILL OPEN",
         "near_miss": "NEAR MISS  /  CLEAN PASS!",
         "near_miss_precision": "PRECISION PASS  /  EXTRA MOMENTUM!",
         "near_miss_chain": "PRECISION STREAK  /  MOMENTUM BONUS!"
