@@ -44,6 +44,12 @@ const PERKS := [
 var game: Node3D
 var root: Control
 const PREMIUM_COLLECTION = preload("res://scripts/temporary_skins.gd")
+const SKIN_SHOWROOM = preload("res://scripts/skin_showroom.gd")
+var skin_preview: Control
+var skin_preview_title: Label
+var skin_preview_index := 0
+var skin_last_active := -2
+var skin_catalogue_labels: Array[Label] = []
 var menu_layer: Control
 var skin_shop_layer: Control
 var skin_shop_status: Label
@@ -706,13 +712,6 @@ func _build_skin_shop() -> void:
     skin_shop_status = _text("No temporary skin active",20,Color("#b9f8e5"))
     skin_shop_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(skin_shop_status)
-    var rules := _text(
-        "10 extraordinary cosmetic skins. Every draw: 10% per skin. " +
-        "A reroll can select the same skin again. New unlock REPLACES the " +
-        "previous skin and its remaining time. No racing advantages.",
-        16,DIM)
-    rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    col.add_child(rules)
     var scroller := ScrollContainer.new()
     scroller.name = "TenSkinCatalogueScroll"
     scroller.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -723,13 +722,47 @@ func _build_skin_shop() -> void:
     var list := _column(5)
     list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroller.add_child(list)
+    var rules := _text(
+        "Every draw: 10% per skin. A reroll may repeat a skin. New unlock replaces the previous skin and time. Cosmetic only.",16,DIM)
+    rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    list.add_child(rules)
+    skin_preview = SKIN_SHOWROOM.new()
+    skin_preview.name = "LiveSkinPreview"
+    list.add_child(skin_preview)
+    var navigation := HBoxContainer.new()
+    navigation.add_theme_constant_override("separation",8)
+    list.add_child(navigation)
+    var previous := _action("‹",Color("#343b47"))
+    previous.custom_minimum_size = Vector2(48,46)
+    previous.pressed.connect(func(): _select_skin_preview(skin_preview_index-1))
+    navigation.add_child(previous)
+    skin_preview_title = _text("",19,TEXT)
+    skin_preview_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    skin_preview_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    skin_preview_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    navigation.add_child(skin_preview_title)
+    var next := _action("›",Color("#343b47"))
+    next.custom_minimum_size = Vector2(48,46)
+    next.pressed.connect(func(): _select_skin_preview(skin_preview_index+1))
+    navigation.add_child(next)
+    list.add_child(_text("PREVIEW ONLY — browse freely; selection never equips or unlocks a skin.",15,DIM))
     for index in range(PREMIUM_COLLECTION.SKINS.size()):
         var definition: Dictionary = PREMIUM_COLLECTION.SKINS[index]
         var skin_label := _text("%02d  ✦  %s   |   %s  |  10%% chance" % [
             index+1,str(definition["name"]),str(definition["fx"]).to_upper()],
             17,Color(str(definition["accent"])))
         skin_label.name = "ExclusiveSkin_%02d" % index
-        list.add_child(skin_label)
+        var entry := _action("",Color("#233143"))
+        entry.name = "PreviewSkin_%02d" % index
+        entry.custom_minimum_size.y = 42
+        entry.pressed.connect(_select_skin_preview.bind(index))
+        skin_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        skin_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        skin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        skin_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        entry.add_child(skin_label)
+        list.add_child(entry)
+        skin_catalogue_labels.append(skin_label)
     var purchase_rules := _text(
         "WATCH A VOLUNTARY REWARDED AD → random skin for 4 hours.\n" +
         "ONE-TIME CONSUMABLE PURCHASE, target price €2 → random skin for " +
@@ -737,7 +770,10 @@ func _build_skin_shop() -> void:
         "Both offers share the same 10% odds for each of the 10 skins.",
         16,Color("#e9e1c5"))
     purchase_rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    col.add_child(purchase_rules)
+    list.add_child(purchase_rules)
+    var disclosure := _text("RANDOM SKIN • 10% EACH • REPLACES ACTIVE SKIN AND TIME",15,Color("#e9e1c5"))
+    disclosure.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    col.add_child(disclosure)
     var actions := HBoxContainer.new()
     actions.add_theme_constant_override("separation",12)
     col.add_child(actions)
@@ -746,18 +782,20 @@ func _build_skin_shop() -> void:
     skin_ad_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     skin_ad_button.add_theme_font_size_override("font_size",18)
     skin_ad_button.pressed.connect(func():
-        if not game.monetization.watch():
-            skin_shop_notice.text = "Video not available. No skin was awarded."
-        refresh_skin_shop())
+        var started: bool = game.monetization.watch()
+        refresh_skin_shop()
+        if not started and skin_shop_notice.text.is_empty():
+            skin_shop_notice.text = "Video not available. No skin was awarded.")
     actions.add_child(skin_ad_button)
     skin_purchase_button = _action("BUY  €2  ·  6 H",Color("#7a526f"))
     skin_purchase_button.name = "PlayVerifiedSkinPurchase"
     skin_purchase_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     skin_purchase_button.add_theme_font_size_override("font_size",18)
     skin_purchase_button.pressed.connect(func():
-        if not game.monetization.buy():
-            skin_shop_notice.text = "Google Play purchase unavailable. No charge."
-        refresh_skin_shop())
+        var started: bool = game.monetization.buy()
+        refresh_skin_shop()
+        if not started and skin_shop_notice.text.is_empty():
+            skin_shop_notice.text = "Google Play purchase unavailable. Check purchase status.")
     actions.add_child(skin_purchase_button)
     skin_shop_notice = _text("",14,DIM)
     skin_shop_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -769,11 +807,31 @@ func _build_skin_shop() -> void:
     col.add_child(back)
     skin_shop_layer.visible = false
     game.monetization.changed.connect(refresh_skin_shop)
+    _select_skin_preview(0)
+
+func _select_skin_preview(index: int) -> void:
+    skin_preview_index = posmod(index,PREMIUM_COLLECTION.SKINS.size())
+    if not is_instance_valid(skin_preview) or not is_instance_valid(skin_preview_title):
+        return
+    skin_preview.select_skin(skin_preview_index)
+    var definition: Dictionary = PREMIUM_COLLECTION.SKINS[skin_preview_index]
+    skin_preview_title.text = "%02d / 10  •  %s\n%s  •  10%% chance" % [
+        skin_preview_index+1,definition["name"],str(definition["fx"]).to_upper()]
+    skin_preview_title.add_theme_color_override("font_color",Color(str(definition["accent"])))
 
 func refresh_skin_shop() -> void:
     if not is_instance_valid(skin_shop_status) or not is_instance_valid(game.skins):
         return
     var index: int = game.skins.active_id()
+    if index != skin_last_active:
+        skin_last_active = index
+        if index >= 0:
+            _select_skin_preview(index)
+        for i in range(skin_catalogue_labels.size()):
+            var definition: Dictionary = PREMIUM_COLLECTION.SKINS[i]
+            skin_catalogue_labels[i].text = "%02d  ✦  %s  |  %s  |  %s" % [
+                i+1,definition["name"],str(definition["fx"]).to_upper(),
+                "ACTIVE • 10%" if i == index else "10% chance"]
     skin_shop_status.text = (
         "%s  •  %s remaining" % [
             str(PREMIUM_COLLECTION.SKINS[index]["name"]),
@@ -790,6 +848,8 @@ func refresh_skin_shop() -> void:
 func show_skin_shop() -> void:
     _hide_all()
     refresh_skin_shop()
+    if skin_last_active >= 0:
+        _select_skin_preview(skin_last_active)
     skin_shop_layer.visible = true
 
 func _build_perks() -> void:
