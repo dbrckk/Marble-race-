@@ -91,6 +91,40 @@ static func _floor_arc(surface: SurfaceTool, game: Node3D, hub: Vector3,
             surface.set_normal(Vector3.UP)
             surface.add_vertex(Vector3(hub.x+point.x,maxf(plane_y,game.height_at(z))+lift,z))
 
+# A two-tone segmented warning aligned to the actual local deck, with
+# open ends so it reads as a lateral hazard rather than a solid barrier.
+static func hammer_floor_guide(game: Node3D, hub: Vector3,
+        floor_z: float) -> MeshInstance3D:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for i in range(7):
+        var x := hub.x-1.275+float(i)*0.37
+        _hammer_mark(surface,game,floor_z,x,x+0.315,0.16,0.064,Color("#242936"))
+        _hammer_mark(surface,game,floor_z,x+0.035,x+0.28,0.09,0.077,Color("#f5b74d"))
+    var guide := MeshInstance3D.new()
+    guide.name = "HammerSweepWarning"
+    guide.mesh = surface.commit()
+    var paint := StandardMaterial3D.new()
+    paint.vertex_color_use_as_albedo = true
+    paint.vertex_color_is_srgb = true
+    paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+    guide.material_override = paint
+    guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    return guide
+
+static func _hammer_mark(surface: SurfaceTool, game: Node3D, floor_z: float,
+        left: float, right: float, depth: float, lift: float, color: Color) -> void:
+    var corners := [
+        Vector2(left,floor_z-depth),Vector2(right,floor_z-depth),
+        Vector2(right,floor_z+depth),Vector2(left,floor_z+depth)]
+    for index in [0,1,2,0,2,3]:
+        var point: Vector2 = corners[index]
+        var plane_y: float = game.height_at(floor_z)+(point.y-floor_z)*game.track_grade_at(floor_z)
+        surface.set_color(color)
+        surface.set_normal(Vector3.UP)
+        surface.add_vertex(Vector3(point.x,maxf(plane_y,game.height_at(point.y))+lift,point.y))
+
 # Bake the moving metalwork once per mechanism and material. Local
 # transforms stay attached to the original authoritative moving body.
 static var _clockwork_meshes: Dictionary = {}

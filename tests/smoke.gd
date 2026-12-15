@@ -74,8 +74,9 @@ func _run_checks() -> void:
             hammer_guides += 1
             assert(node is MeshInstance3D, "Hammer guide cannot collide")
             var hammer_mesh := node as MeshInstance3D
-            assert(hammer_mesh != null and hammer_mesh.mesh is BoxMesh,
-                "Hammer guide mesh missing")
+            assert(hammer_mesh != null and hammer_mesh.mesh is ArrayMesh and
+                hammer_mesh.mesh.get_surface_count() == 1,
+                "Hammer warning must use one terrain-conforming painted surface")
             assert(hammer_mesh != null and hammer_mesh.visible,
                 "Hammer warning hidden")
         for child in node.get_children():
