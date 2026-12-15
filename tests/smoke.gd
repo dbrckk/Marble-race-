@@ -19,6 +19,25 @@ func _run_checks() -> void:
         if motor.get_meta("motion_kind","") == "spinner":
             spinning += 1
             assert(is_instance_valid(motor.get_node_or_null("PolishedCenterCap")), "Missing premium center cap")
+            var section: Node3D = motor.get_parent()
+            var baked: MeshInstance3D = section.get_node_or_null("OpeningObstacleArt") as MeshInstance3D
+            if baked == null:
+                baked = section.get_node_or_null("FinalObstacleArt") as MeshInstance3D
+            if baked != null:
+                assert(baked.spinner_radius > 3.5 and baked.mesh is ArrayMesh,
+                    "Baked opening/final artwork must include the actual spinner sweep")
+            else:
+                var ring := section.get_node_or_null("SpinnerSweepGuide_Batch") as MeshInstance3D
+                assert(ring != null and ring.mesh is ArrayMesh and ring.visible,
+                    "Every ordinary spinner must have a terrain-conforming warning ring")
+            var stripe_batches := 0
+            for child in motor.get_children():
+                var marks := child.get_node_or_null("InlaidHazardStripeBatch") as MultiMeshInstance3D
+                if marks != null:
+                    stripe_batches += 1
+                    assert(marks.multimesh.instance_count == 6 and
+                        marks.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+            assert(stripe_batches == 2, "Both rotating spokes need their six batched inlays")
         elif motor.get_meta("motion_kind","") == "hammer":
             swinging += 1
             assert(is_instance_valid(motor.get_node_or_null("OscillatorCenterCap")), "Missing hammer hinge")
@@ -35,8 +54,9 @@ func _run_checks() -> void:
             spinner_guides += 1
             assert(node is MeshInstance3D, "Spinner guide cannot collide")
             var guide_mesh := node as MeshInstance3D
-            assert(guide_mesh != null and guide_mesh.mesh is BoxMesh,
-                "Spinner guide mesh missing")
+            assert(guide_mesh != null and guide_mesh.mesh is ArrayMesh and
+                guide_mesh.mesh.get_surface_count() == 1,
+                "Spinner warning must use one baked surface")
             assert(guide_mesh != null and guide_mesh.visible,
                 "Spinner warning hidden")
         elif node.name == "HammerSweepWarning":
@@ -49,7 +69,8 @@ func _run_checks() -> void:
                 "Hammer warning hidden")
         for child in node.get_children():
             pending.append(child)
-    assert(spinner_guides >= spinning * 4, "Missing rotating paddle warnings")
+    assert(spinner_guides >= spinning-2 and spinner_guides <= spinning,
+        "One warning batch per ordinary spinner; opening/final sweeps are already baked")
     assert(hammer_guides >= swinging, "Missing hammer sweep warnings")
     var course_fx = race.board.get_node_or_null("PolishedToyDetails")
     assert(course_fx != null, "Missing checkpoint effects")
