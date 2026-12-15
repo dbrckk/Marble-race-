@@ -15,10 +15,22 @@ func _run_checks() -> void:
     assert(race.moving_obstacles.size() >= 10, "Expected animated paddles and hammers")
     var spinning := 0
     var swinging := 0
+    var clockwork = preload("res://scripts/mechanism_art.gd")
     for motor in race.moving_obstacles:
-        if motor.get_meta("motion_kind","") == "spinner":
+        var kind: String = str(motor.get_meta("motion_kind",""))
+        if kind in ["spinner","hammer"]:
+            for golden in [true,false]:
+                var label := "ClockworkBrassBatch" if golden else "ClockworkGraphiteBatch"
+                var art := motor.get_node_or_null(label) as MeshInstance3D
+                assert(art != null and art.mesh is ArrayMesh)
+                assert(art.mesh == clockwork.clockwork_mesh(kind,golden))
+                assert(art.mesh.get_surface_count() == 1 and
+                    art.mesh.get_aabb().size.length() > 0.1)
+                assert(art.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+                assert(art.get_child_count() == 0,
+                    "Baked metalwork cannot introduce a physical collider")
+        if kind == "spinner":
             spinning += 1
-            assert(is_instance_valid(motor.get_node_or_null("PolishedCenterCap")), "Missing premium center cap")
             var section: Node3D = motor.get_parent()
             var baked: MeshInstance3D = section.get_node_or_null("OpeningObstacleArt") as MeshInstance3D
             if baked == null:
@@ -40,7 +52,6 @@ func _run_checks() -> void:
             assert(stripe_batches == 2, "Both rotating spokes need their six batched inlays")
         elif motor.get_meta("motion_kind","") == "hammer":
             swinging += 1
-            assert(is_instance_valid(motor.get_node_or_null("OscillatorCenterCap")), "Missing hammer hinge")
     assert(spinning >= 5 and swinging >= 5, "Five matching paddles and hammers needed")
     # Ground telegraphs must be visible but must never add collision bodies.
     # Guides may be nested under course sections; inspect the scene tree
