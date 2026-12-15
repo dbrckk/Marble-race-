@@ -321,7 +321,12 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
             if traffic_safe:
                 # Staggered 2.5-3 Hz scans; no physics simulation or network
                 # traffic added. Blend rather than snapping between lines.
+                # Preserve the proven timing on the narrow Glacier course.
+                # Personality-dependent reactions only apply on the two
+                # other biomes until the crowded ice finish is validated.
                 var response := AIPath.traffic_response(racer_id,ai_temperament)
+                if course_id == 1:
+                    response = Vector2(AIPath.TRAFFIC_SCAN_PERIOD+float(racer_id%4)*0.05,4.5)
                 ai_traffic_timer -= delta
                 if ai_traffic_timer <= 0.0:
                     ai_traffic_timer = response.x
