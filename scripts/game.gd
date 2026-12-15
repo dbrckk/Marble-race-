@@ -166,7 +166,8 @@ var graphics_quality := 1
 var marble_detail_refresh := 0.0
 var graphics_setting := 1 # 0 economy, 1 balanced, 2 ultra, 3 auto
 var auto_fps_seconds := 0.0
-var auto_fps_accum := 0.0
+var auto_frame_count := 0
+var auto_slow_frames := 0
 var auto_slow_seconds := 0.0
 var auto_fast_seconds := 0.0
 var show_fps := false
@@ -309,19 +310,23 @@ func graphics_mode_label() -> String:
 
 func _reset_auto_quality_sampling() -> void:
     auto_fps_seconds = 0.0
-    auto_fps_accum = 0.0
+    auto_frame_count = 0
+    auto_slow_frames = 0
     auto_slow_seconds = 0.0
     auto_fast_seconds = 0.0
 
-func _auto_quality_sample(fps: float, seconds: float) -> void:
+func _auto_quality_sample(fps: float, seconds: float, slow_fraction := 0.0) -> void:
     # Measured FPS is sampled once per second on real Android devices. Hysteresis
     # prevents flickering between profiles. Rendering is never touched each frame.
-    if graphics_setting != 3 or seconds <= 0.0 or not is_finite(fps):
+    if graphics_setting != 3 or not is_finite(seconds) or seconds <= 0.0 or (
+            not is_finite(fps) or not is_finite(slow_fraction)):
         return
-    if fps < 39.0:
+    # Sustained uneven delivery is harmful even when mean FPS is high.
+    # Require repeated evidence before changing any render profile.
+    if fps < 39.0 or slow_fraction >= 0.20:
         auto_slow_seconds += seconds
         auto_fast_seconds = 0.0
-    elif fps > 55.0:
+    elif fps > 55.0 and slow_fraction <= 0.03:
         auto_fast_seconds += seconds
         auto_slow_seconds = 0.0
     else:
@@ -338,19 +343,33 @@ func _auto_quality_sample(fps: float, seconds: float) -> void:
     # AUTO will not enable Ultra automatically: prioritize stable frame pacing.
 
 func _tick_auto_quality(delta: float) -> void:
-    if graphics_setting != 3 or not OS.has_feature("mobile") or race_state != "RACING":
+    if graphics_setting != 3 or not OS.has_feature("mobile"):
         return
-    # Resume/background spikes must not force an unwanted quality downgrade.
+    if race_state != "RACING":
+        # Discard partial windows at countdown, results and menu boundaries.
+        auto_fps_seconds = 0.0
+        auto_frame_count = 0
+        auto_slow_frames = 0
+        return
+    _accumulate_auto_frame(delta)
+
+func _accumulate_auto_frame(delta: float) -> void:
+    # Count delivered foreground frames directly rather than averaging
+    # the engine's lagged FPS estimate a second time.
     if not is_finite(delta) or delta <= 0.0 or delta > 0.25:
+        _reset_auto_quality_sampling()
         return
     auto_fps_seconds += delta
-    auto_fps_accum += delta * Engine.get_frames_per_second()
+    auto_frame_count += 1
+    auto_slow_frames += int(delta > 1.0/30.0)
     if auto_fps_seconds >= 1.0:
-        var measured: float = auto_fps_accum / auto_fps_seconds
-        var window: float = auto_fps_seconds
+        var window := auto_fps_seconds
+        var measured := float(auto_frame_count)/window
+        var slow_fraction := float(auto_slow_frames)/float(auto_frame_count)
         auto_fps_seconds = 0.0
-        auto_fps_accum = 0.0
-        _auto_quality_sample(measured,window)
+        auto_frame_count = 0
+        auto_slow_frames = 0
+        _auto_quality_sample(measured,window,slow_fraction)
 
 func toggle_fps_overlay() -> bool:
     show_fps = not show_fps
