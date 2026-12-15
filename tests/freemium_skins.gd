@@ -159,6 +159,26 @@ func _run() -> void:
         manager.active_id())
     assert(game.trail.color_ramp is Gradient,
         "Premium skins must visibly change particle age, not simply recolour glass")
+    var visual_profiles: Dictionary = {}
+    var original_mass: float = game.player.mass
+    var original_material: PhysicsMaterial = game.player.physics_material_override
+    for skin in range(10):
+        manager.skin_id = skin
+        game._refresh_premium_skin()
+        var trail: CPUParticles3D = game.trail
+        var sphere: SphereMesh = trail.mesh as SphereMesh
+        var profile := "%.3f/%.3f/%.3f/%.3f/%.3f" % [
+            trail.lifetime,trail.spread,trail.gravity.y,sphere.radius,sphere.height]
+        assert(not visual_profiles.has(profile),"All ten trails must differ in shape or motion")
+        visual_profiles[profile] = true
+        var curve: Curve = trail.scale_amount_curve
+        var palette: Gradient = trail.color_ramp
+        game._refresh_premium_skin()
+        assert(trail.scale_amount_curve == curve and trail.color_ramp == palette,
+            "Repeated refresh must reuse the cached visual resources")
+        assert(game.player.mass == original_mass and
+            game.player.physics_material_override == original_material,
+            "Premium optical signatures must never change physical performance")
     for key in ["flame","frost","smoke","petals","comet"]:
         var skin := -1
         for index in range(LEASE.SKINS.size()):
@@ -210,7 +230,9 @@ func _run() -> void:
         absf(game.trail.lifetime-0.52) < 0.001 and
         absf(game.trail.spread-20.0) < 0.001 and
         game.trail.gravity.is_equal_approx(Vector3(0.0,-0.12,0.0)) and
-        absf((game.trail.mesh as SphereMesh).radius-0.053) < 0.001,
+        absf((game.trail.mesh as SphereMesh).radius-0.053) < 0.001 and
+        absf((game.trail.mesh as SphereMesh).height-0.105) < 0.001 and
+        absf(game.trail.scale_amount_curve.sample(0.22)-1.0) < 0.001,
         "Skin expiry must restore the ordinary player trail with no premium remnants")
     # Production saves must not disguise an ad reward as a six-hour
     # entitlement, nor resurrect a lease with an unknown origin.
