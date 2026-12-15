@@ -6,6 +6,7 @@ uniform sampler2D micro_texture : repeat_enable, filter_linear_mipmap;
 uniform float polish = 0.68;
 uniform float visual_quality = 1.0;
 uniform float metal_finish = 0.045;
+uniform int surface_style = 0;
 varying vec3 local_p;
 varying vec3 local_normal;
 
@@ -17,23 +18,40 @@ void vertex() {
 void fragment() {
     // One filtered sample on the dominant local face; vertical sides no
     // longer compress the paint grain into a thin horizontal strip.
-    vec3 n = abs(local_normal);
+    vec3 n = abs(normalize(local_normal));
+    // Take derivatives of the continuous 3D coordinates before choosing
+    // a projection: bevels must not sample a discontinuous UV gradient.
+    vec3 px = dFdx(local_p);
+    vec3 py = dFdy(local_p);
     vec2 uv = local_p.xz;
+    vec2 dx = px.xz;
+    vec2 dy = py.xz;
     if (n.x > n.y && n.x > n.z) {
         uv = local_p.zy;
+        dx = px.zy;
+        dy = py.zy;
     } else if (n.z > n.y) {
         uv = local_p.xy;
+        dx = px.xy;
+        dy = py.xy;
+    }
+    // Fine isotropic enamel, frost crystals, or lengthwise brushed alloy.
+    vec2 grain = vec2(5.0);
+    if (surface_style == 1) {
+        grain = vec2(6.5,6.5);
+    } else if (surface_style == 2) {
+        grain = vec2(10.0,2.4);
     }
     // Fade unresolved micro-detail instead of shimmering in motion.
-    // Evaluate derivatives before the uniform quality branch.
-    vec3 footprint = fwidth(local_p);
+    vec3 footprint = abs(px)+abs(py);
     float detail = 1.0 - smoothstep(0.08,0.28,max(footprint.x,max(footprint.y,footprint.z)));
     vec3 micro = vec3(0.5);
     float flecks = 0.0;
     if (visual_quality > 0.5 && detail > 0.01) {
-        vec3 sample_paint = texture(micro_texture,uv*5.0).rgb;
+        vec3 sample_paint = textureGrad(micro_texture,uv*grain,dx*grain,dy*grain).rgb;
         micro = mix(micro,sample_paint,detail);
-        flecks = smoothstep(0.88,0.98,sample_paint.g)*0.075*detail;
+        float fleck_strength = surface_style == 1 ? 0.09 : (surface_style == 2 ? 0.035 : 0.055);
+        flecks = smoothstep(0.88,0.98,sample_paint.g)*fleck_strength*detail;
     }
     float fibers = (micro.r-0.5)*0.085;
     float facing = clamp(dot(normalize(NORMAL),normalize(VIEW)),0.0,1.0);
@@ -43,7 +61,11 @@ void fragment() {
     vec3 paint = pigment.rgb*(0.96+fibers)+vec3(flecks);
     paint = mix(paint,paint*1.16+vec3(0.012),polish_edge*0.31);
     ALBEDO = clamp(paint,vec3(0.0),vec3(1.0));
-    ROUGHNESS = clamp(0.43-polish*0.24+(micro.b-0.5)*0.084,0.14,0.52);
+    // Preserve a broad highlight at unresolved distances. Tiny polished
+    // facets otherwise alias into bright points on low-resolution phones.
+    float variance = (1.0-detail)*0.035;
+    float finish_variation = surface_style == 2 ? 0.065 : 0.084;
+    ROUGHNESS = clamp(0.43-polish*0.24+(micro.b-0.5)*finish_variation+variance,0.14,0.52);
     METALLIC = metal_finish;
     SPECULAR = 0.86;
     CLEARCOAT = polish;

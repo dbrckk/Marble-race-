@@ -95,6 +95,9 @@ func _run() -> void:
                     "Skyline landmarks must never overlap the elevated route")
             var road_material: ShaderMaterial = stage._wood_mat(stage._themed_wood(stage.WOOD_COLORS[0]),true)
             var room_material: ShaderMaterial = stage._wood_mat(Color("#604535"))
+            var lacquer: ShaderMaterial = stage._lacquer(Color("#b17a57"))
+            assert(int(lacquer.get_shader_parameter("surface_style")) == biome)
+            assert(lacquer.get_shader_parameter("micro_texture") != null)
             assert(road_material != room_material)
             assert(int(road_material.get_shader_parameter("surface_finish")) == biome)
             assert(int(room_material.get_shader_parameter("surface_finish")) == 0)
@@ -102,6 +105,8 @@ func _run() -> void:
                 stage.set_graphics_quality(quality)
                 assert(is_equal_approx(float(road_material.get_shader_parameter("visual_quality")),float(quality)))
                 assert(is_equal_approx(float(room_material.get_shader_parameter("visual_quality")),float(quality)))
+                assert(int(lacquer.get_shader_parameter("surface_style")) == biome)
+                assert(is_equal_approx(float(lacquer.get_shader_parameter("visual_quality")),float(quality)))
                 assert(stage.primary_light.light_color == [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][biome])
                 assert(stage.world_environment.ambient_light_color == [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][biome])
                 assert(world.near_forms.visible,
