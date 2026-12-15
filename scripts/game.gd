@@ -1595,15 +1595,7 @@ func _swing_hammer(parent: Node3D, z: float, n: int) -> void:
     hinge.set_meta("phase",float(n)*1.8+float(built_variation)*0.45)
     # Small fixed ground warning marks the hammer sweep before contact.
     # No physics body, and the existing mechanism remains authoritative.
-    var warning := MeshInstance3D.new()
-    warning.name = "HammerSweepWarning"
-    var warning_mesh := BoxMesh.new()
-    warning_mesh.size = Vector3(2.55,0.025,0.16)
-    warning.mesh = warning_mesh
-    warning.position = Vector3(hinge.position.x,
-        height_at(z)+0.035,z)
-    warning.material_override = _mat(Color("#f5b74d"),0.55,0.06)
-    parent.add_child(warning)
+    parent.add_child(MechanismArt.hammer_floor_guide(self,hinge.position,z))
     moving_obstacles.append(hinge)
 
 func _slalom(parent: Node3D, center_z: float, n: int) -> void:
@@ -2084,20 +2076,25 @@ func _add_player_impact_sparks(m: RigidBody3D) -> void:
     impact_sparks.initial_velocity_min = 1.2
     impact_sparks.initial_velocity_max = 3.1
     impact_sparks.color = Color(1.0,0.82,0.48,0.85)
+    # Faceted streaks, not round dust: align their long axis with flight.
+    impact_sparks.particle_flag_align_y = true
+    impact_sparks.scale_amount_min = 0.72
+    impact_sparks.scale_amount_max = 1.18
     var spark_mesh := SphereMesh.new()
-    spark_mesh.radius = 0.027
-    spark_mesh.height = 0.054
+    spark_mesh.radius = 0.022
+    spark_mesh.height = 0.17
     spark_mesh.radial_segments = 4
     spark_mesh.rings = 2
     PremiumSkinVisuals.particle_material(spark_mesh)
     var spark_ramp := Gradient.new()
-    spark_ramp.offsets = PackedFloat32Array([0.0,0.35,1.0])
+    spark_ramp.offsets = PackedFloat32Array([0.0,0.18,0.60,1.0])
     spark_ramp.colors = PackedColorArray([
-        Color.WHITE,Color(1.0,1.0,1.0,0.75),Color(1.0,1.0,1.0,0.0)])
+        Color.WHITE,Color.WHITE,Color(1.0,1.0,1.0,0.45),Color(1.0,1.0,1.0,0.0)])
     impact_sparks.color_ramp = spark_ramp
     var spark_scale := Curve.new()
     spark_scale.add_point(Vector2(0.0,1.0))
-    spark_scale.add_point(Vector2(1.0,0.1))
+    spark_scale.add_point(Vector2(0.28,0.83))
+    spark_scale.add_point(Vector2(1.0,0.08))
     impact_sparks.scale_amount_curve = spark_scale
     impact_sparks.mesh = spark_mesh
     impact_sparks.emitting = false
@@ -2158,6 +2155,7 @@ func _camera_bump(body: Node) -> void:
             impact_sparks.color = TRACK_COLORS[selected_track]
         impact_sparks.initial_velocity_min = lerpf(0.8,1.8,intensity)
         impact_sparks.initial_velocity_max = lerpf(2.0,4.0,intensity)
+        impact_sparks.lifetime = lerpf(0.17,0.27,intensity)
         impact_sparks.restart()
     camera_impact_axis = Vector3.ZERO
     if body is Node3D and body.is_inside_tree() and player.is_inside_tree():
@@ -2911,18 +2909,39 @@ func _burst(where: Vector3, finale: bool, place := 0) -> void:
     n.gravity = Vector3(0.0,-8.0,0.0)
     n.initial_velocity_min = 2.0
     n.initial_velocity_max = 7.5 if finale else 3.5
-    var candy = Gradient.new()
-    candy.set_color(0, Color("#fff5ac") if place == 1 or not finale else Color("#e6f4ff"))
-    candy.set_color(1, Color("#ffb44c") if place == 1 else (
-        Color("#8decd6") if top_finish else TRACK_COLORS[selected_track].lightened(0.35)))
-    candy.add_point(0.65,Color("#fff5ac") if place == 1 else Color("#ffffff"))
-    candy.set_color(candy.get_point_count()-1,Color(candy.get_color(candy.get_point_count()-1),0.0))
+    var candy := Gradient.new()
+    var accent: Color = TRACK_COLORS[selected_track].lightened(0.35)
+    var highlight := Color("#fff5ac") if place == 1 else Color("#e6f4ff")
+    var ribbon := Color("#ffb44c") if place == 1 else (Color("#8decd6") if top_finish else accent)
+    candy.offsets = PackedFloat32Array([0.0,0.22,0.58,0.82,1.0])
+    candy.colors = PackedColorArray([highlight,ribbon,accent,Color(ribbon,0.65),Color(ribbon,0.0)])
     n.color_ramp = candy
-    var art = SphereMesh.new()
-    art.radius = 0.07 if finale else 0.04
-    art.height = 0.10 if finale else 0.07
-    art.radial_segments = 5
-    art.rings = 3
+    n.scale_amount_min = 0.65
+    n.scale_amount_max = 1.25
+    n.particle_flag_rotate_y = true
+    n.angle_min = -180.0
+    n.angle_max = 180.0
+    n.angular_velocity_min = -240.0
+    n.angular_velocity_max = 240.0
+    var art: PrimitiveMesh
+    if finale:
+        # Thin foil strips replace the old spherical confetti. Twelve
+        # triangles each; the original mobile particle budget is unchanged.
+        var foil := BoxMesh.new()
+        foil.size = Vector3(0.10,0.17,0.012)
+        art = foil
+        n.gravity = Vector3(0.0,-5.5,0.0)
+        n.damping_min = 0.8
+        n.damping_max = 1.6
+    else:
+        var glitter := SphereMesh.new()
+        glitter.radius = 0.035
+        glitter.height = 0.11
+        glitter.radial_segments = 4
+        glitter.rings = 2
+        art = glitter
+        n.particle_flag_rotate_y = false
+        n.particle_flag_align_y = true
     var particle_mat := StandardMaterial3D.new()
     particle_mat.vertex_color_use_as_albedo = true
     particle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -2930,6 +2949,7 @@ func _burst(where: Vector3, finale: bool, place := 0) -> void:
     art.material = particle_mat
     n.mesh = art
     n.position = where + Vector3.UP * 0.5
+    n.emitting = false
     add_child(n)
     n.finished.connect(n.queue_free)
     n.emitting = true
