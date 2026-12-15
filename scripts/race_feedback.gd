@@ -26,7 +26,9 @@ static func terrain_safe_camera(position: Vector3, floor_height: float) -> Vecto
 static func smooth_factor(delta: float, rate: float) -> float:
     # Frame-rate-independent, avoiding abrupt jumps when Android goes
     # from 60 fps to 30 fps in a crowded hazard section.
-    return 1.0-exp(-clampf(delta,0.0,0.12)*rate)
+    if not is_finite(delta) or not is_finite(rate) or delta <= 0.0 or rate <= 0.0:
+        return 0.0
+    return 1.0-exp(-minf(delta,0.12)*rate)
 
 static func chase_forward_step(traveled: float, delta: float) -> float:
     # Carry continuous forward motion into the damped camera frame. Large
@@ -248,6 +250,22 @@ static func pickup_lens_surge(effect: int, remaining: float, pace: float,
         return 0.0
     return 1.65*smoothstep(0.0,0.28,remaining)*clampf(pace,0.0,1.0)*(
         1.0-0.8*clampf(risk,0.0,1.0))*(1.0-clampf(air,0.0,1.0))
+
+# Small optical response to measured acceleration and a sustained wake.
+# Keep the lens budget below two degrees, suppress it in risk zones and
+# airborne shots, and never compound it into the physical acceleration.
+static func speed_lens_target(forward: float, previous: float, delta: float,
+        draft: float, pace: float, risk: float, air: float) -> float:
+    if not is_finite(forward) or not is_finite(previous) or not is_finite(delta) or (
+            not is_finite(draft) or not is_finite(pace) or not is_finite(risk) or
+            not is_finite(air) or delta < 0.001 or delta > 0.12 or
+            absf(forward-previous) > 8.0):
+        return 0.0
+    var acceleration := (forward-previous)/delta
+    var push := smoothstep(2.0,18.0,acceleration)*1.25
+    var wake := smoothstep(0.35,0.90,draft)*0.55
+    return (push+wake)*clampf(pace,0.0,1.0)*(
+        1.0-clampf(risk,0.0,1.0))*(1.0-clampf(air,0.0,1.0))
 
 static func shake_strength(intensity: float) -> float:
     if not is_finite(intensity):
