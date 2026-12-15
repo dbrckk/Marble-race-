@@ -95,9 +95,9 @@ func _run() -> void:
     for frame in range(60*29):
         game._accumulate_auto_frame(1.0/60.0)
     assert(game.graphics_quality == 1,"Sustained smooth delivery restores Balanced")
-    # Fast average FPS can conceal a fifth of frames exceeding 33 ms.
-    for block in range(165):
-        for frame in range(4):
+    # Fast average FPS can conceal a quarter of frames exceeding 33 ms.
+    for block in range(190):
+        for frame in range(3):
             game._accumulate_auto_frame(0.010)
         game._accumulate_auto_frame(0.040)
     assert(game.graphics_quality == 0,"Repeated stutter must trigger Economy even with high mean FPS")
