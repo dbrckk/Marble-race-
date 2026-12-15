@@ -6,13 +6,15 @@ const PROFILES := [
     [Vector2(0,-0.73),Vector2(0.59,-0.10),Vector2(0.59,0.11),Vector2(0,0.73),Vector2(-0.59,0.11),Vector2(-0.59,-0.10)],
     [Vector2(0,-0.86),Vector2(0.46,-0.19),Vector2(0.46,0.37),Vector2(0.25,0.60),Vector2(-0.25,0.60),Vector2(-0.46,0.37),Vector2(-0.46,-0.19)],
     [Vector2(-0.46,-0.50),Vector2(0.46,-0.50),Vector2(0.74,-0.25),Vector2(0.74,0.25),Vector2(0.46,0.50),Vector2(-0.46,0.50),Vector2(-0.74,0.25),Vector2(-0.74,-0.25)],
-    [Vector2(-0.55,-0.57),Vector2(0.55,-0.57),Vector2(0.70,-0.22),Vector2(0.57,0.27),Vector2(0,0.65),Vector2(-0.57,0.27),Vector2(-0.70,-0.22)]
+    [Vector2(-0.55,-0.57),Vector2(0.55,-0.57),Vector2(0.70,-0.22),Vector2(0.57,0.27),Vector2(0,0.65),Vector2(-0.57,0.27),Vector2(-0.70,-0.22)],
+    [Vector2(0,-0.80),Vector2(0.65,-0.38),Vector2(0.48,0.50),Vector2(0,0.73),Vector2(-0.48,0.50),Vector2(-0.65,-0.38)]
 ]
 const SYMBOLS := [
     [Vector2(0.14,-0.92),Vector2(-0.63,0.14),Vector2(-0.12,0.14),Vector2(-0.26,0.93),Vector2(0.64,-0.22),Vector2(0.12,-0.22)],
     [Vector2(0,-0.87),Vector2(0.79,-0.04),Vector2(0.30,-0.04),Vector2(0.30,0.73),Vector2(-0.30,0.73),Vector2(-0.30,-0.04),Vector2(-0.79,-0.04)],
     [Vector2(-1,0.05),Vector2(-0.53,0.05),Vector2(-0.24,-0.67),Vector2(0.23,0.27),Vector2(0.45,-0.12),Vector2(1,-0.12),Vector2(1,0.15),Vector2(0.64,0.15),Vector2(0.19,0.79),Vector2(-0.23,-0.05),Vector2(-0.37,0.31),Vector2(-1,0.31)],
-    [Vector2(-0.85,-0.63),Vector2(-0.59,-0.83),Vector2(0,-0.13),Vector2(0.59,-0.83),Vector2(0.85,-0.63),Vector2(0,0.51)]
+    [Vector2(-0.85,-0.63),Vector2(-0.59,-0.83),Vector2(0,-0.13),Vector2(0.59,-0.83),Vector2(0.85,-0.63),Vector2(0,0.51)],
+    [Vector2(-0.85,0.73),Vector2(-0.85,0.27),Vector2(-0.27,-0.20),Vector2(-0.27,-0.78),Vector2(0.74,0.0),Vector2(-0.27,0.78),Vector2(-0.27,0.20)]
 ]
 static var cached_meshes: Dictionary = {}
 static var activation_meshes: Dictionary = {}
@@ -36,7 +38,7 @@ static func build(effect: int, tint: Color) -> ArrayMesh:
         _band(mesh,rim,side*0.29,lens,side*0.32,tint.lightened(0.32),tint.darkened(0.22))
         _panel(mesh,lens,side*0.32,tint.darkened(0.09),true)
         var mark := glyph(effect)
-        var width: float = [0.24,0.27,0.38,0.33][effect]
+        var width: float = [0.24,0.27,0.38,0.33,0.35][effect]
         for i in mark.size():
             mark[i] *= Vector2(width,0.32)
             if side < 0.0:
@@ -100,6 +102,14 @@ static func activation(effect: String) -> ArrayMesh:
                 var normal := basis*Vector3.FORWARD
                 _activation_strip(mesh,basis*Vector3(-0.64,-0.08,0),Vector3(0,0.68,0),0.22,normal)
                 _activation_strip(mesh,basis*Vector3(0.64,-0.08,0),Vector3(0,0.68,0),0.22,normal)
+        "slingshot":
+            for side in [-1.0,1.0]:
+                var nose := Vector3(side*0.42,0.16,-0.75)
+                var middle := Vector3(side*1.03,0.10,0.20)
+                _activation_strip(mesh,nose,middle,0.24)
+                _activation_strip(mesh,middle,Vector3(side*0.66,-0.06,2.1),0.32)
+                _activation_strip(mesh,Vector3(side*0.36,0.03,0.26),
+                    Vector3(side*0.49,-0.07,1.58),0.12)
         "stabilizer":
             for side in [-1.0,1.0]:
                 var front := Vector3(side*0.45,0,-0.58)

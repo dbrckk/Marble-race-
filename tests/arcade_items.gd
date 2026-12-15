@@ -57,6 +57,40 @@ func _run() -> void:
             assert(not visual.visible)
         game.race_items.tick(0.016,game.racers,game.net)
         assert(game.race_items.used.size() == 1,"Pickup must be single-use per human")
+        # The pickup sphere must be crossed continuously even when both
+        # physics endpoints are outside it (a grazing, high-speed line).
+        game.race_items.reset_round()
+        var center: Vector3 = pickup.global_position
+        var was_frozen: bool = human.freeze
+        human.freeze = false
+        human.linear_velocity = Vector3(0,0,-24.0)
+        human.global_position = center+Vector3(1.74,0,0.42)
+        game.race_items.tick(0.03,game.racers,game.net)
+        assert(game.race_items.used.is_empty())
+        human.global_position = center+Vector3(1.74,0,-0.42)
+        game.race_items.tick(0.03,game.racers,game.net)
+        assert(game.race_items.used.size() == 1,
+            "A fast continuous grazing crossing must collect the item")
+        if local_kind == "pulse":
+            game.ui.show_item_pickup("pulse",1 << ai.racer_id)
+            assert(game.ui.checkpoint_label.text.contains("1 HIT"))
+        # The solo steady dash restores a bounded, actually missing charge.
+        game.race_items.reset_round()
+        var dash_index: int = posmod(3-track,4)
+        game.boost_energy = 0.20
+        human.global_position = game.race_items.items[dash_index].global_position
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(is_equal_approx(game.boost_energy,0.52))
+        assert(game.ui.checkpoint_label.text.contains("+32% BOOST"))
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(is_equal_approx(game.boost_energy,0.52),"A used dash cannot recharge twice")
+        game.race_items.reset_round()
+        game.boost_energy = 0.95
+        human.global_position = game.race_items.items[dash_index].global_position
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(is_equal_approx(game.boost_energy,1.0))
+        assert(game.ui.checkpoint_label.text.contains("+5% BOOST"))
+        human.freeze = was_frozen
         # Emulate the authenticated dedicated-server slot: AI cannot collect,
         # accepted remote-controlled human can. Never trust a client-side flag.
         game.net.role = "server"
@@ -126,6 +160,35 @@ func _run() -> void:
         game.return_to_menu()
         assert(not game.race_items.activation_mesh.visible and not game.race_items.pulse_ring.visible)
         assert(game.race_items.active_speed_item() == -1)
+    # A third solo layout substitutes one of its existing four items.
+    # Check all three biomes without changing their multiplayer identities.
+    for track in range(3):
+        assert(game.set_track(track))
+        game.race_variation = 2
+        game.start_race("Grip Tape")
+        var index: int = posmod(3-track,4)
+        var item: Node3D = game.race_items.items[index]
+        assert(game.race_items.items.size() == 4)
+        assert(game.race_items.current_effect(index) == 4)
+        assert(item.get_node("ImmediateEffectLabel").text == "SLINGSHOT")
+        assert(item.get_node("EffectCrystal").mesh.get_surface_count() == 1)
+        var human: RigidBody3D = game.player
+        var rival: RigidBody3D = game.racers[0]
+        human.freeze = false
+        rival.freeze = false
+        human.global_position = item.global_position
+        rival.global_position = item.global_position+Vector3(0,0,-2.0)
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(game.race_items.activation_kind == "slingshot")
+        assert(game.race_items.active_speed_item() == 4)
+        assert(game.ui.checkpoint_label.text.contains("SLINGSHOT"))
+        assert(game.audio.pickup_cues.has("slingshot"))
+        game.net.role = "client"
+        game.race_items.reset_round()
+        assert(game.race_items.current_effect(index) == 3)
+        assert(item.get_node("ImmediateEffectLabel").text == "STEADY DASH")
+        game.net.role = "offline"
+        game.return_to_menu()
     print("ARCADE_ITEMS_AND_WORLDS_PASS:")
     game.queue_free()
     await process_frame

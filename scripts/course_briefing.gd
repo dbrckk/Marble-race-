@@ -262,14 +262,15 @@ func _draw() -> void:
     # from circular kinetic hazards and bumper posts even on small screens.
     for index in range(RARE_ITEMS.ITEM_Z.size()):
         var position: Vector2 = item_marker(index)
-        var color: Color = RARE_ITEMS.COLORS[(index+course)%RARE_ITEMS.COLORS.size()]
+        var offline: bool = not is_instance_valid(stage) or stage.net.role == "offline"
+        var color: Color = RARE_ITEMS.COLORS[RARE_ITEMS.effect_at(index,course,variation,offline)]
         draw_circle(position,6.0,Color(0.015,0.025,0.04,0.97))
         draw_colored_polygon(PackedVector2Array([
             position+Vector2(0.0,-4.8),position+Vector2(4.8,0.0),
             position+Vector2(0.0,4.8),position+Vector2(-4.8,0.0)]),color)
         # Color-independent item names at a phone-safe small-map scale.
         draw_string(get_theme_default_font(),position+Vector2(7.0,3.0),
-            RARE_ITEMS.label_at(index,course),
+            RARE_ITEMS.label_at(index,course,variation,offline),
             HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#e5f1e9"))
     draw_circle(main[0],6.0,Color("#9bebcf"))
     draw_circle(main[main.size()-1],6.0,Color("#ffde85"))

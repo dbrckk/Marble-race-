@@ -234,7 +234,7 @@ func _refresh_pickup_marker(camera: Camera3D, z: float, safe: Rect2) -> void:
         return
     rare_item_center = _project_road_mark(camera,z,target,safe,ITEMS.PACK_MARK_MIN_DISTANCE,27.0)
     if rare_item_center.is_finite():
-        rare_item_effect = posmod(rare_item_preview+game.selected_track,ITEMS.COLORS.size())
+        rare_item_effect = game.race_items.current_effect(rare_item_preview)
         fork_main_center = Vector2.INF
         fork_bridge_center = Vector2.INF
 

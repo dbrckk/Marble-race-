@@ -123,7 +123,10 @@ func _ready() -> void:
             "pulse": HazardAudio.render([[0.0,0.25,560.0,260.0,0.42],
                 [0.032,0.15,880.0,370.0,0.24]],0.28,"Pickup shockwave",false,true),
             "stabilizer": HazardAudio.render([[0.0,0.125,980.0,760.0,0.14],
-                [0.10,0.17,740.0,740.0,0.18]],0.30,"Pickup steady dash",true)
+                [0.10,0.17,740.0,740.0,0.18]],0.30,"Pickup steady dash",true),
+            "slingshot": HazardAudio.render([[0.0,0.11,340.0,240.0,0.20],
+                [0.07,0.23,460.0,1680.0,0.30],[0.15,0.15,820.0,1940.0,0.14]],
+                0.32,"Pickup slingshot",false,true)
         }
     var cfg=ConfigFile.new()
     if cfg.load("user://marble_settings.cfg") == OK:

@@ -2535,8 +2535,7 @@ func update_hud() -> void:
         if woodworks_guide_active and opening_turbo:
             rare_item_label.text = "INSTANT TURBO DIAMOND  •  %s  •  %dm" % [
                 str(next_item["side"]),int(ceil(float(next_item["distance"])))]
-        var color_index: int = posmod(int(next_item["index"])+game.selected_track,
-            RARE_ITEMS.COLORS.size())
+        var color_index: int = game.race_items.current_effect(int(next_item["index"]))
         rare_item_label.add_theme_color_override("font_color",
             RARE_ITEMS.COLORS[color_index].lightened(0.20))
     if merge_traffic != 0 or final_danger_active or timed_gate_backdrop.visible:
@@ -2904,15 +2903,28 @@ func show_course_event(kind: String) -> void:
     toast_remaining = 1.45
     _refresh_race_notification()
 
-func show_item_pickup(kind: String) -> void:
+func show_item_pickup(kind: String, hit_mask := 0, dash_charge := 0.0,
+        escape := false) -> void:
     player_locator.set_pickup_preview(-1)
     var labels := {
         "turbo": "RARE ITEM  /  INSTANT TURBO!",
         "spring": "RARE ITEM  /  SUPER JUMP!",
         "pulse": "RARE ITEM  /  SHOCKWAVE!",
-        "stabilizer": "RARE ITEM  /  STEADY DASH!"
+        "stabilizer": "RARE ITEM  /  STEADY DASH!",
+        "slingshot": "RARE ITEM  /  SLINGSHOT!"
     }
     checkpoint_label.text = str(labels.get(kind,"RARE ITEM!"))
+    if kind == "pulse" and hit_mask > 0:
+        var hits := 0
+        for id in range(game.MARBLE_COUNT):
+            if (hit_mask & (1 << id)) != 0:
+                hits += 1
+        if hits > 0:
+            checkpoint_label.text = "SHOCKWAVE  •  %d HIT%s" % [hits,"S" if hits > 1 else ""]
+    if kind == "stabilizer" and dash_charge > 0.005:
+        checkpoint_label.text = "STEADY DASH  •  +%d%% BOOST" % roundi(dash_charge*100.0)
+    elif kind == "pulse" and escape:
+        checkpoint_label.text = "SHOCKWAVE  •  ESCAPE DASH!"
     var effect := RARE_ITEMS.ITEM_KINDS.find(kind)
     var tint: Color = RARE_ITEMS.COLORS[effect].lightened(0.20) if effect >= 0 else Color("#9af5e2")
     checkpoint_label.add_theme_color_override("font_color",tint)

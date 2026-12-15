@@ -38,13 +38,17 @@ const PULSE_HORIZONTAL_IMPULSE := 4.15
 const PULSE_LIFT_IMPULSE := 1.10
 const PULSE_VISUAL_DURATION := 0.52
 const ACTIVATION_DURATION := 0.38
-const ITEM_KINDS := ["turbo", "spring", "pulse", "stabilizer"]
-const ITEM_NAMES := ["TURBO", "JUMP", "SHOCKWAVE", "STEADY DASH"]
+const DASH_CHARGE := 0.32
+const EMPTY_PULSE_ESCAPE_SPEED := 3.8
+const BASE_EFFECT_COUNT := 4
+const SLINGSHOT_EFFECT := 4
+const ITEM_KINDS := ["turbo", "spring", "pulse", "stabilizer", "slingshot"]
+const ITEM_NAMES := ["TURBO", "JUMP", "SHOCKWAVE", "STEADY DASH", "SLINGSHOT"]
 const TRACK_PATH = preload("res://scripts/track_path.gd")
 const RARE_ART = preload("res://scripts/rare_item_art.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const COLORS := [
-    Color("#5ff0ff"), Color("#fce67b"), Color("#df90ff"), Color("#70edb8")
+    Color("#5ff0ff"), Color("#fce67b"), Color("#df90ff"), Color("#70edb8"), Color("#ff936a")
 ]
 var game: Node3D
 var items: Array[Node3D] = []
@@ -53,6 +57,8 @@ var clock := 0.0
 # Reused scratch list: scan the 30 marbles ONCE per physics frame, then
 # test pickup collisions for only the 1-4 authoritative human racers.
 var eligible_collectors: Array[RigidBody3D] = []
+var collector_previous: Dictionary = {}
+var collector_segments: Dictionary = {}
 var pulse_ring: MeshInstance3D
 var pulse_material: StandardMaterial3D
 var pulse_remaining := 0.0
@@ -64,12 +70,30 @@ var activation_material: StandardMaterial3D
 var activation_remaining := 0.0
 var activation_kind := ""
 var activation_origin := Vector3.ZERO
+var last_dash_charge := 0.0
 
-static func kind_at(index: int, track: int) -> String:
-    return ITEM_KINDS[posmod(index+clampi(track,0,2),ITEM_KINDS.size())]
+static func effect_at(index: int, track: int, layout := 0, solo := false) -> int:
+    var base := posmod(index+clampi(track,0,2),BASE_EFFECT_COUNT)
+    return SLINGSHOT_EFFECT if solo and posmod(layout,3) == 2 and base == 3 else base
 
-static func label_at(index: int, track: int) -> String:
-    return ITEM_NAMES[posmod(index+clampi(track,0,2),ITEM_NAMES.size())]
+static func kind_at(index: int, track: int, layout := 0, solo := false) -> String:
+    return ITEM_KINDS[effect_at(index,track,layout,solo)]
+
+static func label_at(index: int, track: int, layout := 0, solo := false) -> String:
+    return ITEM_NAMES[effect_at(index,track,layout,solo)]
+
+func current_effect(index: int) -> int:
+    return effect_at(index,game.selected_track,game.built_variation,
+        game.net.role == "offline")
+
+func _refresh_pickup_identity(index: int) -> void:
+    var pickup := items[index]
+    var effect := current_effect(index)
+    var shell := pickup.get_node("EffectCrystal") as MeshInstance3D
+    shell.mesh = RARE_ART.build(effect,COLORS[effect])
+    var title := pickup.get_node("ImmediateEffectLabel") as Label3D
+    title.text = ITEM_NAMES[effect]
+    title.modulate = COLORS[effect].lightened(0.27)
 
 static func lane_offset(index: int, track: int, variation: int, solo := true) -> float:
     return _line_at(index,track,variation,solo).y
@@ -110,8 +134,8 @@ func nearest_available(at: Vector3, racer_id: int, max_distance: float = 28.0,
             continue
         var side := "LEFT" if pickup.position.x < game.track_center_at(pickup.position.z) else "RIGHT"
         return {"index":i, "distance":distance, "side":side,
-            "kind":kind_at(i,game.selected_track),
-            "label":label_at(i,game.selected_track)}
+            "kind":ITEM_KINDS[current_effect(i)],
+            "label":ITEM_NAMES[current_effect(i)]}
     return {}
 
 func pickup_marker_ahead(at: Vector3, velocity: Vector3, continuing_merge: bool) -> int:
@@ -144,7 +168,8 @@ func setup(owner: Node3D, track: int, variation: int) -> void:
     for i in range(ITEM_Z.size()):
         var pickup := Node3D.new()
         pickup.name = "RarePickup_%02d" % i
-        var effect_index := posmod(i+track,ITEM_KINDS.size())
+        var effect_index := effect_at(i,track,variation,
+            not is_instance_valid(game.net) or game.net.role == "offline")
         var shell := MeshInstance3D.new()
         shell.name = "EffectCrystal"
         shell.mesh = RARE_ART.build(effect_index,COLORS[effect_index])
@@ -156,7 +181,7 @@ func setup(owner: Node3D, track: int, variation: int) -> void:
         # One billboard per rare collectible; no extra lights or shadows.
         var title := Label3D.new()
         title.name = "ImmediateEffectLabel"
-        title.text = label_at(i,track)
+        title.text = ITEM_NAMES[effect_index]
         title.font_size = 34
         title.pixel_size = 0.010
         title.outline_size = 10
@@ -236,12 +261,13 @@ func _present_pickup(kind: String, at: Vector3, hit_mask: int) -> void:
         if kind == "spring":
             game.airtime.begin_super_jump()
     game.audio.item_pickup(kind)
-    game.ui.show_item_pickup(kind)
+    game.ui.show_item_pickup(kind,hit_mask,last_dash_charge,
+        kind == "pulse" and hit_mask == 0 and game.net.role == "offline")
 
 func active_speed_item() -> int:
     if activation_remaining <= 0.0:
         return -1
-    if activation_kind == "turbo" or activation_kind == "stabilizer":
+    if activation_kind in ["turbo","stabilizer","slingshot"]:
         return ITEM_KINDS.find(activation_kind)
     return -1
 
@@ -260,6 +286,10 @@ func _update_activation() -> void:
         "spring":
             drift.y = 0.05+1.25*progress
             extent.y = lerpf(0.70,1.20,progress)
+        "slingshot":
+            drift.y = 0.06
+            extent.z = lerpf(0.85,1.45,progress)
+            extent.x = lerpf(0.95,0.72,progress)
         "stabilizer":
             drift.y = 0.17
             extent.x = lerpf(1.55,0.81,progress)
@@ -302,6 +332,9 @@ func _process(delta: float) -> void:
     var radius: float = lerpf(0.36,PULSE_RANGE,progress)/1.03
     pulse_ring.scale = Vector3(radius,1.0,radius)
     var fade: Color = COLORS[2]
+    # Confirmed hits get a brighter initial shockwave without changing
+    # its actual physical radius or creating additional effects.
+    fade = fade.lightened(0.20 if pulse_hit_mask != 0 else 0.0)
     fade.a = 0.88*pow(1.0-progress,1.4)
     pulse_material.albedo_color = fade
 
@@ -334,12 +367,16 @@ static func pulse_impulse(offset: Vector3) -> Vector3:
 func reset_round() -> void:
     clock = 0.0
     used.clear()
+    collector_previous.clear()
+    collector_segments.clear()
     confirmed_pulses = 0
+    last_dash_charge = 0.0
     clear_activation()
     for i in range(items.size()):
         var item := items[i]
         item.position = placement_at(i,game.selected_track,game.built_variation,
             not game.net.is_active())
+        _refresh_pickup_identity(i)
         item.rotation.y = 0.0
         item.visible = true
 
@@ -355,12 +392,32 @@ func _animate_pickup(pickup: Node3D, index: int, seconds: float) -> void:
     pickup.position.y = game.height_at(pickup.position.z)+1.05+sin(seconds*2.5+index)*0.16
 
 func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
+    if net.role == "client" or not is_finite(delta) or delta <= 0.0:
+        collector_previous.clear()
+        collector_segments.clear()
+        return
     clock += delta
     eligible_collectors.clear()
+    collector_segments.clear()
+    var next_previous: Dictionary = {}
     for marble in racers:
-        if is_instance_valid(marble) and not marble.finished and (
-            not marble.eliminated) and _is_human(marble,net):
-            eligible_collectors.append(marble)
+        if not is_instance_valid(marble) or marble.finished or (
+                marble.eliminated) or not _is_human(marble,net):
+            continue
+        var at := marble.global_position
+        if not at.is_finite() or not marble.linear_velocity.is_finite():
+            continue
+        var id: int = marble.racer_id
+        var previous: Vector3 = collector_previous.get(id,at)
+        # Only bridge consecutive, physically plausible samples. A respawn,
+        # network discontinuity or long frame must not collect items en route.
+        var max_step := maxf(0.35,marble.linear_velocity.length()*delta*1.8)
+        if delta > 0.10 or marble.freeze or previous.distance_to(at) > max_step:
+            previous = at
+        collector_segments[id] = previous
+        next_previous[id] = at
+        eligible_collectors.append(marble)
+    collector_previous = next_previous
     for i in range(items.size()):
         var pickup := items[i]
         if not is_instance_valid(pickup):
@@ -370,10 +427,16 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
             var key := "%d:%d" % [i,marble.racer_id]
             if used.has(key):
                 continue
-            if marble.global_position.distance_squared_to(pickup.global_position) > PICKUP_RADIUS_SQUARED:
+            var at := marble.global_position
+            var previous: Vector3 = collector_segments.get(marble.racer_id,at)
+            var closest := at
+            if previous.distance_squared_to(at) > 0.000001:
+                closest = Geometry3D.get_closest_point_to_segment(
+                    pickup.global_position,previous,at)
+            if closest.distance_squared_to(pickup.global_position) > PICKUP_RADIUS_SQUARED:
                 continue
             used[key] = true
-            var kind: String = kind_at(i,game.selected_track)
+            var kind: String = ITEM_KINDS[current_effect(i)]
             var hit_mask := _activate(kind,marble,racers)
             if net.role == "server":
                 net.notify_item_collected(marble.racer_id,i,kind,hit_mask)
@@ -396,10 +459,13 @@ func mark_local_pickup(index: int, hit_mask := 0) -> void:
         at = game.player.global_position
     else:
         at.y = game.height_at(at.z)+0.39
+    last_dash_charge = 0.0
     _present_pickup(kind_at(index,game.selected_track),at,hit_mask)
 
 func _activate(kind: String, racer: RigidBody3D, racers: Array[RigidBody3D]) -> int:
     var hit_mask := 0
+    last_dash_charge = 0.0
+    var solo: bool = game.net.role == "offline" and racer == game.player
     if kind == "turbo":
         racer.apply_central_impulse(Vector3(0.0,0.8,-9.5)*racer.mass)
     elif kind == "spring":
@@ -419,9 +485,35 @@ func _activate(kind: String, racer: RigidBody3D, racers: Array[RigidBody3D]) -> 
                 continue
             opponent.apply_central_impulse(impulse*opponent.mass)
             hit_mask |= 1 << opponent.racer_id
-        racer.apply_central_impulse(Vector3(0.0,0.5,-2.4)*racer.mass)
-    else:
+        # A rare collectible should never feel wasted on an empty track.
+        # The solo fallback remains much weaker than a true turbo pickup.
+        var escape_speed := EMPTY_PULSE_ESCAPE_SPEED if solo and hit_mask == 0 else 2.4
+        racer.apply_central_impulse(Vector3(0.0,0.5,-escape_speed)*racer.mass)
+    elif kind == "slingshot" and solo:
+        # A nearby same-deck rival ahead gives a stronger launch.
+        # No rival is moved or debuffed; isolated riders still get a dash.
+        var strength := 0.0
+        for opponent in racers:
+            if opponent == racer or not is_instance_valid(opponent) or (
+                    opponent.finished or opponent.eliminated or opponent.freeze):
+                continue
+            var offset := opponent.global_position-racer.global_position
+            if not offset.is_finite() or absf(offset.y) > 0.85 or absf(offset.x) > 2.0:
+                continue
+            var gap := -offset.z
+            if gap < 0.8 or gap > 8.0:
+                continue
+            strength = maxf(strength,(1.0-smoothstep(2.0,8.0,gap))*(
+                1.0-smoothstep(0.5,2.0,absf(offset.x))))
+        racer.apply_central_impulse(Vector3(0.0,0.18,-lerpf(2.8,6.8,strength))*racer.mass)
+    elif kind == "stabilizer":
         racer.linear_velocity.x *= 0.25
         racer.angular_velocity *= 0.35
         racer.apply_central_impulse(Vector3(0.0,0.35,-4.0)*racer.mass)
+        # Refill only the local authoritative energy meter; the server's
+        # input protocol and existing multiplayer powers are unchanged.
+        if solo and is_finite(game.boost_energy):
+            var before: float = clampf(game.boost_energy,0.0,1.0)
+            game.boost_energy = minf(1.0,before+DASH_CHARGE)
+            last_dash_charge = game.boost_energy-before
     return hit_mask
