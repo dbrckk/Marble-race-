@@ -147,6 +147,47 @@ func _run() -> void:
     if not _verify_drive_transition(stage):
         quit(1)
         return
+    var spatial_audio: Node3D = stage.audio
+    assert(spatial_audio.mechanism_cost(Vector3.ZERO,Vector3(0,0,-8)) <
+        spatial_audio.mechanism_cost(Vector3.ZERO,Vector3(0,0,8)))
+    assert(spatial_audio.mechanism_cost(Vector3.ZERO,Vector3(0,0,31)) == INF)
+    assert(spatial_audio.mechanism_cost(Vector3.ZERO,Vector3(NAN,0,0)) == INF)
+    var saved_props: Array[Node3D] = []
+    saved_props.assign(spatial_audio.moving_props)
+    var approach := Node3D.new()
+    var passed := Node3D.new()
+    stage.add_child(approach)
+    stage.add_child(passed)
+    approach.global_position = stage.player.global_position+Vector3(0,0,-6)
+    passed.global_position = stage.player.global_position+Vector3(0,0,6)
+    approach.set_meta("spin_speed",-1.2)
+    var sources: Array[Node3D] = [passed,approach]
+    spatial_audio.bind_mechanisms(sources)
+    spatial_audio._update_mechanism_sound()
+    assert(spatial_audio.desired_mechanism == approach)
+    for frame in range(12):
+        spatial_audio._mix_mechanism_sound(0.05)
+    assert(spatial_audio.audible_mechanism == approach)
+    assert(spatial_audio.mechanism.global_position.is_equal_approx(approach.global_position))
+    var unmasked: float = spatial_audio.mechanism_level
+    var old_duck: float = spatial_audio.hazard_duck
+    spatial_audio.hazard_duck = 5.0
+    spatial_audio._mix_mechanism_sound(0.20)
+    assert(spatial_audio.mechanism_level < unmasked)
+    spatial_audio.hazard_duck = old_duck
+    passed.global_position = stage.player.global_position+Vector3(0,0,-2)
+    approach.global_position = stage.player.global_position+Vector3(0,0,25)
+    spatial_audio._update_mechanism_sound()
+    spatial_audio._mix_mechanism_sound(0.016)
+    assert(spatial_audio.audible_mechanism == approach,
+        "An audible emitter must fade before switching position")
+    for frame in range(12):
+        spatial_audio._mix_mechanism_sound(0.05)
+    assert(spatial_audio.audible_mechanism == passed)
+    spatial_audio.bind_mechanisms(saved_props)
+    assert(spatial_audio.mechanism.volume_db == -80.0)
+    approach.free()
+    passed.free()
     # A finish produces exactly one outcome-specific voice, never a
     # victory fanfare for a player who failed to complete the race.
     for place in [1,2,7,0]:
