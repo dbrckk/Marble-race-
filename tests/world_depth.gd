@@ -40,6 +40,22 @@ func _run() -> void:
                 "The biome, four depth layers and trackside beacons use eight GPU batches")
             assert(world.depth_ridges.multimesh.instance_count == 12)
             assert(world.near_forms.multimesh.instance_count == 36)
+            var foreground: ArrayMesh = world.near_forms.multimesh.mesh
+            assert(foreground == WORLDS.foreground_mesh(biome) and foreground.get_surface_count() == 1)
+            var painted: Array = foreground.surface_get_arrays(0)
+            var vertices: PackedVector3Array = painted[Mesh.ARRAY_VERTEX]
+            var colors: PackedColorArray = painted[Mesh.ARRAY_COLOR]
+            assert(vertices.size() > 100 and vertices.size() < 1300)
+            assert(colors.size() == vertices.size())
+            var palette: Dictionary = {}
+            for tint in colors:
+                palette[tint] = true
+            assert(palette.size() >= 5)
+            for vertex in vertices:
+                assert(vertex.is_finite() and Vector2(vertex.x,vertex.z).length() <= [1.15,0.87,0.92][biome]+0.001)
+                assert(absf(vertex.y) <= [1.90,2.60,2.55][biome]+0.001)
+            assert(world.near_forms.material_override.vertex_color_use_as_albedo)
+            assert(world.near_forms.material_override.vertex_color_is_srgb)
             assert(world.accent_lights.multimesh.instance_count == 36)
             assert(world.distant_positions.size() == 12)
             assert(world.near_positions.size() == 36)
