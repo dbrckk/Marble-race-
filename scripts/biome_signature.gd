@@ -17,6 +17,8 @@ const MOTES := [
     Color(1.0,0.55,0.27,0.63)]
 const SLOPE := 0.085
 const LANDMARK_SECTIONS := [1,4,7,10,13,16]
+# Covers the full vertex-shader trajectory, including stretched embers.
+const MOTE_MOTION_MARGIN := 1.25
 
 var biome := 0
 var layout := 0
@@ -150,7 +152,7 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
                 var drift_x: float = float((section+particle+layout)%3)*0.52
                 # Keep drifting ambiance beyond the playable bypass rail too.
                 var x: float = stage.track_center_at(z)+side*(13.65+drift_x)
-                x = WORLD.bridge_safe_prop_x(stage.shortcut_route,x,z,side,0.65)
+                x = WORLD.bridge_safe_prop_x(stage.shortcut_route,x,z,side,MOTE_MOTION_MARGIN)
                 var y: float = stage.height_at(z)+1.65+(
                     float((section+particle*3)%5)*0.42)
                 var mote_position := Vector3(x,y,z)
@@ -163,6 +165,12 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
     motes_material.set_shader_parameter("motion_style",biome)
     motes_material.set_shader_parameter("drift_span",[0.28,0.37,0.48][biome])
     motes = _batch("InstancedAmbientMotes",mote_mesh,motes_material,motes_at)
+    # The renderer cannot infer shader-driven vertex displacement from
+    # the static sphere mesh. Include all authored origins and motion.
+    var bounds := AABB(mote_positions[0],Vector3.ZERO)
+    for position in mote_positions:
+        bounds = bounds.expand(position)
+    motes.custom_aabb = bounds.grow(MOTE_MOTION_MARGIN)
     set_quality(stage.graphics_quality)
 
 # One cached, opaque surface per biome. Decorative geometry is assembled
@@ -335,6 +343,9 @@ func set_quality(next_quality: int) -> void:
         details.visible = quality >= 1
     if is_instance_valid(motes):
         motes.visible = quality >= 1
+        var atmosphere := motes.material_override as ShaderMaterial
+        if atmosphere != null:
+            atmosphere.set_shader_parameter("visual_quality",1.0 if quality == 2 else 0.0)
     for sign in signs:
         if is_instance_valid(sign):
             sign.visible = quality >= 1
