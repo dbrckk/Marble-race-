@@ -558,6 +558,7 @@ func _refresh_career_menu() -> void:
             ORANGE if i == game.selected_track else Color(1,1,1,0.09),8))
     career_label.text = "RACES %d   WINS %d   FINISHES %d" % [
         game.career.starts,game.career.victories,game.career.finishes]
+    career_label.text += "\nLAYOUTS COMPLETED  %d/9" % game.career.layouts_completed()
     career_label.text += "\nMASTERY  %d/9  ·  MARBLE STYLES  %d/5" % [
         game.career.mastery_count(),game.career.unlocked_style_count()]
     career_label.text += "\nLEAGUE  %s  ·  SOLO FINISHES %d" % [
@@ -1853,6 +1854,8 @@ func show_perks() -> void:
             game.race_variation+1,bridge,driving_tip]
         briefing_notes.text = "RED = MOVING GATES   •   BRANCH = SHORTCUT   •   DIAMONDS = RARE ITEMS"
         if not game.net.is_active():
+            var layout_best: float = game.career.layout_best_time(game.selected_track,game.race_variation)
+            briefing_notes.text += "\nLAYOUT PB  " + ("%.2fs" % layout_best if layout_best > 0.0 else "SET YOUR FIRST TIME")
             briefing_notes.text += "\nFollow a rival to recharge boost. Skim 1 / 2 / 3 moving gates for bronze / silver / gold."
     if is_instance_valid(perk_scroll):
         perk_scroll.scroll_vertical = 0
@@ -3110,6 +3113,18 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             record_text,unlock_text,
             str(game.career.track_best[game.selected_track]) if game.career.track_best[game.selected_track] > 0 else "—"]
     var online: bool = game.net.is_active()
+    if not online and finished and is_instance_valid(summary):
+        var layout_best: float = float(status.get("layout_best",0.0))
+        var previous: float = float(status.get("layout_previous",0.0))
+        if layout_best > 0.0:
+            var layout_text := "LAYOUT PB  %.2fs" % layout_best
+            if bool(status.get("layout_first",false)):
+                layout_text += "  •  FIRST CLEAR"
+            elif previous > 0.0:
+                layout_text += "  •  %s VS PREVIOUS PB" % _gap_time(time-previous)
+            if bool(status.get("layout_record",false)) and not bool(status.get("layout_first",false)):
+                layout_text += "  •  NEW RECORD"
+            summary.text += "\n%s\nLAYOUTS COMPLETED  %d/9" % [layout_text,game.career.layouts_completed()]
     if online:
         # Solo challenge counters are not available on a display-only
         # multiplayer client: never show a false zero instead of the
