@@ -37,11 +37,18 @@ func _boost_side(x: float) -> bool:
     return x < 1.0 - BOOST_REGION_START and x > 1.0 - BOOST_REGION_END if left_handed else x > BOOST_REGION_START and x < BOOST_REGION_END
 
 func _input(event: InputEvent) -> void:
+    if event is InputEventScreenTouch:
+        var touch := event as InputEventScreenTouch
+        # Always release a captured finger, even if a result screen or
+        # Android cancellation arrived before its final touch event.
+        if touch.canceled or not touch.pressed:
+            _finger_event(touch.index,touch.position,false)
+            return
     if not _controls_allowed():
         return
     if event is InputEventScreenTouch:
         var touch := event as InputEventScreenTouch
-        _finger_event(touch.index,touch.position,touch.pressed)
+        _finger_event(touch.index,touch.position,true)
     elif event is InputEventScreenDrag:
         var drag := event as InputEventScreenDrag
         _move_finger(drag.index,drag.position)
@@ -62,8 +69,11 @@ func _finger_event(id: int, at: Vector2, pressed: bool) -> void:
             _set_boost(false)
         queue_redraw()
         return
-    var v := at / get_viewport_rect().size
-    if v.y < 0.55:
+    var viewport_size := get_viewport_rect().size
+    if not at.is_finite() or viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+        return
+    var v := at / viewport_size
+    if v.y < 0.55 or v.y > 1.0 or v.x < 0.0 or v.x > 1.0:
         return
     if _joystick_side(v.x) and joystick_finger == -1:
         joystick_finger = id
@@ -76,17 +86,30 @@ func _finger_event(id: int, at: Vector2, pressed: bool) -> void:
     queue_redraw()
 
 func _move_finger(id: int, at: Vector2) -> void:
-    if id == joystick_finger:
+    if id == joystick_finger and id >= 0:
+        if not at.is_finite():
+            _finger_event(id,Vector2.ZERO,false)
+            return
         var radius := steering_radius()
         joystick_tip = joystick_origin + Vector2(clampf(at.x-joystick_origin.x,-radius,radius),0)
         var normalized := (joystick_tip.x-joystick_origin.x)/radius
-        var deadzone := 0.10
-        var magnitude := maxf(0,absf(normalized)-deadzone)/(1.0-deadzone)
-        _set_steer(signf(normalized)*clampf(pow(magnitude,1.20)*sensitivity,0.0,1.0))
+        _set_steer(steering_response(normalized,sensitivity))
         queue_redraw()
 
+# Smooth onset at the deadzone, then a continuous transition to the
+# original full-strength response. No frame-rate-dependent input filter.
+static func steering_response(normalized: float, gain: float) -> float:
+    if not is_finite(normalized) or not is_finite(gain):
+        return 0.0
+    var axis := clampf(normalized,-1.0,1.0)
+    var magnitude := clampf((absf(axis)-0.10)/0.90,0.0,1.0)
+    var response := pow(magnitude,1.20)
+    # A gentle onset avoids tiny jumps as the thumb crosses the deadzone.
+    response *= lerpf(0.65,1.0,smoothstep(0.0,0.22,magnitude))
+    return signf(axis)*clampf(response*clampf(gain,0.0,2.0),0.0,1.0)
+
 func _set_steer(value: float) -> void:
-    steer = clampf(value,-1.0,1.0)
+    steer = clampf(value,-1.0,1.0) if is_finite(value) else 0.0
     direction_changed.emit(steer)
 
 func _set_boost(pressed: bool) -> void:
@@ -131,6 +154,15 @@ func _draw() -> void:
     var knob := joystick_tip if has_steering_finger else base
     if has_steering_finger:
         draw_line(base,knob,Color("#a3e7ef"),3.0*scale,true)
+        # Show actual requested steering, not just thumb travel: soft
+        # sensitivity and the deadzone remain visible at racing speed.
+        var demand := absf(steer)
+        if demand > 0.005:
+            var direction := signf(steer)
+            var angle := 0.0 if direction > 0.0 else PI
+            var sweep := demand*PI*0.40
+            draw_arc(base,radius-6.0*scale,angle-sweep,angle+sweep,24,
+                Color("#90ecdc"),4.0*scale,true)
     var knob_radius := 28.0*scale
     draw_circle(knob,knob_radius,Color(0.82,0.94,0.99,0.56 if has_steering_finger else 0.24))
     draw_arc(knob,knob_radius,0,TAU,36,Color("#e3f7ff"),2.0*scale,true)
