@@ -348,6 +348,16 @@ func _draw() -> void:
         draw_colored_polygon(PackedVector2Array([pointer+Vector2(-3.2,0.0),
             pointer+Vector2(3.2,0.0),pointer+Vector2(0.0,4.8)]),accent)
     draw_style_box(badge,label_rect)
+    # A persistent countdown lives inside the existing YOU badge, even in
+    # Economy. It never overlaps the hazard marker or intercepts touch.
+    var shield: float = game.race_items.aegis_fraction() if is_instance_valid(game.race_items) else 0.0
+    if shield > 0.0:
+        var start := label_rect.position+Vector2(7.0,BADGE_HEIGHT-3.0)
+        var span := maxf(0.0,label_rect.size.x-14.0)
+        draw_line(start,start+Vector2(span,0.0),Color("#39465d"),2.0,true)
+        var shield_tint: Color = ITEMS.COLORS[ITEMS.AEGIS_EFFECT].lerp(
+            Color("#ffc18d"),1.0-smoothstep(0.0,0.20,shield))
+        draw_line(start,start+Vector2(span*shield,0.0),shield_tint,2.0,true)
     var glyph_width := 0.0
     if effect >= 0:
         var glyph_center := label_rect.position+Vector2(11.0,BADGE_HEIGHT*0.5)
