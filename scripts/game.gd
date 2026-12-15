@@ -36,6 +36,7 @@ const Career = preload("res://scripts/career.gd")
 const RaceChallenge = preload("res://scripts/race_challenge.gd")
 var friend_challenge: Dictionary = {}
 var challenge_return_track := -1
+var challenge_return_variation := 0
 
 const BestGhost = preload("res://scripts/best_ghost.gd")
 const InternetSession = preload("res://scripts/internet_session.gd")
@@ -2192,6 +2193,7 @@ func start_friend_challenge(code: String) -> bool:
     if target.is_empty():
         return false
     challenge_return_track = selected_track
+    challenge_return_variation = race_variation
     friend_challenge = target
     selected_track = int(target["track"])
     race_variation = int(target["layout"])
@@ -2351,6 +2353,7 @@ func return_to_menu() -> void:
     if not friend_challenge.is_empty():
         friend_challenge.clear()
         set_track(challenge_return_track)
+        race_variation = challenge_return_variation
         challenge_return_track = -1
     audio.menu_music()
     ui.show_menu()

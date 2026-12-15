@@ -358,7 +358,10 @@ func _ice_grip_guides() -> void:
                 batch.set_instance_color(slot,Color("#192632"))
                 batch.set_instance_transform(slot+1,Transform3D(
                     pose.scaled_local(Vector3(1.08,0.015,0.185)),at+Vector3.UP*0.022))
-                batch.set_instance_color(slot+1,Color("#ffda8c"))
+                # Fade from ochre at the decision point to nearly ivory on
+                # dry ground. The dark backing survives both lighting tiers.
+                batch.set_instance_color(slot+1,Color("#ffc45f").lerp(
+                    Color("#ffe8b5"),progress))
                 slot += 2
     var paint := StandardMaterial3D.new()
     paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -402,7 +405,7 @@ func _vent_visual(zone: Node3D, index: int) -> void:
     metal.roughness = 0.38
     var rim_material := StandardMaterial3D.new()
     rim_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    rim_material.albedo_color = Color("#46545c")
+    rim_material.albedo_color = Color("#59767d")
     rim.material_override = rim_material
     rim.rotation.x = -atan(game.track_grade_at(zone.position.z))
     rim.position.y = 0.095
@@ -482,7 +485,7 @@ func _process(_delta: float) -> void:
         # The same ring telegraphs each state: cool = safe, amber = charging,
         # hot orange = active. No extra light, shader or physics entity.
         var rim_tint := Color("#ff7549") if active else (
-            Color("#46545c").lerp(Color("#ffd278"),intensity))
+            Color("#59767d").lerp(Color("#ffd278"),intensity))
         if rim_material.albedo_color != rim_tint:
             rim_material.albedo_color = rim_tint
         var show_flame: bool = intensity > 0.02

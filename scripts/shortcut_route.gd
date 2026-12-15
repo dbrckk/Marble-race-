@@ -319,7 +319,7 @@ func _launch_ramps(material: StandardMaterial3D) -> void:
         paint.roughness = 0.55
     _batch("BatchedJumpTakeoff",[ramp.transform.scaled_local(LAUNCH_RAMP_SIZE)],paint)
 
-func _bridge_precision_corridor(material: Material) -> void:
+func _bridge_precision_corridor(material: StandardMaterial3D) -> void:
     # The six physical posts and three open decorative frames use one
     # batch each. The frame wings leave the chase camera's centre clear.
     var post_art: Array[Transform3D] = []
@@ -372,7 +372,15 @@ func _bridge_precision_corridor(material: Material) -> void:
                         marks.append(edge.scaled_local(Vector3(0.15,0.014,0.86)))
         else:
             marks.append(Transform3D(Basis().scaled(Vector3(2.07,0.013,0.23)),point_at(z)+Vector3.UP*0.324))
-    _batch("BypassPrecisionSkillStripes",marks,material)
+    # Separate gate paint from decorative copper trim: warm ivory reads
+    # against lacquered wood, while Glacier and Forge keep their own glyph
+    # colors. This is the same instanced geometry, even in Economy.
+    var gate_paint := material.duplicate() as StandardMaterial3D
+    var cue_colors := [Color("#ffe0a2"),Color("#e8fdff"),Color("#ffd187")]
+    gate_paint.albedo_color = cue_colors[course_id]
+    gate_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    gate_paint.emission_enabled = false
+    _batch("BypassPrecisionSkillStripes",marks,gate_paint)
 
 func _racing_line(material: Material) -> void:
     var marks: Array[Transform3D] = []

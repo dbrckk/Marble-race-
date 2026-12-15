@@ -3463,8 +3463,8 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         var elapsed_ms: int = status.get("duel_time_ms",0)
         var verdict := "DID NOT FINISH"
         if finished:
-            verdict = "TIME BEATEN" if elapsed_ms < target_ms else ("TIED" if elapsed_ms == target_ms else "TARGET NOT BEATEN")
-        result_header.text = "FRIEND DUEL  •  "+verdict
+            verdict = "TIME BEATEN" if elapsed_ms < target_ms else ("TIED" if elapsed_ms == target_ms else "TARGET HELD")
+        result_header.text = "DUEL  •  "+verdict
         var rows := PackedStringArray()
         var splits: PackedInt32Array = status.get("duel_splits",PackedInt32Array())
         var targets: PackedInt32Array = game.friend_challenge["targets"]
