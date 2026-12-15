@@ -142,6 +142,24 @@ func _run() -> void:
     assert(game.set_track(0))
     game.race_variation = 2
     game.start_race("Grip Tape")
+    var prism := game.board.get_node("Course_11/ToyPeg_PrismBumper_11") as StaticBody3D
+    assert(is_instance_valid(prism))
+    var hull := (prism.get_child(0) as CollisionShape3D).shape as ConvexPolygonShape3D
+    assert(hull != null and hull.points.size() == 6)
+    for vertex in hull.points:
+        assert(Vector2(vertex.x,vertex.z).length() <= 0.3101,
+            "The prism must stay within the peg's original footprint")
+    assert(prism.physics_material_override.bounce > 0.0)
+    assert((prism.get_child(1) as MeshInstance3D).mesh.radial_segments == 3)
+    game.race_variation = 2
+    game.net.role = "client"
+    game.start_race("Grip Tape")
+    assert(not game.board.has_node("Course_11/ToyPeg_PrismBumper_11"),
+        "The new prism cannot change the deployed multiplayer geometry")
+    game.net.role = "offline"
+    game.race_variation = 2
+    game.start_race("Grip Tape")
+    assert(game.board.has_node("Course_11/ToyPeg_PrismBumper_11"))
     game.race_state = "RACING"
     var moving: AnimatableBody3D = game.late_vane
     assert(is_instance_valid(moving) and moving.get_child(0) is CollisionShape3D)
