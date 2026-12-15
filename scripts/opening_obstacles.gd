@@ -176,8 +176,10 @@ func _forge_passing_marks(surface: SurfaceTool, section: Node3D, game: Node3D,
             passing_marks.append(mark)
 
 func passing_mark_ahead(game: Node3D, at: Vector3, velocity: Vector3) -> Vector3:
+    if not at.is_finite() or not velocity.is_finite():
+        return Vector3.INF
     var speed := -velocity.z
-    if not at.is_finite() or not velocity.is_finite() or speed < 8.0 or (
+    if speed < 8.0 or (
             at.z > entry_z+13.0 or at.z < clear_z):
         return Vector3.INF
     var best := Vector3.INF
@@ -195,9 +197,11 @@ func passing_mark_ahead(game: Node3D, at: Vector3, velocity: Vector3) -> Vector3
     return best
 
 func entry_mark_ahead(game: Node3D, at: Vector3, velocity: Vector3) -> Vector3:
+    if not at.is_finite() or not velocity.is_finite():
+        return Vector3.INF
     var speed := -velocity.z
     var distance := at.z-entry_z
-    if not at.is_finite() or not velocity.is_finite() or speed < 4.0 or (
+    if speed < 4.0 or (
             distance <= 3.2 or distance > clampf(speed*1.3,7.0,14.0)):
         return Vector3.INF
     var aim := RaceFeedback.projected_lane_x(at.x,velocity.x,distance/speed)
@@ -212,9 +216,11 @@ func entry_mark_ahead(game: Node3D, at: Vector3, velocity: Vector3) -> Vector3:
     return best
 
 func pack_entry_eta(at: Vector3, velocity: Vector3) -> float:
+    if not at.is_finite() or not velocity.is_finite():
+        return INF
     var distance := at.z-entry_z
     var speed := -velocity.z
-    if not at.is_finite() or not velocity.is_finite() or speed < 4.0 or (
+    if speed < 4.0 or (
             absf(at.x-global_position.x) > ROAD_HALF_WIDTH or
             distance <= maxf(ENTRY_MARK_MIN_DISTANCE,speed*(ENTRY_REACTION_SECONDS+0.07)) or
             distance > minf(13.0,speed*0.92)):
