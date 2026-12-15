@@ -1874,6 +1874,8 @@ func _camera_bump(body: Node) -> void:
         player.linear_velocity,body)
     var ice_impact := false
     if net.role == "offline":
+        if is_instance_valid(race_items):
+            race_items.recover_aegis_contact(player,body)
         ice_impact = airtime.observe_ice_impact(body,player)
         if not ice_impact:
             audio._on_marble_collision(body)
