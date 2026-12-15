@@ -2128,6 +2128,17 @@ func _camera_bump(body: Node) -> void:
         # Distinguish real contact materials and scale the same nine sparks.
         impact_sparks.global_transform = Transform3D(Basis.IDENTITY,player.global_position)
         var contact_kind: String = RaceFeedback.collision_kind(body)
+        # Reuse the current particle burst, but point it away from the
+        # contacted obstacle when its physical position is available.
+        impact_sparks.direction = Vector3.UP
+        impact_sparks.spread = 155.0
+        if contact_kind != "surface" and body is Node3D and body.is_inside_tree() and player.is_inside_tree():
+            var separation: Vector3 = player.global_position-body.global_position
+            if separation.is_finite() and separation.length_squared() > 0.0001:
+                var away := separation.normalized()
+                impact_sparks.direction = (away+Vector3.UP*0.55).normalized()
+                impact_sparks.spread = 65.0
+                impact_sparks.global_position = player.global_position-away*0.22
         if ice_impact:
             impact_sparks.color = Color("#b9edff")
         elif contact_kind == "glass":
