@@ -203,7 +203,8 @@ static func collision_kind(other: Node) -> String:
         label.begins_with("GatePost_") or label.begins_with("GlacierShoulderBlock_") or
         label.begins_with("BypassGuard_") or
         label.begins_with("PinballKicker_") or
-        label.begins_with("BypassPrecisionPost_")):
+        label.begins_with("BypassPrecisionPost_") or
+        label.begins_with("AngledReboundVane_")):
         return "bumper"
     # Track planks, jump ramps, bridges and seam floors are rolling
     # surfaces; contact against them is not automatically a heavy hit.
@@ -230,6 +231,23 @@ static func impact_intensity(velocity: Vector3, other: Node) -> float:
     elif kind == "mechanism":
         speed += 1.3
     return clampf((speed-2.7)/14.0,0.0,1.0)
+
+static func impact_axis(offset: Vector3) -> Vector3:
+    # Contact recoil is mostly sideways or vertical. The small depth
+    # component conveys a head-on impact without hiding the next obstacle.
+    if not offset.is_finite() or offset.length_squared() < 0.0001:
+        return Vector3.ZERO
+    return Vector3(offset.x,offset.y*0.55,offset.z*0.35).normalized()
+
+static func pickup_lens_surge(effect: int, remaining: float, pace: float,
+        risk: float, air: float) -> float:
+    # Only actual short-lived forward impulses qualify. Aegis is a
+    # defensive state; a jump already has its own landing framing.
+    if effect not in [0,3,4] or not is_finite(remaining) or (
+            not is_finite(pace) or not is_finite(risk) or not is_finite(air)):
+        return 0.0
+    return 1.65*smoothstep(0.0,0.28,remaining)*clampf(pace,0.0,1.0)*(
+        1.0-0.8*clampf(risk,0.0,1.0))*(1.0-clampf(air,0.0,1.0))
 
 static func shake_strength(intensity: float) -> float:
     if not is_finite(intensity):
