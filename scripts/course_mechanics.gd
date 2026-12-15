@@ -437,17 +437,23 @@ func _process(_delta: float) -> void:
         t = game.race_time if game.net.role == "client" else race_clock
     for i in range(active_marks.size()):
         var flame := active_marks[i]
-        if not is_instance_valid(flame):
+        if not is_instance_valid(flame) or not is_instance_valid(vent_rims[i]):
             continue
         var intensity: float = vent_charge(i,t)
         var active: bool = t >= 0.0 and vent_active(i,t)
         var rim_material := vent_rims[i].material_override as StandardMaterial3D
+        if rim_material == null:
+            continue
+        # The same ring telegraphs each state: cool = safe, amber = charging,
+        # hot orange = active. No extra light, shader or physics entity.
         var rim_tint := Color("#ff7549") if active else (
             Color("#46545c").lerp(Color("#ffd278"),intensity))
         if rim_material.albedo_color != rim_tint:
             rim_material.albedo_color = rim_tint
-        flame.visible = intensity > 0.02
-        if not flame.visible:
+        var show_flame: bool = intensity > 0.02
+        if flame.visible != show_flame:
+            flame.visible = show_flame
+        if not show_flame:
             continue
         if active:
             # Elongate the plume, lift its center with its height and
