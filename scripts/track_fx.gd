@@ -10,8 +10,11 @@ var clock := 0.0
 var checkpoint_flashes := [0.0,0.0,0.0]
 const CHECKPOINT_FLASH_DURATION := 1.4
 var line_details: Array[Dictionary] = []
+var theme := 0
 
 func _ready() -> void:
+    var stage := get_parent().get_parent() as Node3D
+    theme = clampi(int(stage.selected_track),0,2)
     _rivet_instancing()
     _road_markings()
     _build_line_batches()
@@ -26,7 +29,7 @@ func _height(z: float) -> float:
 
 func _rivet_instancing() -> void:
     var material=StandardMaterial3D.new()
-    material.albedo_color=Color("#b6a59b")
+    material.albedo_color=Color.WHITE
     material.metallic=0.73
     material.roughness=0.29
     material.vertex_color_use_as_albedo=true
@@ -53,7 +56,8 @@ func _rivet_instancing() -> void:
     mm.instance_count=positions.size()
     for i in range(positions.size()):
         mm.set_instance_transform(i,Transform3D(Basis(),positions[i]))
-        mm.set_instance_color(i,Color("#f9deaa") if i%7==0 else Color("#9f9da3"))
+        mm.set_instance_color(i,[Color("#f9deaa"),Color("#d0effc"),Color("#ffcc95")][theme] if i%7==0 else
+            [Color("#9f9da3"),Color("#94afc2"),Color("#9d7970")][theme])
     var node=MultiMeshInstance3D.new()
     node.name="GoldFastenersInstanced"
     node.multimesh=mm
@@ -83,7 +87,7 @@ func _build_line_batches() -> void:
         mat.vertex_color_use_as_albedo = true
         mat.roughness = 0.45
         mat.emission_enabled = true
-        mat.emission = Color("#e5c893")
+        mat.emission = [Color("#e5c893"),Color("#a7dbf1"),Color("#f0a26d")][theme]
         mat.emission_energy_multiplier = emission
         art.material = mat
         var mm := MultiMesh.new()
@@ -93,9 +97,11 @@ func _build_line_batches() -> void:
         mm.instance_count = details.size()
         for i in range(details.size()):
             var item: Dictionary = details[i]
-            var basis := Basis(Vector3.UP,float(item["angle"]))
-            basis = basis.scaled(item["size"])
-            mm.set_instance_transform(i,Transform3D(basis,item["position"]))
+            var stage := get_parent().get_parent() as Node3D
+            var location: Vector3 = item["position"]
+            var pitch := Basis(Vector3.RIGHT,-atan(float(stage.track_grade_at(location.z))))
+            var basis := pitch * Basis(Vector3.UP,float(item["angle"])) * Basis.from_scale(item["size"])
+            mm.set_instance_transform(i,Transform3D(basis,location))
             mm.set_instance_color(i,item["color"])
         var instance := MultiMeshInstance3D.new()
         instance.name = "LanePaintInstanced_%d" % int(emission*100)
@@ -113,7 +119,7 @@ func _road_markings() -> void:
             var zz=z+(stripe-1.5)*2.1
             for side in [-1.0,1.0]:
                 var base_x=side*3.35
-                var color=Color("#eed89a") if section%4==1 else Color("#a7d8c5")
+                var color: Color = [Color("#eed89a"),Color("#c3eaf8"),Color("#ffc586")][theme] if section%4==1 else [Color("#a7d8c5"),Color("#a2bfdc"),Color("#dda6a2")][theme]
                 _thin_line(Vector3(base_x-0.43+_center(zz),_height(zz)+0.07,zz),Vector3(0.74,0.018,0.12),
                     color,0.05,-0.70)
                 _thin_line(Vector3(base_x+0.43+_center(zz),_height(zz)+0.07,zz),Vector3(0.74,0.018,0.12),
@@ -124,7 +130,7 @@ func _road_markings() -> void:
             for j in range(3):
                 var zz=z+(j-1)*3.3
                 _thin_line(Vector3(x+_center(zz),_height(zz)+0.045,zz),
-                    Vector3(0.20,0.018,0.64),Color("#f5e3b0"),0.20)
+                    Vector3(0.20,0.018,0.64),[Color("#f5e3b0"),Color("#d2f3ff"),Color("#ffcf9c")][theme],0.20)
 
 func _waypoint_lanterns() -> void:
     # Metallic brass-ringed checkpoint light, glowing but not adding per-pixel light sources.
@@ -137,7 +143,7 @@ func _waypoint_lanterns() -> void:
             var pole_x: float = side*pole_offset
             var y: float = _height(z)+beacon_height
             var m=StandardMaterial3D.new()
-            var col=Color("#f5c26e") if n%2==0 else Color("#9feadc")
+            var col: Color = [Color("#f5c26e"),Color("#9ce8ff"),Color("#ffad6e")][theme] if n%2==0 else [Color("#9feadc"),Color("#c7dbff"),Color("#ffd18b")][theme]
             m.albedo_color=col
             m.emission_enabled=true
             m.emission=col
@@ -146,12 +152,12 @@ func _waypoint_lanterns() -> void:
             m.roughness=0.25
             var bulb=MeshInstance3D.new()
             bulb.name="CheckpointBeacon_%d" % n
-            var sphere=SphereMesh.new()
-            sphere.radius=0.15
-            sphere.height=sphere.radius*2.0
-            sphere.radial_segments=14
-            sphere.rings=6
-            bulb.mesh=sphere
+            var lens := CylinderMesh.new()
+            lens.top_radius = 0.09
+            lens.bottom_radius = 0.15
+            lens.height = 0.30
+            lens.radial_segments = 8 if theme == 1 else 12
+            bulb.mesh = lens
             bulb.material_override=m
             bulb.position=Vector3(pole_x+_center(z),y,z)
             bulb.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -182,5 +188,6 @@ func _process(delta: float) -> void:
         var wave := 0.45+0.45*sin(clock*3.2+float(pair)*1.9)
         var remaining: float = float(checkpoint_flashes[pair])/CHECKPOINT_FLASH_DURATION
         var celebration := smoothstep(0.0,0.82,remaining)
-        pulsing_materials[idx].emission_energy_multiplier=0.6+wave*1.0+celebration*2.3
+        var flash := celebration*(0.78+0.22*cos(remaining*TAU*2.0))
+        pulsing_materials[idx].emission_energy_multiplier=0.6+wave*1.0+flash*2.3
         beacons[idx].scale=Vector3.ONE*(0.88+wave*0.15+celebration*0.17)
