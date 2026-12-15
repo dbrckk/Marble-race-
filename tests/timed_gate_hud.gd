@@ -41,6 +41,24 @@ func _verify() -> void:
             var gate_index := 1
             var marking: MultiMeshInstance3D = director.get_node("GateApproachMarkings_01")
             assert(marking.multimesh.instance_count == 12 and marking.get_child_count() == 0)
+            if biome < 2:
+                # The full sphere crossing can touch a gate even when
+                # the center-only sample is outside its envelope.
+                var sweep_eta := 0.88
+                var sweep_speed := 12.0
+                var edge_x: float = director.position_at(gate_index,sweep_eta).x
+                var found_graze := false
+                for direction in [-1.0,1.0]:
+                    var probe_x: float = edge_x+direction*(DIRECTOR.LANE_THREAT_RADIUS+0.008)
+                    if is_finite(director.sweep_contact_eta(
+                            gate_index,0.0,sweep_eta,sweep_speed,probe_x,0.0)):
+                        assert(not director.threatens_line(gate_index,0.0,sweep_eta,probe_x,0.0))
+                        found_graze = true
+                assert(found_graze,"Full crossing must predict a real moving edge")
+                assert(not is_finite(director.sweep_contact_eta(
+                    gate_index,0.0,-1.0,sweep_speed,edge_x,0.0)))
+                assert(not is_finite(director.sweep_contact_eta(
+                    gate_index,0.0,sweep_eta,sweep_speed,NAN,0.0)))
             if biome < 2 and DisplayServer.get_name() != "headless":
                 var border := marking.multimesh.get_instance_color(0)
                 var stripe := marking.multimesh.get_instance_color(1)
