@@ -88,13 +88,14 @@ func _run() -> void:
     assert(game.race_state == "COUNTDOWN" and game.built_variation == 1)
     assert("LAYOUT 2 / 3" in hud.remaining_label.text and "POSTS & PADDLE" in hud.opening_grid_title.text)
 
-    # Starting a multiplayer round can reuse the already-built solo scene.
-    # Its pickups must revert even when _make_course is not called.
+    # Revised solo geometry must not leak into a multiplayer round.
+    # Both geometry and pickups must return to the deployed online layout.
     var prior_board: Node3D = game.board
     game.race_variation = game.built_variation
     game.net.role = "client"
     game.start_race("Grip Tape")
-    assert(game.board == prior_board and not hud.woodworks_guide_active)
+    assert(game.board != prior_board and not hud.woodworks_guide_active)
+    assert(not game.board.get_meta("solo_late_variants"))
     for i in range(game.race_items.items.size()):
         var online: Vector3 = ITEMS.placement_at(i,0,game.built_variation,false)
         assert(online.z == ITEMS.ITEM_Z[i])
@@ -102,7 +103,7 @@ func _run() -> void:
     game.net.role = "offline"
     game.race_variation = game.built_variation
     game.start_race("Grip Tape")
-    assert(game.board == prior_board)
+    assert(game.board != prior_board and game.board.get_meta("solo_late_variants"))
     assert(game.race_items.items[0].position.is_equal_approx(
         ITEMS.placement_at(0,0,game.built_variation)))
 
