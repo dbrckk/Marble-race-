@@ -1601,14 +1601,21 @@ func _reset_vane_skill() -> void:
     late_vane_awarded.clear()
 
 func _tick_vane_skill(delta: float) -> void:
-    if not is_instance_valid(late_vane) or net.role != "offline" or (
-            not is_finite(delta) or delta <= 0.0 or delta > 0.12):
+    if not is_instance_valid(late_vane) or net.role != "offline":
+        return
+    if not is_finite(delta) or delta <= 0.0 or delta > 0.12:
+        late_vane_samples.clear()
+        late_vane_clean.clear()
         return
     var center := late_vane.global_position
     for marble in racers:
-        if not is_instance_valid(marble) or marble.freeze or marble.finished or marble.eliminated:
+        if not is_instance_valid(marble):
             continue
         var id: int = marble.racer_id
+        if marble.freeze or marble.finished or marble.eliminated:
+            late_vane_samples.erase(id)
+            late_vane_clean.erase(id)
+            continue
         if late_vane_awarded.has(id):
             continue
         var at := marble.global_position
@@ -2118,6 +2125,9 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
         race_director.reset_round()
     if is_instance_valid(shortcut_route):
         shortcut_route.reset_round()
+    var checkpoint_art := board.get_node_or_null("PolishedToyDetails")
+    if is_instance_valid(checkpoint_art):
+        checkpoint_art.reset_round()
     _reset_vane_skill()
     best_ghost.begin(selected_track,built_variation,selected_perk,not net.is_active())
     audio.bind_marble(player)
