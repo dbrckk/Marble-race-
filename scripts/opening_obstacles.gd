@@ -229,11 +229,17 @@ func pack_entry_eta(at: Vector3, velocity: Vector3) -> float:
 
 func pack_entry_guidance(game: Node3D, at: Vector3, velocity: Vector3,
         eta: float, rivals: Array[RigidBody3D]) -> Dictionary:
-    if rivals.is_empty():
+    # Guidance is advisory only. Reject stale or impossible snapshots rather
+    # than steering the human toward a fabricated safe gap.
+    if rivals.is_empty() or not at.is_finite() or not velocity.is_finite() or (
+            not is_finite(eta) or eta <= ENTRY_REACTION_SECONDS or velocity.z >= -4.0):
         return {}
     var rival_positions := PackedVector2Array()
     var rival_velocities := PackedVector2Array()
     for rival in rivals:
+        if not is_instance_valid(rival) or not rival.is_inside_tree() or (
+                not rival.global_position.is_finite()):
+            continue
         var motion: Vector3 = rival.linear_velocity
         if game.net.is_client():
             motion = game.net.replica_velocity(rival)
@@ -243,6 +249,8 @@ func pack_entry_guidance(game: Node3D, at: Vector3, velocity: Vector3,
             return {}
         rival_positions.append(Vector2(rival.global_position.x,rival.global_position.z))
         rival_velocities.append(Vector2(motion.x,motion.z))
+    if rival_positions.is_empty():
+        return {}
     var settling_time := eta-ENTRY_REACTION_SECONDS
     var reaction_x := at.x+velocity.x*ENTRY_REACTION_SECONDS
     var accel_limit := Racer.human_steering_force(1.0,velocity.z,velocity.x,game.selected_track)*0.72
