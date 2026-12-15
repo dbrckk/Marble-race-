@@ -74,6 +74,7 @@ var activation_remaining := 0.0
 var activation_kind := ""
 var activation_origin := Vector3.ZERO
 var last_dash_charge := 0.0
+var last_slingshot_strength := 0.0
 var aegis_until := 0.0
 var aegis_forward := 0.0
 var aegis_mesh: MeshInstance3D
@@ -262,6 +263,9 @@ func has_aegis() -> bool:
         clock < aegis_until and is_instance_valid(game.player) and
         not game.player.finished and not game.player.eliminated)
 
+func aegis_fraction() -> float:
+    return clampf((aegis_until-clock)/AEGIS_DURATION,0.0,1.0) if has_aegis() else 0.0
+
 func _update_aegis_visual() -> void:
     if not is_instance_valid(aegis_mesh):
         return
@@ -271,7 +275,10 @@ func _update_aegis_visual() -> void:
     aegis_mesh.global_position = game.player.global_position
     aegis_mesh.rotation.y = fposmod(clock*2.5,TAU)
     var tint: Color = COLORS[AEGIS_EFFECT]
-    tint.a = 0.65+0.25*sin(clock*7.0)
+    # The final second pulses faster, matching the remaining HUD charge.
+    var remaining := aegis_fraction()
+    var warning := 1.0-smoothstep(0.0,0.20,remaining)
+    tint.a = lerpf(0.65,0.48,warning)+0.25*sin(clock*lerpf(7.0,13.0,warning))
     aegis_material.albedo_color = tint
 
 func consume_aegis(racer: RigidBody3D) -> bool:
@@ -326,7 +333,8 @@ func _present_pickup(kind: String, at: Vector3, hit_mask: int) -> void:
             game.airtime.begin_super_jump()
     game.audio.item_pickup(kind)
     game.ui.show_item_pickup(kind,hit_mask,last_dash_charge,
-        kind == "pulse" and hit_mask == 0 and game.net.role == "offline")
+        kind == "pulse" and hit_mask == 0 and game.net.role == "offline",
+        last_slingshot_strength)
 
 func active_speed_item() -> int:
     if activation_remaining > 0.0 and activation_kind in ["turbo","stabilizer","slingshot"]:
@@ -439,6 +447,7 @@ func reset_round() -> void:
     collector_next.clear()
     confirmed_pulses = 0
     last_dash_charge = 0.0
+    last_slingshot_strength = 0.0
     clear_activation()
     for i in range(items.size()):
         var item := items[i]
@@ -536,11 +545,13 @@ func mark_local_pickup(index: int, hit_mask := 0) -> void:
     else:
         at.y = game.height_at(at.z)+0.39
     last_dash_charge = 0.0
+    last_slingshot_strength = 0.0
     _present_pickup(kind_at(index,game.selected_track),at,hit_mask)
 
 func _activate(kind: String, racer: RigidBody3D, racers: Array[RigidBody3D]) -> int:
     var hit_mask := 0
     last_dash_charge = 0.0
+    last_slingshot_strength = 0.0
     var solo: bool = game.net.role == "offline" and racer == game.player
     if kind == "turbo":
         racer.apply_central_impulse(Vector3(0.0,0.8,-9.5)*racer.mass)
@@ -585,6 +596,7 @@ func _activate(kind: String, racer: RigidBody3D, racers: Array[RigidBody3D]) -> 
                 continue
             strength = maxf(strength,(1.0-smoothstep(2.0,8.0,gap))*(
                 1.0-smoothstep(0.5,2.0,absf(offset.x))))
+        last_slingshot_strength = strength
         racer.apply_central_impulse(Vector3(0.0,0.18,-lerpf(2.8,6.8,strength))*racer.mass)
     elif kind == "stabilizer":
         racer.linear_velocity.x *= 0.25

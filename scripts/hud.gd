@@ -2904,7 +2904,7 @@ func show_course_event(kind: String) -> void:
     _refresh_race_notification()
 
 func show_item_pickup(kind: String, hit_mask := 0, dash_charge := 0.0,
-        escape := false) -> void:
+        escape := false, slingshot_strength := 0.0) -> void:
     player_locator.set_pickup_preview(-1)
     var labels := {
         "turbo": "RARE ITEM  /  INSTANT TURBO!",
@@ -2926,6 +2926,9 @@ func show_item_pickup(kind: String, hit_mask := 0, dash_charge := 0.0,
         checkpoint_label.text = "STEADY DASH  •  +%d%% BOOST" % roundi(dash_charge*100.0)
     elif kind == "pulse" and escape:
         checkpoint_label.text = "SHOCKWAVE  •  ESCAPE DASH!"
+    elif kind == "slingshot":
+        checkpoint_label.text = "SLINGSHOT  •  "+("PERFECT DRAFT!" if slingshot_strength >= 0.85 else (
+            "DRAFT BOOST!" if slingshot_strength >= 0.25 else "SOLO DASH!"))
     var effect := RARE_ITEMS.ITEM_KINDS.find(kind)
     var tint: Color = RARE_ITEMS.COLORS[effect].lightened(0.20) if effect >= 0 else Color("#9af5e2")
     checkpoint_label.add_theme_color_override("font_color",tint)
