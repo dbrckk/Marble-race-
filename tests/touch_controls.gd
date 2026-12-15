@@ -52,6 +52,29 @@ func _run() -> void:
     pad._finger_event(4,Vector2(1060,585),true)
     pad._move_finger(4,Vector2(965,585))
     assert(pad.steer < -0.3, "Left handed joystick should work on right side")
+    var touch_script = preload("res://scripts/touch_controls.gd")
+    for gain in [0.70,1.0,1.35]:
+        assert(touch_script.steering_response(0.10,gain) == 0.0)
+        assert(touch_script.steering_response(0.12,gain) > 0.0)
+        assert(is_equal_approx(touch_script.steering_response(1.0,gain),minf(gain,1.0)))
+        var previous := 0.0
+        for step in range(101):
+            var axis := float(step)/100.0
+            var response: float = touch_script.steering_response(axis,gain)
+            assert(response >= previous and response <= 1.0)
+            assert(is_equal_approx(response,-touch_script.steering_response(-axis,gain)))
+            previous = response
+    var cancellation := InputEventScreenTouch.new()
+    cancellation.index = 4
+    cancellation.pressed = false
+    cancellation.canceled = true
+    pad._input(cancellation)
+    assert(pad.joystick_finger == -1 and is_zero_approx(pad.steer))
+    pad._finger_event(5,Vector2(1060,585),true)
+    pad._move_finger(5,Vector2(NAN,585))
+    assert(pad.joystick_finger == -1 and is_zero_approx(pad.steer))
+    race.change_steer(NAN)
+    assert(is_zero_approx(race.steer_target))
     pad.release_all()
     assert(not race.boosting and is_zero_approx(pad.steer), "Touch cleanup should release both controls")
     race.ui.show_menu()
