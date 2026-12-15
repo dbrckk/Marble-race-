@@ -160,6 +160,35 @@ func _run() -> void:
         game.return_to_menu()
         assert(not game.race_items.activation_mesh.visible and not game.race_items.pulse_ring.visible)
         assert(game.race_items.active_speed_item() == -1)
+    # A third solo layout substitutes one of its existing four items.
+    # Check all three biomes without changing their multiplayer identities.
+    for track in range(3):
+        assert(game.set_track(track))
+        game.race_variation = 2
+        game.start_race("Grip Tape")
+        var index: int = posmod(3-track,4)
+        var item: Node3D = game.race_items.items[index]
+        assert(game.race_items.items.size() == 4)
+        assert(game.race_items.current_effect(index) == 4)
+        assert(item.get_node("ImmediateEffectLabel").text == "SLINGSHOT")
+        assert(item.get_node("EffectCrystal").mesh.get_surface_count() == 1)
+        var human: RigidBody3D = game.player
+        var rival: RigidBody3D = game.racers[0]
+        human.freeze = false
+        rival.freeze = false
+        human.global_position = item.global_position
+        rival.global_position = item.global_position+Vector3(0,0,-2.0)
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(game.race_items.activation_kind == "slingshot")
+        assert(game.race_items.active_speed_item() == 4)
+        assert(game.ui.checkpoint_label.text.contains("SLINGSHOT"))
+        assert(game.audio.pickup_cues.has("slingshot"))
+        game.net.role = "client"
+        game.race_items.reset_round()
+        assert(game.race_items.current_effect(index) == 3)
+        assert(item.get_node("ImmediateEffectLabel").text == "STEADY DASH")
+        game.net.role = "offline"
+        game.return_to_menu()
     print("ARCADE_ITEMS_AND_WORLDS_PASS:")
     game.queue_free()
     await process_frame
