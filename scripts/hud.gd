@@ -576,8 +576,7 @@ func _refresh_career_menu() -> void:
         else:
             info += "BEST #%d  %.1fs  %s" % [best,game.career.track_time[i],"★".repeat(stars)]
         if available:
-            info += "  ·  %d/3 CLEAR  %d/3 WINS" % [
-                game.career.layouts_completed(i),game.career.layout_achievement_count(1,i)]
+            info += "  ·  %d/3 LAYOUTS" % game.career.layouts_completed(i)
         if i == game.selected_track and available:
             info = "▶ "+info
         track_buttons[i].text = info
@@ -595,8 +594,6 @@ func _refresh_career_menu() -> void:
         game.career.mastery_count(),game.career.unlocked_style_count()]
     career_label.text += "\nLEAGUE  %s  ·  LAYOUTS %d/9" % [
         game.career.league_progress_label(),game.career.layouts_completed()]
-    career_label.text += "\nLAYOUT PODIUMS  %d/9  ·  WINS  %d/9" % [
-        game.career.layout_achievement_count(3),game.career.layout_achievement_count(1)]
     career_label.text += "\nPRECISION  %d / 9 SKILL STARS  ·  %d PERFECT RUNS" % [
         game.career.precision_best[0]+game.career.precision_best[1]+(
             game.career.precision_best[2]),game.career.precision_perfect_runs]
