@@ -32,7 +32,6 @@ void vertex() {
     rival_base = COLOR.rgb;
     rival_accent = INSTANCE_CUSTOM.rgb;
     rival_id = INSTANCE_CUSTOM.a;
-    // Directions live in the course world, not on the camera or rolling mesh.
     studio_key = mat3(VIEW_MATRIX)*vec3(0.42,0.8,0.36);
     studio_fill = mat3(VIEW_MATRIX)*vec3(-0.68,0.23,0.62);
 }
@@ -85,23 +84,43 @@ void fragment() {
     if (skin_radiance > 0.001) {
         float signature = skin_signature*0.71;
         float t = TIME*(0.45+mod(skin_signature,5.0)*0.15);
-        float phase = theta*(3.0+mod(skin_signature,4.0))+
-            p.y*(10.0+mod(skin_signature,3.0)*4.0)+t+signature;
+        float harmonic = 3.0+mod(skin_signature,4.0);
+        float latitude_rate = 10.0+mod(skin_signature,3.0)*4.0;
+        float phase = theta*harmonic+p.y*latitude_rate+t+signature;
         // Six coherent optical families, with per-skin palette and
         // harmonic variation. No discontinuity at the angular seam.
         if (skin_signature == 1.0 || skin_signature == 5.0) {
             phase += sin(p.y*8.0-t*2.0)*1.5;
+            latitude_rate += 12.0;
         } else if (skin_signature == 2.0 || skin_signature == 8.0) {
-            phase = theta*2.0+p.y*5.0+t*0.45+signature;
+            harmonic = 2.0;
+            latitude_rate = 5.0;
+            phase = theta*harmonic+p.y*5.0+t*0.45+signature;
         } else if (skin_signature == 3.0) {
-            phase = theta*4.0+p.y*8.0+sin(p.y*6.0+t)*2.0;
+            harmonic = 4.0;
+            latitude_rate = 20.0;
+            phase = theta*harmonic+p.y*8.0+sin(p.y*6.0+t)*2.0;
         } else if (skin_signature == 4.0 || skin_signature == 7.0) {
-            phase = theta*6.0+abs(p.y)*13.0+t;
+            harmonic = 6.0;
+            latitude_rate = 13.0;
+            phase = theta*harmonic+abs(p.y)*13.0+t;
         } else if (skin_signature == 6.0) {
-            phase = theta*5.0+sin(p.y*8.0)*2.0+t;
+            harmonic = 5.0;
+            latitude_rate = 16.0;
+            phase = theta*harmonic+sin(p.y*8.0)*2.0+t;
         }
         float aurora = sin(phase);
-        float resolved = 1.0-smoothstep(1.0,3.8,fwidth(phase));
+        // A raw derivative of atan-based phase jumps by whole cycles at
+        // the longitude seam. Bound the local angular gradient from the
+        // continuous unit sphere instead, and fade unresolved polar detail.
+        vec3 px = dFdx(p);
+        vec3 py = dFdy(p);
+        float inv_radius2 = 1.0/max(radial*radial,0.008);
+        float angular_width = (abs(p.x*px.z-p.z*px.x)+
+            abs(p.x*py.z-p.z*py.x))*inv_radius2;
+        float phase_width = harmonic*angular_width+
+            latitude_rate*(abs(px.y)+abs(py.y));
+        float resolved = 1.0-smoothstep(1.0,3.8,phase_width);
         float highlight = mix(0.169765,pow(max(0.0,aurora),5.0),resolved*polar_fade);
         stardust = highlight;
         glass = mix(glass,paint_vein,
@@ -125,8 +144,7 @@ void fragment() {
     float facing = clamp(dot(glass_normal,glass_view),0.0,1.0);
     float fresnel = pow(1.0-facing,3.1);
     vec3 rim_color = mix(vec3(0.65,0.86,1.0),paint_vein,0.40);
-    // A broad softbox and a sharper reflection are anchored to the course.
-    // Moving the chase camera no longer drags the simulated lights with it.
+    // World-anchored optical studio lights stay stable under camera motion.
     vec3 reflected = reflect(-glass_view,glass_normal);
     float softbox_a = pow(max(dot(reflected,normalize(studio_key)),0.0),18.0);
     float softbox_b = 0.0;
@@ -135,21 +153,27 @@ void fragment() {
     }
     vec3 chrome_luster = vec3(0.98,0.94,0.84)*softbox_a*0.33
                          + vec3(0.78,0.91,1.0)*softbox_b*0.21;
-    // Darken the colored core toward the edge beneath the bright shell.
-    // This gives an impression of depth without refraction or transparency.
     float shell = 1.0-facing;
     vec3 optical_core = glass*(1.0-0.18*shell*shell);
     ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.58)+chrome_luster,vec3(0.0),vec3(1.0));
     float exclusive_roughness = 0.0;
+    float coat_strength = 0.91;
     if (skin_radiance > 0.001) {
         // Obsidian/void are satin dark glass, ice/quantum sharper crystal.
         exclusive_roughness = (skin_signature == 2.0 || skin_signature == 8.0) ? 0.10 :
             ((skin_signature == 4.0 || skin_signature == 7.0) ? -0.035 : 0.0);
+        // Dark smoke glass has a satin shell, while ice and quantum
+        // retain a crisp polished shell. No change to ordinary rivals.
+        if (skin_signature == 2.0 || skin_signature == 8.0) {
+            coat_strength = 0.68;
+        } else if (skin_signature == 4.0 || skin_signature == 7.0) {
+            coat_strength = 0.98;
+        }
     }
     ROUGHNESS = clamp(mix(0.12,0.056,boost_strength) + layer*0.028+exclusive_roughness,0.05,0.30);
     METALLIC = 0.03;
     SPECULAR = 0.96;
-    CLEARCOAT = 0.91;
+    CLEARCOAT = coat_strength;
     RIM = 0.23 + boost_strength*0.18;
     RIM_TINT = 0.26;
     EMISSION = glass*(0.022+boost_strength*0.09+skin_radiance*(0.21+stardust*0.34));
