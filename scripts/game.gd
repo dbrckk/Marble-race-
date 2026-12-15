@@ -1625,7 +1625,8 @@ func _tick_vane_skill(delta: float) -> void:
         late_vane_samples[id] = at
         var forward := -marble.linear_velocity.z
         var step := previous.z-at.z
-        if step <= 0.0 or step > maxf(0.60,forward*delta*2.2) or (
+        if step <= 0.0 or previous.distance_to(at) > maxf(
+                0.60,marble.linear_velocity.length()*delta*2.2) or (
                 absf(at.y-center.y) > 0.65 or forward < VANE_SKILL_SPEED):
             late_vane_clean.erase(id)
             continue
