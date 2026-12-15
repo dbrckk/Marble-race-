@@ -52,14 +52,14 @@ func _verify() -> void:
                 var title: Label3D = marker.get_node_or_null(
                     "ImmediateEffectLabel") as Label3D
                 assert(is_instance_valid(title) and
-                    title.text == ITEMS.label_at(i,track))
-                assert(ITEMS.kind_at(i,track) in ITEMS.ITEM_KINDS)
+                    title.text == ITEMS.label_at(i,track,variation,true))
+                assert(ITEMS.kind_at(i,track,variation,true) in ITEMS.ITEM_KINDS)
                 var model := marker.get_node("EffectCrystal") as MeshInstance3D
                 var crystal := model.mesh as ArrayMesh
                 assert(crystal != null and crystal.get_surface_count() == 1 and (
                     model.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
                 assert(crystal.surface_get_array_len(0) <= 420)
-                var effect := posmod(i+track,ITEMS.COLORS.size())
+                var effect := ITEMS.effect_at(i,track,variation,true)
                 assert(not Geometry2D.triangulate_polygon(ART.glyph(effect)).is_empty())
                 var proportions := crystal.get_aabb().size
                 assert(not crystal_shapes.has(proportions),"Every effect has a distinct silhouette")
@@ -92,7 +92,7 @@ func _verify() -> void:
                 human.global_position,human.racer_id)
             assert(not hint.is_empty() and int(hint["index"]) == 0)
             assert(absf(float(hint["distance"])-18.0) < 0.001)
-            assert(str(hint["label"]) == ITEMS.label_at(0,track))
+            assert(str(hint["label"]) == ITEMS.label_at(0,track,variation,true))
             assert(str(hint["side"]) == (
                 "LEFT" if ITEMS.lane_offset(0,track,variation) < 0.0 else "RIGHT"))
             var preview_distance := 18
@@ -106,7 +106,7 @@ func _verify() -> void:
                 assert(game.woodworks_opening_cleared(human.global_position.z))
             hud.label_timer = 1.0
             hud.update_hud()
-            assert(label.visible and label.text.contains(ITEMS.label_at(0,track)),
+            assert(label.visible and label.text.contains(ITEMS.label_at(0,track,variation,true)),
                 "An upcoming rare effect must have an actual Android HUD cue")
             assert(label.text.contains("%dm" % preview_distance))
             var badge: Panel = hud.driving_cue_backgrounds[label]
@@ -198,6 +198,9 @@ func _verify_online_layout(game: Node3D, track: int, layout: int) -> void:
         var online: Vector3 = game.race_items.items[i].position
         var expected_offset: float = ITEMS.ITEM_X[(i+track+layout)%ITEMS.ITEM_X.size()]
         assert(online.z == ITEMS.ITEM_Z[i])
+        assert(game.race_items.current_effect(i) == posmod(i+track,4))
+        assert(game.race_items.items[i].get_node("ImmediateEffectLabel").text ==
+            ITEMS.label_at(i,track),"Online power identities must remain unchanged")
         assert(is_equal_approx(online.x,game.track_center_at(online.z)+expected_offset),
             "Existing clients and the live server still share the original coordinates")
     game.net.role = "offline"
