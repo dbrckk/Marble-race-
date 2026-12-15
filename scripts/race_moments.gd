@@ -733,8 +733,10 @@ func on_finish() -> void:
         return
     var photo := is_instance_valid(photo_finish_rival())
     if not finish_seen or photo:
-        game.ui.show_race_moment("PHOTO FINISH!" if photo else (
-            "PODIUM FINISH!" if game.player_rank() <= 3 else "FINISH LINE!"),1.85,3)
+        var place: int = game.player_rank()
+        var title := "VICTORY  •  P1!" if place == 1 else (
+            "PODIUM FINISH!" if place <= 3 else "FINISH LINE!")
+        game.ui.show_race_moment("PHOTO FINISH!" if photo else title,1.85,3)
     if not finish_seen:
         finish_seen = true
         game.ui.release_finished_controls()
