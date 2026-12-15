@@ -73,6 +73,23 @@ func _run() -> void:
         assert(game.race_items.used.size() == 1,"Dedicated server must apply human pickup")
         assert(game.race_items.items[1].visible,
             "Online items remain claimable independently by other human peers")
+        # Two authenticated humans can overlap the same shared collectible
+        # on one tick; neither should lose its independently owned claim.
+        game.race_items.reset_round()
+        game.net.joined_slots = {2:human.racer_id,3:ai.racer_id}
+        ai.network_controlled = true
+        var shared_pickup: Node3D = game.race_items.items[1]
+        human.global_position = shared_pickup.global_position
+        ai.global_position = shared_pickup.global_position
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(game.race_items.used.has("1:%d" % human.racer_id) and
+            game.race_items.used.has("1:%d" % ai.racer_id) and
+            game.race_items.used.size() == 2,
+            "Both authenticated racers must collect a shared item in the same tick")
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(game.race_items.used.size() == 2)
+        ai.network_controlled = false
+        game.net.joined_slots = {2:human.racer_id}
         # A server-authored notification hides only the client's own pickup
         # and surfaces audio/HUD confirmation without running client physics.
         game.net.role = "client"
