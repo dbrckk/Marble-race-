@@ -203,7 +203,13 @@ func _run() -> void:
     manager.ends_utc = int(Time.get_unix_time_from_system())-1
     assert(manager.remaining() == 0 and manager.active_id() == -1)
     assert(game.player.glass_material.get_shader_parameter("skin_radiance") == 0.0)
-    assert(game.trail.color_ramp == null and
+    var ordinary_ramp: Gradient = preload("res://scripts/premium_skin_visuals.gd").default_trail_ramp()
+    assert(game.trail.color_ramp is Gradient and
+        game.trail.color_ramp.offsets == ordinary_ramp.offsets and
+        game.trail.color_ramp.colors == ordinary_ramp.colors and
+        absf(game.trail.lifetime-0.52) < 0.001 and
+        absf(game.trail.spread-20.0) < 0.001 and
+        game.trail.gravity.is_equal_approx(Vector3(0.0,-0.12,0.0)) and
         absf((game.trail.mesh as SphereMesh).radius-0.053) < 0.001,
         "Skin expiry must restore the ordinary player trail with no premium remnants")
     # Production saves must not disguise an ad reward as a six-hour
