@@ -6,6 +6,7 @@ const MOTE_SHADER = preload("res://shaders/biome_motes.gdshader")
 const WORLD = preload("res://scripts/track_universes.gd")
 const HERO_HEIGHTS := [4.6,5.8,5.0]
 static var hero_meshes: Dictionary = {}
+static var windmill_blade_mesh: ArrayMesh
 const CORE_NAMES := ["TimberWindmills","GlacierCrystalSpires","ForgeChimneys"]
 const DETAIL_NAMES := ["CopperWindmillBlades","FacetedIceBranches","HotForgeRings"]
 const THEME_NAMES := ["WOODLAND MILL","FROST CRYSTALS","EMBER FURNACE"]
@@ -41,8 +42,9 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
     biome = clampi(track,0,2)
     layout = posmod(variation,3)
     var dark := StandardMaterial3D.new()
-    dark.albedo_color = [
-        Color("#6e5134"),Color("#8bc6d9"),Color("#38383c")][biome]
+    dark.albedo_color = Color.WHITE
+    dark.vertex_color_use_as_albedo = true
+    dark.vertex_color_is_srgb = true
     dark.roughness = 0.77 if biome == 0 else 0.37
     dark.metallic = 0.12 if biome < 2 else 0.54
     var accent := StandardMaterial3D.new()
@@ -56,9 +58,10 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
     var core_mesh := hero_mesh(biome)
     var detail_mesh: Mesh
     if biome == 0:
-        var rotor := BoxMesh.new()
-        rotor.size = Vector3(0.42,3.4,0.23)
-        detail_mesh = rotor
+        detail_mesh = windmill_blade()
+        accent.albedo_color = Color.WHITE
+        accent.vertex_color_use_as_albedo = true
+        accent.vertex_color_is_srgb = true
     elif biome == 1:
         var shard := CylinderMesh.new()
         shard.top_radius = 0.0
@@ -172,35 +175,98 @@ static func hero_mesh(theme: int) -> ArrayMesh:
     var h: float = HERO_HEIGHTS[theme]
     match theme:
         0:
-            # Tapered timber mill, masonry foot, roof and axle housing.
-            _append_taper(surface,0.92,0.92,0.30,-h*0.5+0.15,10)
-            _append_taper(surface,0.55,0.73,h-0.65,-0.175,10)
-            _append_taper(surface,0.10,0.86,0.65,h*0.5-0.325,10)
-            _append_taper(surface,0.39,0.39,0.22,1.93,10)
+            # Warm timber, carved stone foot, copper roof and braced walls.
+            _append_taper(surface,0.92,0.92,0.30,-h*0.5+0.15,10,Color("#8d8270"))
+            _append_taper(surface,0.55,0.73,h-0.65,-0.175,10,Color("#b28a58"))
+            _append_taper(surface,0.10,0.86,0.65,h*0.5-0.325,10,Color("#795746"))
+            _append_taper(surface,0.39,0.39,0.22,1.93,10,Color("#c79e64"))
+            for y in [-1.76,-0.72,0.68,1.50]:
+                var radius := lerpf(0.76,0.60,clampf((float(y)+1.76)/3.26,0.0,1.0))
+                _append_taper(surface,radius,radius,0.11,y,10,Color("#60452e"))
+            for face in range(4):
+                var spin := Basis(Vector3.UP,float(face)*PI*0.5)
+                _append_box(surface,Vector3(0.44,0.60,0.10),spin,
+                    spin*Vector3(0,0.30,0.62),Color("#684b32"))
+                _append_box(surface,Vector3(0.30,0.43,0.13),spin,
+                    spin*Vector3(0,0.30,0.65),Color("#f5d399"))
+                _append_box(surface,Vector3(0.045,0.45,0.15),spin,
+                    spin*Vector3(0,0.30,0.66),Color("#775537"))
         1:
-            # Faceted crystal with a flared base and asymmetric facets.
-            _append_taper(surface,0.84,1.02,0.55,-h*0.5+0.275,6)
-            _append_taper(surface,0.69,0.84,3.35,-0.675,6)
-            _append_taper(surface,0.0,0.69,1.90,h*0.5-0.95,6)
+            # Two-tone crystalline facets with a darker mineral foot.
+            _append_taper(surface,0.84,1.02,0.55,-h*0.5+0.275,6,Color("#406f8b"))
+            _append_taper(surface,0.69,0.84,3.35,-0.675,6,Color("#73c3dc"))
+            _append_taper(surface,0.0,0.69,1.90,h*0.5-0.95,6,Color("#c4f4ff"))
+            for facet in range(3):
+                var angle := float(facet)*TAU/3.0+0.35
+                var spin := Basis(Vector3.UP,angle)
+                _append_taper(surface,0.0,0.34,1.24,-1.62,5,
+                    Color("#a3e6f4") if facet%2 == 0 else Color("#589aba"),
+                    spin*Vector3(0,0,0.78),spin*Basis(Vector3.RIGHT,0.32))
+            _append_taper(surface,0.85,0.92,0.13,-2.36,6,Color("#d1f6ff"))
         _:
-            # Foundry chimney, heavy plinth, taper and flanged vent crown.
-            _append_taper(surface,1.02,1.05,0.46,-h*0.5+0.23,12)
-            _append_taper(surface,0.63,0.84,3.80,-0.14,10)
-            _append_taper(surface,0.84,0.70,0.26,1.85,12)
-            _append_taper(surface,0.84,0.84,0.38,2.17,12)
+            # Gunmetal furnace, copper bands, vents and a bolted plinth.
+            _append_taper(surface,1.02,1.05,0.46,-h*0.5+0.23,12,Color("#53555c"))
+            _append_taper(surface,0.63,0.84,3.80,-0.14,10,Color("#777078"))
+            _append_taper(surface,0.84,0.70,0.26,1.85,12,Color("#c78d56"))
+            _append_taper(surface,0.84,0.84,0.38,2.17,12,Color("#45464e"))
+            for band in range(3):
+                var y := -1.65+float(band)*1.12
+                var radius := 0.85-float(band)*0.065
+                _append_taper(surface,radius,radius,0.12,y,12,Color("#b17c4e"))
+            for face in range(4):
+                var spin := Basis(Vector3.UP,float(face)*PI*0.5)
+                _append_box(surface,Vector3(0.36,0.83,0.14),spin,
+                    spin*Vector3(0,-0.72,0.76),Color("#31333b"))
+                for slat in range(3):
+                    _append_box(surface,Vector3(0.29,0.095,0.16),spin,
+                        spin*Vector3(0,-0.96+float(slat)*0.24,0.81),Color("#d3985b"))
     var result := surface.commit()
     hero_meshes[theme] = result
     return result
 
+static func windmill_blade() -> ArrayMesh:
+    if is_instance_valid(windmill_blade_mesh):
+        return windmill_blade_mesh
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    _append_box(surface,Vector3(0.16,3.4,0.20),Basis(),Vector3.ZERO,Color("#785335"))
+    for side in [-1.0,1.0]:
+        _append_box(surface,Vector3(0.50,1.18,0.18),Basis(),
+            Vector3(0,float(side)*1.08,0),Color("#d6b57d"))
+        for brace in range(3):
+            _append_box(surface,Vector3(0.52,0.065,0.20),Basis(),
+                Vector3(0,float(side)*(0.58+float(brace)*0.47),0),Color("#9a6942"))
+    windmill_blade_mesh = surface.commit()
+    return windmill_blade_mesh
+
 static func _append_taper(surface: SurfaceTool, top: float, bottom: float,
-        height: float, y: float, sides: int) -> void:
+        height: float, y: float, sides: int, tint: Color,
+        offset := Vector3.ZERO, rotation := Basis.IDENTITY) -> void:
     var profile := CylinderMesh.new()
     profile.top_radius = top
     profile.bottom_radius = bottom
     profile.height = height
     profile.radial_segments = sides
     profile.rings = 0
-    surface.append_from(profile,0,Transform3D(Basis(),Vector3(0,y,0)))
+    _append_tinted(surface,profile,Transform3D(rotation,Vector3(0,y,0)+offset),tint)
+
+static func _append_box(surface: SurfaceTool, size: Vector3, basis: Basis,
+        origin: Vector3, tint: Color) -> void:
+    var box := BoxMesh.new()
+    box.size = size
+    _append_tinted(surface,box,Transform3D(basis,origin),tint)
+
+static func _append_tinted(surface: SurfaceTool, primitive: PrimitiveMesh,
+        pose: Transform3D, tint: Color) -> void:
+    # Bake material variation into a single opaque vertex-colored surface.
+    var arrays := primitive.surface_get_arrays(0)
+    var colors := PackedColorArray()
+    colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
+    colors.fill(tint)
+    arrays[Mesh.ARRAY_COLOR] = colors
+    var colored := ArrayMesh.new()
+    colored.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+    surface.append_from(colored,0,pose)
 
 func _process(delta: float) -> void:
     # Animate only the 24–36 decorative transforms, not physics objects.
@@ -219,8 +285,9 @@ func _process(delta: float) -> void:
     if biome == 0:
         # The two blades on each of 12 windmills rotate as a paired rotor.
         for i in range(detail_origins.size()):
-            var phase: float = float(i / 2)*0.29 + motion_clock*1.75
-            var basis := Basis(Vector3.FORWARD,phase+float(i%2)*PI*0.5)
+            # Continue from the exact authored starting pose, rather than
+            # snapping the paired rotor to a different phase on frame one.
+            var basis := Basis(Vector3.FORWARD,motion_clock*1.75)*detail_bases[i]
             details.multimesh.set_instance_transform(i,
                 Transform3D(basis,detail_origins[i]))
     elif biome == 1:

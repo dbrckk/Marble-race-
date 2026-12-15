@@ -22,6 +22,22 @@ func _run() -> void:
         assert(art.details.name == SIGNATURE.DETAIL_NAMES[track])
         assert(art.hero.multimesh.instance_count == 12,
             "Each biome gets 12 readable hero landmarks")
+        var landmark: ArrayMesh = art.hero.multimesh.mesh
+        assert(landmark == SIGNATURE.hero_mesh(track) and landmark.get_surface_count() == 1)
+        var arrays: Array = landmark.surface_get_arrays(0)
+        var paints: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+        assert(paints.size() == arrays[Mesh.ARRAY_VERTEX].size() and paints.size() > 0)
+        var palette: Dictionary = {}
+        for paint in paints:
+            palette[paint] = true
+        assert(palette.size() >= 4,"Each landmark needs distinct authored material tones")
+        assert(landmark.get_aabb().size.x < 5.4 and landmark.get_aabb().size.z < 5.4)
+        assert(arrays[Mesh.ARRAY_VERTEX].size() < 5000,
+            "Cached landmarks must remain within the low-poly mobile budget")
+        assert(art.hero.material_override.vertex_color_use_as_albedo)
+        if track == 0:
+            assert(art.details.multimesh.mesh == SIGNATURE.windmill_blade())
+            assert(art.details.multimesh.mesh.get_surface_count() == 1)
         assert(art.details.multimesh.instance_count == (36 if track == 1 else 24),
             "Each track's secondary geometry must be distinct")
         assert(art.motes.multimesh.instance_count == 72,
