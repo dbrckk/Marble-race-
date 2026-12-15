@@ -3194,7 +3194,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var rival: RigidBody3D = game.race_moments.photo_finish_rival()
     var status: Dictionary = game.last_result
     var finished: bool = bool(status.get("finished",false))
-    var photo := finished and is_instance_valid(rival) and is_finite(time) and (
+    var photo: bool = finished and is_instance_valid(rival) and is_finite(time) and (
         is_finite(rival.finish_time) and rival.finish_time > 0.0)
     result_photo_finish.visible = photo
     if photo:
