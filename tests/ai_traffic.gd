@@ -9,6 +9,14 @@ func _initialize() -> void:
 func _check() -> void:
     assert(Strategy.TRAFFIC_SCAN_PERIOD >= 0.30,
         "AI must not scan 29 rivals every physics frame")
+    for racer_id in range(29):
+        var defensive := Strategy.traffic_response(racer_id,0)
+        var balanced := Strategy.traffic_response(racer_id,1)
+        var opportunist := Strategy.traffic_response(racer_id,2)
+        assert(defensive.x > balanced.x and balanced.x > opportunist.x)
+        assert(defensive.y < balanced.y and balanced.y < opportunist.y)
+        assert(opportunist.x >= 0.30 and defensive.x <= 0.55,
+            "Distinct reactions must preserve the bounded AI scan budget")
     for id in range(29):
         for track in range(3):
             for variation in range(3):
