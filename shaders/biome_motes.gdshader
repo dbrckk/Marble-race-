@@ -32,6 +32,8 @@ void vertex() {
         if (motion_style == 1) {
             // Light crystalline flurries fall and drift with the breeze.
             VERTEX *= vec3(1.30,0.70,1.0);
+            float spin = tick * 0.46;
+            VERTEX.xz = mat2(vec2(cos(spin),sin(spin)),vec2(-sin(spin),cos(spin))) * VERTEX.xz;
             VERTEX.x += sin(tick * 0.68) * drift_span * 0.90;
             VERTEX.y -= (phase-0.5) * drift_span * 2.7;
             luminosity = fade * (0.66 + 0.34 * sin(tick * 1.3));
