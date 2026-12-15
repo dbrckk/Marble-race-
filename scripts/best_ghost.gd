@@ -44,7 +44,8 @@ func storage_key(track: int, variation: int, perk: String) -> String:
         clampi(track,0,2),clampi(variation,0,2),perk.sha256_text().substr(0,10)
     ]
     # Retain old recordings on disk without replaying through new posts.
-    return base+"_late_sector_v2" if variation in [1,2] else base
+    return base+"_late_sector_v2" if variation in [1,2] and not (
+        track == 2 and variation == 1) else base
 
 func begin(track: int, variation: int, perk: String, enabled: bool) -> void:
     recording.clear()
