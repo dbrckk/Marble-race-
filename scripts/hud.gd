@@ -771,6 +771,9 @@ func _build_skin_shop() -> void:
         16,Color("#e9e1c5"))
     purchase_rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     list.add_child(purchase_rules)
+    var disclosure := _text("RANDOM SKIN • 10% EACH • REPLACES ACTIVE SKIN AND TIME",15,Color("#e9e1c5"))
+    disclosure.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    col.add_child(disclosure)
     var actions := HBoxContainer.new()
     actions.add_theme_constant_override("separation",12)
     col.add_child(actions)
