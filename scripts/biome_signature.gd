@@ -285,8 +285,9 @@ func _process(delta: float) -> void:
     if biome == 0:
         # The two blades on each of 12 windmills rotate as a paired rotor.
         for i in range(detail_origins.size()):
-            var phase: float = float(i / 2)*0.29 + motion_clock*1.75
-            var basis := Basis(Vector3.FORWARD,phase+float(i%2)*PI*0.5)
+            # Continue from the exact authored starting pose, rather than
+            # snapping the paired rotor to a different phase on frame one.
+            var basis := Basis(Vector3.FORWARD,motion_clock*1.75)*detail_bases[i]
             details.multimesh.set_instance_transform(i,
                 Transform3D(basis,detail_origins[i]))
     elif biome == 1:
