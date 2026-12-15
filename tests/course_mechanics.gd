@@ -96,9 +96,12 @@ func _run() -> void:
             assert(not is_finite(mechanic.vent_contact_eta(0,2.0,0.0,6.0,depth)))
             assert(is_equal_approx(mechanic.vent_line_contact_eta(0,4.15,10.0,6.0,0.0,0.0),contact),
                 "Straight lines retain the exact physical ignition time")
-            # At t=0.2 the diagonal is inside the vent; at the center
-            # crossing t=0.3 its lateral position has already left the rim.
-            assert(is_finite(mechanic.vent_line_contact_eta(0,0.1,10.0,3.0,0.35,5.0)),
+            # At t=0.25 the diagonal reaches (1.35,0.5), inside the
+            # physical circle. At t=0.3 its lateral coordinate is 1.6,
+            # outside the radius sqrt(2.45), so a center-only chord misses.
+            assert(Vector2(1.35,0.5).length_squared() < MECHANICS.VENT_RADIUS_SQUARED)
+            assert(1.6*1.6 > MECHANICS.VENT_RADIUS_SQUARED)
+            assert(is_finite(mechanic.vent_line_contact_eta(0,0.1,10.0,3.0,0.10,5.0)),
                 "A real diagonal edge crossing cannot be missed at the center")
             assert(not is_finite(mechanic.vent_line_contact_eta(0,0.1,10.0,3.0,3.0,5.0)),
                 "An outward line outside the true radius must remain safe")
