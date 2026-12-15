@@ -154,6 +154,7 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
     motes_material.shader = MOTE_SHADER
     motes_material.set_shader_parameter("mote_color",MOTES[biome])
     motes_material.set_shader_parameter("drift_speed",[0.65,0.34,1.45][biome])
+    motes_material.set_shader_parameter("motion_style",biome)
     motes_material.set_shader_parameter("drift_span",[0.28,0.37,0.48][biome])
     motes = _batch("InstancedAmbientMotes",mote_mesh,motes_material,motes_at)
     set_quality(stage.graphics_quality)
