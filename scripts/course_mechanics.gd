@@ -109,16 +109,22 @@ func upcoming_lane(at: Vector3, velocity: Vector3, downstream_limit: float) -> D
             var clock: float = game.race_time if game.net.role == "client" else race_clock
             var lateral := absf(lane_x-center.x)
             var crossing: float = sqrt(maxf(0.0,VENT_RADIUS_SQUARED-lateral*lateral))
-            hint["active"] = is_finite(_vent_contact_eta(index,clock,speed,distance,half_depth))
-            var contact := _vent_contact_eta(index,clock,speed,distance,crossing) if crossing > 0.0 else INF
+            hint["active"] = is_finite(vent_contact_eta(index,clock,speed,distance,half_depth))
+            var contact := vent_contact_eta(index,clock,speed,distance,crossing) if crossing > 0.0 else INF
             hint["on_line"] = is_finite(contact)
             if hint["on_line"]:
                 hint["contact_eta"] = contact
         return hint
     return {}
 
-func _vent_contact_eta(index: int, clock: float, speed: float,
+# A full crossing interval is shared by the HUD and AI, so an eruption
+# beginning before the marble clears the vent is never treated as safe.
+func vent_contact_eta(index: int, clock: float, speed: float,
         distance: float, half_depth: float) -> float:
+    if index < 0 or index >= ZONE_Z.size() or not is_finite(clock) or (
+            not is_finite(speed) or speed <= 0.0 or not is_finite(distance) or
+            not is_finite(half_depth) or half_depth <= 0.0):
+        return INF
     var enter := maxf(0.0,(distance-half_depth)/speed)
     var leave := (distance+half_depth)/speed
     if leave < enter:
@@ -393,6 +399,9 @@ func _process(_delta: float) -> void:
                 0.12+0.60*intensity,0.45+0.48*intensity)
 
 func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
+    # Defense in depth: no rendering-only client can trigger zone physics.
+    if net.role == "client" or not is_finite(delta) or delta <= 0.0:
+        return
     race_clock += delta
     if track_id == 2:
         _tick_vents(racers, net)
