@@ -1954,6 +1954,9 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
         race_director.reset_round()
     if is_instance_valid(shortcut_route):
         shortcut_route.reset_round()
+    var checkpoint_art := board.get_node_or_null("PolishedToyDetails")
+    if is_instance_valid(checkpoint_art):
+        checkpoint_art.reset_round()
     best_ghost.begin(selected_track,built_variation,selected_perk,not net.is_active())
     audio.bind_marble(player)
     player.body_entered.connect(_camera_bump)
