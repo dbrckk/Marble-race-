@@ -187,6 +187,14 @@ func _run() -> void:
     for skin in range(10):
         manager.skin_id = skin
         game._refresh_premium_skin()
+        showroom.select_skin(skin)
+        for parameter in ["base_color","accent_color","vein_color","pattern_seed",
+                "stripe_scale","skin_signature","skin_radiance"]:
+            assert(showroom.glass.get_shader_parameter(parameter) ==
+                game.player.glass_material.get_shader_parameter(parameter),
+                "All ten preview patterns must match their equipped material")
+        assert(manager.active_id() == skin,
+            "Previewing the material must not mutate the active lease")
         var trail: CPUParticles3D = game.trail
         var sphere: SphereMesh = trail.mesh as SphereMesh
         var profile := "%.3f/%.3f/%.3f/%.3f/%.3f" % [
