@@ -49,6 +49,19 @@ static func default_trail_ramp() -> Gradient:
         Color(0.90,0.95,1.0,0.36),Color(0.90,0.95,1.0,0.0)])
     return ramp
 
+# A single material contract for the showroom and the equipped marble.
+# Preview identity is independent of player seed, racer ID or race state.
+static func apply_skin_material(material: ShaderMaterial, index: int) -> void:
+    if material == null or index < 0 or index >= SKINS.SKINS.size():
+        return
+    var definition: Dictionary = SKINS.SKINS[index]
+    for pair in [["base_color","base"],["accent_color","accent"],["vein_color","vein"]]:
+        material.set_shader_parameter(pair[0],Color(str(definition[pair[1]])))
+    material.set_shader_parameter("pattern_seed",float(index)*4.73)
+    material.set_shader_parameter("stripe_scale",1.10+float(index%4)*0.53)
+    material.set_shader_parameter("skin_radiance",1.0)
+    material.set_shader_parameter("skin_signature",float(index))
+
 static func apply(game: Node3D) -> void:
     if not is_instance_valid(game.player) or not is_instance_valid(game.player.glass_material):
         return
@@ -72,16 +85,8 @@ static func apply(game: Node3D) -> void:
                 particle_material(default_mesh)
         return
     var definition: Dictionary = SKINS.SKINS[index]
-    var base := Color(str(definition["base"]))
     var accent := Color(str(definition["accent"]))
-    var vein := Color(str(definition["vein"]))
-    material.set_shader_parameter("base_color",base)
-    material.set_shader_parameter("accent_color",accent)
-    material.set_shader_parameter("vein_color",vein)
-    material.set_shader_parameter("pattern_seed",marble.seed_value+float(index)*4.73)
-    material.set_shader_parameter("stripe_scale",1.10+float(index%4)*0.53)
-    material.set_shader_parameter("skin_radiance",1.0)
-    material.set_shader_parameter("skin_signature",float(index))
+    apply_skin_material(material,index)
     if is_instance_valid(game.trail):
         var category := str(definition["fx"])
         # Existing CPUParticles3D, no extra particle system for the ten
@@ -134,11 +139,14 @@ static func apply(game: Node3D) -> void:
             particle_material(puff)
 
 static func trail_tint(game: Node3D, boosting: bool) -> Color:
-    if not is_instance_valid(game.skins) or game.skins.active_id() < 0:
+    var index: int = game.skins.active_id() if is_instance_valid(game.skins) else -1
+    if index < 0:
         return Color("#91f5fd") if boosting else (
             RACER.PLAYER_STYLE_BASE[game.career.selected_style]
             if not game.net.is_active() else Color("#eeb65e"))
-    var definition: Dictionary = game.skins.active_skin()
+    # Read the lease only once: expiry between two clock reads must
+    # never index an empty dictionary during the render update.
+    var definition: Dictionary = SKINS.SKINS[index]
     var accent := Color(str(definition["accent"]))
     var vein := Color(str(definition["vein"]))
     var mixed: Color = accent.lerp(vein,0.38 if boosting else 0.10)
