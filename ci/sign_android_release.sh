@@ -8,6 +8,22 @@ cd "${GITHUB_WORKSPACE:-.}"
 : "${RUNNER_TEMP:?GitHub runner temp directory required}"
 : "${ANDROID_HOME:?Android SDK missing}"
 : "${JAVA_HOME:?Java 17 missing}"
+export LC_ALL=C
+
+# Never leave a stale or partially signed distribution artifact on a
+# reused runner. The cleanup trap is armed before any secret is decoded.
+rm -f build/marble-race-stable.apk build/release-update-info.txt
+keydir=""
+cleanup() {
+  local status=$?
+  if [[ -n "$keydir" ]]; then
+    rm -rf -- "$keydir"
+  fi
+  if [[ "$status" -ne 0 ]]; then
+    rm -f build/marble-race-stable.apk build/release-update-info.txt
+  fi
+}
+trap cleanup EXIT
 
 store="${MARBLE_KEYSTORE_B64:-}"
 alias="${MARBLE_KEY_ALIAS:-}"
@@ -28,15 +44,16 @@ if [[ ! "$expected" =~ ^[0-9A-F]{64}$ ]]; then
   echo "::error::Pinned Android release certificate must be a 64-digit SHA-256 hex digest."
   exit 1
 fi
-keystore="$RUNNER_TEMP/marble-stable-release.jks"
 umask 077
+keydir="$(mktemp -d "$RUNNER_TEMP/marble-stable-release.XXXXXX")"
+keystore="$keydir/release.jks"
 if ! printf '%s' "$store" | base64 --decode > "$keystore"; then
   echo "::error::Invalid base64-encoded signing keystore."
   exit 1
 fi
 unset store MARBLE_KEYSTORE_B64
 actual="$("$JAVA_HOME/bin/keytool" -list -v -keystore "$keystore" \
-  -alias "$alias" -storepass "$password" |
+  -alias "$alias" -storepass:env MARBLE_KEY_PASSWORD |
   sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -n 1)"
 actual="$(normalize "$actual")"
 if [[ "$actual" != "$expected" ]]; then
@@ -65,16 +82,19 @@ grep -Fq "package: name='com.dbrckk.marble_race'" "$RUNNER_TEMP/release-badging.
 version="$(sed -n 's|^version/name="\(.*\)"|\1|p' export_presets.cfg | head -n 1)"
 code="$(sed -n 's|^version/code=\([0-9]*\)|\1|p' export_presets.cfg | head -n 1)"
 grep -Fq "versionCode='$code'" "$RUNNER_TEMP/release-badging.txt"
+grep -Fq "versionName='$version'" "$RUNNER_TEMP/release-badging.txt"
+apk_sha256="$(sha256sum build/marble-race-stable.apk | cut -d ' ' -f 1)"
+[[ "$apk_sha256" =~ ^[0-9a-f]{64}$ ]]
 cat > build/release-update-info.txt <<EOF
 Marble Race STABLE Android APK
 Version: $version (code $code)
 Package: com.dbrckk.marble_race
 Signing certificate SHA-256: $expected
 Git revision: ${GITHUB_SHA:-unknown}
+APK SHA-256: $apk_sha256
 This fingerprint MUST remain the same for future in-place APK upgrades.
 A different or debug certificate cannot replace this APK in place.
 EOF
 echo "configured=true" >> "$GITHUB_OUTPUT"
 echo "::notice::Signed release APK verified against pinned SHA-256 fingerprint. Version $version, code $code."
-# Remove the secret-bearing file before uploaded outputs; the runner is ephemeral.
-rm -f "$keystore"
+# EXIT cleanup removes the private temporary directory on every path.
