@@ -26,6 +26,7 @@ var glow_rings: MultiMeshInstance3D
 const PULSE_DECAY := 2.2
 const PULSE_REARM := 0.14
 var ring_origins: Array[Transform3D] = []
+var collar_origins: Array[Transform3D] = []
 var marker_rest: Array[float] = []
 var pulse_strength: Array[float] = []
 var pulse_cooldowns: Array[float] = []
@@ -144,6 +145,7 @@ func setup(track: int, next_layout: int, is_solo: bool) -> void:
                 post_transform.origin+Vector3(0.0,collar_height,0.0)))
     waistbands = _batch("SpringMachinedWaistbands",trim_mesh,trim_material,
         trim_transforms)
+    collar_origins = trim_transforms
     # Forward warning geometry: visible before contact, no physics cost.
     var marker_mesh := PrismMesh.new()
     marker_mesh.size = Vector3(0.64,0.09,0.46)
@@ -210,6 +212,15 @@ func _batch(label_text: String, mesh: Mesh, paint: Material,
     add_child(art)
     return art
 
+# CPU pose is shared by the renderer and scene diagnostics; the physical
+# cylinder and collision material never compress or move.
+func spring_collar_pose(slot: int, strength: float) -> Transform3D:
+    var rest: Transform3D = collar_origins[slot]
+    var compression := smoothstep(0.0,1.0,clampf(strength,0.0,1.0))
+    var direction := 1.0 if slot%2 == 0 else -1.0
+    rest.origin.y += direction*0.14*compression
+    return rest
+
 func _write_ring_pair(index: int) -> void:
     if not is_instance_valid(glow_rings) or quality_level == 0:
         return
@@ -221,6 +232,8 @@ func _write_ring_pair(index: int) -> void:
     for edge in range(2):
         var slot: int = index*2+edge
         var baseline: Transform3D = ring_origins[slot]
+        if is_instance_valid(waistbands):
+            waistbands.multimesh.set_instance_transform(slot,spring_collar_pose(slot,strength))
         var slightly_offset: float = multiplier if edge == 0 else (
             1.0+(multiplier-1.0)*0.72)
         glow_rings.multimesh.set_instance_transform(slot,Transform3D(
@@ -295,13 +308,13 @@ func set_quality(quality: int) -> void:
         # removing them made low-end Android players approach spring posts
         # without the same advance cues as higher-quality devices.
         approach_markers.visible = true
-        # Rebuild GPU tint from current pulse state after quality changes.
-        if quality_level > 0:
-            for index in range(pulse_strength.size()):
-                var strength: float = clampf(pulse_strength[index],0.0,1.0)
-                var brightness: float = lerpf(marker_rest[index],1.0,strength)
-                approach_markers.multimesh.set_instance_color(index,Color(
-                    brightness,brightness,brightness,1.0))
+        # Economy must restore the static spring tier, rather than keep
+        # a bright impact frozen indefinitely after dropping quality.
+        for index in range(pulse_strength.size()):
+            var strength: float = clampf(pulse_strength[index],0.0,1.0) if quality_level > 0 else 0.0
+            var brightness: float = lerpf(marker_rest[index],1.0,strength)
+            approach_markers.multimesh.set_instance_color(index,Color(
+                brightness,brightness,brightness,1.0))
     if is_instance_valid(glow_rings):
         glow_rings.visible = quality_level > 0
         if quality_level > 0:

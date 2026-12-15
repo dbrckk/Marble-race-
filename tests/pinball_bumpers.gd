@@ -105,8 +105,21 @@ func _run() -> void:
             game._camera_bump(kickers.bodies[0])
             assert(kickers.pulse_events == 1,
                 "Contact cooldown must protect mobile rendering from repeat spam")
+            # The visible collars compress toward the centre while the
+            # actual rigid collider remains at its authored world position.
+            assert(kickers.collar_origins.size() == 12)
+            var post_position: Vector3 = kickers.bodies[0].position
+            var rest_lower: Transform3D = kickers.spring_collar_pose(0,0.0)
+            var rest_upper: Transform3D = kickers.spring_collar_pose(1,0.0)
+            var full_lower: Transform3D = kickers.spring_collar_pose(0,1.0)
+            var full_upper: Transform3D = kickers.spring_collar_pose(1,1.0)
+            assert(is_equal_approx(full_lower.origin.y-rest_lower.origin.y,0.14))
+            assert(is_equal_approx(rest_upper.origin.y-full_upper.origin.y,0.14))
+            assert(kickers.spring_collar_pose(0,0.5).origin.y > rest_lower.origin.y and
+                kickers.spring_collar_pose(0,0.5).origin.y < full_lower.origin.y)
             var flash_before: float = kickers.pulse_strength[0]
             kickers.advance_visuals(0.10)
+            assert(kickers.bodies[0].position == post_position)
             assert(kickers.pulse_strength[0] < flash_before and
                 kickers.pulse_strength[0] > 0.0,
                 "Impact light must decay smoothly without changing the collider")
@@ -136,6 +149,8 @@ func _run() -> void:
                 assert(is_zero_approx(strength),
                     "Expired contact pulses must not linger after a finish")
             kickers.reset_pulses()
+            assert(kickers.spring_collar_pose(0,kickers.pulse_strength[0]) == rest_lower)
+            assert(kickers.bodies[0].position == post_position)
             assert(kickers.pulse_events == 0 and
                 kickers.pulse_cooldowns[0] == 0.0,
                 "Every race and replay must start with clean pulse state")
