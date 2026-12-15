@@ -1426,7 +1426,10 @@ func _pegs(parent: Node3D, center_z: float, n: int) -> void:
                 x = 3.55
                 peg_z += 0.70
             var tint = BARRIER_COLORS[(n + c + row) % BARRIER_COLORS.size()]
-            _cylinder(parent, Vector3(x,height_at(peg_z)+0.8,peg_z),0.31,1.6,tint,n)
+            if _late_variant(n) and row == 1 and c == 2:
+                _late_deflector(parent,x,peg_z,tint,n)
+            else:
+                _cylinder(parent, Vector3(x,height_at(peg_z)+0.8,peg_z),0.31,1.6,tint,n)
 
 func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
     var batched_art := n == 1 or n == FINAL_OBSTACLE_SECTION
@@ -1442,6 +1445,9 @@ func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
                 x = 3.72
             var gate_color: Color = BARRIER_COLORS[(n+row+i)%6]
             var size := Vector3(0.91,1.37,1.25)
+            if _late_variant(n) and row == 1 and i == 1:
+                _late_deflector(parent,x,z,gate_color,n)
+                continue
             var block := _box(parent, Vector3(x,height_at(z)+0.67,z),
                 size,_lacquer(gate_color),true,true,not batched_art)
             block.name = "GatePost_%02d_%02d_%02d" % [n,row,i]
@@ -1528,7 +1534,27 @@ func _slalom(parent: Node3D, center_z: float, n: int) -> void:
             # Leave a wide through-line on alternating sides of the
             # central obstacles instead of three identical center posts.
             peg_x = 0.82*(1.0 if (i+built_variation)%2 == 0 else -1.0)
-        _cylinder(parent, Vector3(peg_x, height_at(z)+0.65, z), 0.34, 1.3, BARRIER_COLORS[(n+2*i)%6],n)
+        if _late_variant(n) and i == 1:
+            _late_deflector(parent,peg_x,z,BARRIER_COLORS[(n+2*i)%6],n)
+        else:
+            _cylinder(parent, Vector3(peg_x, height_at(z)+0.65, z), 0.34, 1.3, BARRIER_COLORS[(n+2*i)%6],n)
+
+func _late_deflector(parent: Node3D, x: float, z: float, tint: Color, section: int) -> void:
+    # A physical angled rebound vane replaces one post, not an extra
+    # obstruction. Its projected footprint stays under one metre.
+    # Impacts are ordinary Godot contacts, with no scripted velocity.
+    var size := Vector3(0.48,1.24,0.86)
+    var vane := _box(parent,Vector3(x,height_at(z)+0.60,z),
+        size,_lacquer(tint.lightened(0.15)),true,false) as StaticBody3D
+    vane.name = "AngledReboundVane_%02d" % section
+    vane.rotation.y = deg_to_rad(30.0 if built_variation == 1 else -30.0)
+    var surface := PhysicsMaterial.new()
+    surface.friction = 0.18
+    surface.bounce = 0.35
+    vane.physics_material_override = surface
+    vane.set_meta("angled_rebound_vane",true)
+    obstacle_finish.register_block(vane.global_transform,size,tint)
+    _register_exit_obstacle(vane,Vector2(0.5,0.5),"REBOUND VANE")
 
 func _register_exit_obstacle(body: Node3D, half_size: Vector2, label: String, peg := false, moving := false) -> void:
     var center := body.global_position
