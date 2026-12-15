@@ -54,6 +54,10 @@ func begin(track: int, variation: int, perk: String, enabled: bool) -> void:
     race_enabled = enabled
     visible = false
     key = storage_key(track,variation,perk)
+    # The revised solo layouts have different physical trajectories.
+    # Preserve old recordings on disk, but never replay through new posts.
+    if enabled and variation in [1,2]:
+        key += "_late_sector_v2"
     if not enabled:
         return
     var cfg := ConfigFile.new()
