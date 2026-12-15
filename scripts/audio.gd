@@ -98,6 +98,9 @@ var collision_delay := 0.0
 var boost_delay := 0.0
 var turbo_requested := false
 var turbo_mix := 0.0
+# Presentation-only envelope from measured planar acceleration.
+var previous_drive_speed := -1.0
+var acceleration_mix := 0.0
 var turn_target := 0.0
 var turn_mix := 0.0
 var current_channel := 0
@@ -337,6 +340,7 @@ func _process(delta: float) -> void:
     var pace_target := -72.0
     var air_target := -72.0
     var speed := _rolling_speed()
+    _sample_acceleration(speed,delta)
     if enabled and speed >= 0.0:
         var energy := clampf((speed-3.0)/11.0,0.0,1.0)
         pace_target = -36.0 + energy*14.0 + finish_progress*5.0 + (
@@ -351,9 +355,13 @@ func _process(delta: float) -> void:
             1.0-clampf(wind_duck/2.5,0.0,1.0)) if not warning_active and not turbo_requested else 0.0
         air_target = -52.0+energy*25.0+flight_intensity*7.0+thrust*2.6*(1.0-corner)-maxf(
             maxf(pack_wind_trim(pack_pressure)*(1.0-flight_intensity),corner*3.8),wind_duck)
-        air_target += 2.8*release
+        # Actual acceleration, including earned speed pads and drafting,
+        # briefly lifts the wind. Urgent warnings always take precedence.
+        var surge := acceleration_mix*(1.0-flight_intensity)*(1.0-0.7*corner)*(
+            1.0-clampf(wind_duck/2.5,0.0,1.0)) if not warning_active else 0.0
+        air_target += 2.8*release+2.4*surge
         pace_target -= maxf(priority_duck,ice_entry_mix*2.3)
-        air.pitch_scale = (lerpf(0.85,1.5,energy)+thrust*0.09+release*0.055)*(1.0-0.06*corner)*[
+        air.pitch_scale = (lerpf(0.85,1.5,energy)+thrust*0.09+release*0.055+surge*0.045)*(1.0-0.06*corner)*[
             1.0,0.94,1.08][track_theme]
     if not enabled:
         pace_target = -80.0
@@ -364,13 +372,32 @@ func _process(delta: float) -> void:
     air.volume_db = move_toward(air.volume_db,air_target,delta*wind_response)
     _update_rolling(delta)
 
+func _sample_acceleration(speed: float, delta: float) -> void:
+    if not enabled or not is_finite(speed) or speed < 0.0 or (
+            not is_finite(delta) or delta <= 0.0 or delta > 0.20):
+        previous_drive_speed = -1.0
+        acceleration_mix = 0.0
+        return
+    var target := 0.0
+    if previous_drive_speed >= 0.0:
+        var change := speed-previous_drive_speed
+        # Reject snapshot discontinuities and recovery/respawn speed jumps.
+        if absf(change) <= maxf(2.5,delta*30.0):
+            target = smoothstep(1.5,12.0,change/delta)*smoothstep(3.0,10.0,speed)
+        else:
+            acceleration_mix = 0.0
+    previous_drive_speed = speed
+    acceleration_mix = lerpf(acceleration_mix,target,
+        RaceFeedback.smooth_factor(delta,10.0 if target > acceleration_mix else 6.0))
+
 func _rolling_speed() -> float:
-    if not race_active or not is_instance_valid(target_marble):
+    if not race_active or not is_instance_valid(target_marble) or (
+            target_marble.finished or target_marble.eliminated):
         return -1.0
     if target_marble.freeze:
-        return replica_roll_speed
+        return replica_roll_speed if is_finite(replica_roll_speed) else -1.0
     var velocity := target_marble.linear_velocity
-    return Vector2(velocity.x,velocity.z).length()
+    return Vector2(velocity.x,velocity.z).length() if velocity.is_finite() else -1.0
 
 func _update_rolling(delta: float) -> void:
     if not enabled:
@@ -434,7 +461,10 @@ func _update_mechanism_sound() -> void:
     if nearest:
         mechanism.global_position = nearest.global_position
         mechanism.volume_db = -24.0 + clampf(best_dist* -0.34,-16.0,0.0)
-        mechanism.pitch_scale = clampf(float(nearest.get_meta("spin_speed",1.1)),0.82,1.3)
+        # Rotation direction must not change motor pitch. Hammers use
+        # their actual oscillation rate, rather than a constant default.
+        var rate := absf(float(nearest.get_meta("spin_speed",nearest.get_meta("speed",1.1))))
+        mechanism.pitch_scale = clampf(rate,0.82,1.3) if is_finite(rate) else 1.0
     else:
         mechanism.volume_db = -80.0
 
@@ -541,6 +571,8 @@ func _reset_priority_mix() -> void:
     hazard_cooldown = 0.0
     turbo_requested = false
     turbo_mix = 0.0
+    previous_drive_speed = -1.0
+    acceleration_mix = 0.0
     turn_target = 0.0
     turn_mix = 0.0
     boost_delay = 0.0
