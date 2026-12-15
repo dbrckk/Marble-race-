@@ -279,15 +279,18 @@ func set_drive_context(turbo: bool, turn: float, exit_weight := 0.0) -> void:
     exit_speed = clampf(exit_weight,0.0,1.0) if is_finite(exit_weight) else 0.0
 
 func touchdown(grade: String, impact_speed: float) -> void:
-    # Already bundled CC0/original cues; no new concurrent audio channel.
+    # The input is physical m/s, not a normalized visual shake value.
+    # A heavier impact sounds fuller without adding channels or assets.
+    impact_speed = clampf(impact_speed,0.0,12.0) if is_finite(impact_speed) else 0.0
+    var weight := smoothstep(0.6,6.0,impact_speed)
     if grade == "BIG AIR":
         _voice(TONES["finish"],-23.0,1.43)
-        _voice(TONES["checkpoint"],-19.0,1.30)
+        _voice(TONES["checkpoint"],lerpf(-23.0,-17.0,weight),1.30)
     elif grade == "PERFECT LANDING":
         _voice(TONES["checkpoint"],-20.0,1.54)
-        _voice(GLASS_HITS[0],-26.0,1.16)
+        _voice(GLASS_HITS[0],lerpf(-30.0,-23.0,weight),1.16)
     else:
-        _voice(WOOD_HITS[1],-23.0,0.96)
+        _voice(WOOD_HITS[1],lerpf(-29.0,-19.0,weight),lerpf(1.05,0.87,weight))
     collision_delay = maxf(collision_delay,0.12)
     if enabled and grade == "BIG AIR" and impact_speed >= 3.0 and (
             haptic_cooldown <= 0.0 and OS.has_feature("mobile")):
