@@ -311,12 +311,20 @@ func touchdown(grade: String, impact_speed: float) -> void:
         _voice(TONES["checkpoint"],-20.0,1.54)
         _voice(GLASS_HITS[0],lerpf(-30.0,-23.0,weight),1.16)
     else:
-        _voice(WOOD_HITS[1],lerpf(-29.0,-19.0,weight),lerpf(1.05,0.87,weight))
+        # Match the underlying biome even on an ordinary landing, using
+        # the already imported Foley rather than another streamed asset.
+        var landing: AudioStream = [WOOD_HITS[1],GLASS_HITS[1],METAL_HITS[0]][track_theme]
+        _voice(landing,lerpf(-29.0,-19.0,weight),lerpf(1.05,0.87,weight)*[
+            1.0,1.08,0.90][track_theme])
     collision_delay = maxf(collision_delay,0.12)
     if grade == "BIG AIR" and impact_speed >= 3.0:
         _haptic_pulse(16,0.42)
 
 func _process(delta: float) -> void:
+    if not is_finite(delta) or delta <= 0.0:
+        return
+    # App resume must not jump mix envelopes or handovers in a single frame.
+    delta = minf(delta,0.20)
     flight_intensity = lerpf(flight_intensity,flight_intensity_target,
         RaceFeedback.smooth_factor(delta,7.0))
     # Exponential smoothing makes the score breathe smoothly even as 40
@@ -336,7 +344,12 @@ func _process(delta: float) -> void:
     turbo_mix = lerpf(turbo_mix,turbo_target,RaceFeedback.smooth_factor(delta,9.0))
     turn_mix = lerpf(turn_mix,turn_target,RaceFeedback.smooth_factor(delta,7.0))
     ice_skid_mix = lerpf(ice_skid_mix,ice_skid_target,RaceFeedback.smooth_factor(delta,10.0))
-    var music_mix_db := music_target_db+loudness_offset-priority_duck
+    # A saved mute setting must survive the very first mixer update,
+    # including a crossfade and any positive user loudness compensation.
+    var music_mix_db := music_target_db+loudness_offset-priority_duck if enabled else -80.0
+    if not enabled:
+        music.volume_db = -80.0
+        music_previous.volume_db = -80.0
     if music_fade < 1.0:
         music_fade = minf(1.0,music_fade+maxf(0.0,delta)/MUSIC_FADE_SECONDS)
         # Equal-power fades keep perceived loudness stable even in menu
@@ -445,7 +458,8 @@ func _update_rolling(delta: float) -> void:
     if control_recovery > 0.0:
         response = maxf(response,56.0)
     roll_level_db = move_toward(roll_level_db,rolling_target,delta*response)
-    rolling.pitch_scale = clampf(0.63+speed*0.06,0.73,1.65)
+    rolling.pitch_scale = clampf((0.63+speed*0.06)*[
+        1.0,1.035,0.95][track_theme],0.73,1.65)
     var fade_seconds := ICE_FADE_SECONDS if on_ice else SURFACE_FADE_SECONDS
     bridge_mix = move_toward(bridge_mix,float(using_surface_loop),delta/fade_seconds)
     var angle := bridge_mix*PI*0.5
@@ -576,15 +590,23 @@ func _mix_mechanism_sound(delta: float) -> void:
         mechanism.stop()
 
 func _spatial_voice(stream: AudioStream, at: Vector3, loudness: float, pitch: float) -> void:
-    if not enabled:
+    if not enabled or stream == null or not at.is_finite() or (
+            not is_finite(loudness) or not is_finite(pitch) or pitch <= 0.0):
         return
     var channel: AudioStreamPlayer3D = null
+    var quietest: AudioStreamPlayer3D = null
     for speaker in spatial_channels:
         if not speaker.playing:
             channel = speaker
             break
+        if quietest == null or speaker.volume_db < quietest.volume_db:
+            quietest = speaker
     if channel == null:
-        channel = spatial_channels[rng.randi_range(0,spatial_channels.size()-1)]
+        # Under a saturated seven-voice pool, don't cut a prominent crash
+        # for a quieter glass tap. Stronger contact steals the weakest voice.
+        if quietest == null or loudness < quietest.volume_db:
+            return
+        channel = quietest
     channel.global_position = at
     channel.stream = stream
     channel.volume_db = loudness
@@ -592,7 +614,8 @@ func _spatial_voice(stream: AudioStream, at: Vector3, loudness: float, pitch: fl
     channel.play()
 
 func _voice(stream: AudioStream, loudness := -10.0, pitch := 1.0) -> void:
-    if not enabled:
+    if not enabled or stream == null or channels.is_empty() or (
+            not is_finite(loudness) or not is_finite(pitch) or pitch <= 0.0):
         return
     var p = channels[current_channel]
     current_channel = (current_channel + 1) % channels.size()
@@ -828,9 +851,10 @@ func _on_marble_collision(other: Node) -> void:
         # chatter and leave room for real impacts and track warnings.
         loudness -= lerpf(1.5,5.0,pack_pressure)*(1.0-smoothstep(0.24,0.70,intensity))
     collision_duck = maxf(collision_duck,3.5*smoothstep(0.18,1.0,intensity))
+    var theme_pitch: float = [1.0,1.07,0.91][track_theme] if contact != "glass" else 1.0
     _spatial_voice(samples[idx],target_marble.global_position,
-        loudness,rng.randf_range(0.94,1.08)*
-        lerpf(0.90,1.08,intensity))
+        loudness,rng.randf_range(0.94,1.08)*theme_pitch*
+        lerpf(1.08,0.90,intensity))
 
 static func impact_pulse_ms(intensity: float) -> int:
     if not is_finite(intensity) or intensity <= 0.40:
@@ -866,7 +890,8 @@ func toggle_sound() -> bool:
     cfg.load("user://marble_settings.cfg")
     cfg.set_value("audio","enabled",enabled)
     cfg.save("user://marble_settings.cfg")
-    music_target_db = -80 if not enabled else -19
+    music_target_db = -80.0 if not enabled else (
+        [-20.0,-22.5,-18.5][track_theme] if race_active else -23.0)
     music.volume_db = music_target_db
     if is_instance_valid(music_previous):
         music_previous.volume_db = -80.0 if not enabled else (
