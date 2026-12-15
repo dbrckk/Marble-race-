@@ -82,6 +82,12 @@ func _check() -> void:
         follower,game.racers,center,0.0,1)
     assert(protected_rear < -1.3,
         "AI must avoid the right lane when a faster marble approaches behind")
+    # The same approaching rival is still dangerous just outside the
+    # legacy proximity radius; it can close before the lane change settles.
+    blocker.global_position.z = base_z+7.0
+    assert(Strategy.traffic_lane(follower,game.racers,center,0.0,1,1.55) < -1.3,
+        "An imminent rear pass must override a cached occupied corridor")
+    blocker.global_position.z = base_z+3.0
     # A multi-level intersection is not same-lane traffic.
     blocker.global_position.y += 5.0
     leader.global_position.y += 5.0
