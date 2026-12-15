@@ -126,6 +126,7 @@ var cam_mode := 0
 var world_time := 0.0
 var finish_announced := false
 var camera_shake := 0.0
+var camera_impact_axis := Vector3.ZERO
 var race_moments: RefCounted
 var airtime: Node3D
 var slipstream: RefCounted
@@ -2076,6 +2077,9 @@ func _camera_bump(body: Node) -> void:
         impact_sparks.initial_velocity_min = lerpf(0.8,1.8,intensity)
         impact_sparks.initial_velocity_max = lerpf(2.0,4.0,intensity)
         impact_sparks.restart()
+    camera_impact_axis = Vector3.ZERO
+    if body is Node3D and body.is_inside_tree() and player.is_inside_tree():
+        camera_impact_axis = RaceFeedback.impact_axis(player.global_position-body.global_position)
     camera_shake = minf(0.14,camera_shake+RaceFeedback.shake_strength(intensity))
     if not ice_impact:
         obstacle_notice = 0.46 if intensity > 0.45 else 0.22
@@ -2126,6 +2130,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     draft_cue_cooldown = 0.0
     cam_mode = 0
     camera_shake = 0.0
+    camera_impact_axis = Vector3.ZERO
     camera.set_meta("previous_jitter",Vector3.ZERO)
     if race_moments != null:
         race_moments.reset_round()
@@ -2599,7 +2604,7 @@ func _update_camera(delta: float, force := false) -> void:
 
     var pose: Dictionary = RaceFeedback.camera_pose(
         player.global_position,velocity,
-        ahead_x,cam_mode,boosting,distance,
+        ahead_x,cam_mode,boosting and boost_energy > 0.0 and velocity.z < -3.0,distance,
         race_moments != null and race_state == "RACING" and
         race_moments.side_by_side_active,
         airborne_weight,
@@ -2611,6 +2616,11 @@ func _update_camera(delta: float, force := false) -> void:
     var desired: Vector3 = pose["position"]
     var focus: Vector3 = pose["focus"]
     var target_fov: float = pose["fov"]
+    if cam_mode == 0 and race_state == "RACING" and not player.finished and (
+            not player.eliminated and is_instance_valid(race_items)):
+        target_fov = minf(RaceFeedback.FOV_MAX,target_fov+RaceFeedback.pickup_lens_surge(
+            race_items.active_speed_item(),race_items.activation_remaining,
+            float(pose["pace"]),float(pose["risk"]),airborne_weight))
     if glacier_view and is_instance_valid(shortcut_route) and jump_preview.is_empty():
         var return_weight: float = shortcut_route.glacier_return_camera_weight(
             player.global_position,ui.bridge_approach_active)
@@ -2684,9 +2694,11 @@ func _update_camera(delta: float, force := false) -> void:
     # the newly snapped camera does not jump on the very next rendered frame.
     if snap_camera:
         camera_shake = 0.0
+        camera_impact_axis = Vector3.ZERO
     camera_shake *= exp(-clampf(delta,0.0,0.12)*9.5)
-    var jitter := Vector3(sin(world_time*52.0),
-        cos(world_time*47.0),0.0)*camera_shake
+    var oscillation := Vector3(sin(world_time*52.0),cos(world_time*47.0),0.0)*0.45
+    var recoil := camera_impact_axis*0.70
+    var jitter := (oscillation+recoil).limit_length(1.0)*camera_shake if cam_mode == 0 else Vector3.ZERO
     camera.global_position += jitter
     camera.set_meta("previous_jitter",jitter)
     # look_at() requires a distinct target. Guard pathological camera
