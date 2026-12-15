@@ -149,12 +149,34 @@ func _run() -> void:
         game.ui.skin_purchase_button.disabled,
         "No payment or ad option may promise a reward it cannot confirm")
     assert(game.ui.skin_shop_status.text == "No exclusive skin active")
+    var showroom: Control = game.ui.skin_preview
+    assert(showroom.viewport.size == Vector2i(224,144))
+    assert(showroom.viewport.own_world_3d and showroom.is_processing())
+    var player_shader: ShaderMaterial = game.player.glass_material
+    assert(showroom.glass != player_shader,"Browsing must not equip cosmetics")
+    for index in range(10):
+        game.ui._select_skin_preview(index)
+        assert(showroom.selected_index == index)
+        assert(int(showroom.glass.get_shader_parameter("skin_signature")) == index)
+        assert(manager.active_id() == -1)
+        assert(player_shader.get_shader_parameter("skin_radiance") == 0.0)
+    game.ui._select_skin_preview(10)
+    assert(showroom.selected_index == 0)
+    game.ui._select_skin_preview(-1)
+    assert(showroom.selected_index == 9)
+    game.ui.show_menu()
+    assert(not showroom.is_processing())
+    assert(showroom.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED)
+    game.ui.show_skin_shop()
     assert(game.ui.skin_shop_layer.find_child("TenSkinCatalogueScroll",
         true,false) is ScrollContainer)
     assert(manager._grant(LEASE.FREE_SECONDS,"ad"))
     assert(manager.remaining() <= 14400 and manager.remaining() >= 14398)
     assert(manager.source == "ad")
     assert(game.player.glass_material.get_shader_parameter("skin_radiance") == 1.0)
+    assert(showroom.selected_index == manager.active_id(),
+        "A confirmed reward reveals its real identity, not a random preview")
+    assert(game.ui.skin_catalogue_labels[manager.active_id()].text.contains("ACTIVE"))
     assert(int(game.player.glass_material.get_shader_parameter("skin_signature")) ==
         manager.active_id())
     assert(game.trail.color_ramp is Gradient,
