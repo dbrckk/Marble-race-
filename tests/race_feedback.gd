@@ -60,6 +60,14 @@ func _run() -> void:
         "Invalid movement readings cannot tilt the Android camera")
     assert(RaceFeedback.feedback_interval(0.9) < RaceFeedback.feedback_interval(0.1))
     assert(RaceFeedback.smooth_factor(0.0,5.0) == 0.0)
+    assert(RaceFeedback.smooth_factor(NAN,5.0) == 0.0)
+    assert(RaceFeedback.smooth_factor(0.016,-5.0) == 0.0)
+    var lens: float = RaceFeedback.speed_lens_target(18.5,18.0,0.03,0.9,1.0,0.0,0.0)
+    assert(lens > 1.0 and lens <= 1.8,"Actual acceleration earns a bounded optical accent")
+    assert(RaceFeedback.speed_lens_target(18.5,18.0,0.03,0.9,1.0,1.0,0.0) == 0.0)
+    assert(RaceFeedback.speed_lens_target(18.5,18.0,0.03,0.9,1.0,0.0,1.0) == 0.0)
+    assert(RaceFeedback.speed_lens_target(24.0,0.0,0.016,0.0,1.0,0.0,0.0) == 0.0,
+        "An abrupt recovery sample cannot create a fake speed surge")
     assert(RaceFeedback.smooth_factor(1.0,5.0) < 1.0)
     assert(absf(
         (1.0-pow(1.0-RaceFeedback.smooth_factor(1.0/60.0,5.0),60.0))-
@@ -280,6 +288,15 @@ func _run() -> void:
     stage._update_camera(0.016,false)
     assert(stage.camera.global_position.distance_to(before) < 1.3,
         "A 60Hz frame should not snap the camera as marbles jostle")
+    stage.camera.set_meta("smoothed_bank",0.04)
+    stage.camera.set_meta("speed_lens",1.0)
+    stage.cam_mode = 1
+    stage._update_camera(0.016,false)
+    assert(float(stage.camera.get_meta("smoothed_bank")) == 0.0 and
+        float(stage.camera.get_meta("speed_lens")) == 0.0,
+        "Alternate camera modes immediately drop chase-only roll and lens accents")
+    stage.cam_mode = 0
+    stage._update_camera(0.016,true)
     assert(RaceFeedback.chase_forward_step(-12.0,1.0/60.0) == 0.0,
         "Recovery teleports must still use normal camera damping")
     stage.player.linear_velocity = Vector3(0,0,-23)
