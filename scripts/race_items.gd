@@ -80,7 +80,9 @@ var aegis_material: StandardMaterial3D
 
 static func effect_at(index: int, track: int, layout := 0, solo := false) -> int:
     var base := posmod(index+clampi(track,0,2),BASE_EFFECT_COUNT)
-    if solo and posmod(layout,3) == 1 and base == 2:
+    # Reserve the fourth power family for the two alternate loadouts.
+    # Shockwave remains available on all nine circuits.
+    if solo and posmod(layout,3) == 1 and base == 3:
         return AEGIS_EFFECT
     return SLINGSHOT_EFFECT if solo and posmod(layout,3) == 2 and base == 3 else base
 
