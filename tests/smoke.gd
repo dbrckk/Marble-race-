@@ -170,8 +170,13 @@ func _run_checks() -> void:
     first.global_position = deck.global_position+deck.global_basis.y*0.67
     race.contact_shadows.update_shadows()
     assert(race.contact_shadows.pool.visible_instance_count == race.MARBLE_COUNT)
-    var shadow_pose: Transform3D = race.contact_shadows.pool.get_instance_transform(0)
-    assert(absf(shadow_pose.origin.y-first.global_position.y+0.325) < 0.12,
+    var shadow_pose: Transform3D = race.contact_shadows.shadow_pose(
+        race,race.shortcut_route,first.global_position)
+    var expected_top: float = deck.global_position.y+(
+        0.28-deck.global_basis.y.x*(first.global_position.x-deck.global_position.x)-
+        deck.global_basis.y.z*(first.global_position.z-deck.global_position.z))/deck.global_basis.y.y
+    assert(absf(shadow_pose.origin.y-expected_top-0.065) < 0.001 and
+        shadow_pose.basis.z.normalized().dot(deck.global_basis.y) > 0.999,
         "A bridge shadow must follow the actual raised deck, not the main track below")
     first.global_position = original_pose
     race.contact_shadows.update_shadows()
