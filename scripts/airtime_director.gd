@@ -30,6 +30,7 @@ const ICE_DRIFT_HOLD := 0.15
 const ICE_IMPACT_SECONDS := 0.34
 const GRIP_RETURN_SECONDS := 0.42
 const LANDING_CONTROL := 1
+const LANDING_GRIP_RIPPLE := 5
 const CONTROL_RETURN_SECONDS := 0.38
 const RETURN_WINDOW := 0.36
 const GLACIER_ICE_FRICTION := 0.15
@@ -49,6 +50,9 @@ enum Grip { UNKNOWN, DRY, ICE }
 var game: Node3D
 var ripple: MultiMeshInstance3D
 var ripple_age: Array[float] = []
+var ripple_lifetime: Array[float] = []
+var ripple_strength: Array[float] = []
+var ripple_grade: Array[String] = []
 var ripple_position: Array[Vector3] = []
 var ripple_normal: Array[Vector3] = []
 var ripple_transition: Array[int] = []
@@ -131,6 +135,9 @@ func _ready() -> void:
     add_child(ripple)
     for i in range(RIPPLE_POOL):
         ripple_age.append(0.0)
+        ripple_lifetime.append(PULSE_LIFETIME)
+        ripple_strength.append(0.5)
+        ripple_grade.append("")
         ripple_position.append(Vector3.ZERO)
         ripple_normal.append(Vector3.UP)
         ripple_transition.append(0)
@@ -248,6 +255,9 @@ func reset_round() -> void:
     landing_query.exclude = ignored_rids
     for i in range(RIPPLE_POOL):
         ripple_age[i] = 0.0
+        ripple_lifetime[i] = PULSE_LIFETIME
+        ripple_strength[i] = 0.5
+        ripple_grade[i] = ""
         ripple_transition[i] = 0
         _hide_ripple(i)
 
@@ -647,13 +657,17 @@ func tick_physics(delta: float) -> void:
     var ice_transition := sample_ice_contact(hit,position,velocity,dt) if glacier else 0
     if not event.is_empty():
         _show_landing(event,not replica)
+        if quality > 0 and course_grounded:
+            _emit_ripple(hit["ground"],event["grade"],0,hit["normal"],
+                landing_impact_weight(float(event["impact"])))
     var control := sample_control_contact(dt,hit,position,velocity)
     if control != 0:
         if control == BANK_EXIT:
             game.audio.play_bank_exit()
         if quality > 0:
-            var grade := landing_pending_grade if control == LANDING_CONTROL else ""
-            _emit_ripple(hit["ground"],grade,BANK_EXIT if control == BANK_EXIT else 0,hit["normal"])
+            # A brief distinct control-return ripple follows the actual
+            # touchdown, rather than delaying the entire landing effect.
+            _emit_ripple(hit["ground"],"",BANK_EXIT if control == BANK_EXIT else LANDING_GRIP_RIPPLE,hit["normal"])
     elif ice_transition != 0 and event.is_empty():
         if ice_transition == ICE_ENTRY:
             ice_entry_seconds = ICE_ENTRY_SECONDS
@@ -673,6 +687,9 @@ func camera_weight() -> float:
         return 0.0
     return clampf((flight_time-TAKEOFF_GRACE)/0.26,0.0,1.0)
 
+static func landing_impact_weight(speed: float) -> float:
+    return smoothstep(0.6,6.0,maxf(0.0,speed)) if is_finite(speed) else 0.0
+
 func _show_landing(event: Dictionary, announce := true) -> void:
     if not is_instance_valid(game) or not is_instance_valid(game.player):
         return
@@ -681,8 +698,10 @@ func _show_landing(event: Dictionary, announce := true) -> void:
     if announce:
         game.ui.show_race_moment("%s  •  %.2fs" % [grade,seconds],
             1.35 if grade == "BIG AIR" else 1.1)
-    var impact := clampf(float(event["impact"]),0.0,1.0)
-    game.audio.touchdown(grade,impact)
+    var raw_impact := float(event["impact"])
+    var impact_speed := clampf(raw_impact,0.0,12.0) if is_finite(raw_impact) else 0.0
+    var impact := landing_impact_weight(impact_speed)
+    game.audio.touchdown(grade,impact_speed)
     landing_pending = RETURN_WINDOW
     landing_pending_grade = grade
     secure_contacts = 0
@@ -694,24 +713,28 @@ func _show_landing(event: Dictionary, announce := true) -> void:
     game.camera_shake = maxf(game.camera_shake,shake)
 
 func _emit_ripple(ground_point: Vector3, grade: String, transition := 0,
-        normal := Vector3.UP) -> void:
+        normal := Vector3.UP, strength := 0.5) -> void:
     var index: int = ripple_head
     ripple_head = (ripple_head+1)%RIPPLE_POOL
     ripple_transition[index] = transition
-    ripple_age[index] = BRIDGE_PULSE_LIFETIME if transition != 0 else PULSE_LIFETIME
+    ripple_lifetime[index] = BRIDGE_PULSE_LIFETIME if transition != 0 else PULSE_LIFETIME
+    if grade == "BIG AIR":
+        ripple_lifetime[index] *= 1.15
+    ripple_age[index] = ripple_lifetime[index]
+    ripple_strength[index] = clampf(strength,0.0,1.0) if is_finite(strength) else 0.5
+    ripple_grade[index] = grade
     ripple_normal[index] = normal
     ripple_position[index] = ground_point+normal*0.065
-    if grade == "BIG AIR":
-        ripple_age[index] = PULSE_LIFETIME*1.15
     _animate_ripple(index)
 
 func _animate_ripple(index: int) -> void:
     var transition: int = ripple_transition[index]
-    var lifetime := BRIDGE_PULSE_LIFETIME if transition != 0 else PULSE_LIFETIME*1.15
+    var lifetime: float = ripple_lifetime[index]
     var ratio: float = clampf(
         ripple_age[index]/lifetime,0.0,1.0)
     var progress: float = 1.0-ratio
-    var radius: float = 0.75+progress*(2.4 if quality == 2 else 1.7)
+    var strength: float = ripple_strength[index]
+    var radius: float = 0.75+progress*(2.4 if quality == 2 else 1.7)*lerpf(0.65,1.35,strength)
     if transition != 0:
         radius = 0.77+progress*0.94
     var floor_plane := Basis(Quaternion(Vector3.UP,ripple_normal[index]))
@@ -725,7 +748,13 @@ func _animate_ripple(index: int) -> void:
         tint = BRIDGE_TINTS[biome].lightened(0.28)
     elif transition == ICE_ENTRY:
         tint = Color("#36bcf1")
-    tint.a = (0.89 if transition != 0 else 0.72)*ratio*ratio
+    if transition == LANDING_GRIP_RIPPLE:
+        tint = Color("#b5ffe0")
+    elif ripple_grade[index] == "PERFECT LANDING":
+        tint = tint.lerp(Color("#b5ffe0"),0.55)
+    elif ripple_grade[index] == "BIG AIR":
+        tint = tint.lightened(0.28)
+    tint.a = (0.89 if transition != 0 else lerpf(0.45,0.88,strength))*ratio*ratio
     ripple.multimesh.set_instance_color(index,tint)
 
 func advance_visuals(delta: float) -> void:
