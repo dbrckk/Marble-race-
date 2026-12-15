@@ -84,6 +84,27 @@ func _run() -> void:
     await process_frame
     game.set_process(false)
     game.set_physics_process(false)
+    # Exercise the actual mobile quality controller with measured frame
+    # durations, not the host machine's headless FPS estimate.
+    var original_quality: int = game.graphics_setting
+    game.set_graphics_quality(3)
+    for window in range(13):
+        for frame in range(24):
+            game._accumulate_auto_frame(1.0/24.0)
+    assert(game.graphics_quality == 0,"Sustained low frame delivery selects Economy")
+    for frame in range(60*29):
+        game._accumulate_auto_frame(1.0/60.0)
+    assert(game.graphics_quality == 1,"Sustained smooth delivery restores Balanced")
+    # Fast average FPS can conceal a quarter of frames exceeding 33 ms.
+    for block in range(190):
+        for frame in range(3):
+            game._accumulate_auto_frame(0.010)
+        game._accumulate_auto_frame(0.040)
+    assert(game.graphics_quality == 0,"Repeated stutter must trigger Economy even with high mean FPS")
+    game._accumulate_auto_frame(0.8)
+    assert(game.auto_frame_count == 0 and game.auto_fast_seconds == 0.0,
+        "Resume spikes cannot carry stale quality evidence")
+    game.set_graphics_quality(original_quality)
     var originally_visible: bool = game.show_fps
     if not game.show_fps:
         game.toggle_fps_overlay()
