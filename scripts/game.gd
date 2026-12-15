@@ -1316,7 +1316,10 @@ func _uses_solo_course_clearance(layout: int) -> bool:
 # Preserve the original online/deployed-server layout and the first solo
 # variant. The late-sector remix is isolated from entry, bridge and finish.
 func _uses_solo_late_variants(layout: int) -> bool:
-    return layout > 0 and net != null and not net.is_active() and net.role == "offline"
+    # Forge layout 2 has a sensitive final pack exit. Retain its proven
+    # original geometry until a full 30-racer balance pass can confirm a remix.
+    return layout > 0 and not (selected_track == 2 and layout == 1) and (
+        net != null and not net.is_active() and net.role == "offline")
 
 func _late_variant(section: int) -> bool:
     return section == 13 and bool(board.get_meta("solo_late_variants",false))
