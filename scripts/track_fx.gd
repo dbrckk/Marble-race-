@@ -159,6 +159,14 @@ func _waypoint_lanterns() -> void:
             beacons.append(bulb)
             pulsing_materials.append(m)
 
+func reset_round() -> void:
+    clock = 0.0
+    for i in range(checkpoint_flashes.size()):
+        checkpoint_flashes[i] = 0.0
+    for i in range(pulsing_materials.size()):
+        pulsing_materials[i].emission_energy_multiplier = 1.0
+        beacons[i].scale = Vector3.ONE
+
 func pulse_checkpoint(index: int) -> void:
     if index >= 0 and index < checkpoint_flashes.size():
         checkpoint_flashes[index] = CHECKPOINT_FLASH_DURATION
