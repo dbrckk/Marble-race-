@@ -18,6 +18,8 @@ varying vec3 marble_local;
 varying flat vec3 rival_base;
 varying flat vec3 rival_accent;
 varying flat float rival_id;
+varying flat vec3 studio_key;
+varying flat vec3 studio_fill;
 
 float hash_13(vec3 p) {
     p = fract(p * 0.1031);
@@ -30,6 +32,9 @@ void vertex() {
     rival_base = COLOR.rgb;
     rival_accent = INSTANCE_CUSTOM.rgb;
     rival_id = INSTANCE_CUSTOM.a;
+    // Directions live in the course world, not on the camera or rolling mesh.
+    studio_key = mat3(VIEW_MATRIX)*vec3(0.42,0.8,0.36);
+    studio_fill = mat3(VIEW_MATRIX)*vec3(-0.68,0.23,0.62);
 }
 
 void fragment() {
@@ -120,17 +125,21 @@ void fragment() {
     float facing = clamp(dot(glass_normal,glass_view),0.0,1.0);
     float fresnel = pow(1.0-facing,3.1);
     vec3 rim_color = mix(vec3(0.65,0.86,1.0),paint_vein,0.40);
-    // Two broad photographic softbox reflections as a cheap fake studio environment.
-    // Reflection moves naturally as the glass marble rolls (no screen-space reflections).
+    // A broad softbox and a sharper reflection are anchored to the course.
+    // Moving the chase camera no longer drags the simulated lights with it.
     vec3 reflected = reflect(-glass_view,glass_normal);
-    float softbox_a = pow(max(dot(reflected,normalize(vec3(0.42,0.8,0.36))),0.0),18.0);
+    float softbox_a = pow(max(dot(reflected,normalize(studio_key)),0.0),18.0);
     float softbox_b = 0.0;
     if (visual_quality >= 0.5) {
-        softbox_b = pow(max(dot(reflected,normalize(vec3(-0.68,0.23,0.62))),0.0),42.0);
+        softbox_b = pow(max(dot(reflected,normalize(studio_fill)),0.0),42.0);
     }
     vec3 chrome_luster = vec3(0.98,0.94,0.84)*softbox_a*0.33
                          + vec3(0.78,0.91,1.0)*softbox_b*0.21;
-    ALBEDO = clamp(mix(glass,rim_color,fresnel*0.58)+chrome_luster,vec3(0.0),vec3(1.0));
+    // Darken the colored core toward the edge beneath the bright shell.
+    // This gives an impression of depth without refraction or transparency.
+    float shell = 1.0-facing;
+    vec3 optical_core = glass*(1.0-0.18*shell*shell);
+    ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.58)+chrome_luster,vec3(0.0),vec3(1.0));
     float exclusive_roughness = 0.0;
     if (skin_radiance > 0.001) {
         // Obsidian/void are satin dark glass, ice/quantum sharper crystal.

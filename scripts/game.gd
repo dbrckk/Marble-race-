@@ -2334,6 +2334,7 @@ func _process(delta: float) -> void:
             performance_budget.record_frame(Time.get_ticks_usec(),phase,focus,course_focus)
     world_time += delta
     var replica_speed := -1.0
+    var replica_velocity := Vector3.ZERO
     feedback_cooldown = maxf(0.0,feedback_cooldown-delta)
     obstacle_notice = maxf(0.0,obstacle_notice-delta)
     lamp_refresh -= delta
@@ -2364,7 +2365,7 @@ func _process(delta: float) -> void:
             audio.tone("start")
     elif race_state == "RACING":
         if net.is_client() and is_instance_valid(player) and not player.finished and not player.eliminated:
-            var replica_velocity: Vector3 = net.local_replica_velocity()
+            replica_velocity = net.local_replica_velocity()
             if replica_velocity.is_finite():
                 replica_speed = Vector2(replica_velocity.x,replica_velocity.z).length()
         race_time += delta
@@ -2388,9 +2389,14 @@ func _process(delta: float) -> void:
             trail.emitting = graphics_quality > 0 and (
                 speed > trail_threshold and not player.finished and not player.eliminated)
             if trail.emitting and player.global_position.is_finite():
-                # Keep the wake behind the racer, not spinning with its glass.
+                # The wake follows actual travel through drifts and curves.
+                # Online uses the same validated replica velocity as audio.
+                var travel: Vector3 = replica_velocity if net.is_client() else player.linear_velocity
+                var planar := Vector3(travel.x,0.0,travel.z)
+                var wake := -planar.normalized() if planar.is_finite() and planar.length_squared() > 0.1 else Vector3.BACK
                 trail.global_transform = Transform3D(Basis.IDENTITY,
-                    player.global_position+Vector3(0.0,0.0,0.12))
+                    player.global_position+wake*0.12)
+                trail.direction = wake
             trail.initial_velocity_max = 2.6 if boosting else lerpf(
                 0.45,0.95,smoothstep(4.5,24.0,maxf(0.0,speed)))
             trail.color = PremiumSkinVisuals.trail_tint(self,boosting)
