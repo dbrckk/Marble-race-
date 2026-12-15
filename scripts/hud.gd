@@ -576,7 +576,8 @@ func _refresh_career_menu() -> void:
         else:
             info += "BEST #%d  %.1fs  %s" % [best,game.career.track_time[i],"★".repeat(stars)]
         if available:
-            info += "  ·  %d/3 LAYOUTS" % game.career.layouts_completed(i)
+            info += "  ·  %d/3 CLEAR  %d/3 WINS" % [
+                game.career.layouts_completed(i),game.career.layout_achievement_count(1,i)]
         if i == game.selected_track and available:
             info = "▶ "+info
         track_buttons[i].text = info
@@ -594,6 +595,8 @@ func _refresh_career_menu() -> void:
         game.career.mastery_count(),game.career.unlocked_style_count()]
     career_label.text += "\nLEAGUE  %s  ·  LAYOUTS %d/9" % [
         game.career.league_progress_label(),game.career.layouts_completed()]
+    career_label.text += "\nLAYOUT PODIUMS  %d/9  ·  WINS  %d/9" % [
+        game.career.layout_achievement_count(3),game.career.layout_achievement_count(1)]
     career_label.text += "\nPRECISION  %d / 9 SKILL STARS  ·  %d PERFECT RUNS" % [
         game.career.precision_best[0]+game.career.precision_best[1]+(
             game.career.precision_best[2]),game.career.precision_perfect_runs]
@@ -1964,6 +1967,11 @@ func show_perks() -> void:
         if not game.net.is_active():
             var layout_best: float = game.career.layout_best_time(game.selected_track,game.race_variation)
             briefing_notes.text += "\nLAYOUT PB  " + ("%.2fs" % layout_best if layout_best > 0.0 else "SET YOUR FIRST TIME")
+            var layout_place: int = game.career.layout_best_place(game.selected_track,game.race_variation)
+            if layout_place > 0:
+                briefing_notes.text += "  ·  BEST #%d" % layout_place
+            briefing_notes.text += "\nNEXT GOAL: "+game.career.layout_goal(
+                game.selected_track,game.race_variation)
             briefing_notes.text += "\nFollow a rival to recharge boost. Skim 1 / 2 / 3 moving gates for bronze / silver / gold."
     if is_instance_valid(perk_scroll):
         perk_scroll.scroll_vertical = 0
@@ -3272,8 +3280,14 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                 layout_text += "  •  NEW RECORD"
             # Records are the first visible information, not buried
             # underneath the ranking and lifetime career counters.
-            summary.text = "%s\nLAYOUTS COMPLETED  %d/9\n\n%s" % [
-                layout_text,game.career.layouts_completed(),summary.text]
+            if bool(status.get("layout_first_win",false)):
+                layout_text += "  •  FIRST WIN!"
+            elif bool(status.get("layout_first_podium",false)):
+                layout_text += "  •  FIRST PODIUM!"
+            summary.text = "%s\nLAYOUTS %d/9  ·  PODIUMS %d/9  ·  WINS %d/9\nNEXT GOAL: %s\n\n%s" % [
+                layout_text,game.career.layouts_completed(),
+                game.career.layout_achievement_count(3),game.career.layout_achievement_count(1),
+                str(status.get("layout_goal","BEAT YOUR PERSONAL BEST")),summary.text]
     if not online and is_instance_valid(summary):
         var highlights: Array[String] = []
         if not unlock_text.is_empty():
