@@ -27,6 +27,10 @@ var victories := 0
 var podiums := 0
 var track_best: Array[int] = [0, 0, 0]
 var track_time: Array[float] = [0.0, 0.0, 0.0]
+const LAYOUTS_PER_TRACK := 3
+# Records for actual geometry variants, independent of the legacy overall PB.
+var layout_times: Array[float] = [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
+var layout_places: Array[int] = [0,0,0,0,0,0,0,0,0]
 var unlocked := 1
 var stars: Array[int] = [0,0,0]
 var mastery_flags: Array[int] = [0,0,0]
@@ -55,6 +59,12 @@ func load_save() -> void:
         track_best[index] = clampi(int(file.get_value("career","best_%d" % index,0)),0,MAX_RACE_RANK)
         track_time[index] = maxf(0.0,float(file.get_value("career","time_%d" % index,0.0)))
         stars[index] = clampi(int(file.get_value("career","stars_%d" % index,0)),0,3)
+        for layout in range(LAYOUTS_PER_TRACK):
+            var slot: int = index*LAYOUTS_PER_TRACK+layout
+            var saved_time := float(file.get_value("layouts","time_%d" % slot,0.0))
+            var saved_place := int(file.get_value("layouts","place_%d" % slot,0))
+            layout_times[slot] = saved_time if is_finite(saved_time) and saved_time > 0.0 and saved_time <= 600.0 and saved_place >= 1 and saved_place <= MAX_RACE_RANK else 0.0
+            layout_places[slot] = saved_place if layout_times[slot] > 0.0 else 0
         # Old pre-mastery saves contain no [mastery] section and remain valid.
         mastery_flags[index] = clampi(
             int(file.get_value("mastery","flags_%d" % index,0)),0,ALL_MASTERY_BITS)
@@ -100,6 +110,9 @@ func save() -> int:
             clampi(mastery_flags[index],0,ALL_MASTERY_BITS))
         for sector in range(SECTORS_PER_TRACK):
             file.set_value("sectors","best_%d_%d" % [index,sector],sector_best[index*SECTORS_PER_TRACK+sector])
+    for slot in range(layout_times.size()):
+        file.set_value("layouts","time_%d" % slot,layout_times[slot])
+        file.set_value("layouts","place_%d" % slot,layout_places[slot])
     file.set_value("mastery","style",selected_style)
     file.set_value("league","score",league_points)
     file.set_value("precision","total",precision_total)
@@ -133,10 +146,34 @@ func begin() -> void:
     starts += 1
     save()
 
-func complete(index: int, place: int, time_seconds: float, finished: bool) -> Dictionary:
+func layout_best_time(track: int, layout: int) -> float:
+    if track < 0 or track >= TRACKS.size() or layout < 0 or layout >= LAYOUTS_PER_TRACK:
+        return 0.0
+    return layout_times[track*LAYOUTS_PER_TRACK+layout]
+
+func layouts_completed(track: int = -1) -> int:
+    var count := 0
+    for slot in range(layout_times.size()):
+        if (track == -1 or slot / LAYOUTS_PER_TRACK == track) and layout_times[slot] > 0.0:
+            count += 1
+    return count
+
+func complete(index: int, place: int, time_seconds: float, finished: bool,
+        layout: int = -1) -> Dictionary:
     var record := false
+    var layout_record := false
+    var layout_first := false
+    var layout_previous := layout_best_time(index,layout)
     var newly_unlocked := false
     if finished and place >= 1 and place <= MAX_RACE_RANK:
+        if layout >= 0 and layout < LAYOUTS_PER_TRACK and is_finite(time_seconds) and time_seconds > 0.0 and time_seconds <= 600.0:
+            var slot := index*LAYOUTS_PER_TRACK+layout
+            layout_first = layout_previous == 0.0
+            layout_record = layout_first or time_seconds < layout_previous
+            if layout_record:
+                layout_times[slot] = time_seconds
+            if layout_places[slot] == 0 or place < layout_places[slot]:
+                layout_places[slot] = place
         finishes += 1
         if place == 1: victories += 1
         if place <= 3: podiums += 1
@@ -157,7 +194,9 @@ func complete(index: int, place: int, time_seconds: float, finished: bool) -> Di
             newly_unlocked = true
     save()
     return {"record":record,"unlocked":newly_unlocked,"stars":stars[index],
-        "best":track_best[index],"place":place,"finished":finished}
+        "best":track_best[index],"place":place,"finished":finished,
+        "layout_record":layout_record,"layout_first":layout_first,
+        "layout_previous":layout_previous,"layout_best":layout_best_time(index,layout)}
 
 
 func track_mastery_count(index: int) -> int:

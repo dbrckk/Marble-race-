@@ -31,6 +31,24 @@ func _verify() -> void:
     assert(c.save() == OK and not FileAccess.file_exists(blocked))
     restored.load_save()
     assert(restored.starts == c.starts and restored.victories == 1)
+    assert(restored.layouts_completed() == 0,
+        "Existing career records must not be assigned to an unknown layout")
+    restored.starts += 4
+    var first: Dictionary = restored.complete(0,8,90.0,true,0)
+    assert(first["layout_first"] and first["layout_record"])
+    var second: Dictionary = restored.complete(0,6,95.0,true,1)
+    assert(second["layout_first"] and second["layout_record"])
+    var faster: Dictionary = restored.complete(0,9,86.0,true,0)
+    assert(faster["layout_record"] and not faster["layout_first"] and
+        faster["layout_previous"] == 90.0)
+    restored.complete(0,1,1.0,false,2)
+    assert(restored.layouts_completed() == 2 and restored.layouts_completed(0) == 2)
+    var reloaded = Career.new()
+    reloaded.save_path = restored.save_path
+    reloaded.load_save()
+    assert(reloaded.layout_best_time(0,0) == 86.0 and
+        reloaded.layout_best_time(0,1) == 95.0 and reloaded.layout_best_time(0,2) == 0.0)
+    assert(reloaded.layout_places[0] == 8 and reloaded.layout_places[1] == 6)
     print("CAREER_PASS: persisted medals, completion gate, unlocks, best positions")
     var root_dir=DirAccess.open("user://")
     if root_dir: root_dir.remove("test_marble_career.cfg")

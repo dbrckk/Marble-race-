@@ -2673,7 +2673,7 @@ func _end_race() -> void:
             last_result = {"finished":completed,"stars":0,"record":false,"unlocked":false}
         else:
             last_result = career.complete(selected_track,player_rank(),
-                player.finish_time if completed else race_time,completed)
+                player.finish_time if completed else race_time,completed,built_variation)
         last_result["outcome"] = outcome
         last_result["ghost_record"] = ghost_record
         last_result["ghost_deltas"] = ghost_deltas
