@@ -77,6 +77,8 @@ var next_layout_button: Button
 var results_exit_button: Button
 var result_overview: Label
 var result_photo_finish: Label
+var result_highlight: Label
+var result_highlight_panel: PanelContainer
 var result_reveal: Tween
 var online_rematch_label: Label
 var results_scroll: ScrollContainer
@@ -1617,6 +1619,17 @@ func _build_results() -> void:
     result_photo_finish.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     result_photo_finish.hide()
     col.add_child(result_photo_finish)
+    # A compact, one-line award strip shows only earned achievements.
+    # It replaces empty space rather than competing with the race actions.
+    result_highlight_panel = PanelContainer.new()
+    result_highlight_panel.name = "EarnedRaceHighlight"
+    result_highlight_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_highlight_panel.hide()
+    result_highlight = _text("",17,Color("#f6e8b6"))
+    result_highlight.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    result_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_highlight_panel.add_child(result_highlight)
+    col.add_child(result_highlight_panel)
     _build_sector_results(col)
     # Keep the timing and race actions in view while mastery and rankings scroll.
     var detail_scroll := ScrollContainer.new()
@@ -1918,6 +1931,9 @@ func _hide_all() -> void:
         result_header.modulate = Color.WHITE
     if is_instance_valid(result_overview):
         result_overview.modulate = Color.WHITE
+    if is_instance_valid(result_highlight_panel):
+        result_highlight_panel.modulate = Color.WHITE
+        result_highlight_panel.hide()
     results_layer.visible = false
     sector_map_panel.hide()
     results_card.show()
@@ -3142,6 +3158,32 @@ func _show_sector_results(status: Dictionary, finished_solo: bool) -> void:
         sector_result_hint.text = "SECTOR %d  •  PASSAGE %d  %s    →    VIEW MAP" % [
             int(practice["sector"])+1,hotspot["number"],_gap_time(hotspot["loss"])]
 
+# Presentation only: priority reflects the actual trusted solo result.
+# No achievements are awarded here, and online/DNF cannot inherit a medal.
+static func earned_result_highlight(status: Dictionary, online: bool, place: int) -> String:
+    if online or not bool(status.get("finished",false)) or place < 1:
+        return ""
+    if bool(status.get("unlocked",false)):
+        return "NEW CIRCUIT UNLOCKED"
+    var styles: Array = status.get("mastery_styles",[])
+    if not styles.is_empty():
+        return "NEW MARBLE  •  "+str(styles.back())
+    if bool(status.get("league_promoted",false)):
+        return "LICENSE PROMOTION  •  "+str(status.get("league_tier",""))
+    if bool(status.get("layout_first_win",false)):
+        return "FIRST LAYOUT VICTORY"
+    if bool(status.get("layout_first_podium",false)):
+        return "FIRST LAYOUT PODIUM"
+    if bool(status.get("precision_new_record",false)):
+        return "PRECISION MEDAL  •  "+str(status.get("precision_medal",""))
+    if bool(status.get("ghost_record",false)) or bool(status.get("layout_record",false)):
+        return "PERSONAL BEST"
+    if bool(status.get("perfect_bridge",false)):
+        return "PERFECT BRIDGE  •  3/3 GATES"
+    if int(status.get("precision_passes",0)) == 3:
+        return "PERFECT PRECISION  •  3/3"
+    return ""
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -3150,7 +3192,10 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var summary = results_layer.find_child("Summary", true, false) as Label
     results_scroll.set_deferred("scroll_vertical", 0)
     var rival: RigidBody3D = game.race_moments.photo_finish_rival()
-    var photo := is_instance_valid(rival)
+    var status: Dictionary = game.last_result
+    var finished: bool = bool(status.get("finished",false))
+    var photo: bool = finished and is_instance_valid(rival) and is_finite(time) and (
+        is_finite(rival.finish_time) and rival.finish_time > 0.0)
     result_photo_finish.visible = photo
     if photo:
         var gap: float = rival.finish_time-time
@@ -3165,16 +3210,15 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var finisher_count := 0
     var row := "%02d  %s  %.3fs\n" if photo else "%02d  %s  %.2fs\n"
     for marble in ranking:
-        if not marble.finished:
-            break
+        if not is_instance_valid(marble) or not marble.finished or (
+            not is_finite(marble.finish_time) or marble.finish_time <= 0.0):
+            continue
         finisher_count += 1
         leaders += row % [finisher_count,marble.display_name,marble.finish_time]
         if finisher_count == 5:
             break
     if leaders.is_empty():
         leaders = "No finishers yet\n"
-    var status: Dictionary = game.last_result
-    var finished: bool = bool(status.get("finished",false))
     _show_sector_results(status,finished and not game.net.is_active())
     var outcome: String = str(status.get("outcome", "FINISHED" if finished else "DNF"))
     var course := "LAYOUT %d / 3" % (game.built_variation + 1)
@@ -3200,6 +3244,17 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             award += " / "+("3 STARS" if place <= 3 else ("2 STARS" if place <= 10 else "1 STAR"))
     var result_tint := Color("#f6d58a") if finished and place == 1 else (
         TIME_GAIN if finished and place <= 3 else (TEXT if finished else TIME_LOSS))
+    var highlight := earned_result_highlight(status,game.net.is_active(),place)
+    result_highlight.text = highlight
+    # Keep the fixed footer and timing grid readable. The large sector
+    # report already contains achievements in its scrollable summary.
+    result_highlight_panel.visible = not highlight.is_empty() and not sector_results.visible
+    if result_highlight_panel.visible:
+        var highlight_style := _surface(Color("#24302f"),result_tint.darkened(0.25),9)
+        highlight_style.content_margin_top = 4
+        highlight_style.content_margin_bottom = 4
+        result_highlight_panel.add_theme_stylebox_override("panel",highlight_style)
+        result_highlight.add_theme_color_override("font_color",Color("#f6e8b6"))
     if is_instance_valid(result_header):
         result_header.text = "%s  •  %s" % [game.track_title(),award]
         result_header.add_theme_color_override("font_color",result_tint)
@@ -3212,6 +3267,9 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             result_reveal = create_tween().set_parallel(true)
             result_reveal.tween_property(result_header,"modulate",Color.WHITE,0.28)
             result_reveal.tween_property(result_overview,"modulate",Color.WHITE,0.36)
+            if result_highlight_panel.visible:
+                result_highlight_panel.modulate = Color(1.0,1.0,1.0,0.55)
+                result_reveal.tween_property(result_highlight_panel,"modulate",Color.WHITE,0.42)
     var record_text := "NEW BEST FINISH!" if bool(status.get("record",false)) else (
         "NEW GHOST RECORD!" if bool(status.get("ghost_record",false)) else "")
     var unlock_text := "NEXT CIRCUIT UNLOCKED!" if bool(status.get("unlocked",false)) else ""

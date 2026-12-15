@@ -28,6 +28,13 @@ func _check() -> void:
         "unlocked":true,"clean_passes":2}
     game.ui.show_results(2,43.0,game.get_rankings())
     assert("3 STARS" in game.ui.result_header.text,"Gold presentation mismatched")
+    assert(game.ui.result_highlight_panel.visible and
+        game.ui.result_highlight.text == "NEW CIRCUIT UNLOCKED",
+        "Real reward should be visible before the detailed result report")
+    assert(game.ui.earned_result_highlight({"finished":true,"layout_first_win":true},false,1)
+        == "FIRST LAYOUT VICTORY")
+    assert(game.ui.earned_result_highlight({"finished":true,"layout_first_win":true},true,1)
+        .is_empty(),"Online cannot claim solo achievements")
     var near_miss_summary: Label = game.ui.results_layer.find_child("Summary",true,false)
     assert("CLEAN PASSES  2 / 3" in near_miss_summary.text,
         "Successful near misses must become a visible replay goal")
@@ -49,6 +56,8 @@ func _check() -> void:
     game.player.eliminated = true
     game._end_race()
     assert("DNF" in game.ui.result_header.text,"DNF must not show medals")
+    assert(not game.ui.result_highlight_panel.visible and not game.ui.result_photo_finish.visible,
+        "An incomplete result may never inherit a reward or photo finish")
     assert(game.ui.result_overview.text.contains("OFF TRACK") and not game.ui.result_overview.text.contains("P%d" % game.MARBLE_COUNT))
     game.ui.next_layout_button.pressed.emit()
     assert(game.built_variation == (layout+1)%3 and game.race_state == "COUNTDOWN")
