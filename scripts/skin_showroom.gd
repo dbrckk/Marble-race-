@@ -3,6 +3,7 @@ extends Control
 ## One small viewport, redrawn at 20 Hz only while the shop is visible.
 const COLLECTION = preload("res://scripts/temporary_skins.gd")
 const GLASS = preload("res://shaders/marble.gdshader")
+const PREMIUM = preload("res://scripts/premium_skin_visuals.gd")
 const PREVIEW_SIZE := Vector2i(224,144)
 var viewport: SubViewport
 var model: MeshInstance3D
@@ -71,13 +72,7 @@ func select_skin(index: int) -> void:
     if not is_instance_valid(glass):
         return
     selected_index = posmod(index,COLLECTION.SKINS.size())
-    var item: Dictionary = COLLECTION.SKINS[selected_index]
-    for pair in [["base_color","base"],["accent_color","accent"],["vein_color","vein"]]:
-        glass.set_shader_parameter(pair[0],Color(str(item[pair[1]])))
-    glass.set_shader_parameter("pattern_seed",float(selected_index)*4.73)
-    glass.set_shader_parameter("stripe_scale",1.10+float(selected_index%4)*0.53)
-    glass.set_shader_parameter("skin_radiance",1.0)
-    glass.set_shader_parameter("skin_signature",float(selected_index))
+    PREMIUM.apply_skin_material(glass,selected_index)
     glass.set_shader_parameter("visual_quality",1.0)
     if is_visible_in_tree():
         viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
