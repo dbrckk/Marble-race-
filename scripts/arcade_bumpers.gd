@@ -292,16 +292,23 @@ func notify_contact(body: Node, intensity: float) -> bool:
 func advance_visuals(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
+    # A long Android background/resume frame must not leave the spring
+    # warning stuck in its hit state. Cooldowns use elapsed wall-frame time;
+    # visual pulses consume the same bounded elapsed time in small steps.
+    var decay_time: float = minf(delta,0.50)
     for index in range(pulse_strength.size()):
         pulse_cooldowns[index] = maxf(0.0,pulse_cooldowns[index]-delta)
         if pulse_strength[index] <= 0.0:
             continue
+        var previous: float = pulse_strength[index]
         pulse_strength[index] = maxf(0.0,
-            pulse_strength[index]-minf(delta,0.10)*PULSE_DECAY)
-        # Do not issue GPU writes in economy mode. Returning to balanced or
-        # ultra re-synchronizes visible rings with these bounded CPU values.
+            previous-decay_time*PULSE_DECAY)
+        # Avoid redundant per-frame GPU uploads in economy mode. The warning
+        # markers remain visible with their static strength-tier colors.
+        if quality_level == 0:
+            continue
         _write_ring_pair(index)
-        if quality_level > 0 and is_instance_valid(approach_markers):
+        if is_instance_valid(approach_markers):
             var marker_brightness: float = lerpf(marker_rest[index],1.0,
                 clampf(pulse_strength[index],0.0,1.0))
             approach_markers.multimesh.set_instance_color(index,
