@@ -1043,6 +1043,14 @@ func _mat(color: Color, roughness := 0.74, metalness := 0.0) -> StandardMaterial
     render_materials[key] = m
     return m
 
+func _clockwork_metal(polished: bool) -> StandardMaterial3D:
+    # Let the existing key/fill lights resolve warm brass, cold nickel
+    # and copper without adding lights or material instances per obstacle.
+    var color: Color = [Color("#d6ad67"),Color("#c1d9e8"),Color("#d99458")][selected_track] if polished else (
+        [Color("#292d35"),Color("#283c50"),Color("#363039")][selected_track])
+    var roughness: float = [0.27,0.22,0.32][selected_track] if polished else 0.48
+    return _mat(color,roughness,0.72 if polished else 0.22)
+
 func _lacquer(color: Color) -> ShaderMaterial:
     var key := "lacquer_" + color.to_html()
     if render_materials.has(key):
@@ -1577,7 +1585,7 @@ func _swing_hammer(parent: Node3D, z: float, n: int) -> void:
     art.position = hit.position
     art.material_override = _lacquer(BARRIER_COLORS[(n+3)%6])
     hinge.add_child(art)
-    MechanismArt.decorate_hammer(hinge, parent, _mat(Color("#d6ad67"),0.27,0.72), _mat(Color("#262b33"),0.52,0.12))
+    MechanismArt.decorate_hammer(hinge,parent,_clockwork_metal(true),_clockwork_metal(false))
     hinge.set_meta("motion_kind","hammer")
     # A small, deterministic layout variation changes when each hammer
     # crosses the lane without increasing its collision reach.
@@ -1796,7 +1804,7 @@ func _add_spinner(parent: Node3D, z: float, n: int) -> void:
     axle.mesh = cyl
     axle.material_override = _mat(Color("#f0c361"), 0.25, 0.16)
     pivot.add_child(axle)
-    MechanismArt.decorate_spinner(pivot, parent, _mat(Color("#d6ad67"),0.27,0.72), _mat(Color("#292d35"),0.36,0.22))
+    MechanismArt.decorate_spinner(pivot,parent,_clockwork_metal(true),_clockwork_metal(false))
     pivot.set_meta("motion_kind","spinner")
     # Distinct but bounded rotational cadences across repeat layouts.
     # The paddles remain the same physical obstacles and leave the same gaps.
