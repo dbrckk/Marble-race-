@@ -3069,6 +3069,8 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var award := "DNF"
     if finished:
         award = "VICTORY" if place == 1 else ("PODIUM" if place <= 3 else "FINISHED")
+        if not game.net.is_active():
+            award += " / "+("3 STARS" if place <= 3 else ("2 STARS" if place <= 10 else "1 STAR"))
     var result_tint := Color("#f6d58a") if finished and place == 1 else (
         TIME_GAIN if finished and place <= 3 else (TEXT if finished else TIME_LOSS))
     if is_instance_valid(result_header):
