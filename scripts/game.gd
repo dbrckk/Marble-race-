@@ -1473,8 +1473,58 @@ func _pegs(parent: Node3D, center_z: float, n: int) -> void:
             var tint = BARRIER_COLORS[(n + c + row) % BARRIER_COLORS.size()]
             if _late_variant(n) and row == 1 and c == 2:
                 _late_deflector(parent,x,peg_z,tint,n)
+            elif selected_track == 0 and built_variation == 2 and n == 11 and row == 1 and c == 2 and (
+                    bool(board.get_meta("solo_late_variants",false))):
+                _prism_bumper(parent,x,peg_z,tint)
             else:
                 _cylinder(parent, Vector3(x,height_at(peg_z)+0.8,peg_z),0.31,1.6,tint,n)
+
+# Replace exactly one original 0.31m peg with a faceted pinball prism.
+# The triangle is inscribed inside the original circular footprint.
+# A matching convex hull gives the three faces actual rebound geometry.
+func _prism_bumper(parent: Node3D, x: float, z: float, tint: Color) -> void:
+    var body := StaticBody3D.new()
+    body.name = "ToyPeg_PrismBumper_11"
+    body.position = Vector3(x,height_at(z)+0.8,z)
+    parent.add_child(body)
+    var points := PackedVector3Array()
+    for height in [-0.8,0.8]:
+        for corner in range(3):
+            var angle := TAU*float(corner)/3.0
+            points.append(Vector3(sin(angle)*0.31,float(height),cos(angle)*0.31))
+    var shape := ConvexPolygonShape3D.new()
+    shape.points = points
+    var collision := CollisionShape3D.new()
+    collision.shape = shape
+    body.add_child(collision)
+    var surface := PhysicsMaterial.new()
+    surface.friction = 0.22
+    surface.bounce = 0.38
+    body.physics_material_override = surface
+    # Build exactly the same six corners as the convex collider; the
+    # CylinderMesh primitive clamps its radial segment count above three.
+    var surface_tool := SurfaceTool.new()
+    surface_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+    _prism_face(surface_tool,points[0],points[1],points[2])
+    _prism_face(surface_tool,points[3],points[5],points[4])
+    for corner in range(3):
+        var next_corner := (corner+1)%3
+        _prism_face(surface_tool,points[corner],points[corner+3],points[next_corner+3])
+        _prism_face(surface_tool,points[corner],points[next_corner+3],points[next_corner])
+    var art := MeshInstance3D.new()
+    art.mesh = surface_tool.commit()
+    art.material_override = _lacquer(tint.lightened(0.18))
+    art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    body.add_child(art)
+    _register_exit_obstacle(body,Vector2.ONE*0.31,"PRISM BUMPER",true)
+
+static func _prism_face(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+    # Godot front faces use clockwise winding. Flat outward normals
+    # keep the polished prism's three contact faces visually distinct.
+    var normal := -(b-a).cross(c-a).normalized()
+    for vertex in [a,b,c]:
+        surface.set_normal(normal)
+        surface.add_vertex(vertex)
 
 func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
     var batched_art := n == 1 or n == FINAL_OBSTACLE_SECTION
