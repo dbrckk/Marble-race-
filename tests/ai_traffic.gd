@@ -82,6 +82,12 @@ func _check() -> void:
         follower,game.racers,center,0.0,1)
     assert(protected_rear < -1.3,
         "AI must avoid the right lane when a faster marble approaches behind")
+    # The same approaching rival is still dangerous just outside the
+    # legacy proximity radius; it can close before the lane change settles.
+    blocker.global_position.z = base_z+7.0
+    assert(Strategy.traffic_lane(follower,game.racers,center,0.0,1,1.55) < -1.3,
+        "An imminent rear pass must override a cached occupied corridor")
+    blocker.global_position.z = base_z+3.0
     # A multi-level intersection is not same-lane traffic.
     blocker.global_position.y += 5.0
     leader.global_position.y += 5.0
@@ -167,6 +173,13 @@ func _check() -> void:
     assert(is_zero_approx(Strategy.side_duel_safe_lane(
         follower,game.racers,0.0,final_center)),
         "An occupied escape lane must not create a second avoidable collision")
+    # Same threat, but a fast rear rival is still approaching the escape
+    # corridor from beyond the old 5.5m scan radius.
+    escape_blocker.global_position = follower.global_position+Vector3(-1.35,0,7.0)
+    escape_blocker.linear_velocity = Vector3(0,0,-26.0)
+    assert(is_zero_approx(Strategy.side_duel_safe_lane(
+        follower,game.racers,0.0,final_center)),
+        "A fast rear rival must prevent a cut into its passing corridor")
     escape_blocker.freeze = saved_freeze
     escape_blocker.global_position = saved_position
     escape_blocker.linear_velocity = saved_velocity
