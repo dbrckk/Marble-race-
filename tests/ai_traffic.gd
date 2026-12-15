@@ -142,6 +142,12 @@ func _check() -> void:
     assert(Strategy.traffic_lane(
         follower,game.racers,final_center,0.0,1) == yielding,
         "Risk of side contact must affect normal cached traffic planning")
+    # A fast lateral cut crosses the bot's centerline before the
+    # prediction horizon. Opposite endpoint signs do not imply safety.
+    blocker.linear_velocity.x = -6.0
+    assert(Strategy.side_duel_safe_lane(
+        follower,game.racers,0.0,final_center) < -1.0,
+        "An imminent crossing must trigger yielding even after the projected rival passes the centerline")
     blocker.linear_velocity.x = 1.0
     assert(is_zero_approx(Strategy.side_duel_safe_lane(
         follower,game.racers,0.0,final_center)),
