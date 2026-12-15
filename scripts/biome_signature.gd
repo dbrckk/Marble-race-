@@ -3,6 +3,9 @@ extends Node3D
 ## Only 3 MultiMesh draws per biome, 12 static monuments + tiny mote batch.
 ## Everything stays off track. Economy mode retains only big landmarks.
 const MOTE_SHADER = preload("res://shaders/biome_motes.gdshader")
+const WORLD = preload("res://scripts/track_universes.gd")
+const HERO_HEIGHTS := [4.6,5.8,5.0]
+static var hero_meshes: Dictionary = {}
 const CORE_NAMES := ["TimberWindmills","GlacierCrystalSpires","ForgeChimneys"]
 const DETAIL_NAMES := ["CopperWindmillBlades","FacetedIceBranches","HotForgeRings"]
 const THEME_NAMES := ["WOODLAND MILL","FROST CRYSTALS","EMBER FURNACE"]
@@ -50,11 +53,7 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
     accent.emission_enabled = true
     accent.emission = COLORS[biome]
     accent.emission_energy_multiplier = [0.14,0.64,1.04][biome]
-    var core_mesh := CylinderMesh.new()
-    core_mesh.top_radius = [0.55,0.0,0.63][biome]
-    core_mesh.bottom_radius = [0.73,0.86,0.85][biome]
-    core_mesh.height = [4.6,5.8,5.0][biome]
-    core_mesh.radial_segments = [10,5,9][biome]
+    var core_mesh := hero_mesh(biome)
     var detail_mesh: Mesh
     if biome == 0:
         var rotor := BoxMesh.new()
@@ -76,7 +75,7 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
         detail_mesh = collar
     var core_at: Array[Transform3D] = []
     var detail_at: Array[Transform3D] = []
-    var h: float = core_mesh.height
+    var h: float = HERO_HEIGHTS[biome]
     for section in LANDMARK_SECTIONS:
         var index: int = LANDMARK_SECTIONS.find(section)
         var z: float = 8.0-float(section)*12.0
@@ -84,6 +83,9 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
             var site_z: float = z+float(layout-1)*1.4
             var x: float = stage.track_center_at(site_z)+side*(
                 14.4+float((index+layout)%3)*0.8)
+            # Reserve the complete animated rotor/crystal footprint,
+            # not just the center of the decorative monument.
+            x = WORLD.bridge_safe_prop_x(stage.shortcut_route,x,site_z,side,2.7)
             var ground: float = stage.height_at(site_z)
             var origin := Vector3(x,ground+h*0.5-0.35,site_z)
             landmark_positions.append(origin)
@@ -145,6 +147,7 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
                 var drift_x: float = float((section+particle+layout)%3)*0.52
                 # Keep drifting ambiance beyond the playable bypass rail too.
                 var x: float = stage.track_center_at(z)+side*(13.65+drift_x)
+                x = WORLD.bridge_safe_prop_x(stage.shortcut_route,x,z,side,0.65)
                 var y: float = stage.height_at(z)+1.65+(
                     float((section+particle*3)%5)*0.42)
                 var mote_position := Vector3(x,y,z)
@@ -158,10 +161,52 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
     motes = _batch("InstancedAmbientMotes",mote_mesh,motes_material,motes_at)
     set_quality(stage.graphics_quality)
 
+# One cached, opaque surface per biome. Decorative geometry is assembled
+# once, without additional scene nodes, materials or collision shapes.
+static func hero_mesh(theme: int) -> ArrayMesh:
+    if hero_meshes.has(theme):
+        return hero_meshes[theme]
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var h: float = HERO_HEIGHTS[theme]
+    match theme:
+        0:
+            # Tapered timber mill, masonry foot, roof and axle housing.
+            _append_taper(surface,0.92,0.92,0.30,-h*0.5+0.15,10)
+            _append_taper(surface,0.55,0.73,h-0.65,-0.175,10)
+            _append_taper(surface,0.10,0.86,0.65,h*0.5-0.325,10)
+            _append_taper(surface,0.39,0.39,0.22,1.93,10)
+        1:
+            # Faceted crystal with a flared base and asymmetric facets.
+            _append_taper(surface,0.84,1.02,0.55,-h*0.5+0.275,6)
+            _append_taper(surface,0.69,0.84,3.35,-0.675,6)
+            _append_taper(surface,0.0,0.69,1.90,h*0.5-0.95,6)
+        _:
+            # Foundry chimney, heavy plinth, taper and flanged vent crown.
+            _append_taper(surface,1.02,1.05,0.46,-h*0.5+0.23,12)
+            _append_taper(surface,0.63,0.84,3.80,-0.14,10)
+            _append_taper(surface,0.84,0.70,0.26,1.85,12)
+            _append_taper(surface,0.84,0.84,0.38,2.17,12)
+    var result := surface.commit()
+    hero_meshes[theme] = result
+    return result
+
+static func _append_taper(surface: SurfaceTool, top: float, bottom: float,
+        height: float, y: float, sides: int) -> void:
+    var profile := CylinderMesh.new()
+    profile.top_radius = top
+    profile.bottom_radius = bottom
+    profile.height = height
+    profile.radial_segments = sides
+    profile.rings = 0
+    surface.append_from(profile,0,Transform3D(Basis(),Vector3(0,y,0)))
+
 func _process(delta: float) -> void:
     # Animate only the 24–36 decorative transforms, not physics objects.
     # The main 30-marble simulation and rail colliders remain unchanged.
     if quality == 0 or not is_instance_valid(details) or not details.visible:
+        return
+    if not is_finite(delta) or delta <= 0.0:
         return
     motion_accumulator += minf(delta,0.10)
     if motion_accumulator < MOTION_STEP:
