@@ -158,14 +158,52 @@ func layouts_completed(track: int = -1) -> int:
             count += 1
     return count
 
+# Derived from persisted, trusted solo layout records; no new save keys
+# and no second reward path. Legacy overall PBs cannot invent layout wins.
+func layout_best_place(track: int, layout: int) -> int:
+    if layout_best_time(track,layout) <= 0.0:
+        return 0
+    return layout_places[track*LAYOUTS_PER_TRACK+layout]
+
+func layout_achievement_count(max_place: int, track: int = -1) -> int:
+    if max_place < 1 or max_place > MAX_RACE_RANK or track < -1 or track >= TRACKS.size():
+        return 0
+    var count := 0
+    for slot in range(layout_places.size()):
+        if (track == -1 or floori(float(slot)/LAYOUTS_PER_TRACK) == track) and (
+            layout_times[slot] > 0.0 and layout_places[slot] >= 1 and layout_places[slot] <= max_place):
+            count += 1
+    return count
+
+func layout_goal(track: int, layout: int) -> String:
+    if track < 0 or track >= TRACKS.size() or layout < 0 or layout >= LAYOUTS_PER_TRACK:
+        return ""
+    var best := layout_best_place(track,layout)
+    if best == 0:
+        return "FINISH THIS LAYOUT"
+    if best > 10:
+        return "FINISH TOP 10"
+    if best > 3:
+        return "EARN A PODIUM"
+    if best > 1:
+        return "WIN THIS LAYOUT"
+    return "BEAT YOUR PERSONAL BEST"
+
 func complete(index: int, place: int, time_seconds: float, finished: bool,
         layout: int = -1) -> Dictionary:
+    if index < 0 or index >= TRACKS.size():
+        return {"record":false,"unlocked":false,"stars":0,"best":0,
+            "place":place,"finished":false,"layout_record":false,"layout_first":false,
+            "layout_previous":0.0,"layout_best":0.0,"layout_place":0,"layout_goal":""}
     var record := false
     var layout_record := false
     var layout_first := false
     var layout_previous := layout_best_time(index,layout)
+    var previous_place := layout_best_place(index,layout)
     var newly_unlocked := false
-    if finished and place >= 1 and place <= MAX_RACE_RANK:
+    var valid_finish := finished and place >= 1 and place <= MAX_RACE_RANK and (
+        is_finite(time_seconds) and time_seconds > 0.0 and time_seconds <= 600.0)
+    if valid_finish:
         if layout >= 0 and layout < LAYOUTS_PER_TRACK and is_finite(time_seconds) and time_seconds > 0.0 and time_seconds <= 600.0:
             var slot := index*LAYOUTS_PER_TRACK+layout
             layout_first = layout_previous == 0.0
@@ -194,9 +232,14 @@ func complete(index: int, place: int, time_seconds: float, finished: bool,
             newly_unlocked = true
     save()
     return {"record":record,"unlocked":newly_unlocked,"stars":stars[index],
-        "best":track_best[index],"place":place,"finished":finished,
+        "best":track_best[index],"place":place,"finished":valid_finish,
         "layout_record":layout_record,"layout_first":layout_first,
-        "layout_previous":layout_previous,"layout_best":layout_best_time(index,layout)}
+        "layout_previous":layout_previous,"layout_best":layout_best_time(index,layout),
+        "layout_place":layout_best_place(index,layout),
+        "layout_first_podium":valid_finish and (previous_place == 0 or previous_place > 3) and (
+            layout_best_place(index,layout) in [1,2,3]),
+        "layout_first_win":valid_finish and previous_place != 1 and layout_best_place(index,layout) == 1,
+        "layout_goal":layout_goal(index,layout)}
 
 
 func track_mastery_count(index: int) -> int:
