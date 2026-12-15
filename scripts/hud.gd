@@ -558,11 +558,10 @@ func _refresh_career_menu() -> void:
             ORANGE if i == game.selected_track else Color(1,1,1,0.09),8))
     career_label.text = "RACES %d   WINS %d   FINISHES %d" % [
         game.career.starts,game.career.victories,game.career.finishes]
-    career_label.text += "\nLAYOUTS COMPLETED  %d/9" % game.career.layouts_completed()
     career_label.text += "\nMASTERY  %d/9  ·  MARBLE STYLES  %d/5" % [
         game.career.mastery_count(),game.career.unlocked_style_count()]
-    career_label.text += "\nLEAGUE  %s  ·  SOLO FINISHES %d" % [
-        game.career.league_progress_label(),game.career.league_races()]
+    career_label.text += "\nLEAGUE  %s  ·  LAYOUTS %d/9" % [
+        game.career.league_progress_label(),game.career.layouts_completed()]
     career_label.text += "\nPRECISION  %d / 9 SKILL STARS  ·  %d PERFECT RUNS" % [
         game.career.precision_best[0]+game.career.precision_best[1]+(
             game.career.precision_best[2]),game.career.precision_perfect_runs]
