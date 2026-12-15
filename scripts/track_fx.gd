@@ -18,6 +18,7 @@ func _ready() -> void:
     _rivet_instancing()
     _road_markings()
     _biome_route_signatures()
+    _checkpoint_approach_markings()
     _build_line_batches()
     _waypoint_lanterns()
 
@@ -174,6 +175,31 @@ func _biome_route_signatures() -> void:
                     _thin_line(Vector3(_center(zz)+side*5.1,_height(zz)+0.058,zz),
                         Vector3(0.72,0.016,0.16),
                         color if stripe%2 == 0 else accent,0.20,side*0.55)
+
+# Checkpoint approach and exit guidance uses the same instanced paint
+# batches as the rest of the track. The lane center stays unobstructed.
+func _checkpoint_approach_markings() -> void:
+    var stage := get_parent().get_parent() as Node3D
+    var colors := [
+        [Color("#f5d89d"),Color("#7fa88e")],
+        [Color("#e2f9ff"),Color("#82c8e6")],
+        [Color("#ffcb91"),Color("#dd765b")]
+    ]
+    for checkpoint in stage.CHECKPOINT_Z:
+        var z: float = float(checkpoint)
+        for side in [-1.0,1.0]:
+            # Three short bars converge towards each checkpoint; players
+            # can read the upcoming sector without HUD or new geometry.
+            for step in range(3):
+                var zz: float = z+3.0+float(step)*1.8
+                var width: float = 0.30+float(2-step)*0.14
+                _thin_line(Vector3(_center(zz)+side*4.55,_height(zz)+0.062,zz),
+                    Vector3(width,0.016,0.18),colors[theme][0],0.20)
+            # A restrained exit marker confirms progress but does not
+            # masquerade as an item pickup or a collision hazard.
+            var exit_z: float = z-2.0
+            _thin_line(Vector3(_center(exit_z)+side*5.25,_height(exit_z)+0.062,exit_z),
+                Vector3(0.16,0.016,1.20),colors[theme][1],0.05)
 
 func _waypoint_lanterns() -> void:
     # Metallic brass-ringed checkpoint light, glowing but not adding per-pixel light sources.
