@@ -17,6 +17,7 @@ func _ready() -> void:
     theme = clampi(int(stage.selected_track),0,2)
     _rivet_instancing()
     _road_markings()
+    _biome_route_signatures()
     _build_line_batches()
     _waypoint_lanterns()
 
@@ -131,6 +132,48 @@ func _road_markings() -> void:
                 var zz=z+(j-1)*3.3
                 _thin_line(Vector3(x+_center(zz),_height(zz)+0.045,zz),
                     Vector3(0.20,0.018,0.64),[Color("#f5e3b0"),Color("#d2f3ff"),Color("#ffcf9c")][theme],0.20)
+
+# Readable biome-specific road language, batched into the existing two
+# MultiMeshes. No additional colliders, textures, materials or draw calls.
+# Sparse markings avoid hiding hazards or the marble on small screens.
+func _biome_route_signatures() -> void:
+    var palettes := [
+        [Color("#e9c88e"),Color("#7fa88e")],
+        [Color("#d5f7ff"),Color("#78b9d6")],
+        [Color("#ffc48c"),Color("#d86e53")]
+    ]
+    for section in range(2,TRACK_LENGTH-2):
+        if section % 3 != 0:
+            continue
+        var z := 8.0-float(section)*12.0
+        var color: Color = palettes[theme][0]
+        var accent: Color = palettes[theme][1]
+        if theme == 0:
+            # Joinery-inspired staggered cross ties, outside the racing line.
+            for side in [-1.0,1.0]:
+                for stripe in range(3):
+                    var zz := z+float(stripe-1)*1.25
+                    _thin_line(Vector3(_center(zz)+side*4.85,_height(zz)+0.055,zz),
+                        Vector3(0.86,0.016,0.13),color,0.05,side*0.22)
+                _thin_line(Vector3(_center(z)+side*5.35,_height(z)+0.058,z),
+                    Vector3(0.13,0.016,3.2),accent,0.20)
+        elif theme == 1:
+            # Paired frost chevrons communicate forward travel and slip.
+            for side in [-1.0,1.0]:
+                for stripe in range(2):
+                    var zz := z+float(stripe)*1.55
+                    _thin_line(Vector3(_center(zz)+side*4.25,_height(zz)+0.058,zz),
+                        Vector3(0.82,0.016,0.12),color,0.20,side*0.72)
+                    _thin_line(Vector3(_center(zz)+side*4.75,_height(zz)+0.058,zz),
+                        Vector3(0.62,0.016,0.11),accent,0.05,-side*0.72)
+        else:
+            # Furnace hazard stripes are short, side-mounted and high contrast.
+            for side in [-1.0,1.0]:
+                for stripe in range(4):
+                    var zz := z+float(stripe-1.5)*0.82
+                    _thin_line(Vector3(_center(zz)+side*5.1,_height(zz)+0.058,zz),
+                        Vector3(0.72,0.016,0.16),
+                        color if stripe%2 == 0 else accent,0.20,side*0.55)
 
 func _waypoint_lanterns() -> void:
     # Metallic brass-ringed checkpoint light, glowing but not adding per-pixel light sources.
