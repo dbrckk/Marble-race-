@@ -53,6 +53,8 @@ var clock := 0.0
 # Reused scratch list: scan the 30 marbles ONCE per physics frame, then
 # test pickup collisions for only the 1-4 authoritative human racers.
 var eligible_collectors: Array[RigidBody3D] = []
+var collector_previous: Dictionary = {}
+var collector_segments: Dictionary = {}
 var pulse_ring: MeshInstance3D
 var pulse_material: StandardMaterial3D
 var pulse_remaining := 0.0
@@ -236,7 +238,7 @@ func _present_pickup(kind: String, at: Vector3, hit_mask: int) -> void:
         if kind == "spring":
             game.airtime.begin_super_jump()
     game.audio.item_pickup(kind)
-    game.ui.show_item_pickup(kind)
+    game.ui.show_item_pickup(kind,hit_mask)
 
 func active_speed_item() -> int:
     if activation_remaining <= 0.0:
@@ -302,6 +304,9 @@ func _process(delta: float) -> void:
     var radius: float = lerpf(0.36,PULSE_RANGE,progress)/1.03
     pulse_ring.scale = Vector3(radius,1.0,radius)
     var fade: Color = COLORS[2]
+    # Confirmed hits get a brighter initial shockwave without changing
+    # its actual physical radius or creating additional effects.
+    fade = fade.lightened(0.20 if pulse_hit_mask != 0 else 0.0)
     fade.a = 0.88*pow(1.0-progress,1.4)
     pulse_material.albedo_color = fade
 
@@ -334,6 +339,8 @@ static func pulse_impulse(offset: Vector3) -> Vector3:
 func reset_round() -> void:
     clock = 0.0
     used.clear()
+    collector_previous.clear()
+    collector_segments.clear()
     confirmed_pulses = 0
     clear_activation()
     for i in range(items.size()):
@@ -355,12 +362,32 @@ func _animate_pickup(pickup: Node3D, index: int, seconds: float) -> void:
     pickup.position.y = game.height_at(pickup.position.z)+1.05+sin(seconds*2.5+index)*0.16
 
 func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
+    if net.role == "client" or not is_finite(delta) or delta <= 0.0:
+        collector_previous.clear()
+        collector_segments.clear()
+        return
     clock += delta
     eligible_collectors.clear()
+    collector_segments.clear()
+    var next_previous: Dictionary = {}
     for marble in racers:
-        if is_instance_valid(marble) and not marble.finished and (
-            not marble.eliminated) and _is_human(marble,net):
-            eligible_collectors.append(marble)
+        if not is_instance_valid(marble) or marble.finished or (
+                marble.eliminated) or not _is_human(marble,net):
+            continue
+        var at := marble.global_position
+        if not at.is_finite() or not marble.linear_velocity.is_finite():
+            continue
+        var id: int = marble.racer_id
+        var previous: Vector3 = collector_previous.get(id,at)
+        # Only bridge consecutive, physically plausible samples. A respawn,
+        # network discontinuity or long frame must not collect items en route.
+        var max_step := maxf(0.35,marble.linear_velocity.length()*delta*1.8)
+        if delta > 0.10 or marble.freeze or previous.distance_to(at) > max_step:
+            previous = at
+        collector_segments[id] = previous
+        next_previous[id] = at
+        eligible_collectors.append(marble)
+    collector_previous = next_previous
     for i in range(items.size()):
         var pickup := items[i]
         if not is_instance_valid(pickup):
@@ -370,7 +397,13 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
             var key := "%d:%d" % [i,marble.racer_id]
             if used.has(key):
                 continue
-            if marble.global_position.distance_squared_to(pickup.global_position) > PICKUP_RADIUS_SQUARED:
+            var at := marble.global_position
+            var previous: Vector3 = collector_segments.get(marble.racer_id,at)
+            var closest := at
+            if previous.distance_squared_to(at) > 0.000001:
+                closest = Geometry3D.get_closest_point_to_segment(
+                    pickup.global_position,previous,at)
+            if closest.distance_squared_to(pickup.global_position) > PICKUP_RADIUS_SQUARED:
                 continue
             used[key] = true
             var kind: String = kind_at(i,game.selected_track)
