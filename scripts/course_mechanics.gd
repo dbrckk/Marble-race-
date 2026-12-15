@@ -169,7 +169,12 @@ func vent_line_contact_eta(index: int, clock: float, speed: float,
     var drift := clampf(lateral_speed,-5.0,5.0)
     # Preserve the exact existing chord calculation for straight lines.
     if is_zero_approx(drift):
-        var chord := sqrt(maxf(0.0,VENT_RADIUS_SQUARED-lateral*lateral))
+        # A parallel line outside the circular footprint never touches lava.
+        # Clamping a negative radicand to zero incorrectly reported a hit.
+        var lateral_sq: float = lateral*lateral
+        if lateral_sq > VENT_RADIUS_SQUARED:
+            return INF
+        var chord := sqrt(maxf(0.0,VENT_RADIUS_SQUARED-lateral_sq))
         return vent_contact_eta(index,clock,speed,distance,chord)
     var origin := Vector2(lateral,distance)
     var velocity := Vector2(drift,-speed)
@@ -179,7 +184,12 @@ func vent_line_contact_eta(index: int, clock: float, speed: float,
         if is_finite(hot):
             return hot
     var next_origin := origin+velocity*0.40
-    var chord := sqrt(maxf(0.0,VENT_RADIUS_SQUARED-next_origin.x*next_origin.x))
+    # After the drift prediction settles, the remaining straight trajectory
+    # is safe when it lies entirely outside the vent radius.
+    var lateral_sq: float = next_origin.x*next_origin.x
+    if lateral_sq > VENT_RADIUS_SQUARED:
+        return INF
+    var chord := sqrt(maxf(0.0,VENT_RADIUS_SQUARED-lateral_sq))
     var later := vent_contact_eta(index,clock+0.40,speed,next_origin.y,chord)
     return 0.40+later if is_finite(later) else INF
 
