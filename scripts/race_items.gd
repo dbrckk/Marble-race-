@@ -186,7 +186,7 @@ func setup(owner: Node3D, track: int, variation: int) -> void:
     for i in range(ITEM_Z.size()):
         var pickup := Node3D.new()
         pickup.name = "RarePickup_%02d" % i
-        var solo := not is_instance_valid(game.net) or game.net.role == "offline"
+        var solo: bool = not is_instance_valid(game.net) or game.net.role == "offline"
         var effect_index := effect_at(i,track,variation,solo)
         var shell := MeshInstance3D.new()
         shell.name = "EffectCrystal"
