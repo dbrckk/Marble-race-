@@ -147,6 +147,32 @@ func _run() -> void:
     if not _verify_drive_transition(stage):
         quit(1)
         return
+    var feedback: Node3D = stage.audio
+    var old_enabled: bool = feedback.enabled
+    var old_haptics: bool = feedback.haptics_enabled
+    var old_active: bool = feedback.race_active
+    feedback.enabled = true
+    feedback.haptics_enabled = true
+    feedback.race_active = true
+    feedback.haptic_cooldown = 0.0
+    var pulses: int = feedback.haptic_events
+    assert(feedback.impact_pulse_ms(NAN) == 0 and feedback.impact_pulse_ms(0.35) == 0)
+    assert(feedback.impact_pulse_ms(0.55) < feedback.impact_pulse_ms(0.95))
+    feedback._collision_haptics(0.95)
+    assert(feedback.haptic_events == pulses+1)
+    feedback._collision_haptics(1.0)
+    assert(feedback.haptic_events == pulses+1,"One shared cooldown prevents vibration spam")
+    feedback.haptic_cooldown = 0.0
+    feedback.haptics_enabled = false
+    feedback._collision_haptics(1.0)
+    assert(feedback.haptic_events == pulses+1)
+    feedback.haptics_enabled = true
+    feedback.race_active = false
+    assert(not feedback._haptic_pulse(16,0.42))
+    feedback.race_active = old_active
+    feedback.enabled = old_enabled
+    feedback.haptics_enabled = old_haptics
+    feedback.haptic_cooldown = 0.0
     # A finish produces exactly one outcome-specific voice, never a
     # victory fanfare for a player who failed to complete the race.
     for place in [1,2,7,0]:
