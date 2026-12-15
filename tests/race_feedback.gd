@@ -166,18 +166,38 @@ func _run() -> void:
         "An almost equidistant motor must not steal the active spatial source")
     assert(feedback.mechanism_pitch(motor_a,0) < feedback.mechanism_pitch(motor_b,0))
     assert(feedback.mechanism_source_for(Vector3.INF,motors,null) == null)
+    assert(feedback.mechanism_cost(motor_origin,motor_origin+Vector3(0,0,-8)) <
+        feedback.mechanism_cost(motor_origin,motor_origin+Vector3(0,0,8)))
+    assert(feedback.mechanism_cost(motor_origin,motor_origin+Vector3(0,0,-28)) == INF)
     feedback.bind_mechanisms(motors)
     feedback._update_mechanism_sound()
+    for frame in range(12):
+        feedback._mix_mechanism_sound(0.05)
     assert(feedback.mechanism_source == motor_b)
     assert(feedback.mechanism.global_position.is_equal_approx(motor_b.global_position))
     motor_b.global_position = motor_origin+Vector3(0,0,-45)
     feedback._update_mechanism_sound()
+    feedback._mix_mechanism_sound(0.016)
+    assert(feedback.mechanism_source == motor_b and feedback.mechanism_pending == motor_a,
+        "An audible motor must fade before the emitter moves")
+    for frame in range(12):
+        feedback._mix_mechanism_sound(0.05)
     assert(feedback.mechanism_source == motor_a)
-    assert(feedback.mechanism.volume_db <= -43.0)
+    assert(feedback.mechanism.global_position.is_equal_approx(motor_a.global_position))
+    var previous_duck: float = feedback.hazard_duck
+    var before_warning: float = feedback.mechanism.volume_db
+    feedback.hazard_duck = previous_duck+6.0
+    feedback._mix_mechanism_sound(0.2)
+    assert(feedback.mechanism.volume_db < before_warning)
+    feedback.hazard_duck = previous_duck
     motor_a.global_position = motor_origin+Vector3(0,0,-46)
     feedback._update_mechanism_sound()
+    for frame in range(12):
+        feedback._mix_mechanism_sound(0.05)
     assert(feedback.mechanism_source == null and feedback.mechanism_target_db == -80.0)
+    assert(not feedback.mechanism.playing)
     feedback.bind_mechanisms(original_motors)
+    assert(feedback.mechanism_pending == null and feedback.mechanism.volume_db == -80.0)
     motor_a.free()
     motor_b.free()
     var old_enabled: bool = feedback.enabled

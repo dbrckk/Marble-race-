@@ -86,6 +86,7 @@ var mechanism: AudioStreamPlayer3D
 var moving_props: Array[Node3D] = []
 var mechanism_timer := 0.0
 var mechanism_source: Node3D
+var mechanism_pending: Node3D
 var mechanism_target_db := -80.0
 var mechanism_target_pitch := 1.0
 const MECHANISM_SWITCH_MARGIN := 2.4
@@ -221,14 +222,11 @@ func _ready() -> void:
 
 func bind_mechanisms(props: Array[Node3D]) -> void:
     moving_props = props.duplicate()
-    mechanism_source = null
-    mechanism_target_db = -80.0
-    mechanism_timer = 0.0
-    if is_instance_valid(mechanism):
-        mechanism.volume_db = -80.0
+    _reset_mechanism_sound()
 
 func bind_marble(marble: RigidBody3D) -> void:
     target_marble = marble
+    _reset_mechanism_sound()
     replica_roll_speed = -1.0
     _clear_bridge_roll()
     if rolling.playing:
@@ -358,15 +356,7 @@ func _process(delta: float) -> void:
     if mechanism_timer <= 0.0:
         mechanism_timer = 0.20
         _update_mechanism_sound()
-    # Smooth gain and pitch between the existing five-Hz spatial scans.
-    # Do not keep a silent motor playing throughout menus or muted races.
-    var motor_db := mechanism_target_db-maxf(hazard_duck*1.25,collision_duck*0.8)
-    mechanism.volume_db = move_toward(mechanism.volume_db,motor_db,delta*(
-        70.0 if motor_db < mechanism.volume_db else 38.0))
-    mechanism.pitch_scale = lerpf(mechanism.pitch_scale,mechanism_target_pitch,
-        RaceFeedback.smooth_factor(delta,6.0))
-    if mechanism.volume_db <= -74.0 and mechanism_target_db <= -74.0 and mechanism.playing:
-        mechanism.stop()
+    _mix_mechanism_sound(delta)
     var pace_target := -72.0
     var air_target := -72.0
     var speed := _rolling_speed()
@@ -483,47 +473,107 @@ static func mechanism_pitch(prop: Node3D, theme: int) -> float:
     var mechanical_tone := 0.82 if prop.get_meta("motion_kind","") == "hammer" else 1.06
     return clampf(tempo*mechanical_tone*[0.94,1.04,0.97][clampi(theme,0,2)],0.72,1.45)
 
+# The race progresses toward negative Z. Favor upcoming machinery while
+# keeping the hard audible radius and hysteresis of the existing scan.
+static func mechanism_cost(origin: Vector3, source: Vector3) -> float:
+    if not origin.is_finite() or not source.is_finite():
+        return INF
+    var offset := source-origin
+    var distance := offset.length()
+    if distance >= MECHANISM_RANGE:
+        return INF
+    return distance+maxf(offset.z,0.0)*0.45+absf(offset.y)*0.30
+
 static func mechanism_source_for(origin: Vector3, props: Array[Node3D],
         previous: Node3D) -> Node3D:
     if not origin.is_finite():
         return null
-    var best_dist := MECHANISM_RANGE
+    var best_cost := INF
     var nearest: Node3D = null
     for prop in props:
         if not is_instance_valid(prop) or not prop.is_inside_tree():
             continue
-        var distance := prop.global_position.distance_to(origin)
-        if distance < best_dist:
-            best_dist = distance
+        var cost := mechanism_cost(origin,prop.global_position)
+        if cost < best_cost:
+            best_cost = cost
             nearest = prop
     if is_instance_valid(previous) and previous.is_inside_tree() and props.has(previous):
-        var old_distance := previous.global_position.distance_to(origin)
-        if old_distance < MECHANISM_RANGE and old_distance <= best_dist+MECHANISM_SWITCH_MARGIN:
+        var old_cost := mechanism_cost(origin,previous.global_position)
+        if is_finite(old_cost) and old_cost <= best_cost+MECHANISM_SWITCH_MARGIN:
             return previous
     return nearest
 
+func _reset_mechanism_sound() -> void:
+    mechanism_source = null
+    mechanism_pending = null
+    mechanism_target_db = -80.0
+    mechanism_target_pitch = 1.0
+    mechanism_timer = 0.0
+    if is_instance_valid(mechanism):
+        mechanism.volume_db = -80.0
+        mechanism.pitch_scale = 1.0
+        mechanism.stop()
+
+func _mechanism_race_active() -> bool:
+    return enabled and race_active and is_instance_valid(target_marble) and (
+        not target_marble.finished and not target_marble.eliminated)
+
 func _update_mechanism_sound() -> void:
-    if not enabled or not race_active or not is_instance_valid(target_marble) or (
-            target_marble.finished or target_marble.eliminated):
-        mechanism_source = null
-        mechanism_target_db = -80.0
+    if not _mechanism_race_active():
+        _reset_mechanism_sound()
         return
-    var nearest := mechanism_source_for(target_marble.global_position,moving_props,mechanism_source)
-    if nearest == null:
-        mechanism_source = null
-        mechanism_target_db = -80.0
+    mechanism_pending = mechanism_source_for(target_marble.global_position,moving_props,
+        mechanism_source)
+
+func _mix_mechanism_sound(delta: float) -> void:
+    if not is_finite(delta) or delta <= 0.0:
         return
-    if nearest != mechanism_source:
-        # Relocate the single emitter quietly rather than jump a loud
-        # stereo image between two almost equidistant mechanisms.
-        mechanism.volume_db = minf(mechanism.volume_db,-43.0)
-    mechanism_source = nearest
-    mechanism.global_position = nearest.global_position
-    var distance := nearest.global_position.distance_to(target_marble.global_position)
-    mechanism_target_db = -24.0-distance*0.34-18.0*smoothstep(20.0,MECHANISM_RANGE,distance)
-    mechanism_target_pitch = mechanism_pitch(nearest,track_theme)
-    if not mechanism.playing:
+    if not _mechanism_race_active():
+        if mechanism.playing or is_instance_valid(mechanism_source) or is_instance_valid(mechanism_pending):
+            _reset_mechanism_sound()
+        return
+    if not is_instance_valid(mechanism_pending) or not mechanism_pending.is_inside_tree():
+        mechanism_pending = null
+    if not is_instance_valid(mechanism_source) or not mechanism_source.is_inside_tree():
+        mechanism_source = null
+        mechanism.volume_db = -80.0
+    # Fade the actual voice before moving the single spatial emitter.
+    # The latest scan can replace the pending destination during the fade.
+    if mechanism_source != mechanism_pending:
+        mechanism_target_db = -80.0
+        mechanism.volume_db = move_toward(mechanism.volume_db,-80.0,delta*240.0)
+        if mechanism.volume_db > -65.0:
+            return
+        mechanism.volume_db = -80.0
+        mechanism_source = mechanism_pending
+        if is_instance_valid(mechanism_source):
+            mechanism_target_pitch = mechanism_pitch(mechanism_source,track_theme)
+            mechanism.pitch_scale = mechanism_target_pitch
+        else:
+            mechanism.stop()
+    if not is_instance_valid(mechanism_source):
+        mechanism_target_db = -80.0
+        mechanism.volume_db = -80.0
+        if mechanism.playing:
+            mechanism.stop()
+        return
+    var source := mechanism_source.global_position
+    var distance := source.distance_to(target_marble.global_position)
+    mechanism_target_db = -80.0
+    if source.is_finite() and is_finite(distance) and distance < MECHANISM_RANGE:
+        mechanism.global_position = source
+        mechanism_target_db = lerpf(-24.0-distance*0.34,-80.0,
+            smoothstep(20.0,MECHANISM_RANGE,distance))
+        mechanism_target_pitch = mechanism_pitch(mechanism_source,track_theme)
+    var motor_db := maxf(-80.0,mechanism_target_db-maxf(hazard_duck*1.6,collision_duck*0.8))
+    if mechanism_target_db > -74.0 and not mechanism.playing:
+        mechanism.volume_db = -80.0
         mechanism.play()
+    mechanism.volume_db = move_toward(mechanism.volume_db,motor_db,delta*100.0)
+    mechanism.pitch_scale = lerpf(mechanism.pitch_scale,mechanism_target_pitch,
+        RaceFeedback.smooth_factor(delta,6.0))
+    if mechanism.volume_db <= -74.0 and mechanism_target_db <= -74.0 and mechanism.playing:
+        mechanism.stop()
 
 func _spatial_voice(stream: AudioStream, at: Vector3, loudness: float, pitch: float) -> void:
     if not enabled:
@@ -616,8 +666,7 @@ func menu_music() -> void:
     race_active = false
     finish_progress = 0.0
     target_marble = null
-    mechanism_source = null
-    mechanism_target_db = -80.0
+    _reset_mechanism_sound()
     _reset_priority_mix()
     _clear_bridge_roll()
 
@@ -825,11 +874,8 @@ func toggle_sound() -> bool:
     percussion.volume_db = -80.0 if not enabled else -45.0
     air.volume_db = -80.0 if not enabled else -50.0
     rolling.volume_db = -80 if not enabled else -36
-    mechanism.volume_db = -80 if not enabled else -30
+    _reset_mechanism_sound()
     if not enabled:
-        mechanism_target_db = -80.0
-        mechanism_source = null
-        mechanism.stop()
         _reset_priority_mix()
         _clear_bridge_roll()
         for speaker in channels:
