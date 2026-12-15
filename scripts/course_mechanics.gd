@@ -79,7 +79,7 @@ func _kind() -> String:
     return ["speed","ice","vent"][track_id]
 
 func upcoming_lane(at: Vector3, velocity: Vector3, downstream_limit: float) -> Dictionary:
-    if track_id == 0 or not at.is_finite() or not velocity.is_finite():
+    if track_id == 0 or not at.is_finite() or not velocity.is_finite() or is_nan(downstream_limit):
         return {}
     var speed := maxf(2.0,-velocity.z)
     var reach := clampf(speed*1.6,12.0,27.0)
@@ -91,14 +91,17 @@ func upcoming_lane(at: Vector3, velocity: Vector3, downstream_limit: float) -> D
         var entry := maxf(0.0,distance-half_depth)
         if center.z > downstream_limit or distance < -half_depth or entry > reach:
             continue
-        var lane_x := FEEDBACK.projected_lane_x(at.x,velocity.x,maxf(0.0,distance)/speed)
         var left := lane_offset(index,track_id,variation) < 0.0
         var hint := {"index":index, "side":"LEFT" if left else "RIGHT",
             "other":"RIGHT" if left else "LEFT", "distance":ceili(entry), "eta":entry/speed}
         if track_id == 1:
             var entry_x := FEEDBACK.projected_lane_x(at.x,velocity.x,entry/speed)
-            hint["on_line"] = minf(entry_x,lane_x) < center.x+ZONE_WIDTH*0.5 and (
-                maxf(entry_x,lane_x) > center.x-ZONE_WIDTH*0.5)
+            var exit_x := FEEDBACK.projected_lane_x(at.x,velocity.x,
+                maxf(0.0,distance+half_depth)/speed)
+            # A racer can slide onto the ice after its center passes.
+            # The bounded drift is monotonic, so both endpoints suffice.
+            hint["on_line"] = minf(entry_x,exit_x) < center.x+ZONE_WIDTH*0.5 and (
+                maxf(entry_x,exit_x) > center.x-ZONE_WIDTH*0.5)
             hint["on_ice"] = entry <= 0.0 and absf(at.x-center.x) < ZONE_WIDTH*0.5 and (
                 absf(at.y-center.y) <= 1.7)
             var shutter := ice_exit_shutters[index]
@@ -107,10 +110,9 @@ func upcoming_lane(at: Vector3, velocity: Vector3, downstream_limit: float) -> D
                 -signf(lane_offset(index,track_id,variation)))
         else:
             var clock: float = game.race_time if game.net.role == "client" else race_clock
-            var lateral := absf(lane_x-center.x)
-            var crossing: float = sqrt(maxf(0.0,VENT_RADIUS_SQUARED-lateral*lateral))
             hint["active"] = is_finite(vent_contact_eta(index,clock,speed,distance,half_depth))
-            var contact := vent_contact_eta(index,clock,speed,distance,crossing) if crossing > 0.0 else INF
+            var contact := vent_line_contact_eta(index,clock,speed,distance,
+                at.x-center.x,velocity.x)
             hint["on_line"] = is_finite(contact)
             if hint["on_line"]:
                 hint["contact_eta"] = contact
@@ -127,11 +129,51 @@ func vent_contact_eta(index: int, clock: float, speed: float,
         return INF
     var enter := maxf(0.0,(distance-half_depth)/speed)
     var leave := (distance+half_depth)/speed
+    return _hot_in_window(index,clock,enter,leave)
+
+static func _hot_in_window(index: int, clock: float, enter: float, leave: float) -> float:
     if leave < enter:
         return INF
     var phase := fposmod(clock+enter+float(index)*1.19,LAVA_CYCLE)
     var hot := enter if phase < LAVA_ACTIVE else enter+LAVA_CYCLE-phase
     return hot if hot <= leave else INF
+
+# Exact line/circle contact over each segment of the existing 0.4 second
+# drift forecast. Unlike a center-only chord, this detects an edge that
+# the player actually crosses before lateral prediction comes to rest.
+static func _circle_window(origin: Vector2, velocity: Vector2, duration: float) -> Vector2:
+    var speed_sq := velocity.length_squared()
+    var dot := origin.dot(velocity)
+    var discriminant := dot*dot-speed_sq*(origin.length_squared()-VENT_RADIUS_SQUARED)
+    if speed_sq <= 0.0 or discriminant <= 0.0 or duration < 0.0:
+        return Vector2(INF,-INF)
+    var root := sqrt(discriminant)
+    var enter := maxf(0.0,(-dot-root)/speed_sq)
+    var leave := minf(duration,(-dot+root)/speed_sq)
+    return Vector2(enter,leave) if enter <= leave else Vector2(INF,-INF)
+
+func vent_line_contact_eta(index: int, clock: float, speed: float,
+        distance: float, lateral: float, lateral_speed: float) -> float:
+    if index < 0 or index >= ZONE_Z.size() or not is_finite(clock) or (
+            not is_finite(speed) or speed <= 0.0 or not is_finite(distance) or
+            not is_finite(lateral) or not is_finite(lateral_speed)):
+        return INF
+    var drift := clampf(lateral_speed,-5.0,5.0)
+    # Preserve the exact existing chord calculation for straight lines.
+    if is_zero_approx(drift):
+        var chord := sqrt(maxf(0.0,VENT_RADIUS_SQUARED-lateral*lateral))
+        return vent_contact_eta(index,clock,speed,distance,chord)
+    var origin := Vector2(lateral,distance)
+    var velocity := Vector2(drift,-speed)
+    var window := _circle_window(origin,velocity,0.40)
+    if window.is_finite():
+        var hot := _hot_in_window(index,clock,window.x,window.y)
+        if is_finite(hot):
+            return hot
+    var next_origin := origin+velocity*0.40
+    var chord := sqrt(maxf(0.0,VENT_RADIUS_SQUARED-next_origin.x*next_origin.x))
+    var later := vent_contact_eta(index,clock+0.40,speed,next_origin.y,chord)
+    return 0.40+later if is_finite(later) else INF
 
 func _ribbon_visual(zone: Node3D) -> void:
     var art := MeshInstance3D.new()
@@ -160,21 +202,38 @@ func _ribbon_visual(zone: Node3D) -> void:
     if track_id == 1:
         _ice_markings(zone,art.rotation.x)
         return
-    for stripe in range(3):
-        var stripe_art := MeshInstance3D.new()
-        var line := BoxMesh.new()
-        line.size = Vector3(ZONE_WIDTH-0.55,0.025,0.18)
-        stripe_art.mesh = line
-        stripe_art.position = Vector3(0.0,0.09,2.15-float(stripe)*2.12)
-        stripe_art.rotation.x = -atan(game.track_grade_at(zone.position.z+stripe_art.position.z))
-        var detail := StandardMaterial3D.new()
-        detail.albedo_color = Color("#fff2b6")
-        detail.emission_enabled = true
-        detail.emission = detail.albedo_color
-        detail.emission_energy_multiplier = 0.28
-        stripe_art.material_override = detail
-        stripe_art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        zone.add_child(stripe_art)
+    # Three double-arm chevrons are baked into a single draw batch.
+    # Their coordinates use the actual strip slope, so the paint never
+    # floats above the downhill ribbon or disappears beneath it.
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.use_colors = true
+    batch.mesh = BoxMesh.new()
+    batch.instance_count = 12
+    var slot := 0
+    for row in range(3):
+        var z := 2.15-float(row)*2.12
+        for flank in [-1.0,1.0]:
+            var angle := Basis(Vector3.UP,flank*0.55)
+            var center := Vector3(flank*0.60,0.0,z+0.14)
+            batch.set_instance_transform(slot,Transform3D(
+                angle.scaled_local(Vector3(1.40,0.025,0.30)),center))
+            batch.set_instance_color(slot,Color("#4b3426"))
+            batch.set_instance_transform(slot+1,Transform3D(
+                angle.scaled_local(Vector3(1.25,0.020,0.14)),center+Vector3.UP*0.016))
+            batch.set_instance_color(slot+1,Color("#fff2b6"))
+            slot += 2
+    var ink := StandardMaterial3D.new()
+    ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    ink.vertex_color_use_as_albedo = true
+    var marks := MultiMeshInstance3D.new()
+    marks.name = "SpeedLaneChevrons"
+    marks.multimesh = batch
+    marks.material_override = ink
+    marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    marks.rotation.x = art.rotation.x
+    marks.position.y = art.position.y+0.052
+    zone.add_child(marks)
 
 func _ice_markings(zone: Node3D, pitch: float) -> void:
     # This entire batch shares the physical slab's X/Z bounds and slope.
@@ -359,7 +418,7 @@ func vent_active(index: int, seconds: float) -> bool:
 func vent_charge(index: int, seconds: float) -> float:
     # A visible half-second windup makes a real eruption avoidable by skill,
     # without granting immunity or moving its actual physical hit window.
-    if index < 0 or index >= ZONE_Z.size() or seconds < 0.0:
+    if index < 0 or index >= ZONE_Z.size() or not is_finite(seconds) or seconds < 0.0:
         return 0.0
     var phase: float = fposmod(seconds+float(index)*1.19,LAVA_CYCLE)
     if phase < LAVA_ACTIVE:
@@ -383,17 +442,22 @@ func _process(_delta: float) -> void:
         var intensity: float = vent_charge(i,t)
         var active: bool = t >= 0.0 and vent_active(i,t)
         var rim_material := vent_rims[i].material_override as StandardMaterial3D
-        rim_material.albedo_color = Color("#ff7549") if active else (
+        var rim_tint := Color("#ff7549") if active else (
             Color("#46545c").lerp(Color("#ffd278"),intensity))
+        if rim_material.albedo_color != rim_tint:
+            rim_material.albedo_color = rim_tint
         flame.visible = intensity > 0.02
         if not flame.visible:
             continue
         if active:
-            flame.position.y = 0.56
-            flame.scale = Vector3(1.0,0.75+0.25*sin(t*14.0+i),1.0)
+            # Elongate the plume, lift its center with its height and
+            # brighten the core. One existing mesh, no new particles.
+            var lift := 0.92+0.27*sin(t*14.0+i)
+            flame.position.y = 0.56*lift
+            flame.scale = Vector3(0.86,lift,0.86)
         else:
             # A small growing ember clearly telegraphs the next launch.
-            # Same existing cone mesh/material, zero extra Android draws.
+            # Same existing mesh/material, zero extra Android draws.
             flame.position.y = 0.18+0.38*intensity
             flame.scale = Vector3(0.45+0.48*intensity,
                 0.12+0.60*intensity,0.45+0.48*intensity)
@@ -411,7 +475,10 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
     zone_samples.resize(racers.size())
     for marble in racers:
         if is_instance_valid(marble) and not marble.finished and not marble.eliminated and not marble.freeze:
-            zone_samples[zone_racers.size()] = marble.global_position
+            var at := marble.global_position
+            if not at.is_finite() or not marble.linear_velocity.is_finite():
+                continue
+            zone_samples[zone_racers.size()] = at
             zone_racers.append(marble)
     var ice := track_id == 1
     for i in range(zones.size()):
@@ -455,6 +522,8 @@ func _tick_vents(racers: Array[RigidBody3D], net: Node) -> void:
             if not is_instance_valid(marble) or marble.finished or marble.eliminated or marble.freeze:
                 continue
             var at := marble.global_position
+            if not at.is_finite() or not marble.linear_velocity.is_finite():
+                continue
             if absf(at.z-center.z) >= depth:
                 continue
             var offset := at-center

@@ -62,6 +62,10 @@ func _run() -> void:
         ai.global_position = zone.global_position + Vector3(0.15,0.75,0)
         if track == 0:
             assert(mechanic._kind() == "speed")
+            var paint := zone.get_node("SpeedLaneChevrons") as MultiMeshInstance3D
+            assert(paint.multimesh.instance_count == 12 and
+                paint.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+                "All speed lane arrows share a single mobile render batch")
             mechanic.tick(0.016,game.racers,game.net)
             assert(mechanic.collected.has(player_key) and mechanic.collected.has("0:0"),
                 "Speed lines apply to both human and AI racers")
@@ -90,6 +94,18 @@ func _run() -> void:
                 "The full crossing must detect eruptions before the racer clears the vent")
             assert(not is_finite(mechanic.vent_contact_eta(0,2.0,10.0,6.0,depth)))
             assert(not is_finite(mechanic.vent_contact_eta(0,2.0,0.0,6.0,depth)))
+            assert(is_equal_approx(mechanic.vent_line_contact_eta(0,4.15,10.0,6.0,0.0,0.0),contact),
+                "Straight lines retain the exact physical ignition time")
+            # At t=0.25 the diagonal reaches (1.35,0.5), inside the
+            # physical circle. At t=0.3 its lateral coordinate is 1.6,
+            # outside the radius sqrt(2.45), so a center-only chord misses.
+            assert(Vector2(1.35,0.5).length_squared() < MECHANICS.VENT_RADIUS_SQUARED)
+            assert(1.6*1.6 > MECHANICS.VENT_RADIUS_SQUARED)
+            assert(is_finite(mechanic.vent_line_contact_eta(0,0.1,10.0,3.0,0.10,5.0)),
+                "A real diagonal edge crossing cannot be missed at the center")
+            assert(not is_finite(mechanic.vent_line_contact_eta(0,0.1,10.0,3.0,3.0,5.0)),
+                "An outward line outside the true radius must remain safe")
+            assert(not is_finite(mechanic.vent_line_contact_eta(0,0.1,10.0,3.0,NAN,0.0)))
             mechanic.tick(0.016,game.racers,game.net)
             assert(mechanic.last_burst.has(player_key) and mechanic.last_burst.has("0:0"),
                 "Timed eruption must affect real physical marbles")
