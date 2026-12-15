@@ -27,6 +27,7 @@ var near_positions: Array[Vector3] = []
 var glow_positions: Array[Vector3] = []
 var visual_quality := 1
 static var _skyline_meshes: Dictionary = {}
+static var _foreground_meshes: Dictionary = {}
 
 static func apply_atmosphere(env: Environment, sun: DirectionalLight3D, track: int) -> void:
     if not is_instance_valid(env):
@@ -177,14 +178,10 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
         far_transforms)
     depth_ridges.material_override = far_color
 
-    var prop_mesh := CylinderMesh.new()
-    prop_mesh.top_radius = [0.03,0.0,0.57][theme]
-    prop_mesh.bottom_radius = [1.15,0.87,0.92][theme]
-    prop_mesh.height = [3.8,5.2,5.1][theme]
-    prop_mesh.radial_segments = [7,5,9][theme]
+    var prop_mesh := foreground_mesh(theme)
     var prop_material := StandardMaterial3D.new()
-    prop_material.albedo_color = [
-        Color("#416f4c"),Color("#8ecddd"),Color("#6b4b42")][theme]
+    prop_material.albedo_color = Color.WHITE
+    prop_material.vertex_color_is_srgb = true
     prop_material.metallic = [0.0,0.17,0.69][theme]
     prop_material.roughness = [0.82,0.24,0.43][theme]
     # Individual variation in the existing instanced props avoids identical
@@ -198,6 +195,9 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
                 NEAR_SHOULDER+float((section+variation)%4)*0.84)
             var ground: float = stage.height_at(z)
             var y: float = ground+[1.65,2.15,1.98][theme]
+            # Reserve the complete footprint, including the authored
+            # branch/shard silhouettes, under every nonuniform scale.
+            x = bridge_safe_prop_x(stage.shortcut_route,x,z,side,1.40)
             var place := Vector3(x,y,z)
             near_positions.append(place)
             near_transforms.append(Transform3D(
@@ -332,6 +332,69 @@ static func skyline_mesh(theme: int) -> ArrayMesh:
                 Color("#1b2025")]),8)
     var mesh := surface.commit()
     _skyline_meshes[theme] = mesh
+    return mesh
+
+# Replace the original 36 mid-distance cones with authored silhouettes.
+# Each profile is contained within the old cylindrical envelope and
+# shares one opaque, vertex-painted surface across its entire biome.
+static func foreground_mesh(theme: int) -> ArrayMesh:
+    theme = clampi(theme,0,2)
+    if _foreground_meshes.has(theme):
+        return _foreground_meshes[theme]
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    match theme:
+        0:
+            # Exposed roots, bark trunk and overlapping evergreen boughs.
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-1.9),Vector2(0.40,-1.9),Vector2(0.25,-1.58),
+                Vector2(0.18,0.95),Vector2(0,0.95)]),
+                PackedColorArray([Color("#64432b"),Color("#906b44"),
+                    Color("#775335"),Color("#53382a")]),8)
+            for tier in range(3):
+                var bottom := -1.02+float(tier)*0.84
+                var width := [1.12,0.85,0.59][tier]
+                _skyline_profile(surface,PackedVector2Array([
+                    Vector2(0,bottom),Vector2(width,bottom),
+                    Vector2(width*0.77,bottom+0.25),Vector2(0,bottom+1.24)]),
+                    PackedColorArray([Color("#254534"),Color("#3e6c46"),
+                        Color("#7d9d59")]),8,Vector3.ZERO,Vector2.ZERO,float(tier)*0.39)
+        1:
+            # Mineral pedestal, tall faceted ice shaft, asymmetric satellites.
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-2.6),Vector2(0.85,-2.6),Vector2(0.72,-2.24),
+                Vector2(0,-2.24)]),PackedColorArray([
+                    Color("#254c6a"),Color("#537d9d"),Color("#92c9e2")]),6)
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-2.24),Vector2(0.47,-2.24),Vector2(0.58,0.55),
+                Vector2(0.43,1.52),Vector2(0,2.6)]),PackedColorArray([
+                    Color("#497c9d"),Color("#78b4ce"),Color("#b1e6f4"),
+                    Color("#e0faff")]),6,Vector3.ZERO,Vector2(0.05,0.0),0.25)
+            for side in [-1.0,1.0]:
+                _skyline_profile(surface,PackedVector2Array([
+                    Vector2(0,-2.24),Vector2(0.22,-2.24),
+                    Vector2(0.25,-0.65),Vector2(0,0.35)]),
+                    PackedColorArray([Color("#457696"),Color("#70c1df"),
+                        Color("#c4eff8")]),5,Vector3(side*0.43,0,0.07),
+                    Vector2(side*0.04,0.0),side*0.4)
+        _:
+            # Foundry cooling stack with ribbed iron, copper bands and a
+            # visibly recessed exhaust mouth, rather than a solid cylinder.
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-2.55),Vector2(0.91,-2.55),Vector2(0.91,-2.25),
+                Vector2(0.72,-2.10),Vector2(0.62,-0.45),Vector2(0.78,-0.39),
+                Vector2(0.78,-0.18),Vector2(0.59,-0.12),Vector2(0.54,1.38),
+                Vector2(0.77,1.45),Vector2(0.77,1.68),Vector2(0.63,1.75),
+                Vector2(0.70,2.30),Vector2(0.70,2.55),Vector2(0.42,2.55),
+                Vector2(0.38,2.15),Vector2(0,2.15)]),PackedColorArray([
+                    Color("#202b33"),Color("#515d65"),Color("#8a7061"),
+                    Color("#414951"),Color("#ae6e45"),Color("#eeb16f"),
+                    Color("#805033"),Color("#505b64"),Color("#a86644"),
+                    Color("#f0ad6b"),Color("#784a35"),Color("#424b56"),
+                    Color("#859099"),Color("#575e66"),Color("#20252d"),
+                    Color("#171c22")]),10)
+    var mesh := surface.commit()
+    _foreground_meshes[theme] = mesh
     return mesh
 
 func _signature_landmarks(theme: int, stage: Node3D) -> void:
