@@ -22,8 +22,14 @@ func _run() -> void:
     # recommendation and a deliberate alternate perk selection.
     hud.selected_name = ""
     hud.show_menu()
-    assert(hud.menu_race_button.text.contains(game.TRACK_NAMES[game.selected_track].to_upper()))
-    assert(hud.menu_race_button.text.contains("LAYOUT %d/3" % (game.race_variation+1)))
+    assert(hud.menu_quick_race_info.text.contains(game.TRACK_NAMES[game.selected_track].to_upper()))
+    assert(hud.menu_quick_race_info.text.contains("LAYOUT %d/3" % (game.race_variation+1)))
+    assert(hud.menu_quick_race_info.text.contains("GRIP TAPE"))
+    hud.menu_quick_race.pressed.emit()
+    assert(game.race_state == "COUNTDOWN" and game.selected_perk == "Grip Tape" and not hud.perks_layer.visible)
+    assert(game.racers.size() == 30 and hud.woodworks_guide_active)
+    game.return_to_menu()
+    game.race_variation = 0
     var saved_hand: bool = hud.left_handed
     hud.left_handed = true
     hud._refresh_menu_controls_hint()
@@ -41,9 +47,10 @@ func _run() -> void:
     hud.show_perks()
     assert(hud.selected_name == "Lead Core" and hud.start_button.text.contains("LEAD CORE"))
     hud._choose_perk("Grip Tape")
+    hud.show_menu()
     assert(hud.woodworks_guide_label.mouse_filter == Control.MOUSE_FILTER_IGNORE)
     assert(hud.woodworks_guide_label.get_parent().mouse_filter == Control.MOUSE_FILTER_IGNORE)
-    game.start_race("Grip Tape")
+    hud.menu_quick_race.pressed.emit()
     assert(game.racers.size() == game.MARBLE_COUNT and hud.woodworks_guide_active)
     assert(not hud.woodworks_guide_label.is_visible_in_tree(), "Countdown stays clear")
     game.race_state = "RACING"

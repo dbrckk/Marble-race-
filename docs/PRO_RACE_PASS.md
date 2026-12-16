@@ -4,7 +4,7 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 ## Player flow
 
-- Woodworks teaches steering, boost and the first gap in context. Approaching that gap takes precedence over the boost prompt; urgent physical warnings still take priority. The result footer offers the next target for the same layout, while **Next layout** remains optional.
+- **First race** starts Woodworks from the main menu in one tap, using Grip Tape by default. **Setup** still opens the layout map and all six perks. The selected circuit, layout and perk remain visible before launch. Woodworks teaches steering, boost and the first gap in context, with an actionable hint on the first unsuccessful result. Approaching that gap takes precedence over the boost prompt; urgent physical warnings still take priority. The result footer offers the next target for the same layout, while **Next layout** remains optional.
 - Bots reject rail-clipped and occupied passes and wait when both corridors are closed. They resume on the next usable sampled lane; no teleport, rank injection or rubber-band boost is introduced.
 - **Share time** after a full solo finish opens a preview with **Copy invite** and, on Android, the system share sheet. Neither sends anything automatically. A friend opens **Duel code** from the main menu, pastes the full invite or the bare `MR1-` code, checks the layout, perk and target time, then races. It opens a temporary exhibition even on a locked circuit, without unlocking it or recording career, personal ghosts, sector PBs, stars or rewards. Returning restores the previous circuit. Individual physics and touch inputs need not replay identically across devices.
 - The existing Woodworks bridge batch uses ivory precision lines distinct from the copper rail, Glacier marks lead from ochre to pale gold toward dry grip, and Forge vents transition from cool steel to amber to active orange. No new mesh instances, lights, screen effects or collision shapes.
@@ -23,4 +23,4 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 No test on the owner's smartphone is required for preparing or building this candidate. The hardware, signer and first-observation gates remain open until documented with the exact revision.
 
-The emulator upgrade job also checks that a synthetic duel opens the Android chooser after a successful upgrade, dismisses it without selecting a recipient, and verifies that the four save digests are unchanged.
+The emulator upgrade job injects a tap at the visible launch button and checks that Woodworks opens directly with 30 racers and Grip Tape. It also checks that a synthetic duel opens the Android chooser after a successful upgrade, dismisses it without selecting a recipient, and verifies that the four save digests are unchanged.

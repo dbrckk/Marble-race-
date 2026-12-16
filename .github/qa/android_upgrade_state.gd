@@ -16,6 +16,9 @@ func _run() -> void:
     var game: Node3D = get_tree().current_scene
     var seed := OS.has_feature("android_upgrade_seed") or "--seed" in OS.get_cmdline_user_args()
     if seed:
+        if OS.has_feature("android") and not await _await_first_touch(game):
+            _finish("seed",false)
+            return
         if not _seed(game):
             _finish("seed",false)
             return
@@ -26,6 +29,30 @@ func _run() -> void:
         _finish("verify",verified)
         if verified and OS.has_feature("android"):
             _verify_duel_sharesheet(game)
+
+func _await_first_touch(game: Node3D) -> bool:
+    await get_tree().process_frame
+    await get_tree().process_frame
+    var launch: Button = game.ui.menu_quick_race
+    if not launch.is_visible_in_tree() or launch.size.y < 48.0:
+        push_error("FIRST_RACE_QA: the launch button is not visible or too small")
+        return false
+    var center := launch.get_screen_transform()* (launch.size*0.5)
+    var proof := FileAccess.open("user://android-first-race-tap.txt",FileAccess.WRITE)
+    if proof == null or not center.is_finite():
+        return false
+    proof.store_string("%d %d" % [roundi(center.x),roundi(center.y)])
+    proof.close()
+    var deadline := Time.get_ticks_msec()+75000
+    while game.race_state == "MENU" and Time.get_ticks_msec() < deadline:
+        await get_tree().process_frame
+    if game.race_state not in ["COUNTDOWN","RACING"] or (
+        game.built_variation != 0 or game.selected_perk != PERK or game.racers.size() != 30):
+        push_error("FIRST_RACE_QA: tap did not launch Woodworks with the default perk")
+        return false
+    game.return_to_menu()
+    print("ANDROID_FIRST_RACE_PASS: one launcher tap opened Woodworks with 30 racers")
+    return true
 
 func _seed(game: Node3D) -> bool:
     if game.career.finishes != 0 or FileAccess.file_exists(game.best_ghost.save_path):

@@ -183,6 +183,8 @@ var sensitivity_button: Button
 var hand_button: Button
 var track_buttons: Array[Button] = []
 var menu_race_button: Button
+var menu_quick_race: Button
+var menu_quick_race_info: Label
 var menu_controls_hint: Label
 var career_label: Label
 var mastery_label: Label
@@ -329,14 +331,20 @@ func _build_menu() -> void:
     var space = Control.new()
     space.custom_minimum_size = Vector2(0,6)
     col.add_child(space)
-    menu_race_button = _action("RACE  →",ORANGE,Color("#2a1b13"))
-    menu_race_button.name = "SelectedCircuitRace"
-    menu_race_button.custom_minimum_size.y = 64
-    menu_race_button.add_theme_font_size_override("font_size",22)
-    menu_race_button.pressed.connect(show_perks)
     var start_row := HBoxContainer.new()
     start_row.add_theme_constant_override("separation",8)
-    menu_race_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    menu_quick_race = _action("RACE NOW",ORANGE,Color("#2a1b13"))
+    menu_quick_race.name = "QuickRaceFromMenu"
+    menu_quick_race.custom_minimum_size.y = 64
+    menu_quick_race.add_theme_font_size_override("font_size",19)
+    menu_quick_race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    menu_quick_race.pressed.connect(_quick_solo_race)
+    start_row.add_child(menu_quick_race)
+    menu_race_button = _action("SETUP",Color("#414955"))
+    menu_race_button.name = "SelectedCircuitRace"
+    menu_race_button.custom_minimum_size.y = 64
+    menu_race_button.add_theme_font_size_override("font_size",17)
+    menu_race_button.pressed.connect(show_perks)
     start_row.add_child(menu_race_button)
     var duel := _action("DUEL CODE",Color("#375d63"))
     duel.name = "OpenFriendDuel"
@@ -344,6 +352,9 @@ func _build_menu() -> void:
     duel.pressed.connect(_open_duel_dialog.bind(false))
     start_row.add_child(duel)
     col.add_child(start_row)
+    menu_quick_race_info = _text("",16,DIM)
+    menu_quick_race_info.name = "QuickRaceCircuitAndPerk"
+    col.add_child(menu_quick_race_info)
     var wifi := _action("INTERNET MULTIPLAYER  →",Color("#375d63"))
     wifi.name = "WifiMultiplayer"
     wifi.custom_minimum_size.y = 47
@@ -721,10 +732,10 @@ func _refresh_career_menu() -> void:
         track_buttons[i].add_theme_stylebox_override("normal",
             _surface(Color("#655039") if i == game.selected_track else Color("#29323b"),
             ORANGE if i == game.selected_track else Color(1,1,1,0.09),8))
-    if is_instance_valid(menu_race_button):
-        menu_race_button.text = "%s  →\n%s  •  LAYOUT %d/3" % [
-            "FIRST RACE" if game.career.starts == 0 else "SOLO RACE",
-            game.TRACK_NAMES[game.selected_track].to_upper(),game.race_variation+1]
+    if is_instance_valid(menu_quick_race):
+        menu_quick_race.text = "FIRST RACE" if game.career.starts == 0 else "RACE NOW"
+        menu_quick_race_info.text = "%s  •  LAYOUT %d/3  •  %s" % [
+            game.track_title(),game.race_variation+1,_quick_perk().to_upper()]
     career_label.text = "RACES %d   WINS %d   FINISHES %d" % [
         game.career.starts,game.career.victories,game.career.finishes]
     career_label.text += "\nMASTERY  %d/9  ·  MARBLE STYLES  %d/5" % [
@@ -2098,6 +2109,16 @@ func show_menu() -> void:
     _hide_all()
     _refresh_career_menu()
     menu_layer.visible = true
+
+func _quick_perk() -> String:
+    return selected_name if not selected_name.is_empty() else "Grip Tape"
+
+func _quick_solo_race() -> void:
+    if game.race_state != "MENU" or game.net.is_active() or not menu_layer.visible or (
+        backup_layer.visible or skin_shop_layer.visible or duel_dialog.visible or
+        not game.career.is_unlocked(game.selected_track)):
+        return
+    game.start_race(_quick_perk())
 
 func show_perks() -> void:
     _hide_all()
@@ -3501,6 +3522,12 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             highlights.append(record_text)
         if not highlights.is_empty():
             summary.text = "\n".join(PackedStringArray(highlights))+"\n\n"+summary.text
+    if not online and not duel and not finished and game.selected_track == 0 and (
+        game.career.finishes == 0 and is_instance_valid(summary)):
+        var recovery := "Follow the mint chevrons. Save boost for an open lane."
+        if outcome == "OFF TRACK":
+            recovery = "Stay between the rails. Make small moves near an edge."
+        summary.text = "NEXT TRY\n"+recovery+"\n\n"+summary.text
     if online:
         # Solo challenge counters are not available on a display-only
         # multiplayer client: never show a false zero instead of the

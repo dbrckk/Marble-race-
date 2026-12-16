@@ -48,8 +48,15 @@ wait_for_game() {
   activity="$("$tools/aapt" dump badging "$apk" | sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p")"
   [[ -n "$activity" ]] || { echo "No launcher activity in $apk" >&2; return 1; }
   adb shell am start -n "$pkg/$activity"
-  local deadline=$((SECONDS + timeout_seconds))
+  local deadline=$((SECONDS + timeout_seconds)) tap_sent=0 coords
   while (( SECONDS < deadline )); do
+    if [[ "$phase" == seed && $tap_sent == 0 ]]; then
+      coords="$(adb shell "run-as $pkg cat files/android-first-race-tap.txt" 2>/dev/null | tr -d '\r' || true)"
+      if [[ "$coords" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
+        adb shell input tap "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+        tap_sent=1
+      fi
+    fi
     proof="$(adb shell "run-as $pkg cat files/android-upgrade-$phase.txt" 2>/dev/null | tr -d '\r' || true)"
     case "$proof" in
       pass) echo "Game confirmed the $phase phase"; return 0 ;;
@@ -72,6 +79,7 @@ adb logcat -G 4M || true
 adb logcat -c
 adb install --no-incremental "$base_apk"
 wait_for_game seed "$base_apk"
+adb logcat -d -s godot:V | grep -F "ANDROID_FIRST_RACE_PASS:"
 adb shell am force-stop "$pkg"
 before="$(save_digests)"
 if (( $(wc -l <<< "$before") != 4 )); then
