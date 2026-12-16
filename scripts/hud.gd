@@ -100,6 +100,8 @@ var lan_layer: Control
 var lan_address: LineEdit
 var lan_invite: LineEdit
 var lan_status: Label
+var online_recovery_banner: PanelContainer
+var online_recovery_text: Label
 var lan_start_button: Button
 var lan_leave_button: Button
 var pause_button_ref: Button
@@ -127,6 +129,7 @@ var result_highlight: Label
 var result_highlight_panel: PanelContainer
 var result_reveal: Tween
 var online_rematch_label: Label
+var online_rematch_hint: Label
 var result_focus: VBoxContainer
 var result_podium: HBoxContainer
 var result_podium_cards: Array[PanelContainer] = []
@@ -378,7 +381,7 @@ func attach_game(owner_game: Node3D) -> void:
     _build_online_leave_dialog()
     _build_backup_dialog()
     game.net.lobby_changed.connect(_lan_status_update)
-    game.net.session_closed.connect(_lan_status_update)
+    game.net.session_closed.connect(_online_session_closed)
     _load_controls_config()
 
 func _surface(bg: Color, border: Color = Color(1,1,1,0.09), radius: int = 12) -> StyleBoxFlat:
@@ -460,6 +463,27 @@ func _build_menu() -> void:
     dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
     menu_layer.add_child(dark)
+    online_recovery_banner = PanelContainer.new()
+    online_recovery_banner.name = "OnlineRecoveryNotice"
+    online_recovery_banner.anchor_left = 0.075
+    online_recovery_banner.anchor_right = 0.925
+    online_recovery_banner.anchor_top = 0.024
+    online_recovery_banner.anchor_bottom = 0.093
+    online_recovery_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var recovery_style := _surface(Color("#211b24",0.97),Color("#ffb480"),9)
+    recovery_style.border_width_left = 5
+    recovery_style.content_margin_top = 5
+    recovery_style.content_margin_bottom = 5
+    online_recovery_banner.add_theme_stylebox_override("panel",recovery_style)
+    online_recovery_text = _text("",18,Color("#fff3e7"))
+    online_recovery_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    online_recovery_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    online_recovery_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    online_recovery_text.autowrap_mode = TextServer.AUTOWRAP_OFF
+    online_recovery_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    online_recovery_banner.add_child(online_recovery_text)
+    online_recovery_banner.hide()
+    menu_layer.add_child(online_recovery_banner)
     var panel = _panel()
     panel.anchor_left = 0.032
     panel.anchor_top = 0.115
@@ -1249,14 +1273,16 @@ func _build_online_lobby() -> void:
     var col := _column(7)
     panel.add_child(col)
 
-    var title := _text("MARBLE RACE ONLINE",34,ORANGE)
+    var title := _text(_race_words("MARBLE RACE ONLINE","MARBLE RACE EN LIGNE"),34,ORANGE)
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(title)
-    var desc := _text("Worldwide matches · Dedicated authoritative server · 2–4 players",16,DIM)
+    var desc := _text(_race_words("Online races · 2–4 players · Rounds start automatically",
+        "Courses en ligne · 2 à 4 joueurs · Départ automatique"),16,DIM)
     desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(desc)
 
-    lan_status = _text("Choose matchmaking or join with an invitation code.",17,TEXT)
+    lan_status = _text(_race_words("Choose matchmaking or join with an invitation code.",
+        "Lance un match rapide ou rejoins un salon avec un code."),17,TEXT)
     lan_status.name = "OnlineConnectionStatus"
     lan_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     lan_status.custom_minimum_size.y = 64
@@ -1265,20 +1291,21 @@ func _build_online_lobby() -> void:
 
     lan_address = LineEdit.new()
     lan_address.name = "ServerUrl"
-    lan_address.placeholder_text = "Server URL: wss://your-game-server.example"
+    lan_address.placeholder_text = _race_words("Server URL: wss://your-game-server.example",
+        "Adresse du serveur : wss://exemple.fr")
     lan_address.text = game.net.online_url()
     lan_address.custom_minimum_size.y = 45
     lan_address.add_theme_font_override("font",FONT_REGULAR)
     lan_address.add_theme_font_size_override("font_size",18)
     col.add_child(lan_address)
 
-    var quick := _action("QUICK MATCH — FIND PLAYERS",ORANGE,Color("#281b12"))
+    var quick := _action(_race_words("QUICK MATCH — FIND PLAYERS","MATCH RAPIDE"),ORANGE,Color("#281b12"))
     quick.name = "OnlineQuickMatch"
     quick.custom_minimum_size.y = 49
     quick.pressed.connect(func(): _start_online_connection("public"))
     col.add_child(quick)
 
-    var private_create := _action("CREATE PRIVATE ROOM",Color("#41656b"))
+    var private_create := _action(_race_words("CREATE PRIVATE ROOM","CRÉER UN SALON PRIVÉ"),Color("#41656b"))
     private_create.name = "OnlineCreatePrivate"
     private_create.custom_minimum_size.y = 47
     private_create.pressed.connect(func(): _start_online_connection("private_create"))
@@ -1286,20 +1313,20 @@ func _build_online_lobby() -> void:
 
     lan_invite = LineEdit.new()
     lan_invite.name = "InviteCode"
-    lan_invite.placeholder_text = "6-character invitation code"
+    lan_invite.placeholder_text = _race_words("6-character invitation code","Code d’invitation à 6 caractères")
     lan_invite.max_length = 6
     lan_invite.custom_minimum_size.y = 44
     lan_invite.add_theme_font_override("font",FONT_REGULAR)
     lan_invite.add_theme_font_size_override("font_size",18)
     col.add_child(lan_invite)
 
-    var join_private := _action("JOIN PRIVATE ROOM",Color("#42636a"))
+    var join_private := _action(_race_words("JOIN PRIVATE ROOM","REJOINDRE LE SALON PRIVÉ"),Color("#42636a"))
     join_private.name = "OnlineJoinPrivate"
     join_private.custom_minimum_size.y = 47
     join_private.pressed.connect(func(): _start_online_connection("private_join"))
     col.add_child(join_private)
 
-    var disconnect := _action("DISCONNECT / BACK TO SOLO",Color("#343c46"))
+    var disconnect := _action(_race_words("DISCONNECT / BACK TO SOLO","RETOUR EN SOLO"),Color("#343c46"))
     disconnect.name = "DisconnectOnline"
     disconnect.custom_minimum_size.y = 47
     disconnect.pressed.connect(func():
@@ -1320,23 +1347,97 @@ func _start_online_connection(mode: String) -> void:
 
 func _lan_status_update(message: String) -> void:
     if is_instance_valid(lan_status):
-        lan_status.text = message if message != "" else "Disconnected. Choose a new match."
+        lan_status.text = _online_status_text(message)
     if results_layer.is_visible_in_tree():
         update_online_rematch()
 
+func _online_status_text(message: String) -> String:
+    if message.is_empty():
+        return _race_words("Disconnected. Choose a new match.",
+            "Déconnecté. Tu peux lancer un nouveau match.")
+    if message == "Connection timed out. Check the server address and Internet access.":
+        return _race_words(message,"Le serveur ne répond pas. Vérifie l’adresse et la connexion, puis réessaie.")
+    if message == "The server did not admit you to a room. Retry matchmaking.":
+        return _race_words(message,"Aucun salon n’a été attribué. Relance la recherche de joueurs.")
+    if message in ["Internet server disconnected","Connection to the race was lost. Try another match."]:
+        return _race_words("Connection lost. Choose Quick Match to try again.",
+            "Connexion perdue. Lance un match rapide pour réessayer.")
+    if message == "The room stopped responding. Return online to try again.":
+        return _race_words(message,"Le salon ne répond plus. Relance la recherche pour réessayer.")
+    if message == "The next race stopped responding. Return online to try again.":
+        return _race_words(message,"La prochaine course ne répond plus. Reviens en ligne pour réessayer.")
+    if message == "Disconnected on backgrounding":
+        return _race_words("Leaving the app closed the room. Open a new match to play online.",
+            "La mise en arrière-plan a fermé le salon. Relance une course en ligne.")
+    if not race_ui_fr:
+        return message.left(192)
+    match message:
+        "Enter a six-character invite code":
+            return "Saisis un code d’invitation à six caractères."
+        "No private room with this code", "Private code incorrect or room unavailable":
+            return "Salon privé introuvable. Vérifie le code ou demande-en un nouveau."
+        "Room full or race already running", "Lobby full":
+            return "Salon complet ou course déjà en cours. Essaie un autre salon."
+        "A public race is waiting; try Quick Match":
+            return "Une course publique attend des joueurs. Essaie Match rapide."
+        "Use a secure wss:// public server URL", "Invalid server address", "Enter the full server hostname":
+            return "Saisis l’adresse complète du serveur sécurisé (wss://…)."
+        "Return to main menu and disconnect first":
+            return "Déconnecte-toi et reviens au menu avant de relancer une recherche."
+        "SERVER CONNECTED. REQUESTING ROOM...":
+            return "Serveur connecté. Attribution du salon…"
+        "Public Quick Match or private invite code. Internet required.":
+            return "Match rapide ou salon privé. Une connexion Internet est nécessaire."
+        "ONLINE MATCH STARTED":
+            return "Course en ligne lancée."
+    if message.begins_with("CONNECTING TO SERVER"):
+        return "Connexion en cours. Le serveur peut avoir besoin de temps pour démarrer."
+    if message.contains("ONLINE PLAYERS"):
+        var prefix: String = "CODE "+game.net.room_code+"  •  " if not game.net.room_code.is_empty() else ""
+        return "%s%d / 4 JOUEURS  •  %s" % [prefix,game.net.room_player_count,
+            "DÉPART BIENTÔT" if game.net.room_player_count >= 2 else "EN ATTENTE D’UN AUTRE JOUEUR"]
+    if message.begins_with("PRIVATE ROOM:") and not game.net.room_code.is_empty():
+        return "SALON PRIVÉ  •  CODE "+game.net.room_code
+    if message == "PUBLIC MATCH FOUND":
+        return "SALON PUBLIC TROUVÉ"
+    if message.begins_with("WebSocket connection error"):
+        return "Connexion au serveur impossible. Vérifie l’adresse et réessaie."
+    return message.left(192)
+
+func _online_session_closed(message: String) -> void:
+    _lan_status_update(message)
+    # The network layer has already returned an interrupted race to the
+    # actual main menu. Do not lose the reason in the hidden online lobby.
+    if message.is_empty() or not menu_layer.is_visible_in_tree() or game.race_state != "MENU":
+        return
+    online_recovery_text.text = _race_words(
+        "BACK TO SOLO  •  Connection ended. Open Multiplayer to join another race.",
+        "RETOUR EN SOLO  •  Connexion terminée. Ouvre Multijoueur pour rejouer.")
+    if message == "Disconnected on backgrounding":
+        online_recovery_text.text = _race_words(
+            "BACK TO SOLO  •  Leaving the app closed the room.",
+            "RETOUR EN SOLO  •  La mise en arrière-plan a fermé le salon.")
+    elif message == "The next race stopped responding. Return online to try again.":
+        online_recovery_text.text = _race_words(
+            "BACK TO SOLO  •  Next race unavailable. Open Multiplayer to try again.",
+            "RETOUR EN SOLO  •  Prochaine course indisponible. Réessaie en multijoueur.")
+    online_recovery_banner.show()
+
 func update_online_rematch() -> void:
     if game.net.role != "client":
+        online_rematch_hint.hide()
         online_rematch_label.hide()
         return
     var seconds := ceili(game.net.results_seconds)
     if game.net.room_player_count < 2:
-        online_rematch_label.text = "WAITING FOR ANOTHER PLAYER"
+        online_rematch_label.text = _race_words("WAITING FOR ANOTHER PLAYER","EN ATTENTE D’UN AUTRE JOUEUR")
         if not game.net.room_code.is_empty():
             online_rematch_label.text += "  •  CODE "+game.net.room_code
     elif seconds > 0:
-        online_rematch_label.text = "NEXT RACE IN %ds" % seconds
+        online_rematch_label.text = _race_words("NEXT RACE IN %ds","PROCHAINE COURSE DANS %d s") % seconds
     else:
-        online_rematch_label.text = "STARTING NEXT RACE…"
+        online_rematch_label.text = _race_words("STARTING NEXT RACE…","LANCEMENT DE LA PROCHAINE COURSE…")
+    online_rematch_hint.show()
     online_rematch_label.show()
 
 func show_online_lobby() -> void:
@@ -2464,16 +2565,17 @@ func _build_online_leave_dialog() -> void:
     online_leave_layer.add_child(panel)
     var column := _column(12)
     panel.add_child(column)
-    var title := _text("LEAVE ONLINE RACE?", 34, ORANGE)
+    var title := _text(_race_words("LEAVE ONLINE RACE?","QUITTER LA COURSE ?"),34,ORANGE)
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     column.add_child(title)
-    var description := _text("The race keeps running while this menu is open.", 21, DIM)
+    var description := _text(_race_words("The race keeps running. Leave Race returns you to solo.",
+        "La course continue. Quitte-la pour revenir en solo."),21,DIM)
     description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     column.add_child(description)
-    online_stay_button = _action("KEEP RACING", ORANGE, Color("#251b0d"))
+    online_stay_button = _action(_race_words("KEEP RACING","CONTINUER LA COURSE"), ORANGE, Color("#251b0d"))
     online_stay_button.pressed.connect(_close_online_leave)
     column.add_child(online_stay_button)
-    var leave := _action("LEAVE RACE")
+    var leave := _action(_race_words("LEAVE RACE","QUITTER LA COURSE"))
     leave.name = "ConfirmLeaveRace"
     leave.pressed.connect(_leave_multiplayer)
     column.add_child(leave)
@@ -2629,6 +2731,16 @@ func _build_results() -> void:
     online_rematch_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     online_rematch_label.hide()
     col.add_child(online_rematch_label)
+    online_rematch_hint = _text(_race_words(
+        "Stay here to race again, or leave to return to solo.",
+        "Reste ici pour rejouer, ou quitte le salon pour revenir en solo."),16,DIM)
+    online_rematch_hint.name = "OnlineRematchHint"
+    online_rematch_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    online_rematch_hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+    online_rematch_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    online_rematch_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    online_rematch_hint.hide()
+    col.add_child(online_rematch_hint)
     performance_actions = HBoxContainer.new()
     performance_actions.hide()
     col.add_child(performance_actions)
@@ -3003,6 +3115,7 @@ func _continue_championship() -> void:
     show_perks()
 
 func _hide_all() -> void:
+    online_recovery_banner.hide()
     rival_marker.hide()
     _hide_opening_grid()
     practice_entry_pending = false
@@ -3458,6 +3571,10 @@ func update_hud() -> void:
         network_quality_label.get_parent().visible = true
         var quality: String = game.net.quality_text()
         network_quality_label.text = "NET  " + quality
+        if race_ui_fr:
+            network_quality_label.text = network_quality_label.text.replace("NETWORK STALLED","SERVEUR MUET").replace(
+                "CHECKING PING","LATENCE…").replace("CONNECTING","CONNEXION…").replace(
+                "SLOW","LENT").replace("FAIR","MOYEN").replace("GOOD","BON")
         network_quality_label.add_theme_color_override("font_color",
             Color("#ffac9b") if quality.contains("SLOW") or quality.contains("STALLED") else (
                 Color("#ffe1a3") if quality.contains("FAIR") else Color("#b7f5d9")))

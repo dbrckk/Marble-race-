@@ -19,6 +19,7 @@ const RESULTS_DURATION := 15.0
 const CONNECT_TIMEOUT := 90.0
 const JOIN_TIMEOUT := 18.0
 const SNAPSHOT_TIMEOUT := 12.0
+const IDLE_ROOM_TIMEOUT := 20.0
 const PING_INTERVAL := 2.5
 const MIN_PING_INTERVAL_MS := 800
 const COMMAND_TIMEOUT_MS := 650 # Dead-man switch: stop stale steering/boost after packet loss.
@@ -59,6 +60,9 @@ var snapshot_interval := 0.0
 var ping_ms := -1.0
 var snapshot_age_seconds := 0.0
 var _join_elapsed := 0.0
+var _idle_server_age := 0.0
+var _solo_track := -1
+var _solo_layout := 0
 var _ping_elapsed := 0.0
 var _ping_sequence := 0
 var _pending_ping := -1
@@ -150,6 +154,9 @@ func connect_server(raw_url: String, mode: String = "public", invite_code: Strin
     desired_mode = normalized_mode
     desired_code = room
     _endpoint = address
+    _solo_track = game.selected_track
+    _solo_layout = game.race_variation
+    _idle_server_age = 0.0
     _connect_elapsed = 0.0
     _join_elapsed = 0.0
     _ping_elapsed = 0.0
@@ -297,6 +304,7 @@ func _accepted(slot: int, visibility: String, code: String, track: int) -> void:
     local_slot = clampi(slot,SLOT_FIRST-MAX_PLAYERS+1,SLOT_FIRST)
     _join_elapsed = 0.0
     _ping_elapsed = PING_INTERVAL # probe immediately after room acceptance
+    _idle_server_age = 0.0
     room_mode = visibility
     room_code = code
     game.selected_track = clampi(track,0,2)
@@ -332,6 +340,7 @@ func _broadcast_lobby_status() -> void:
 @rpc("authority","call_remote","reliable")
 func _lobby_state(message: String, count: int) -> void:
     if role == "client":
+        _idle_server_age = 0.0
         room_player_count = clampi(count,0,MAX_PLAYERS)
         lobby_changed.emit(message)
 
@@ -359,6 +368,7 @@ func _latency_reply(sequence: int) -> void:
         return
     ping_ms = float(measured) if ping_ms < 0.0 else lerpf(ping_ms,float(measured),0.35)
     _pending_ping = -1
+    _idle_server_age = 0.0
 
 func quality_text() -> String:
     if role != "client" or not connected:
@@ -406,6 +416,16 @@ func _process(delta: float) -> void:
             if _join_elapsed >= JOIN_TIMEOUT:
                 leave_room("The server did not admit you to a room. Retry matchmaking.")
         else:
+            # Keep the existing stricter snapshot deadline for a live race.
+            # Outside a race, validated room messages and latency replies
+            # prove the server is still responding over the same socket.
+            if not match_running:
+                _idle_server_age += delta
+                if _idle_server_age >= IDLE_ROOM_TIMEOUT:
+                    leave_room("The next race stopped responding. Return online to try again." if (
+                        game.race_state == "RESULTS") else (
+                        "The room stopped responding. Return online to try again."))
+                    return
             _ping_elapsed += delta
             if _ping_elapsed >= PING_INTERVAL:
                 _ping_elapsed = 0.0
@@ -463,6 +483,7 @@ func _begin_round(track: int, variant: int, slots: PackedInt32Array) -> void:
         return
     match_running = true
     results_seconds = 0.0
+    _idle_server_age = 0.0
     room_player_count = slots.size()
     game.selected_track = clampi(track,0,2)
     game.race_variation = clampi(variant,0,2)
@@ -696,6 +717,7 @@ func _show_results(finish_times: PackedFloat32Array, elapsed: float) -> void:
     game.race_time = elapsed
     match_running = false
     results_seconds = RESULTS_DURATION
+    _idle_server_age = 0.0
     game._end_race()
 
 func _reset_room() -> void:
@@ -718,12 +740,14 @@ func leave_room(message: String = "") -> void:
         return
     _closing = true
     var was_server := role == "server"
+    var was_client := role == "client"
     match_running = false
     connected = false
     results_seconds = 0.0
     room_player_count = 0
     _connect_elapsed = 0.0
     _join_elapsed = 0.0
+    _idle_server_age = 0.0
     _ping_elapsed = 0.0
     _pending_ping = -1
     _sent_ping_ms = 0
@@ -740,6 +764,11 @@ func leave_room(message: String = "") -> void:
     room_code = ""
     room_mode = ""
     _closing = false
-    if is_instance_valid(game) and game.race_state != "MENU":
-        game.return_to_menu()
+    if is_instance_valid(game):
+        if was_client:
+            game.restore_solo_after_network(_solo_track,_solo_layout)
+        elif game.race_state != "MENU":
+            game.return_to_menu()
+    _solo_track = -1
+    _solo_layout = 0
     session_closed.emit(message)

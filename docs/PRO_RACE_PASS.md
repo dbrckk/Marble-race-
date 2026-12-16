@@ -131,6 +131,25 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
   then return B’s card to A. Inspect the two careers and solo ghosts
   before and after. Keep this gate open until actual Android evidence.
 
+## Internet room recovery
+
+- Joining an online room remembers the current solo circuit and layout.
+  Leaving, losing the server, or having admission fail releases steering
+  and turbo and restores that solo selection. Online course rotation can
+  no longer leave the menu on a circuit the local career has not unlocked.
+- A live race still uses its separate snapshot deadline. An admitted
+  client in the room or recap now leaves if the server does not respond
+  for 20 seconds; normal room messages and latency replies refresh that
+  timer. It does not silently rejoin or award an interrupted race.
+- The French and English main menu now shows a recovery notice after
+  an involuntary exit, with an explicit way back online. A deliberate
+  exit needs no warning. Results distinguish waiting for another player
+  from an automatic next race; the server controls the actual timing.
+- Release verification is against the deployable multiplayer endpoint
+  and supported physical phones. A local authoritative WebSocket setup
+  isolates the lifecycle and save checks; it is not proof of Internet
+  deployment, carrier behavior, or Android background/resume timing.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

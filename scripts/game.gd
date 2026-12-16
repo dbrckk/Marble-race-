@@ -2650,6 +2650,21 @@ func retry_current_layout(sector_to_practice := -1) -> void:
             obstacle.rotation = Vector3.ZERO
     start_race(selected_perk,sector_to_practice,previous_time,passages,target_passage)
 
+func restore_solo_after_network(track: int, layout: int) -> void:
+    steer = 0.0
+    change_steer(0.0)
+    change_boost(false)
+    if race_state != "MENU":
+        return_to_menu()
+    # Online runs can visit circuits the solo career hasn't unlocked.
+    # Restore the player's pre-room choice, not the last server circuit.
+    if track >= 0:
+        if not set_track(track):
+            set_track(0)
+            layout = 0
+        race_variation = clampi(layout,0,2)
+        ui.show_menu()
+
 func return_to_menu() -> void:
     _reset_finish_stage()
     practice_sector = -1
