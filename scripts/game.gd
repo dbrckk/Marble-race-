@@ -2185,6 +2185,15 @@ func _camera_bump(body: Node) -> void:
         impact_sparks.initial_velocity_min = lerpf(0.8,2.1,intensity)
         impact_sparks.initial_velocity_max = lerpf(2.0,5.2,intensity)
         impact_sparks.lifetime = lerpf(0.14,0.29,intensity)
+        # Hard metal strikes produce sharp, brief streaks; glass taps remain
+        # lighter and wider. Reuse the same nine pooled particles.
+        if contact_kind == "mechanism":
+            impact_sparks.lifetime *= 0.82
+            impact_sparks.initial_velocity_max *= 1.18
+        elif contact_kind == "glass":
+            impact_sparks.lifetime *= 0.92
+        elif contact_kind == "surface":
+            impact_sparks.initial_velocity_max *= 0.72
         impact_sparks.restart()
     camera_impact_axis = Vector3.ZERO
     if body is Node3D and body.is_inside_tree() and player.is_inside_tree():
@@ -2429,6 +2438,12 @@ func _process(delta: float) -> void:
                 trail.global_transform = Transform3D(Basis.IDENTITY,
                     player.global_position+wake*0.12)
                 trail.direction = wake
+            # Keep the existing pooled dust lightweight, but lengthen its
+            # motion signature during genuine fast runs and boost. Only
+            # the local player owns this emitter; no extra particle system.
+            var velocity_weight := smoothstep(7.0,24.0,maxf(0.0,speed))
+            trail.lifetime = lerpf(0.34,0.55,velocity_weight)
+            trail.spread = lerpf(23.0,11.0,velocity_weight) if boosting else lerpf(27.0,17.0,velocity_weight)
             trail.initial_velocity_max = 2.6 if boosting else lerpf(
                 0.45,0.95,smoothstep(4.5,24.0,maxf(0.0,speed)))
             trail.color = PremiumSkinVisuals.trail_tint(self,boosting)
