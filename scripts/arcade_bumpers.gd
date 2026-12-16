@@ -3,6 +3,14 @@ extends Node3D
 ## They use static physics colliders and shared GPU-instanced art. A marble
 ## bounces through ordinary Godot contacts; no hidden impulse, scripted boost,
 ## teleport or client-authoritative effect can distort the championship.
+const SHELL_SHADER = preload("res://shaders/spring_shell.gdshader")
+const SHELLS := [
+    "res://assets/models/bumper_shell_woodworks.glb",
+    "res://assets/models/bumper_shell_glacier.glb",
+    "res://assets/models/bumper_shell_forge.glb"
+]
+static var _shells: Dictionary = {}
+static var _shell_materials: Dictionary = {}
 const TRACK_PATH = preload("res://scripts/track_path.gd")
 const STATION_Z := [-10.0,-130.0,-178.0]
 const SIDES := [-1,1]
@@ -17,6 +25,9 @@ var layout := 0
 var solo := false
 var bodies: Array[StaticBody3D] = []
 var cylinders: MultiMeshInstance3D
+var _column_mesh: Mesh
+var _column_material: Material
+var _authored_active := false
 var waistbands: MultiMeshInstance3D
 var approach_markers: MultiMeshInstance3D
 var glow_rings: MultiMeshInstance3D
@@ -118,6 +129,8 @@ func setup(track: int, next_layout: int, is_solo: bool) -> void:
     metal.emission = COLORS[biome]
     metal.emission_energy_multiplier = 0.27
     metal.vertex_color_use_as_albedo = true
+    _column_mesh = barrel
+    _column_material = metal
     cylinders = _batch("BouncyLacquerColumns",barrel,metal,posts)
     for index in range(spring_tints.size()):
         cylinders.multimesh.set_instance_color(index,spring_tints[index])
@@ -202,6 +215,7 @@ func _batch(label_text: String, mesh: Mesh, paint: Material,
     instances.use_colors = label_text == "SpringContactHalos" or (
         label_text == "SpringApproachChevrons") or (
         label_text == "BouncyLacquerColumns")
+    instances.use_custom_data = label_text == "BouncyLacquerColumns"
     instances.mesh = mesh
     instances.instance_count = transforms.size()
     for i in range(transforms.size()):
@@ -230,6 +244,9 @@ func _write_ring_pair(index: int) -> void:
     # while the halo settles smoothly instead of shrinking linearly.
     var strength: float = clampf(pulse_strength[index],0.0,1.0)
     var visual_strength: float = strength*strength*(3.0-2.0*strength)
+    if _authored_active:
+        cylinders.multimesh.set_instance_custom_data(index,
+            Color(visual_strength,float(marker_tiers[index])*0.5,0.0,1.0))
     var multiplier: float = 1.0+visual_strength*(0.62 if quality_level == 2 else 0.48)
     for edge in range(2):
         var slot: int = index*2+edge
@@ -314,9 +331,49 @@ func advance_visuals(delta: float) -> void:
             approach_markers.multimesh.set_instance_color(index,
                 _marker_tint(index,marker_brightness))
 
+static func _load_shell(biome: int) -> ArrayMesh:
+    if _shells.has(biome):
+        return _shells[biome]
+    var scene := load(SHELLS[biome]) as PackedScene
+    if scene == null:
+        return null
+    var shell := scene.instantiate()
+    var model := shell as MeshInstance3D
+    if model == null:
+        var children := shell.find_children("*","MeshInstance3D",true,false)
+        if children.size() == 1:
+            model = children.front() as MeshInstance3D
+    var art: ArrayMesh
+    if model != null and model.mesh is ArrayMesh and model.mesh.get_surface_count() == 1:
+        art = model.mesh
+    shell.free()
+    _shells[biome] = art
+    return art
+
+func _set_shell_quality() -> void:
+    if not is_instance_valid(cylinders):
+        return
+    var art := _load_shell(biome) if quality_level > 0 else null
+    _authored_active = art != null
+    var target: Mesh = art if _authored_active else _column_mesh
+    if cylinders.multimesh.mesh == target:
+        return
+    cylinders.multimesh.mesh = target
+    if not _authored_active:
+        cylinders.material_override = _column_material
+        return
+    if not _shell_materials.has(biome):
+        var paint := ShaderMaterial.new()
+        paint.shader = SHELL_SHADER
+        paint.set_shader_parameter("theme",biome)
+        paint.set_shader_parameter("resonance",COLORS[biome])
+        _shell_materials[biome] = paint
+    cylinders.material_override = _shell_materials[biome]
+
 func set_quality(quality: int) -> void:
     # All six real collision posts persist on every mobile tier.
     quality_level = clampi(quality,0,2)
+    _set_shell_quality()
     # Economy mode keeps the physical silhouette, dropping decorative
     # trim and animated glow to reduce geometry and fragment workload.
     if is_instance_valid(waistbands):

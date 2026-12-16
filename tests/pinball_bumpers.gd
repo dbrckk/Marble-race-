@@ -37,6 +37,20 @@ func _run() -> void:
                 assert(art.cast_shadow ==
                     GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
                     "Extra bumper art must not create shadow passes")
+            game.set_graphics_quality(2)
+            var authored: Mesh = kickers.cylinders.multimesh.mesh
+            assert(authored is ArrayMesh and authored.get_surface_count() == 1 and
+                authored.get_faces().size() <= 500*3 and
+                kickers.cylinders.material_override is ShaderMaterial and
+                kickers.cylinders.multimesh.use_custom_data,
+                "Premium shells reuse the opaque spring batch and its instance payload")
+            var envelope := authored.get_aabb()
+            assert(is_equal_approx(envelope.position.y,-KICKERS.HEIGHT*0.5) and
+                is_equal_approx(envelope.end.y,KICKERS.HEIGHT*0.5))
+            for vertex: Vector3 in authored.get_faces():
+                assert(Vector2(vertex.x,vertex.z).length() <= KICKERS.RADIUS+0.0001)
+            game.set_graphics_quality(1)
+            assert(kickers.cylinders.multimesh.mesh == authored)
             assert(kickers.cylinders.cast_shadow ==
                 GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
                 "Never create individual shadow passes for spring posts")
@@ -124,6 +138,9 @@ func _run() -> void:
                 kickers.pulse_strength[0] > 0.0,
                 "Impact light must decay smoothly without changing the collider")
             game.set_graphics_quality(0)
+            assert(kickers.cylinders.multimesh.mesh is CylinderMesh and
+                kickers.cylinders.material_override is StandardMaterial3D,
+                "Economy must restore the unchanged cylinder and finish")
             assert(not kickers.glow_rings.visible and
                 not kickers.waistbands.visible and
                 kickers.approach_markers.visible and kickers.bodies.size() == 6,
@@ -136,8 +153,8 @@ func _run() -> void:
             assert(kickers.glow_rings.visible and
                 kickers.waistbands.visible and
                 kickers.approach_markers.visible)
-            assert(kickers.pulse_events == 1,
-                "Quality switching cannot synthesize extra contact events")
+            assert(kickers.pulse_events == 1 and kickers.cylinders.multimesh.mesh == authored,
+                "Quality switching restores the authored mesh without extra contact events")
             assert(kickers.notify_contact(kickers.bodies[1],0.7),
                 "Distinct genuine post contact must activate its own light")
             assert(kickers.pulse_events == 2)
@@ -160,5 +177,5 @@ func _run() -> void:
         await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path(
         "user://qa_spring_post_career.cfg"))
-    print("PINBALL_BUMPERS_PASS: 9 layouts, 54 physical posts checks, 4 GPU batches, authenticated contacts, pulse cooldowns, mobile tiers")
+    print("PINBALL_BUMPERS_PASS: 9 layouts, 54 physical posts checks, 4 GPU batches, authenticated contacts, pulse cooldowns, authored shells, mobile tiers")
     quit(0)

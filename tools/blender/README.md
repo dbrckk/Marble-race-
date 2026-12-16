@@ -279,3 +279,15 @@ the Economy render, authored route arrows and physical friction.
 ```sh
 blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_bridge_guard.py -- assets/models
 ```
+
+## Spring bumper casings
+
+The six physical pinball bumpers receive original Blender clockwork, frost and
+foundry casings. Each is one opaque mesh (406–474 triangles) within the existing
+0.67 m radius and 1.34 m height. The existing instanced collars and real contact
+event drive the material pulse; no particles, light or collision nodes are
+added. Economy retains the original cylindrical shell and static warnings.
+
+```sh
+blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_bumper_shell.py -- assets/models
+```
