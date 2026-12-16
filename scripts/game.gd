@@ -3134,24 +3134,34 @@ func _update_roof_visibility() -> void:
 
 
 func _position_intro_camera(force: bool, delta := 0.0) -> void:
-    # Stage the starting grid to the right of the launch card. Camera only:
-    # the 30 frozen preview marbles, active layout and play timing are unchanged.
-    var biome := selected_track
-    var eye: Vector3 = [
-        Vector3(-4.2,6.35,22.0),Vector3(-3.9,6.75,22.4),Vector3(-4.45,6.15,22.2)
-    ][biome]
-    var focus: Vector3 = [
-        Vector3(-5.65,1.85,-7.0),Vector3(-5.25,2.00,-8.1),Vector3(-5.75,1.80,-6.8)
-    ][biome]
+    # Keep the launch card over the quieter left side. Woodworks looks
+    # diagonally past its clockwork tower; Switchback looks down onto the
+    # frozen road; Gauntlet sits beside the starting grid from a low angle.
+    var eye: Vector3
+    var focus: Vector3
+    var lens: float
+    match selected_track:
+        1:
+            eye = Vector3(-8.2,11.9,22.0)
+            focus = Vector3(-3.5,0.1,-13.0)
+            lens = 54.0
+        2:
+            eye = Vector3(-9.0,4.0,18.0)
+            focus = Vector3(-3.0,1.6,-7.0)
+            lens = 57.0
+        _:
+            eye = Vector3(-10.2,8.0,18.0)
+            focus = Vector3(-4.15,0.5,-8.0)
+            lens = 57.0
     if graphics_quality > 0:
         menu_intro_clock = fposmod(menu_intro_clock+clampf(delta,0.0,0.1),16.0)
         var phase := TAU*menu_intro_clock/16.0
-        eye += Vector3(sin(phase)*0.54,cos(phase)*0.21,sin(phase)*0.33)
-        focus.x += sin(phase)*0.15
+        var slide := sin(phase)
+        eye += Vector3(slide*0.52,(cos(phase)-1.0)*0.13,slide*0.33)
+        focus.x += slide*0.18
     var blend := 1.0 if force else RaceFeedback.smooth_factor(delta,5.2)
     camera.global_position = camera.global_position.lerp(eye,blend)
     camera.look_at(focus,Vector3.UP)
-    var lens: float = [56.0,55.0,56.5][biome]
     camera.fov = lerpf(camera.fov,lens,blend)
     camera.set_meta("smoothed_fov",camera.fov)
 

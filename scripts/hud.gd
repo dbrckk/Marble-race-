@@ -195,6 +195,14 @@ var touch_controls: Control
 var sensitivity_button: Button
 var hand_button: Button
 var track_buttons: Array[Button] = []
+var track_images: Array[TextureRect] = []
+var track_card_labels: Array[Label] = []
+var track_card_states: Array[Label] = []
+const TRACK_CARD_IMAGES := [
+    "res://assets/textures/circuit_woodworks.webp",
+    "res://assets/textures/circuit_switchback.webp",
+    "res://assets/textures/circuit_gauntlet.webp"]
+const TRACK_CARD_COLORS := [Color("#efbd76"),Color("#98dceb"),Color("#f08e6d")]
 var menu_race_button: Button
 var menu_quick_race: Button
 var menu_quick_race_info: Label
@@ -771,25 +779,84 @@ func _confirm_restore_backup() -> void:
             result["starts"],result["finishes"],result["mastery"]]
     _refresh_career_menu()
 
+func _track_card_line(value: String, font_size: int, color: Color = TEXT) -> Label:
+    var line := _text(value,font_size,color)
+    line.autowrap_mode = TextServer.AUTOWRAP_OFF
+    line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    return line
+
 func _build_track_picker() -> void:
     var panel := _panel()
     panel.name = "CircuitPicker"
-    panel.anchor_left = 0.611
+    panel.anchor_left = 0.565
     panel.anchor_right = 0.972
-    panel.anchor_top = 0.13
-    panel.anchor_bottom = 0.535
+    panel.anchor_top = 0.115
+    panel.anchor_bottom = 0.685
     menu_layer.add_child(panel)
-    var col := _column(5)
+    var col := _column(6)
     panel.add_child(col)
-    col.add_child(_text("CHOOSE YOUR CIRCUIT",23,ORANGE))
+    col.add_child(_track_card_line("CHOOSE YOUR CIRCUIT",23,ORANGE))
     for i in range(game.TRACK_NAMES.size()):
-        var button := _action("",Color("#343c44"))
-        button.add_theme_font_size_override("font_size",18)
-        button.custom_minimum_size.y = 49
+        var tint: Color = TRACK_CARD_COLORS[i]
+        var button := _action("",Color("#203142"))
+        button.name = "CircuitCard%d" % (i+1)
+        button.clip_contents = true
+        button.custom_minimum_size.y = 76
         button.pressed.connect(_select_track.bind(i))
         col.add_child(button)
         track_buttons.append(button)
-    career_label = _text("",14,DIM)
+        var backdrop := ColorRect.new()
+        backdrop.color = tint.darkened(0.7)
+        backdrop.anchor_right = 0.38
+        backdrop.anchor_bottom = 1.0
+        backdrop.offset_left = 3
+        backdrop.offset_top = 3
+        backdrop.offset_bottom = -3
+        backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        button.add_child(backdrop)
+        var photo := TextureRect.new()
+        photo.name = "CircuitPhoto"
+        photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+        photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        if ResourceLoader.exists(TRACK_CARD_IMAGES[i],"Texture2D"):
+            photo.texture = load(TRACK_CARD_IMAGES[i]) as Texture2D
+        backdrop.add_child(photo)
+        track_images.append(photo)
+        var number_plate := PanelContainer.new()
+        number_plate.add_theme_stylebox_override("panel",_surface(Color("#111a27",0.9),Color(tint,0.70),5))
+        number_plate.position = Vector2(6,5)
+        number_plate.custom_minimum_size = Vector2(31,22)
+        number_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        backdrop.add_child(number_plate)
+        var number_style := number_plate.get_theme_stylebox("panel") as StyleBoxFlat
+        number_style.content_margin_left = 6
+        number_style.content_margin_right = 6
+        number_style.content_margin_top = 1
+        number_style.content_margin_bottom = 1
+        var number := _track_card_line("%02d" % (i+1),16,tint)
+        number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        number_plate.add_child(number)
+        var copy := _column(0)
+        copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        copy.anchor_left = 0.38
+        copy.anchor_right = 1.0
+        copy.anchor_bottom = 1.0
+        copy.offset_left = 10
+        copy.offset_right = -8
+        copy.alignment = BoxContainer.ALIGNMENT_CENTER
+        button.add_child(copy)
+        var state := _track_card_line("",16,tint)
+        copy.add_child(state)
+        track_card_states.append(state)
+        copy.add_child(_track_card_line(str(game.TRACK_NAMES[i]),24))
+        var stats := _track_card_line("",16,Color("#bfced9"))
+        copy.add_child(stats)
+        track_card_labels.append(stats)
+    career_label = _track_card_line("",14,DIM)
     col.add_child(career_label)
     _refresh_career_menu()
 
@@ -804,22 +871,34 @@ func _refresh_career_menu() -> void:
         var available: bool = game.career.is_unlocked(i)
         var best: int = game.career.track_best[i]
         var stars: int = game.career.stars[i]
-        var info: String = ("%02d  %s  |  " % [i+1,game.TRACK_NAMES[i]])
-        if not available:
-            info += "LOCKED"
-        elif best == 0:
-            info += "NEW"
-        else:
-            info += "BEST #%d  %.1fs  %s" % [best,game.career.track_time[i],"★".repeat(stars)]
+        var selected: bool = i == game.selected_track and available
+        var accent: Color = TRACK_CARD_COLORS[i]
+        var button := track_buttons[i]
+        var stats := ""
         if available:
-            info += "  ·  %d/3 LAYOUTS" % game.career.layouts_completed(i)
-        if i == game.selected_track and available:
-            info = "▶ "+info
-        track_buttons[i].text = info
-        track_buttons[i].disabled = not available
-        track_buttons[i].add_theme_stylebox_override("normal",
-            _surface(Color("#655039") if i == game.selected_track else Color("#29323b"),
-            ORANGE if i == game.selected_track else Color(1,1,1,0.09),8))
+            stats = "%d/3 LAYOUTS" % game.career.layouts_completed(i)
+            if best > 0:
+                stats += "  ·  #%d  %.1fs  %s" % [best,game.career.track_time[i],"★".repeat(stars)]
+        else:
+            stats = "TOP %d ON %s" % [game.career.TARGETS[i-1],game.TRACK_NAMES[i-1]]
+        track_card_states[i].text = "✓  SELECTED" if selected else ("AVAILABLE" if available else "LOCKED")
+        track_card_states[i].add_theme_color_override("font_color",accent if available else Color("#abb9c4"))
+        track_card_labels[i].text = stats
+        track_images[i].modulate = Color.WHITE if selected else (Color("#dce8f0") if available else Color("#8696a5"))
+        button.tooltip_text = "%s — %s: %s" % [game.TRACK_NAMES[i],track_card_states[i].text,stats]
+        button.accessibility_name = button.tooltip_text
+        button.disabled = not available
+        var fill := Color("#172536")
+        var border := accent if selected else Color(accent,0.34)
+        var normal := _surface(fill.lerp(accent,0.12 if selected else 0.04),border,7)
+        normal.border_width_right = 3 if selected else 1
+        button.add_theme_stylebox_override("normal",normal)
+        button.add_theme_stylebox_override("hover",_surface(fill.lerp(accent,0.18),accent,7))
+        button.add_theme_stylebox_override("pressed",_surface(fill.lerp(accent,0.09),accent,7))
+        button.add_theme_stylebox_override("disabled",_surface(Color("#111c29"),Color("#3a4855"),7))
+        var keyboard_focus := _surface(Color.TRANSPARENT,TEXT,7)
+        keyboard_focus.set_border_width_all(2)
+        button.add_theme_stylebox_override("focus",keyboard_focus)
     if is_instance_valid(menu_quick_race):
         _refresh_menu_identity()
         menu_quick_race.text = "FIRST RACE" if game.career.starts == 0 else "RACE NOW"
@@ -834,8 +913,6 @@ func _refresh_career_menu() -> void:
     career_label.text += "\nPRECISION  %d / 9 SKILL STARS  ·  %d PERFECT RUNS" % [
         game.career.precision_best[0]+game.career.precision_best[1]+(
             game.career.precision_best[2]),game.career.precision_perfect_runs]
-    if game.career.unlocked < 3:
-        career_label.text += "\n" + game.career.next_locked_requirement()
 
 func _build_online_lobby() -> void:
     lan_layer = Control.new()

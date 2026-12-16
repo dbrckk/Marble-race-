@@ -20,3 +20,20 @@ Music and tonal cues were algorithmically authored for this game by `tools/gener
 ### Original v0.10 satin lacquer map
 
 `assets/textures/lacquer_micro.png` is an original deterministic procedural texture. Recreate it with `tools/generate_lacquer_micro.py`; no third-party sample/image assets are included.
+
+### Original circuit card images
+
+The three `assets/textures/circuit_*.webp` cards are cropped captures of the actual Godot project, taken from the rebuilt scene at `293c5e9`. They contain no sourced photographs, interface overlays, or generated scenery that is not in the game. The gallery loads three small 640×284 assets rather than rendering new viewports.
+
+To refresh them, run Godot 4.5.1 with the Compatibility renderer at 960×540 on a desktop or virtual display. Use temporary XDG directories to isolate the capture from personal saves:
+
+```sh
+work=$(mktemp -d)
+mkdir -p "$work/cache" "$work/config" "$work/data" "$work/photos"
+XDG_CACHE_HOME="$work/cache" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" godot \
+  --path . --editor --headless --import --quit
+XDG_CACHE_HOME="$work/cache" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" godot \
+  --path . --rendering-method gl_compatibility --resolution 960x540 --fixed-fps 60 \
+  --script res://tools/capture_circuit_gallery.gd -- "$work/photos"
+python tools/build_circuit_cards.py "$work/photos" assets/textures
+```
