@@ -57,3 +57,23 @@ for theme in woodworks glacier forge; do
 done
 python tools/blender/check_machine_glb.py
 ```
+
+## Baked race-deck materials
+
+Woodworks (quarter-sawn timber), Switchback (frost lacquer), and Gauntlet
+(brushed alloy) each use an original, seamless 512 × 512 Blender Cycles
+material bake. The editable procedural node graphs live in the recipes.
+They need no external textures or licenses.
+
+```sh
+for theme in woodworks glacier forge; do
+  blender --background --python-exit-code 1 \
+    --python "tools/blender/bake_${theme}_deck.py"
+done
+```
+
+The lossless linear PNG stores pigment in R and tangent-normal XY in G and
+B. The checked-in Godot texture settings generate mipmaps without treating
+the entire packed texture as a normal map. Balanced and Ultra substitute
+this packed read on the existing deck; Economy keeps the legacy materials.
+No change is made to road collision or warning meshes.

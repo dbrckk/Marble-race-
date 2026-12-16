@@ -5,6 +5,10 @@ uniform sampler2D oak_albedo : source_color, repeat_enable, filter_linear_mipmap
 uniform sampler2D oak_normal : hint_normal, repeat_enable, filter_linear_mipmap;
 // A linear packed tile replaces both wood reads on non-timber courses.
 uniform sampler2D road_surface : repeat_enable, filter_linear_mipmap;
+// Blender bake: linear R pigment, signed tangent normal XY in G and B.
+// Only main road materials bind it; Economy retains the legacy source.
+uniform sampler2D baked_deck : repeat_enable, filter_linear_mipmap;
+uniform bool has_baked_deck = false;
 uniform float grain_offset = 0.0;
 // Road finish: timber (0), frost lacquer (1), brushed alloy (2).
 // The showroom's original timber remains independent of the selected road.
@@ -104,7 +108,24 @@ void fragment() {
     float detail = visual_quality < 0.5 ? 0.0 : 1.0-smoothstep(14.0,28.0,-VERTEX.z);
     NORMAL_MAP = vec3(0.5,0.5,1.0);
     NORMAL_MAP_DEPTH = 0.0;
-    if (surface_finish == 0) {
+    bool use_bake = has_baked_deck && visual_quality >= 0.5;
+    if (surface_finish == 0 && use_bake) {
+        vec3 tile = textureGrad(baked_deck,uv,uv_dx,uv_dy).rgb;
+        if (detail > 0.0) {
+            vec2 packed_xy = tile.gb*2.0-1.0;
+            float nz = sqrt(max(1.0-dot(packed_xy,packed_xy),0.0));
+            NORMAL_MAP = vec3(tile.gb,nz*0.5+0.5);
+            NORMAL_MAP_DEPTH = detail*0.26;
+        }
+        // Broad amber/dark growth bands sit under a quiet satin coat.
+        // They do not throw a white hotspot over thin warning paint.
+        float grain = tile.r-0.58;
+        ALBEDO = timber_color.rgb*(0.99+grain*0.86);
+        ALBEDO = mix(ALBEDO,ALBEDO*vec3(1.10,0.93,0.77),
+            clamp(0.18+grain*0.52,0.03,0.32));
+        ROUGHNESS = clamp(0.72-grain*0.46,0.54,0.91);
+        SPECULAR = 0.19;
+    } else if (surface_finish == 0) {
         vec3 fibers = texture(oak_albedo,uv).rgb;
         ALBEDO = timber_color.rgb * mix(vec3(0.80),fibers*1.54,0.73);
         float phase_width = dot(abs(uv_dx)+abs(uv_dy),vec2(115.0,11.7));
@@ -121,28 +142,37 @@ void fragment() {
         ROUGHNESS = clamp(0.68 + filament_roughness + (1.0 - fibers.r) * 0.12, 0.53, 0.91);
         SPECULAR = 0.18;
     } else {
-        vec3 tile = textureGrad(road_surface,uv,uv_dx,uv_dy).rgb;
+        vec3 tile;
+        if (use_bake) {
+            tile = textureGrad(baked_deck,uv,uv_dx,uv_dy).rgb;
+        } else {
+            tile = textureGrad(road_surface,uv,uv_dx,uv_dy).rgb;
+        }
         if (detail > 0.0) {
             vec2 xy = tile.gb*2.0-1.0;
             float nz = sqrt(max(1.0-dot(xy,xy),0.0));
             NORMAL_MAP = vec3(tile.gb,nz*0.5+0.5);
-            NORMAL_MAP_DEPTH = detail * (surface_finish == 1 ? 0.16 : 0.20);
+            NORMAL_MAP_DEPTH = detail * (surface_finish == 1 ?
+                (use_bake ? 0.21 : 0.16) : (use_bake ? 0.26 : 0.20));
         }
         // Resolve main's polished/satin variation from the dedicated
         // packed pigment, never the timber sample. Fade it before mip
         // transitions can make distant specular highlights sparkle.
         float resolve = detail*(1.0-smoothstep(0.09,0.32,length(uv_dx)+length(uv_dy)));
-        float polish_map = smoothstep(0.32,0.79,tile.r);
+        float center = surface_finish == 1 ? 0.562 : 0.566;
+        float gain = surface_finish == 1 ? 1.65 : 1.78;
+        float pigment = use_bake ? clamp(center+(tile.r-center)*gain,0.22,0.90) : tile.r;
+        float polish_map = smoothstep(0.32,0.79,pigment);
         if (surface_finish == 1) {
-            ALBEDO = timber_color.rgb * (0.72 + tile.r*0.48);
+            ALBEDO = timber_color.rgb * (0.72 + pigment*0.48);
             SPECULAR = 0.45;
-            ROUGHNESS = clamp(mix(0.52,0.32,tile.r)-polish_map*resolve*0.075,0.28,0.53);
+            ROUGHNESS = clamp(mix(0.52,0.32,pigment)-polish_map*resolve*0.075,0.28,0.53);
             CLEARCOAT = 0.18+polish_map*resolve*0.10;
         } else {
-            ALBEDO = timber_color.rgb * (0.74 + tile.r*0.48);
+            ALBEDO = timber_color.rgb * (0.74 + pigment*0.48);
             METALLIC = 0.34;
             SPECULAR = 0.36;
-            ROUGHNESS = clamp(mix(0.63,0.42,tile.r)-(polish_map-0.5)*resolve*0.06,0.38,0.64);
+            ROUGHNESS = clamp(mix(0.63,0.42,pigment)-(polish_map-0.5)*resolve*0.06,0.38,0.64);
         }
     }
     // Decorative finishes on the top of the instanced race deck only.
@@ -212,6 +242,23 @@ void fragment() {
             face = mix(face,vec3(0.30,0.154,0.098),spine*0.80);
             face = mix(face,vec3(0.65,0.37,0.20),sockets*0.81);
             face_roughness -= sockets*0.11;
+        }
+        if (use_bake) {
+            // Fixed hardware marks, not an arrow or a suggested route.
+            // These stamped heads belong outside the steering corridor.
+            float position_in_repeat = (fract(local_pos.z*0.47+stagger)-0.5)*2.12;
+            vec2 stamp_at = vec2(outside-0.49,position_in_repeat);
+            float stamp_width = aa_x+aa_z*0.42;
+            float radius = length(stamp_at*vec2(1.0,0.81));
+            float disk = 1.0-smoothstep(0.065-stamp_width,0.065+stamp_width,radius);
+            float bezel = 1.0-smoothstep(0.093-stamp_width,0.093+stamp_width,radius);
+            float pin = border*clarity*max(0.0,1.0-stamp_width*4.4);
+            vec3 plate = surface_finish == 0 ? vec3(0.46,0.24,0.103) :
+                (surface_finish == 1 ? vec3(0.43,0.59,0.65) : vec3(0.46,0.25,0.158));
+            face = mix(face,face*0.59,bezel*pin*0.84);
+            face = mix(face,plate*(0.83+0.17*smoothstep(-0.027,0.057,stamp_at.x-stamp_at.y)),
+                disk*pin*0.82);
+            face_roughness = mix(face_roughness,0.48,disk*pin*0.57);
         }
         ALBEDO = mix(ALBEDO,face,faded);
         ROUGHNESS = mix(ROUGHNESS,clamp(face_roughness,0.31,0.92),faded);

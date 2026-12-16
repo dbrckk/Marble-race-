@@ -9,6 +9,11 @@ const OAK = preload("res://assets/textures/oak_albedo.png")
 const OAK_NORMAL = preload("res://assets/textures/oak_normal.png")
 const ROAD_SURFACES := [null,preload("res://assets/textures/glacier_frost.png"),
     preload("res://assets/textures/forge_brush.png")]
+const BAKED_DECK_SURFACES := [
+    preload("res://assets/textures/woodworks_deck_baked.png"),
+    preload("res://assets/textures/glacier_deck_baked.png"),
+    preload("res://assets/textures/forge_deck_baked.png")
+]
 const SHOWROOM_WALL_SHADER = preload("res://shaders/showroom_wall.gdshader")
 const Audio = preload("res://scripts/audio.gd")
 const Visuals = preload("res://scripts/visuals.gd")
@@ -1198,6 +1203,9 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     m.set_shader_parameter("surface_finish",selected_track if road else 0)
     if road and selected_track > 0:
         m.set_shader_parameter("road_surface",ROAD_SURFACES[selected_track])
+    if road:
+        m.set_shader_parameter("has_baked_deck",true)
+        m.set_shader_parameter("baked_deck",BAKED_DECK_SURFACES[selected_track])
     m.set_shader_parameter("visual_quality",float(graphics_quality))
     render_materials[key] = m
     return m
