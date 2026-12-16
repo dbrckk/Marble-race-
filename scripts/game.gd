@@ -25,6 +25,14 @@ const OpeningObstacles = preload("res://scripts/opening_obstacles.gd")
 const TrackSurface = preload("res://scripts/track_surface.gd")
 const StartGate = preload("res://scripts/start_gate.gd")
 const FinishLine = preload("res://scripts/finish_line.gd")
+const SECTOR_PYLONS := [
+    preload("res://assets/models/sector_woodworks.glb"),
+    preload("res://assets/models/sector_glacier.glb"),
+    preload("res://assets/models/sector_forge.glb")
+]
+const SECTOR_PAINT = preload("res://shaders/sector_paint.gdshader")
+static var sector_pylon_meshes: Dictionary = {}
+static var sector_pylon_paint: ShaderMaterial
 const TrackPath = preload("res://scripts/track_path.gd")
 const PracticeTiming = preload("res://scripts/practice_timing.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
@@ -1936,24 +1944,28 @@ func finish_crossing_fraction(previous: Vector3, current: Vector3) -> float:
     return fraction if absf(crossing.x) <= FINISH_HALF_WIDTH and (
         crossing.y >= 0.0 and crossing.y <= FINISH_AIR_CLEARANCE) else -1.0
 
+static func _sector_pylon_mesh(theme: int) -> Mesh:
+    if sector_pylon_meshes.has(theme):
+        return sector_pylon_meshes[theme]
+    # The Blender exports each contain a single identity-transform mesh.
+    # Cache only that resource; never instance a full asset scene on track.
+    var kit: Node = SECTOR_PYLONS[theme].instantiate()
+    var model := kit as MeshInstance3D
+    if model == null:
+        model = kit.find_child("SectorPylon",true,false) as MeshInstance3D
+    assert(model != null and model.mesh.get_surface_count() == 1)
+    var mesh: Mesh = model.mesh
+    kit.free()
+    sector_pylon_meshes[theme] = mesh
+    return mesh
+
 func _edge_checkpoint_markers() -> void:
     var forge := selected_track == 2
     var biome_name: String = ["Woodworks","Glacier","Forge"][selected_track]
-    var shell := _mat([Color("#564233"),Color("#315266"),Color("#51383b")][selected_track],0.34,0.62)
     var enamel := _mat([Color("#efc487"),Color("#a8efff"),Color("#f0b56a")][selected_track],0.41,0.18)
     var post_x := CourseSculptures.EDGE_SECTOR_POST_OFFSET
     var sign_y := CourseSculptures.EDGE_SECTOR_SIGN_HEIGHT
-    var pillar := BoxMesh.new()
-    pillar.size = Vector3(0.28,2.2,0.42)
-    var plaque := BoxMesh.new()
-    plaque.size = Vector3(1.28,0.88,0.26)
-    var lip := BoxMesh.new()
-    lip.size = Vector3(1.42,0.095,0.33)
-    var assembly := SurfaceTool.new()
-    assembly.append_from(pillar,0,Transform3D(Basis(),Vector3.UP*1.10))
-    assembly.append_from(plaque,0,Transform3D(Basis(),Vector3.UP*sign_y))
-    assembly.append_from(lip,0,Transform3D(Basis(),Vector3.UP*(sign_y+0.43)))
-    var mesh := assembly.commit()
+    var mesh := _sector_pylon_mesh(selected_track)
     var posts := MultiMesh.new()
     posts.transform_format = MultiMesh.TRANSFORM_3D
     posts.mesh = mesh
@@ -1961,7 +1973,10 @@ func _edge_checkpoint_markers() -> void:
     var post_art := MultiMeshInstance3D.new()
     post_art.name = biome_name+"SectorPostBatch"
     post_art.multimesh = posts
-    post_art.material_override = shell
+    if sector_pylon_paint == null:
+        sector_pylon_paint = ShaderMaterial.new()
+        sector_pylon_paint.shader = SECTOR_PAINT
+    post_art.material_override = sector_pylon_paint
     post_art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     board.add_child(post_art)
     for sector in range(CHECKPOINT_Z.size()):
@@ -1977,9 +1992,9 @@ func _edge_checkpoint_markers() -> void:
             posts.set_instance_transform(sector*2+flank,Transform3D(
                 Basis(),marker.position+Vector3(side*post_x,0,0)))
             var number := _floating_sign("SECTOR %02d" % (sector+1),
-                Vector3(side*post_x,sign_y,0.148),marker)
+                Vector3(side*post_x,sign_y,0.215),marker)
             number.font_size = 32
-            number.pixel_size = 0.0085
+            number.pixel_size = 0.00785
             number.billboard = BaseMaterial3D.BILLBOARD_DISABLED
             var stripe := _box(marker,Vector3(side*5.35,0.055,0),
                 Vector3(0.98,0.02,0.32),enamel,false)

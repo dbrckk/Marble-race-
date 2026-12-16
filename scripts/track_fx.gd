@@ -15,6 +15,7 @@ var theme := 0
 var zone_finishes: Array[Dictionary] = []
 var finish_quality := -1
 static var _forge_jet_mesh: ArrayMesh
+static var _sector_lenses: Dictionary = {}
 
 func _ready() -> void:
     var stage := get_parent().get_parent() as Node3D
@@ -331,6 +332,22 @@ func _checkpoint_approach_markings() -> void:
             _thin_line(Vector3(_center(exit_z)+side*5.25,_height(exit_z)+0.062,exit_z),
                 Vector3(0.16,0.016,1.20),colors[theme][1],0.05)
 
+static func _sector_lens(theme_id: int) -> ArrayMesh:
+    if _sector_lenses.has(theme_id):
+        return _sector_lenses[theme_id]
+    var lens := CylinderMesh.new()
+    lens.top_radius = 0.079
+    lens.bottom_radius = 0.137
+    lens.height = 0.24
+    lens.radial_segments = 8 if theme_id == 1 else 12
+    var art := SurfaceTool.new()
+    # Seat the original pulse above the modeled crown while retaining
+    # the exact sector-anchor transform and timing/scale contract.
+    art.append_from(lens,0,Transform3D(Basis(),Vector3(0,0.245,0)))
+    var mesh := art.commit()
+    _sector_lenses[theme_id] = mesh
+    return mesh
+
 func _waypoint_lanterns() -> void:
     # Metallic brass-ringed checkpoint light, glowing but not adding per-pixel light sources.
     var stage := get_parent().get_parent() as Node3D
@@ -351,12 +368,7 @@ func _waypoint_lanterns() -> void:
             m.roughness=0.25
             var bulb=MeshInstance3D.new()
             bulb.name="CheckpointBeacon_%d" % n
-            var lens := CylinderMesh.new()
-            lens.top_radius = 0.09
-            lens.bottom_radius = 0.15
-            lens.height = 0.30
-            lens.radial_segments = 8 if theme == 1 else 12
-            bulb.mesh = lens
+            bulb.mesh = _sector_lens(theme)
             bulb.material_override=m
             bulb.position=Vector3(pole_x+_center(z),y,z)
             bulb.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
