@@ -20,6 +20,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Race-facing art:** shaped mechanical posts replace the generic pegs, with ordinary pegs moved to the existing instance batches. The opening still fits its original mesh budget. Each shortcut bridge has its own deck grain and recessed guard finish, leaving precision cues and physics untouched. Taller side pylons frame the same finish stripe, with a matching scenic panel beyond the last platform. The finish remains open down the middle.
 
+- **Motion and surface cues:** real turbo now gets a tight bright wake and short amber perimeter streaks; cold grip loss trails a lower, wider crystal spray. Existing impact particles change silhouette for glass or ice, without duplicating emitters. Accelerator plates, ice treatment and Forge vent art differentiate the original physics zones. Economy uses the old zone surfaces and hides the new speed and particle effects. Collision, boost force, timing and hazard warnings are unchanged.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

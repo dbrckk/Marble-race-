@@ -4,6 +4,7 @@ extends Node3D
 const GOLD := Color("#d9b67b")
 const TRACK_LENGTH := 18
 const SCULPTURES = preload("res://scripts/course_sculptures.gd")
+const ZONE_FINISH = preload("res://shaders/track_zone_finish.gdshader")
 var beacons: Array[Node3D] = []
 var pulsing_materials: Array[StandardMaterial3D] = []
 var clock := 0.0
@@ -11,6 +12,9 @@ var checkpoint_flashes := [0.0,0.0,0.0]
 const CHECKPOINT_FLASH_DURATION := 1.4
 var line_details: Array[Dictionary] = []
 var theme := 0
+var zone_finishes: Array[Dictionary] = []
+var finish_quality := -1
+static var _forge_jet_mesh: ArrayMesh
 
 func _ready() -> void:
     var stage := get_parent().get_parent() as Node3D
@@ -21,6 +25,108 @@ func _ready() -> void:
     _checkpoint_approach_markings()
     _build_line_batches()
     _waypoint_lanterns()
+    _register_zone_finishes(stage.course_mechanics)
+    _apply_zone_quality(int(stage.graphics_quality))
+
+func _register_zone_finishes(mechanics: Node3D) -> void:
+    if not is_instance_valid(mechanics):
+        return
+    for index in range(mechanics.zones.size()):
+        var zone: Node3D = mechanics.zones[index]
+        if theme == 2:
+            _bind_zone_finish(zone.get_node_or_null("VentFootprint"),2,index)
+            _bind_zone_finish(zone.get_node_or_null("FlameWarning"),3,index)
+        elif theme == 1:
+            _bind_zone_finish(zone.get_node_or_null("GlacierIceSurface"),1,index)
+        else:
+            # Child zero is the speed surface, before its chevron batch.
+            _bind_zone_finish(zone.get_child(0) as MeshInstance3D,0,index)
+    if theme == 1:
+        _bind_zone_finish(mechanics.get_node_or_null("GlacierGripApproach"),4,0)
+
+func _bind_zone_finish(node: GeometryInstance3D, kind: int, station: int) -> void:
+    if not is_instance_valid(node):
+        return
+    var original := node.material_override as StandardMaterial3D
+    if original == null:
+        return
+    var lacquer := ShaderMaterial.new()
+    lacquer.shader = ZONE_FINISH
+    lacquer.set_shader_parameter("finish_kind",kind)
+    lacquer.set_shader_parameter("foundation",original.albedo_color)
+    lacquer.set_shader_parameter("station_phase",float(station)*1.31)
+    var entry := {"node":node,"original":original,"finish":lacquer}
+    if kind == 3:
+        var plume := node as MeshInstance3D
+        entry["original_mesh"] = plume.mesh
+        entry["finish_mesh"] = _vent_jet_asset()
+    zone_finishes.append(entry)
+
+func _apply_zone_quality(quality: int) -> void:
+    if finish_quality == quality:
+        return
+    finish_quality = quality
+    for entry in zone_finishes:
+        var node := entry["node"] as GeometryInstance3D
+        if not is_instance_valid(node):
+            continue
+        if quality > 0:
+            var finish := entry["finish"] as ShaderMaterial
+            finish.set_shader_parameter("detail_tier",float(quality))
+            node.material_override = finish
+        else:
+            node.material_override = entry["original"]
+        if entry.has("finish_mesh"):
+            (node as MeshInstance3D).mesh = (
+                entry["finish_mesh"] if quality > 0 else entry["original_mesh"])
+
+static func _vent_jet_asset() -> ArrayMesh:
+    if is_instance_valid(_forge_jet_mesh):
+        return _forge_jet_mesh
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    # Three asymmetrical short tongues fit inside the old sphere's maximum
+    # footprint. One opaque surface replaces the sphere, not an added pass.
+    _vent_jet(surface,Vector2.ZERO,0.42,0.52,Vector2(0.09,-0.05),1.0)
+    _vent_jet(surface,Vector2(-0.31,0.16),0.25,0.30,Vector2(-0.13,0.09),0.72)
+    _vent_jet(surface,Vector2(0.29,-0.19),0.24,0.19,Vector2(0.14,-0.13),0.61)
+    surface.index()
+    _forge_jet_mesh = surface.commit()
+    return _forge_jet_mesh
+
+static func _vent_jet(surface: SurfaceTool, center: Vector2, width: float,
+        tip_height: float, lean: Vector2, pigment: float) -> void:
+    var origin := Vector3(center.x,-0.52,center.y)
+    var summit := Vector3(center.x+lean.x,tip_height,center.y+lean.y)
+    var rings := PackedVector2Array([Vector2(width,0.0),
+        Vector2(width*0.82,0.35),Vector2(width*0.52,0.69)])
+    var sides := 7
+    for side in range(sides):
+        var a := TAU*float(side)/float(sides)
+        var b := TAU*float(side+1)/float(sides)
+        var d1 := Vector3(cos(a),0,sin(a))
+        var d2 := Vector3(cos(b),0,sin(b))
+        _vent_face(surface,origin,origin+d2*width,origin+d1*width,pigment)
+        for band in range(rings.size()-1):
+            var lower := origin.lerp(summit,rings[band].y)
+            var upper := origin.lerp(summit,rings[band+1].y)
+            var p := lower+d1*rings[band].x
+            var q := lower+d2*rings[band].x
+            var r := upper+d2*rings[band+1].x
+            var t := upper+d1*rings[band+1].x
+            _vent_face(surface,p,q,r,pigment)
+            _vent_face(surface,p,r,t,pigment)
+        var shoulder := origin.lerp(summit,rings[2].y)
+        _vent_face(surface,shoulder+d1*rings[2].x,
+            shoulder+d2*rings[2].x,summit,pigment*0.82)
+
+static func _vent_face(surface: SurfaceTool, a: Vector3,
+        b: Vector3, c: Vector3, pigment: float) -> void:
+    var normal := (c-a).cross(b-a).normalized()
+    for point in [a,b,c]:
+        surface.set_color(Color(pigment,0.46,0.20))
+        surface.set_normal(normal)
+        surface.add_vertex(point)
 
 func _center(z: float) -> float:
     var stage := get_parent().get_parent() as Node3D
@@ -249,6 +355,8 @@ func pulse_checkpoint(index: int) -> void:
 func _process(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
+    var stage := get_parent().get_parent() as Node3D
+    _apply_zone_quality(int(stage.graphics_quality))
     clock = fposmod(clock+delta,TAU/3.2)
     for i in range(checkpoint_flashes.size()):
         checkpoint_flashes[i] = maxf(0.0,checkpoint_flashes[i]-delta)

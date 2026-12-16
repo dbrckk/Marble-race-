@@ -31,6 +31,7 @@ const RaceMoments = preload("res://scripts/race_moments.gd")
 const TemporarySkins = preload("res://scripts/temporary_skins.gd")
 const MonetizationBridge = preload("res://scripts/monetization_bridge.gd")
 const PremiumSkinVisuals = preload("res://scripts/premium_skin_visuals.gd")
+const PlayerWake = preload("res://scripts/player_wake.gd")
 const Slipstream = preload("res://scripts/slipstream.gd")
 const PerformanceBudget = preload("res://scripts/performance_budget.gd")
 const RaceDirector = preload("res://scripts/race_director.gd")
@@ -500,8 +501,11 @@ func _apply_graphics_quality() -> void:
         Engine.max_fps = android_frame_cap()
     if is_instance_valid(trail):
         trail.amount = [12,22,36][graphics_quality]
+        trail.visible = graphics_quality > 0
         if graphics_quality == 0:
             trail.emitting = false
+    if is_instance_valid(impact_sparks):
+        impact_sparks.visible = graphics_quality > 0
     for marble in racers:
         if is_instance_valid(marble):
             marble.set_render_quality(graphics_quality)
@@ -2088,6 +2092,7 @@ func _add_player_trail(m: RigidBody3D) -> void:
     trail.scale_amount_curve = dust_scale
     trail.mesh = dust
     trail.emitting = false
+    trail.visible = graphics_quality > 0
     m.add_child(trail)
 
 func _add_player_impact_sparks(m: RigidBody3D) -> void:
@@ -2112,12 +2117,6 @@ func _add_player_impact_sparks(m: RigidBody3D) -> void:
     impact_sparks.particle_flag_align_y = true
     impact_sparks.scale_amount_min = 0.72
     impact_sparks.scale_amount_max = 1.18
-    var spark_mesh := SphereMesh.new()
-    spark_mesh.radius = 0.022
-    spark_mesh.height = 0.17
-    spark_mesh.radial_segments = 4
-    spark_mesh.rings = 2
-    PremiumSkinVisuals.particle_material(spark_mesh)
     var spark_ramp := Gradient.new()
     spark_ramp.offsets = PackedFloat32Array([0.0,0.18,0.60,1.0])
     spark_ramp.colors = PackedColorArray([
@@ -2128,8 +2127,9 @@ func _add_player_impact_sparks(m: RigidBody3D) -> void:
     spark_scale.add_point(Vector2(0.28,0.83))
     spark_scale.add_point(Vector2(1.0,0.08))
     impact_sparks.scale_amount_curve = spark_scale
-    impact_sparks.mesh = spark_mesh
+    impact_sparks.mesh = PlayerWake.impact_mesh(false)
     impact_sparks.emitting = false
+    impact_sparks.visible = graphics_quality > 0
     m.add_child(impact_sparks)
 
 
@@ -2179,6 +2179,10 @@ func _camera_bump(body: Node) -> void:
                 impact_sparks.direction = (away+Vector3.UP*0.55).normalized()
                 impact_sparks.spread = 65.0
                 impact_sparks.global_position = player.global_position-away*0.22
+        var crystal := ice_impact or contact_kind == "glass"
+        var shape := PlayerWake.impact_mesh(crystal)
+        if impact_sparks.mesh != shape:
+            impact_sparks.mesh = shape
         if ice_impact:
             impact_sparks.color = Color("#b9edff")
         elif contact_kind == "glass":
@@ -2197,7 +2201,7 @@ func _camera_bump(body: Node) -> void:
             impact_sparks.spread = lerpf(75.0,105.0,hard_contact)
         impact_sparks.initial_velocity_min = lerpf(0.8,2.1,intensity)
         impact_sparks.initial_velocity_max = lerpf(2.0,5.2,intensity)
-        impact_sparks.lifetime = lerpf(0.14,0.29,intensity)
+        impact_sparks.lifetime = lerpf(0.16,0.32,intensity) if crystal else lerpf(0.14,0.29,intensity)
         impact_sparks.restart()
     camera_impact_axis = Vector3.ZERO
     if body is Node3D and body.is_inside_tree() and player.is_inside_tree():
@@ -2464,29 +2468,7 @@ func _process(delta: float) -> void:
                 Vector2(player.linear_velocity.x,player.linear_velocity.z).length())
             if not is_finite(speed):
                 speed = 0.0
-            # Hysteresis prevents the premium dust trail from flickering when
-            # physics speed oscillates around the activation threshold.
-            # Keep Economy mode particle-free and retain the existing pool.
-            var trail_threshold := 3.3 if trail.emitting else 4.5
-            trail.emitting = graphics_quality > 0 and (
-                speed > trail_threshold and not player.finished and not player.eliminated)
-            if trail.emitting and player.global_position.is_finite():
-                # The wake follows actual travel through drifts and curves.
-                # Online uses the same validated replica velocity as audio.
-                var travel: Vector3 = replica_velocity if net.is_client() else player.linear_velocity
-                var planar := Vector3(travel.x,0.0,travel.z)
-                var wake := -planar.normalized() if planar.is_finite() and planar.length_squared() > 0.1 else Vector3.BACK
-                trail.global_transform = Transform3D(Basis.IDENTITY,
-                    player.global_position+wake*0.12)
-                trail.direction = wake
-            trail.initial_velocity_max = 2.6 if boosting else lerpf(
-                0.45,0.95,smoothstep(4.5,24.0,maxf(0.0,speed)))
-            trail.color = PremiumSkinVisuals.trail_tint(self,boosting)
-            if is_instance_valid(airtime) and not boosting and (
-                    not is_instance_valid(skins) or skins.active_id() < 0):
-                var tint_weight := maxf(0.32 if airtime.bridge_grounded else 0.0,0.62*airtime.ice_skid)
-                tint_weight = maxf(tint_weight,0.78*airtime.ice_entry_weight())
-                trail.color = trail.color.lerp(AirtimeDirector.BRIDGE_TINTS[selected_track],tint_weight)
+            _update_player_wake(speed,replica_velocity if net.is_client() else player.linear_velocity)
             var cp := -1
             for sector in range(CHECKPOINT_Z.size()-1,-1,-1):
                 if player.position.z < float(CHECKPOINT_Z[sector]):
@@ -2581,6 +2563,64 @@ func _process(delta: float) -> void:
         audio.set_drive_context(drive_audio and boosting and boost_energy > 0.0,
             race_moments.turn_weight if drive_audio and race_moments != null else 0.0,
             race_moments.exit_speed_weight() if drive_audio and race_moments != null else 0.0)
+
+func _update_player_wake(speed: float, travel: Vector3) -> void:
+    # Preserve the original hysteresis and cosmetic budget. The wake is
+    # behind actual horizontal motion (including a validated online replica).
+    var threshold := 3.3 if trail.emitting else 4.5
+    trail.emitting = graphics_quality > 0 and speed > threshold and (
+        not player.finished and not player.eliminated)
+    if not trail.emitting or not player.global_position.is_finite():
+        return
+    var planar := Vector3(travel.x,0.0,travel.z)
+    var direction := -planar.normalized() if planar.is_finite() and planar.length_squared() > 0.1 else Vector3.BACK
+    var boost_fx := boosting and boost_energy > 0.0
+    var skin: bool = is_instance_valid(skins) and skins.active_id() >= 0
+    var frost := 0.0
+    if is_instance_valid(airtime) and not skin:
+        frost = maxf(airtime.ice_skid*0.80,airtime.ice_entry_weight()*0.88)
+    var flow := PlayerWake.Flow.ROLL
+    if not skin:
+        flow = PlayerWake.Flow.BOOST if boost_fx else (
+            PlayerWake.Flow.ICE if frost > 0.11 else PlayerWake.Flow.ROLL)
+        if flow != PlayerWake.Flow.ROLL:
+            var ramp := PlayerWake.tint_ramp(flow)
+            if trail.color_ramp != ramp:
+                trail.color_ramp = ramp
+        elif trail.color_ramp == PlayerWake.ramps.get(PlayerWake.Flow.BOOST) or (
+                trail.color_ramp == PlayerWake.ramps.get(PlayerWake.Flow.ICE)):
+            trail.color_ramp = PlayerWake.tint_ramp(PlayerWake.Flow.ROLL)
+        trail.spread = 11.0 if flow == PlayerWake.Flow.BOOST else (
+            lerpf(25.0,56.0,frost) if flow == PlayerWake.Flow.ICE else 20.0)
+        trail.gravity = Vector3(0,0.46,0) if flow == PlayerWake.Flow.BOOST else (
+            Vector3(0,-0.75,0) if flow == PlayerWake.Flow.ICE else Vector3(0,-0.12,0))
+    # Resolve the boost wake at phone scale without increasing the pool.
+    # Premium skins retain their authored radius, falloff and spread.
+    var wake_min := 1.18 if flow == PlayerWake.Flow.BOOST else (
+        0.82 if flow == PlayerWake.Flow.ICE else 1.0)
+    var wake_max := 1.82 if flow == PlayerWake.Flow.BOOST else (
+        1.37 if flow == PlayerWake.Flow.ICE else 1.0)
+    if trail.scale_amount_min != wake_min:
+        trail.scale_amount_min = wake_min
+    if trail.scale_amount_max != wake_max:
+        trail.scale_amount_max = wake_max
+    var origin := player.global_position+direction*(0.28 if boost_fx and not skin else 0.12)
+    if flow == PlayerWake.Flow.ICE:
+        origin.y -= 0.19
+    trail.global_transform = Transform3D(Basis.IDENTITY,origin)
+    trail.direction = direction
+    if flow == PlayerWake.Flow.ICE:
+        var lateral := Vector3(travel.x,0,0)*0.27 if is_finite(travel.x) else Vector3.ZERO
+        trail.direction = (direction+lateral+Vector3.UP*0.19).normalized()
+    trail.initial_velocity_min = 1.6 if flow == PlayerWake.Flow.BOOST else 0.2
+    trail.initial_velocity_max = (3.4 if not skin else 2.6) if boost_fx else lerpf(
+        0.45,0.95,smoothstep(4.5,24.0,maxf(0.0,speed)))
+    if flow == PlayerWake.Flow.ICE:
+        trail.initial_velocity_max = lerpf(1.1,2.4,frost)
+    trail.color = PremiumSkinVisuals.trail_tint(self,boost_fx)
+    if is_instance_valid(airtime) and not boost_fx and not skin:
+        var tint_weight := maxf(0.32 if airtime.bridge_grounded else 0.0,frost)
+        trail.color = trail.color.lerp(AirtimeDirector.BRIDGE_TINTS[selected_track],tint_weight)
 
 func _physics_process(delta: float) -> void:
     steer = move_toward(steer,steer_target,delta*8.5)

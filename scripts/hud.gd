@@ -1402,12 +1402,12 @@ func _build_race_hud() -> void:
     # keep joystick/boost touch targets clear, and disappear in ECONOMY.
     speed_streak_material = ShaderMaterial.new()
     speed_streak_material.shader = preload("res://shaders/speed_streak.gdshader")
-    var streak_x := [0.225,0.250,0.745,0.770]
+    var streak_x := [0.095,0.165,0.817,0.887]
     for i in range(streak_x.size()):
         var streak := ColorRect.new()
         streak.name = "MotionStreak_%d" % i
         streak.anchor_left = float(streak_x[i])
-        streak.anchor_right = float(streak_x[i])+0.006
+        streak.anchor_right = float(streak_x[i])+0.018
         streak.anchor_top = 0.35+float(i%2)*0.07
         streak.anchor_bottom = 0.63+float(i%2)*0.07
         streak.color = Color(0.65,0.88,1.0,0.0)
@@ -2429,6 +2429,7 @@ func update_hud() -> void:
         speed_streak_phase = fposmod(speed_streak_phase+clampf(elapsed,0.0,0.10)*pace*1.65,1.0)
         speed_streak_material.set_shader_parameter("flow_phase",speed_streak_phase)
         speed_streak_material.set_shader_parameter("flow_pace",pace)
+        speed_streak_material.set_shader_parameter("boost_shape",1.0 if turbo else 0.0)
     var stripe_color := Color(speed_tint,speed_stripe_opacity)
     for line in speed_stripes:
         if line.visible != stripe_visible:

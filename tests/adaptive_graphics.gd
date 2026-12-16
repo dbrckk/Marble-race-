@@ -150,6 +150,22 @@ func _check_marble_detail(game: Node3D) -> bool:
     game._update_marble_detail(1.0)
     assert(far.using_distant_mesh and far.collision.shape == original_shape and
         game.player.glass_material == custom_material and game.racers.size() == game.MARBLE_COUNT)
+    # The same two local emitters express real turbo and ice drift,
+    # then disappear immediately when switching to Economy.
+    var wake: CPUParticles3D = game.trail
+    var burst: CPUParticles3D = game.impact_sparks
+    game.boosting = true
+    game._update_player_wake(18.0,Vector3(0,0,-18))
+    var boost_ramp: Gradient = wake.color_ramp
+    assert(wake.spread == 11.0 and wake.initial_velocity_max > 3.0 and wake.visible)
+    game.boosting = false
+    game.airtime.ice_skid = 0.9
+    game._update_player_wake(18.0,Vector3(4,0,-18))
+    assert(wake.color_ramp != boost_ramp and wake.spread > 35.0 and wake.direction.x != 0.0)
+    assert(game.trail == wake and game.impact_sparks == burst and burst.amount == 9)
+    game.set_graphics_quality(0)
+    assert(not wake.visible and not burst.visible and not wake.emitting)
+    game.airtime.ice_skid = 0.0
     game.set_graphics_quality(2)
     game._update_marble_detail(1.0)
     glass.refresh(game.racers,game.camera)
