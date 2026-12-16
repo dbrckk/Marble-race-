@@ -169,3 +169,18 @@ shadow modes and camera cutaways remain unchanged. The ceiling shader
 adds recessed panels on the existing roof and aligns their mounting
 details with the actual lamp row. Economy retains the original geometry
 and ceiling appearance.
+
+## Reflection rooms
+
+```sh
+blender -b -t 4 --python-exit-code 1 --python tools/blender/bake_marble_rooms.py
+```
+
+These four original Cycles panoramas capture stylized lighting rigs for
+the three circuits and the garage. They are 512 × 256 sRGB equirectangular
+plates: U .5 points down the course (world −Z), U .75 points +X, and V 0
+is the zenith. The opaque marble shader reads one filtered sample only
+for the offline player and the visible garage above Economy. Looser
+pearl highlights, sharper crystals and a tinted metallic sheen use the
+same shader. The reflected scene stays fixed when the marble rolls.
+Opponents and online inputs keep their original material behavior.

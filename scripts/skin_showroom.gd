@@ -5,6 +5,7 @@ const COLLECTION = preload("res://scripts/temporary_skins.gd")
 const GLASS = preload("res://shaders/marble.gdshader")
 const STAGE = preload("res://shaders/garage_stage.gdshader")
 const PREMIUM = preload("res://scripts/premium_skin_visuals.gd")
+const REFLECTIONS = preload("res://scripts/marble_reflections.gd")
 const PREVIEW_SIZE := Vector2i(224,144)
 static var _sweep_mesh: ArrayMesh
 static var _stage_material: ShaderMaterial
@@ -13,6 +14,7 @@ var model: MeshInstance3D
 var glass: ShaderMaterial
 var selected_index := -1
 var elapsed := 0.0
+var _reflection_quality := 1
 
 func _ready() -> void:
     custom_minimum_size = Vector2(PREVIEW_SIZE)
@@ -107,10 +109,17 @@ func select_skin(index: int) -> void:
     if is_visible_in_tree():
         viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
+func set_reflection_quality(quality: int) -> void:
+    if _reflection_quality == quality:
+        return
+    _reflection_quality = quality
+    _sync_visibility()
+
 func _sync_visibility() -> void:
     if not is_instance_valid(viewport):
         return
     elapsed = 0.0
+    REFLECTIONS.bind(glass,REFLECTIONS.GARAGE,_reflection_quality > 0 and is_visible_in_tree())
     set_process(is_visible_in_tree())
     viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if is_visible_in_tree() else SubViewport.UPDATE_DISABLED
 

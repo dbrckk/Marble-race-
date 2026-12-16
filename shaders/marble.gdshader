@@ -17,6 +17,8 @@ uniform bool instanced_rivals = false;
 // Opt-in only on the local racer's live glass, not a menu preview material.
 uniform bool race_hero = false;
 uniform int earned_finish : hint_range(0,4) = 0;
+uniform bool has_room_reflection = false;
+uniform sampler2D room_reflection : source_color, repeat_enable, filter_linear_mipmap;
 varying vec3 marble_local;
 varying flat vec3 rival_base;
 varying flat vec3 rival_accent;
@@ -335,6 +337,45 @@ void fragment() {
     if (pack_glaze) {
         chrome_luster *= 0.78;
     }
+    vec3 room_sheen = vec3(0.0);
+    if (visual_quality >= 0.5 && has_room_reflection && !instanced_rivals) {
+        // Transform the geometric reflection to world space. Only the
+        // painted inclusions spin with the sphere; the room stays put.
+        vec3 ray = normalize(mat3(INV_VIEW_MATRIX)*reflected);
+        float longitude = 0.0;
+        if (length(ray.xz) > 0.0001) {
+            longitude = atan(ray.x,-ray.z);
+        }
+        vec2 uv = vec2(0.5+longitude/TAU,
+            clamp(acos(clamp(ray.y,-1.0,1.0))/PI,0.005,0.995));
+        vec2 dx = dFdx(uv);
+        vec2 dy = dFdy(uv);
+        // The panorama wraps in longitude. Correct large derivatives at
+        // its seam before roughness drives the actual mip selection.
+        dx.x -= round(dx.x);
+        dy.x -= round(dy.x);
+        bool premium = skin_radiance > 0.001;
+        bool crystal = premium ? (skin_signature == 4.0 || skin_signature == 7.0) :
+            (earned_finish == 1 || earned_finish == 4);
+        bool pearl = premium ? (skin_signature == 3.0 || skin_signature == 6.0) :
+            earned_finish == 3;
+        bool metal = premium ? (skin_signature == 1.0 || skin_signature == 9.0) :
+            (earned_finish == 0 || earned_finish == 2);
+        bool dark_glass = premium && (skin_signature == 2.0 || skin_signature == 8.0);
+        float blur = crystal ? 1.20 : (pearl ? 2.50 : (dark_glass ? 2.65 : 1.72));
+        vec3 environment = textureGrad(room_reflection,uv,dx*blur,dy*blur).rgb;
+        float intensity = dot(environment,vec3(0.2126,0.7152,0.0722));
+        // Replace the brightest analytic lobe rather than layering two full
+        // sets of highlights. Deep parts of the room leave the pattern clear.
+        float glaze = smoothstep(0.17,0.82,intensity);
+        float response = crystal ? 0.51 : (pearl ? 0.34 : (metal ? 0.44 : 0.28));
+        vec3 filter_color = metal ? mix(vec3(1.0),paint_base,0.27) :
+            (pearl ? mix(vec3(1.0),paint_vein,0.23) : vec3(1.0));
+        vec3 room_gloss = environment*filter_color*glaze*response*
+            (0.50+fresnel*0.52+0.18*facing);
+        chrome_luster = chrome_luster*0.49+room_gloss;
+        room_sheen = room_gloss*(dark_glass ? 0.24 : 0.16);
+    }
     float rim_weight = pack_glaze ? 0.43 : 0.58;
     ALBEDO = clamp(mix(optical_core,rim_color,fresnel*rim_weight)+chrome_luster+
         rim_color*edge_caustic*0.085,vec3(0.0),vec3(1.0));
@@ -367,7 +408,7 @@ void fragment() {
     CLEARCOAT = coat_strength;
     RIM = (pack_glaze ? 0.16 : 0.23) + boost_strength*0.18;
     RIM_TINT = 0.26;
-    EMISSION = glass*(0.022+boost_strength*0.09+skin_radiance*(0.21+stardust*0.34));
+    EMISSION = glass*(0.022+boost_strength*0.09+skin_radiance*(0.21+stardust*0.34))+room_sheen;
     if (race_glaze && race_hero) {
         EMISSION += paint_vein*ceramic_edge*0.055;
     }

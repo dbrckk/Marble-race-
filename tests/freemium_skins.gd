@@ -3,6 +3,7 @@ extends SceneTree
 ## temporary skins, replacement instead of stacking, 4h ad/6h IAP, expiry,
 ## no click-to-reward or unverified native Google Play purchase.
 const LEASE = preload("res://scripts/temporary_skins.gd")
+const ROOMS = preload("res://scripts/marble_reflections.gd")
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -152,8 +153,28 @@ func _run() -> void:
     var showroom: Control = game.ui.skin_preview
     assert(showroom.viewport.size == Vector2i(224,144))
     assert(showroom.viewport.own_world_3d and showroom.is_processing())
+    game.set_graphics_quality(1)
     var player_shader: ShaderMaterial = game.player.glass_material
     assert(showroom.glass != player_shader,"Browsing must not equip cosmetics")
+    var garage_map: Texture2D = showroom.glass.get_shader_parameter("room_reflection")
+    var race_map: Texture2D = player_shader.get_shader_parameter("room_reflection")
+    assert(garage_map.resource_path == ROOMS.ROOM_PATHS[ROOMS.GARAGE])
+    assert(race_map.resource_path == ROOMS.ROOM_PATHS[game.selected_track])
+    for texture: Texture2D in [garage_map,race_map]:
+        assert(texture.get_size() == Vector2(512,256) and texture.get_image().has_mipmaps())
+    assert(showroom.glass.get_shader_parameter("has_room_reflection"))
+    assert(player_shader.get_shader_parameter("has_room_reflection"))
+    game.set_graphics_quality(0)
+    assert(not player_shader.get_shader_parameter("has_room_reflection"))
+    assert(not showroom.glass.get_shader_parameter("has_room_reflection"))
+    game.set_graphics_quality(1)
+    game.net.role = "client"
+    game._bind_player_reflection()
+    assert(not player_shader.get_shader_parameter("has_room_reflection"),
+        "Online rivals and the local online player must retain the old shader path")
+    game.net.role = "offline"
+    game._bind_player_reflection()
+    assert(player_shader.get_shader_parameter("has_room_reflection"))
     for index in range(10):
         game.ui._select_skin_preview(index)
         assert(showroom.selected_index == index)
@@ -195,6 +216,8 @@ func _run() -> void:
                 "All ten preview patterns must match their equipped material")
         assert(manager.active_id() == skin,
             "Previewing the material must not mutate the active lease")
+        assert(showroom.glass.get_shader_parameter("room_reflection") == garage_map)
+        assert(game.player.glass_material.get_shader_parameter("room_reflection") == race_map)
         var trail: CPUParticles3D = game.trail
         var sphere: SphereMesh = trail.mesh as SphereMesh
         var profile := "%.3f/%.3f/%.3f/%.3f/%.3f" % [

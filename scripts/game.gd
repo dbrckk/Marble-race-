@@ -3,6 +3,7 @@ extends Node3D
 ## Android-friendly: no downloaded textures, no runtime network, GLES3 compatibility.
 
 const Racer = preload("res://scripts/marble.gd")
+const MarbleReflections = preload("res://scripts/marble_reflections.gd")
 const HUD = preload("res://scripts/hud.gd")
 const WOOD_SHADER = preload("res://shaders/wood.gdshader")
 const OAK = preload("res://assets/textures/oak_albedo.png")
@@ -627,6 +628,9 @@ func _apply_graphics_quality() -> void:
         if is_instance_valid(marble):
             marble.set_render_quality(graphics_quality)
     rival_render.set_quality(graphics_quality)
+    _bind_player_reflection()
+    if is_instance_valid(ui) and is_instance_valid(ui.skin_preview):
+        ui.skin_preview.set_reflection_quality(graphics_quality)
     _update_showroom_lamps(player.global_position.z if is_instance_valid(player) and race_state != "MENU" else -3.0)
 
 func set_track(index: int) -> bool:
@@ -2226,6 +2230,12 @@ func _spawn_racers() -> void:
         contact_shadows.bind_racers(racers)
     if net.role != "server":
         rival_render.refresh(racers,camera)
+    _bind_player_reflection()
+
+func _bind_player_reflection() -> void:
+    if is_instance_valid(player):
+        MarbleReflections.bind(player.glass_material,selected_track,
+            graphics_quality > 0 and not net.is_active())
 
 func _add_player_trail(m: RigidBody3D) -> void:
     trail = CPUParticles3D.new()

@@ -5,6 +5,7 @@ extends SceneTree
 const WORLDS = preload("res://scripts/track_universes.gd")
 const BYPASS = preload("res://scripts/shortcut_route.gd")
 const STUDIO = preload("res://scripts/showroom_art.gd")
+const ROOMS = preload("res://scripts/marble_reflections.gd")
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -195,6 +196,11 @@ func _run() -> void:
                 stage.set_graphics_quality(quality)
                 assert(not room_material.get_shader_parameter("has_pendant_projection"))
                 assert(road_material.get_shader_parameter("has_pendant_projection") == (quality > 0))
+                var glass: ShaderMaterial = stage.player.glass_material
+                assert(glass.get_shader_parameter("has_room_reflection") == (quality > 0))
+                if quality > 0:
+                    var room: Texture2D = glass.get_shader_parameter("room_reflection")
+                    assert(room.resource_path == ROOMS.ROOM_PATHS[biome])
                 var expected_fixture := old_fixture if quality == 0 else authored_fixture
                 for i in stage.workshop_lamps.size():
                     var fixture: MeshInstance3D = stage.hanging_fixtures.get_child(i)
