@@ -30,6 +30,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Visual race milestones:** wider, zone-specific approach paint frames the same computed passages and sweep envelopes in the existing opening mesh. A verified solo finish reveals two soft checkered ribbons on the existing end wall outside Economy; no AI finish, failed run, or retry can inherit it. The recap uses a distinct place badge and color hierarchy for podium, DNF and friend duels without moving the fixed replay actions.
 
+- **Landmark close-ups:** the opening pair in each biome uses an original Blender monument: a timber mill, a split glacier geode and a cast-metal furnace. Balanced and Ultra substitute those two instances at their existing locations, using one opaque batch and no lights, shadows, or colliders. Economy draws all twelve original cores and retains the original rendering budget. The mill rotor, ice spurs and furnace collars still animate from the existing runtime anchors.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

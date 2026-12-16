@@ -1,10 +1,18 @@
 extends Node3D
 ## Three unmistakable noncolliding landscape silhouettes plus ambient motion.
-## Only 3 MultiMesh draws per biome, 12 static monuments + tiny mote batch.
+## Twelve static monuments, with a two-instance hero batch only on higher tiers.
 ## Everything stays off track. Economy mode retains only big landmarks.
 const MOTE_SHADER = preload("res://shaders/biome_motes.gdshader")
+const SCULPT_PAINT = preload("res://shaders/sector_paint.gdshader")
 const WORLD = preload("res://scripts/track_universes.gd")
 const HERO_HEIGHTS := [4.6,5.8,5.0]
+const FEATURED_COUNT := 2
+const FEATURED_PATHS := [
+    "res://assets/models/signature/monument_core_woodworks.glb",
+    "res://assets/models/signature/monument_core_glacier.glb",
+    "res://assets/models/signature/monument_core_forge.glb",
+]
+static var featured_meshes: Dictionary = {}
 static var hero_meshes: Dictionary = {}
 static var windmill_blade_mesh: ArrayMesh
 static var kinetic_detail_meshes: Dictionary = {}
@@ -24,6 +32,7 @@ const MOTE_MOTION_MARGIN := 1.25
 var biome := 0
 var layout := 0
 var hero: MultiMeshInstance3D
+var featured: MultiMeshInstance3D
 var details: MultiMeshInstance3D
 var motes: MultiMeshInstance3D
 var signs: Array[Label3D] = []
@@ -125,7 +134,30 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
                 sign.position = Vector3(x,ground+h+1.55,site_z)
                 add_child(sign)
                 signs.append(sign)
-    hero = _batch(CORE_NAMES[biome],core_mesh,dark,core_at,landmark_tints)
+    var sculpt := featured_mesh(biome)
+    if sculpt != null:
+        # Draw ranges are prefixes. Put the nearest pair last in the legacy
+        # buffer so a live settings change needs no transform uploads.
+        var far_poses: Array[Transform3D] = core_at.slice(FEATURED_COUNT)
+        var far_tints: Array[Color] = landmark_tints.slice(FEATURED_COUNT)
+        far_poses.append_array(core_at.slice(0,FEATURED_COUNT))
+        far_tints.append_array(landmark_tints.slice(0,FEATURED_COUNT))
+        hero = _batch(CORE_NAMES[biome],core_mesh,dark,far_poses,far_tints)
+        # The shared color-managed finish converts Blender COLOR_0 to
+        # display space only on Compatibility and adds a little room bounce.
+        var authored_paint := ShaderMaterial.new()
+        authored_paint.shader = SCULPT_PAINT
+        authored_paint.set_shader_parameter("baked_roughness",[0.62,0.31,0.44][biome])
+        authored_paint.set_shader_parameter("baked_metallic",[0.10,0.13,0.43][biome])
+        var featured_poses: Array[Transform3D] = core_at.slice(0,FEATURED_COUNT)
+        if biome == 0:
+            # The façade faces the existing rotor plane, not the site yaw.
+            for i in FEATURED_COUNT:
+                featured_poses[i] = Transform3D(Basis.IDENTITY,featured_poses[i].origin)
+        featured = _batch("FeaturedMonuments",sculpt,authored_paint,
+            featured_poses,landmark_tints.slice(0,FEATURED_COUNT))
+    else:
+        hero = _batch(CORE_NAMES[biome],core_mesh,dark,core_at,landmark_tints)
     details = _batch(DETAIL_NAMES[biome],detail_mesh,accent,detail_at)
     # A conservative fixed bound contains the entire animated silhouette,
     # even when the windmill is diagonal or the furnace collar rises.
@@ -175,6 +207,29 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
         bounds = bounds.expand(position)
     motes.custom_aabb = bounds.grow(MOTE_MOTION_MARGIN)
     set_quality(stage.graphics_quality)
+
+static func featured_mesh(theme: int) -> ArrayMesh:
+    if featured_meshes.has(theme):
+        return featured_meshes[theme] as ArrayMesh
+    if not ResourceLoader.exists(FEATURED_PATHS[theme],"PackedScene"):
+        return null
+    var packed := load(FEATURED_PATHS[theme]) as PackedScene
+    if packed == null:
+        return null
+    var source := packed.instantiate()
+    var model := source as MeshInstance3D
+    if model == null:
+        var children := source.find_children("*","MeshInstance3D",true,false)
+        if children.size() == 1:
+            model = children[0] as MeshInstance3D
+    var mesh: ArrayMesh
+    if model != null and model.transform == Transform3D.IDENTITY and model.mesh is ArrayMesh:
+        var candidate := model.mesh as ArrayMesh
+        if candidate.get_surface_count() == 1:
+            mesh = candidate
+    source.free()
+    featured_meshes[theme] = mesh
+    return mesh
 
 # One cached, opaque surface per biome. Decorative geometry is assembled
 # once, without additional scene nodes, materials or collision shapes.
@@ -576,6 +631,10 @@ func set_quality(next_quality: int) -> void:
     # and additive particles drop out first on slower phones.
     if is_instance_valid(hero):
         hero.visible = true
+        hero.multimesh.visible_instance_count = (hero.multimesh.instance_count-FEATURED_COUNT
+            if quality >= 1 and is_instance_valid(featured) else hero.multimesh.instance_count)
+    if is_instance_valid(featured):
+        featured.visible = quality >= 1
     if is_instance_valid(details):
         details.visible = quality >= 1
     if is_instance_valid(motes):
