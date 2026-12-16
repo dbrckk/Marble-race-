@@ -5,6 +5,12 @@ extends Node3D
 ## No impulses, speed cheats, animated collision or hidden client authority.
 const ARCHITECTURE = preload("res://scripts/course_architecture.gd")
 const TOOLING = preload("res://shaders/sculpted_tooling.gdshader")
+const BANK_DECK = preload("res://shaders/apex_deck.gdshader")
+const BANK_DECKS := [
+    "res://assets/textures/apex/apex_deck_woodworks.png",
+    "res://assets/textures/apex/apex_deck_glacier.png",
+    "res://assets/textures/apex/apex_deck_forge.png",
+]
 const TOOLING_GRAIN := [
     preload("res://assets/textures/oak_albedo.png"),
     preload("res://assets/textures/glacier_frost.png"),
@@ -60,6 +66,8 @@ var banks: Array[StaticBody3D] = []
 var bank_roots: Array[Vector3] = []
 var bank_surfaces: MultiMeshInstance3D
 var bank_tooling: ShaderMaterial
+var bank_deck_paint: ShaderMaterial
+var bank_pulse := Vector4.ZERO
 var bank_stock: StandardMaterial3D
 var rib_tooling: ShaderMaterial
 var rib_stock: StandardMaterial3D
@@ -203,6 +211,14 @@ func _banked_racing_apexes() -> void:
     bank_stock = _material(bank_tint)
     bank_tooling = _tooling(bank_tint,0)
     bank_tooling.set_shader_parameter("detail",true)
+    if ResourceLoader.exists(BANK_DECKS[biome],"Texture2D"):
+        var baked := load(BANK_DECKS[biome]) as Texture2D
+        if baked != null:
+            bank_deck_paint = ShaderMaterial.new()
+            bank_deck_paint.shader = BANK_DECK
+            bank_deck_paint.set_shader_parameter("baked_deck",baked)
+            bank_deck_paint.set_shader_parameter("bank_accent",COLOR_GLOWS[biome])
+            bank_deck_paint.set_shader_parameter("theme",biome)
     bank_surfaces = _instanced("RideableBankedApex_8",top,bank_stock,art_transforms)
     var lip := BoxMesh.new()
     lip.size = Vector3(BANK_WIDTH-0.3,0.014,0.13)
@@ -418,28 +434,39 @@ func flash_local_apex(z: float) -> bool:
         if absf(z-bank_z(BANK_SECTIONS[i],variation)) <= (
                 APEX_Z_WINDOW+0.55):
             apex_flash[i] = APEX_FLASH_SECONDS
+            bank_pulse[i] = 1.0
+            if quality > 0 and is_instance_valid(bank_deck_paint):
+                bank_deck_paint.set_shader_parameter("bank_pulse",bank_pulse)
             return true
     return false
 
 func advance_visuals(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
+    var updated := false
     for i in range(apex_flash.size()):
         if apex_flash[i] <= 0.0:
             continue
         apex_flash[i] = maxf(0.0,apex_flash[i]-delta)
+        var pulse: float = apex_flash[i]/APEX_FLASH_SECONDS
+        bank_pulse[i] = pulse
+        updated = true
         if quality == 0 or not is_instance_valid(apex_inlays):
             continue
-        var pulse: float = apex_flash[i]/APEX_FLASH_SECONDS
         var original: Transform3D = apex_inlay_roots[i]
         apex_inlays.multimesh.set_instance_transform(i,Transform3D(
             original.basis.scaled(Vector3(1.0+0.42*pulse,1.0,
                 1.0+0.42*pulse)),original.origin))
+    if updated and quality > 0 and is_instance_valid(bank_deck_paint):
+        bank_deck_paint.set_shader_parameter("bank_pulse",bank_pulse)
 
 func reset_round() -> void:
     earned_apex.clear()
     validated_apex_hits = 0
     last_ray_queries = 0
+    bank_pulse = Vector4.ZERO
+    if is_instance_valid(bank_deck_paint):
+        bank_deck_paint.set_shader_parameter("bank_pulse",bank_pulse)
     for i in range(apex_flash.size()):
         apex_flash[i] = 0.0
         if is_instance_valid(apex_inlays):
@@ -452,7 +479,12 @@ func set_quality(value: int) -> void:
     # Small glow inlays and gateway accents are optional, not gameplay.
     if is_instance_valid(bank_surfaces):
         bank_surfaces.visible = true
-        bank_surfaces.material_override = bank_tooling if quality > 0 else bank_stock
+        bank_surfaces.material_override = bank_stock
+        if quality > 0:
+            bank_surfaces.material_override = bank_deck_paint if is_instance_valid(bank_deck_paint) else bank_tooling
+            if is_instance_valid(bank_deck_paint):
+                bank_deck_paint.set_shader_parameter("use_relief",quality == 2)
+                bank_deck_paint.set_shader_parameter("bank_pulse",bank_pulse)
     if is_instance_valid(vault_posts):
         vault_posts.visible = true
         var post_mesh := ARCHITECTURE.pier(biome) if quality == 0 else ARCHITECTURE.vault_column(biome)

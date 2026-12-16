@@ -34,6 +34,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Inlaid timing strips:** three Blender strip designs mark the exact existing timing planes, with brass marquetry, pale crystal diamonds and engraved foundry steel. Only a genuine local sector crossing starts a short outward sweep; skipped sectors, out-of-bounds passes and duplicate crossings do not light it. One visible strip batch, no lights or colliders, and the original stripe remains in Economy.
 
+- **Banked turn materials:** Cycles-baked oak marquetry, layered ice and cast steel replace the generic finish for all four rideable banked turns per layout. Each packed color-plus-height atlas uses one texture read on the existing bank batch; only Ultra adds normal relief. A single edge sweep mirrors the existing verified apex cue. Economy draws the original material, and the physics surfaces, friction, contact checks and racing line are unchanged.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

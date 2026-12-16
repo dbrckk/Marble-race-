@@ -171,7 +171,14 @@ func _run() -> void:
                 assert(climb >= 0.025 and climb <= 0.43,
                     "The bank is noticeably elevated but low enough for real marbles")
                 checked += 1
+            var bank_mesh: Mesh = geometry.bank_surfaces.multimesh.mesh
+            var deck: ShaderMaterial = geometry.bank_deck_paint
+            assert(deck.shader == GEOMETRY.BANK_DECK)
+            var deck_tex: Texture2D = deck.get_shader_parameter("baked_deck")
+            assert(deck_tex.get_size() == Vector2(512,256))
             game.set_graphics_quality(0)
+            assert(geometry.bank_surfaces.material_override == geometry.bank_stock)
+            assert(geometry.bank_surfaces.multimesh.mesh == bank_mesh)
             assert(geometry.bank_surfaces.visible and
                 geometry.vault_roofs.visible and geometry.vault_posts.visible,
                 "Economy must retain road geometry and silhouette landmarks")
@@ -183,6 +190,9 @@ func _run() -> void:
                 not geometry.canopy_trims.visible,
                 "Economy retains only physical banks and core passage landmarks")
             game.set_graphics_quality(2)
+            assert(geometry.bank_surfaces.material_override == deck)
+            assert(deck.get_shader_parameter("use_relief"))
+            assert(geometry.bank_surfaces.multimesh.mesh == bank_mesh)
             assert(geometry.vault_posts.multimesh.mesh == authored_pier,
                 "Ultra restores the authored gateway columns")
             assert(geometry.apex_inlays.visible and
@@ -191,6 +201,8 @@ func _run() -> void:
                 geometry.canopy_trims.visible,
                 "Ultra restores the overhead skylight and luminous roof trim")
             game.set_graphics_quality(1)
+            assert(geometry.bank_surfaces.material_override == deck)
+            assert(not deck.get_shader_parameter("use_relief"))
             assert(geometry.vault_posts.multimesh.mesh == authored_pier,
                 "Balanced keeps the optimized authored posts")
             assert(geometry.canopy_panels.visible and
