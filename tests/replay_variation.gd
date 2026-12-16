@@ -260,9 +260,13 @@ func _verify() -> void:
             var scenery := game.board.get_node("FinishBackdrop") as MeshInstance3D
             assert(scenery.mesh is QuadMesh and scenery.material_override is ShaderMaterial)
             assert(scenery.position.z < 8.0-(game.SEGMENTS-0.5)*game.SEGMENT_LENGTH)
-            assert(scenery.get_child_count() == 0 and
-                scenery.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-                "The finish backdrop is set dressing beyond the last platform")
+            var trophy := scenery.get_node_or_null("FinishTrophyRelief") as MeshInstance3D
+            assert(scenery.get_child_count() == 1 and trophy != null and trophy.get_child_count() == 0)
+            var decor_end: float = trophy.global_position.z+trophy.mesh.get_aabb().end.z
+            assert(decor_end < 8.0-(game.SEGMENTS-0.5)*game.SEGMENT_LENGTH and
+                scenery.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and
+                trophy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+                "The backdrop and its sculpted relief stay beyond the last platform")
             if biome == 0:
                 assert((finish.get_child(0) as Label3D).position.y > 3.0)
                 assert(finish.mesh.get_aabb().end.y > 3.7)

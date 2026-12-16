@@ -32,6 +32,7 @@ const OpeningObstacles = preload("res://scripts/opening_obstacles.gd")
 const TrackSurface = preload("res://scripts/track_surface.gd")
 const StartGate = preload("res://scripts/start_gate.gd")
 const FinishLine = preload("res://scripts/finish_line.gd")
+const FinishTrophy = preload("res://scripts/finish_trophy.gd")
 const SECTOR_PYLONS := [
     preload("res://assets/models/sector_woodworks.glb"),
     preload("res://assets/models/sector_glacier.glb"),
@@ -216,6 +217,7 @@ var track_surface: Node3D
 var start_gate: Node3D
 var finish_origin := Vector3.ZERO
 var finish_backdrop_material: ShaderMaterial
+var finish_trophy: FinishTrophy
 var finish_line_art: MeshInstance3D
 var finish_stage_clock := -1.0
 var finish_camera_seconds := -1.0
@@ -605,8 +607,7 @@ func _apply_graphics_quality() -> void:
         start_gate.set_art_quality(graphics_quality)
     if is_instance_valid(finish_line_art):
         finish_line_art.call("set_art_quality",graphics_quality)
-    if is_instance_valid(finish_backdrop_material):
-        finish_backdrop_material.set_shader_parameter("gallery_detail",graphics_quality > 0)
+    _apply_finish_art_quality()
     if is_instance_valid(board):
         var dressing := board.get_node_or_null("ModularBrassAndSilkDressing") as CourseDressing
         if is_instance_valid(dressing):
@@ -2196,6 +2197,24 @@ func _showroom() -> void:
     var back_z := 8.0-(SEGMENTS-0.18)*SEGMENT_LENGTH
     backwall.position = Vector3(0.0,height_at(back_z)+3.7,back_z)
     board.add_child(backwall)
+    var trophy := FinishTrophy.new()
+    if trophy.install(selected_track):
+        finish_trophy = trophy
+        backwall.add_child(trophy)
+    else:
+        finish_trophy = null
+        trophy.free()
+    _apply_finish_art_quality()
+
+func _apply_finish_art_quality() -> void:
+    if not is_instance_valid(finish_backdrop_material):
+        return
+    var has_relief := is_instance_valid(finish_trophy)
+    var detailed := graphics_quality > 0
+    if has_relief:
+        finish_trophy.visible = detailed
+    finish_backdrop_material.set_shader_parameter("gallery_detail",detailed)
+    finish_backdrop_material.set_shader_parameter("relief_mode",detailed and has_relief)
 
 func _spawn_racers() -> void:
     marble_detail_refresh = 0.0
@@ -3456,6 +3475,8 @@ func _clear_finish_ribbons() -> void:
     if is_instance_valid(finish_backdrop_material):
         finish_backdrop_material.set_shader_parameter("arrival",0.0)
         finish_backdrop_material.set_shader_parameter("reveal",0.0)
+    if is_instance_valid(finish_trophy):
+        finish_trophy.clear()
 
 func _trigger_finish_stage(finish_place: int) -> void:
     if graphics_quality <= 0 or finish_place <= 0 or not is_instance_valid(finish_backdrop_material):
@@ -3467,6 +3488,8 @@ func _trigger_finish_stage(finish_place: int) -> void:
         elif finish_place <= 3:
             palette = Color("#b5eadc")
     finish_backdrop_material.set_shader_parameter("arrival_tint",palette)
+    if is_instance_valid(finish_trophy):
+        finish_trophy.set_ceremony_tint(palette)
     finish_stage_clock = 0.0
     _begin_finish_camera()
 
@@ -3528,8 +3551,11 @@ func _update_finish_stage(delta: float) -> void:
     var progress := finish_stage_clock/FINISH_STAGE_LENGTH
     # A single soft reveal and fade on the existing stage mesh, no flashes.
     var amplitude := smoothstep(0.0,0.12,progress)*(1.0-smoothstep(0.48,1.0,progress))
+    var reveal := smoothstep(0.0,0.58,progress)
     finish_backdrop_material.set_shader_parameter("arrival",amplitude)
-    finish_backdrop_material.set_shader_parameter("reveal",smoothstep(0.0,0.58,progress))
+    finish_backdrop_material.set_shader_parameter("reveal",reveal)
+    if is_instance_valid(finish_trophy):
+        finish_trophy.set_ceremony(amplitude,reveal)
     if progress >= 1.0:
         finish_stage_clock = -1.0
         _clear_finish_ribbons()

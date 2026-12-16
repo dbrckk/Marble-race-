@@ -41,6 +41,7 @@ func _run() -> void:
     game.queue_free()
     await process_frame
     print("FINISH_CROSSING_PASS: grounded, airborne, under-deck and outside crossings on all three circuits")
+    print("FINISH_TROPHY_PASS: 3 sculpted reliefs, authority-only reveal, Economy fallback and retry reset")
     print("FINISH_ORDER_PASS: same-step photo finishes and consecutive physics steps sharing one race timestamp")
     quit()
 
@@ -51,6 +52,21 @@ func _verify_same_step_order(game: Node3D) -> bool:
     game.race_state = "RACING"
     game.race_time = 54.2
     var finish: Vector3 = game.finish_origin
+    var trophy: MeshInstance3D = game.finish_trophy
+    var relief := trophy.material_override as ShaderMaterial
+    assert(trophy.visible and trophy.get_parent() == game.board.get_node("FinishBackdrop"))
+    assert(trophy.mesh.get_surface_count() == 1 and trophy.get_child_count() == 0)
+    assert(trophy.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+    var envelope := trophy.mesh.get_aabb()
+    assert(envelope.position.z >= 0.0 and envelope.end.z <= 1.0)
+    assert(trophy.global_position.z+envelope.end.z < finish.z-2.0)
+    assert(envelope.size.x <= 12.0 and envelope.size.y <= 5.2)
+    assert(trophy.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() <= 3600)
+    game.set_graphics_quality(0)
+    assert(not trophy.visible and not game.finish_backdrop_material.get_shader_parameter("relief_mode"))
+    game.set_graphics_quality(2)
+    assert(trophy.visible and game.finish_backdrop_material.get_shader_parameter("relief_mode"))
+    game.set_graphics_quality(1)
     var a: RigidBody3D = game.racers[0]
     var b: RigidBody3D = game.racers[1]
     var c: RigidBody3D = game.player
@@ -64,6 +80,7 @@ func _verify_same_step_order(game: Node3D) -> bool:
     assert(game.get_rankings().slice(0,2) == [b,a])
     assert(game.racer_finish_order == [b.display_name,a.display_name])
     assert(game.finish_stage_clock < 0.0,"AI arrivals must not trigger the local ceremony")
+    assert(is_zero_approx(float(relief.get_shader_parameter("arrival"))))
     c.previous_race_position = finish+Vector3(0,0.45,0.03)
     c.position = finish+Vector3(0,0.45,-0.37)
     game._physics_process(step)
@@ -72,6 +89,10 @@ func _verify_same_step_order(game: Node3D) -> bool:
     game._update_finish_stage(0.30)
     assert(float(game.finish_backdrop_material.get_shader_parameter("arrival")) > 0.5,
         "An authoritative local crossing should reveal the finish ribbons")
+    assert(is_equal_approx(float(relief.get_shader_parameter("arrival")),
+        float(game.finish_backdrop_material.get_shader_parameter("arrival"))))
+    assert(is_equal_approx(float(relief.get_shader_parameter("reveal")),
+        float(game.finish_backdrop_material.get_shader_parameter("reveal"))))
     assert(game.ui.race_moment_label.text == "PHOTO FINISH!")
     assert(not game.ui.touch_controls.enabled and not game.boosting)
     var hud: CanvasLayer = game.ui
@@ -90,9 +111,18 @@ func _verify_same_step_order(game: Node3D) -> bool:
     assert(game.finish_stage_clock < 0.0 and
         float(game.finish_backdrop_material.get_shader_parameter("arrival")) == 0.0,
         "A retry must start with an idle finish stage")
+    assert(is_zero_approx(float(relief.get_shader_parameter("arrival"))))
     assert(game.practice_sector == -1 and not hud.practice_entry_pending,
         "The main retry runs the full course without a sector practice goal")
     assert(hud.touch_controls.enabled and not game.race_moments.finish_seen)
+    var retry_relief: ShaderMaterial = game.finish_trophy.material_override
+    game.race_state = "RACING"
+    var retry_player: RigidBody3D = game.player
+    retry_player.previous_race_position = finish+Vector3(0,-2.0,0.10)
+    retry_player.position = finish+Vector3(0,-2.0,-0.30)
+    game._physics_process(step)
+    assert(not retry_player.finished and is_zero_approx(float(retry_relief.get_shader_parameter("arrival"))),
+        "An invalid player crossing cannot light the relief")
     game.return_to_menu()
     game.set_physics_process(true)
     return true

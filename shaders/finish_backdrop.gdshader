@@ -9,6 +9,7 @@ uniform vec4 arrival_tint : source_color = vec4(1.0,0.76,0.40,1.0);
 uniform float arrival : hint_range(0.0,1.0) = 0.0;
 uniform float reveal : hint_range(0.0,1.0) = 0.0;
 uniform bool gallery_detail = false;
+uniform bool relief_mode = false;
 
 float stamp(float d, float aa) {
     return 1.0-smoothstep(-aa,aa,d);
@@ -76,6 +77,11 @@ void fragment() {
         float base = stamp(profile(p-vec2(0.0,-0.133),vec2(0.155,0.037),0.017),aa);
         glyph = max(max(horn,neck),base);
     }
+    // A real 3D crest overlays this pocket in the detailed presentation.
+    // Avoid a printed duplicate behind the relief. The Economy badge stays.
+    if (relief_mode) {
+        glyph = 0.0;
+    }
     float pin_mid = max(abs(abs(p.x)-1.22)-0.039,abs(abs(p.y)-0.074)-0.014);
     float pins = stamp(pin_mid,aa);
     vec3 painted = mix(surface,accent.rgb,
@@ -94,7 +100,7 @@ void fragment() {
         float relief = track*open_ring*(0.39+0.61*ridges)*badge_inner;
         float core_shade = 1.0-smoothstep(0.0,0.32,radius);
         vec3 recess = painted*(1.0-badge_inner*core_shade*0.075);
-        painted = mix(recess,accent.rgb,relief*0.36*detail);
+        painted = mix(recess,accent.rgb,relief*(relief_mode ? 0.0 : 0.36)*detail);
         float wing_frame = stamp(abs(profile(louver,vec2(0.295,0.185),0.065))-0.013,aa);
         painted = mix(painted,accent.rgb,wing_frame*0.18*detail);
     }

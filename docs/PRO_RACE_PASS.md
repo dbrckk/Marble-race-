@@ -36,6 +36,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Banked turn materials:** Cycles-baked oak marquetry, layered ice and cast steel replace the generic finish for all four rideable banked turns per layout. Each packed color-plus-height atlas uses one texture read on the existing bank batch; only Ultra adds normal relief. A single edge sweep mirrors the existing verified apex cue. Economy draws the original material, and the physics surfaces, friction, contact checks and racing line are unchanged.
 
+- **Sculpted finish shields:** original Blender reliefs replace the flat center badges in Balanced and Ultra: brass stopwatch, ice crystal and cast anvil. The wall and finish-line wings retain their exact positions. The sculpture gains a soft highlight from the same authoritative local arrival that reveals the finish ribbons; AI crossings, falls and retries do not inherit it. Economy retains the original wall and badge.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |
