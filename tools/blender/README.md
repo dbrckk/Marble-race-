@@ -92,3 +92,18 @@ mullions in Balanced and Ultra. The art adds no meshes, lights, shadow maps
 or transparency pass. Economy keeps the old windows. During the existing
 solo countdown, a per-circuit establishing angle eases back to normal
 chase before green. Alternate cameras and online starts retain their framing.
+
+## Main guardrail trim
+
+```sh
+blender -b -t 4 --python-exit-code 1 --python tools/blender/bake_rail_trim.py
+```
+
+These three original Cycles bakes are tileable 512 × 256 linear maps, with
+pigment in R and tangent-normal XY in G/B. U follows the rail length and V
+crosses the crown or web. The renderer adds the recessed band and screw head
+silhouettes to the existing one-surface main-rail batch. The map is sampled once
+with mipmaps; no new meshes, lights, shadow maps, or transparency. Economy uses
+the original vertex-painted material, not a cut-down version of the new shader.
+The banked guard sections, bypass guides, and main track collision are separate
+and unchanged.

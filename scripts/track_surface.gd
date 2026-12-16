@@ -37,6 +37,11 @@ const SUPPORT_PAINT := [
 static var _support_meshes: Dictionary = {}
 static var _rail_meshes: Dictionary = {}
 static var _rail_materials: Dictionary = {}
+static var _trim_materials: Dictionary = {}
+
+var _rail_biome := 0
+var _rail_batch: MultiMeshInstance3D
+
 
 var planks: Array[Dictionary] = []
 var rails: Array[Transform3D] = []
@@ -151,6 +156,27 @@ static func _rail_material(biome: int) -> StandardMaterial3D:
         _rail_materials[biome] = finish
     return _rail_materials[biome]
 
+static func _trim_material(biome: int) -> ShaderMaterial:
+    if not _trim_materials.has(biome):
+        var finish := ShaderMaterial.new()
+        finish.shader = preload("res://shaders/guardrail_trim.gdshader")
+        finish.set_shader_parameter("biome",biome)
+        # Android exports all project resources. Load just this circuit's
+        # texture on first use; a cold Economy session need not read it.
+        var atlas_path: String = [
+            "res://assets/textures/rail_trim_woodworks.png",
+            "res://assets/textures/rail_trim_glacier.png",
+            "res://assets/textures/rail_trim_forge.png"
+        ][biome]
+        finish.set_shader_parameter("finish_map",load(atlas_path) as Texture2D)
+        finish.set_shader_parameter("hardware_color",[
+            Color("#cda261"),Color("#acd2db"),Color("#b77557")
+        ][biome])
+        finish.set_shader_parameter("metalness",[0.18,0.28,0.49][biome])
+        finish.set_shader_parameter("satin",[0.53,0.39,0.43][biome])
+        _trim_materials[biome] = finish
+    return _trim_materials[biome]
+
 # One shadow-free draw replaces the paired generic pedestal meshes. This
 # batch belongs beside (not inside) the ten closed-budget road/rail batches.
 static func install_supports(stage: Node3D, board: Node3D) -> void:
@@ -257,7 +283,9 @@ func finish(wood_materials: Array, biome: int, groove_material: Material) -> voi
     var groove_mesh := Visuals.rounded_box(GROOVE,0.00144)
     _configure_start_grid(wood_materials)
     _build_group(planks,wood_materials,plank_mesh,"OakPlank")
+    _rail_biome = biome
     _batch("ProfiledSafetyRails",_rail_mesh(biome),_rail_material(biome),rails)
+    _rail_batch = get_node_or_null("ProfiledSafetyRails") as MultiMeshInstance3D
     var inlay := groove_material as StandardMaterial3D
     if biome > 0 and is_instance_valid(inlay):
         inlay = inlay.duplicate() as StandardMaterial3D
@@ -268,6 +296,13 @@ func finish(wood_materials: Array, biome: int, groove_material: Material) -> voi
 
 func set_detail_quality(quality: int) -> void:
     # Keep the main track visible in every preset, suppress only small etchings.
+    # Do not burden Economy with a texture/shader branch. Swap only the rail
+    # material; the shared trestle material and the physical rails are untouched.
+    if is_instance_valid(_rail_batch):
+        var finish: Material = _rail_material(_rail_biome) if quality <= 0 else (
+            _trim_material(_rail_biome))
+        if _rail_batch.material_override != finish:
+            _rail_batch.material_override = finish
     var detail := get_node_or_null("GrooveInlays")
     if is_instance_valid(detail):
         detail.visible = quality > 0
