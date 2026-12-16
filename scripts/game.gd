@@ -2359,6 +2359,7 @@ func _add_player_impact_sparks(m: RigidBody3D) -> void:
 func _refresh_premium_skin() -> void:
     if is_instance_valid(player):
         PremiumSkinVisuals.apply(self)
+        player.refresh_inclusions()
     if is_instance_valid(ui):
         ui.refresh_skin_shop()
 

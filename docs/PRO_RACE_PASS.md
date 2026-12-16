@@ -40,6 +40,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Pendant light depth:** three baked Blender Cycles scattering masks add warm workshop shafts, soft glacial beams and split Forge lighting above the road. Eight camera-facing cards share one batched draw; opaque objects occlude them, they fade before the camera reaches them, and they cut away with the roof fixtures. Economy draws none. No added lights, shadow pass, depth read, or gameplay geometry.
 
+- **Player glass inclusions:** the five earned race finishes keep their original silhouettes and colors, with new Blender Cycles internal mineral bands, foil and small air bubbles seen through a view-dependent glass ray. The detail rolls with the sphere and softens at distance. One packed mipmapped lookup on the live offline player in Balanced and Ultra; no second shell, changed collider, rival sampling, or paid-skin/garage redesign.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

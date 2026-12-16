@@ -4,6 +4,7 @@ signal crossed_finish(racer)
 signal fell_off(racer)
 
 const SHADER = preload("res://shaders/marble.gdshader")
+const GLASS_INCLUSIONS := "res://assets/textures/glass/marble_inclusions.png"
 const TurboArt = preload("res://scripts/boost_halo_art.gd")
 const AIPath = preload("res://scripts/ai_race_strategy.gd")
 static var mesh_cache: Dictionary = {}
@@ -35,7 +36,25 @@ func set_render_quality(quality: int) -> void:
         mesh.mesh = get_sphere(is_player,render_quality)
         if is_instance_valid(glass_material):
             glass_material.set_shader_parameter("visual_quality",float(render_quality))
+            refresh_inclusions()
     _configure_boost_ring()
+
+func refresh_inclusions() -> void:
+    if not is_player or not is_instance_valid(glass_material):
+        return
+    var network = course_owner.get("net") if is_instance_valid(course_owner) else null
+    var enabled: bool = render_quality > 0 and is_instance_valid(network) and (
+        not network.is_active()) and float(glass_material.get_shader_parameter("skin_radiance")) <= 0.001
+    var atlas := glass_material.get_shader_parameter("inclusion_atlas") as Texture2D
+    if not enabled:
+        if atlas != null:
+            glass_material.set_shader_parameter("inclusion_atlas",null)
+        glass_material.set_shader_parameter("has_inclusion_atlas",false)
+        return
+    if atlas == null and ResourceLoader.exists(GLASS_INCLUSIONS,"Texture2D"):
+        atlas = load(GLASS_INCLUSIONS) as Texture2D
+        glass_material.set_shader_parameter("inclusion_atlas",atlas)
+    glass_material.set_shader_parameter("has_inclusion_atlas",atlas != null)
 
 func _configure_boost_ring() -> void:
     if not is_instance_valid(boost_ring):

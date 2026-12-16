@@ -16,6 +16,8 @@ uniform float skin_signature = 0.0;
 uniform bool instanced_rivals = false;
 // Opt-in only on the local racer's live glass, not a menu preview material.
 uniform bool race_hero = false;
+uniform bool has_inclusion_atlas = false;
+uniform sampler2D inclusion_atlas : repeat_enable, filter_linear_mipmap;
 uniform int earned_finish : hint_range(0,4) = 0;
 uniform bool has_room_reflection = false;
 uniform sampler2D room_reflection : source_color, repeat_enable, filter_linear_mipmap;
@@ -26,6 +28,9 @@ varying flat float rival_id;
 varying flat vec3 studio_key;
 varying flat vec3 studio_fill;
 varying flat vec3 studio_across;
+varying flat vec3 body_axis_x;
+varying flat vec3 body_axis_y;
+varying flat vec3 body_axis_z;
 
 float hash_13(vec3 p) {
     p = fract(p * 0.1031);
@@ -42,6 +47,12 @@ void vertex() {
     studio_fill = mat3(VIEW_MATRIX)*vec3(-0.68,0.23,0.62);
     // Axis across the overhead strip, nearly orthogonal to its key vector.
     studio_across = mat3(VIEW_MATRIX)*vec3(0.65,-0.50,0.36);
+    // View-space directions of the physically rolling marble's local axes.
+    if (race_hero && has_inclusion_atlas && visual_quality >= 0.5 && skin_radiance <= 0.001) {
+        body_axis_x = normalize(MODELVIEW_MATRIX[0].xyz);
+        body_axis_y = normalize(MODELVIEW_MATRIX[1].xyz);
+        body_axis_z = normalize(MODELVIEW_MATRIX[2].xyz);
+    }
 }
 
 void fragment() {
@@ -72,6 +83,8 @@ void fragment() {
     float layer = 0.0;
     float ceramic_edge = 0.0;
     float vitreous_relief = 0.0;
+    float inclusion_roughness = 0.0;
+    float optical_bubbles = 0.0;
     vec3 glass = paint_base;
     if (race_glaze) {
         // Kiln-painted bands use a skewed unit-sphere plane. No angular
@@ -119,9 +132,37 @@ void fragment() {
             float outer_key = 1.0-smoothstep(0.015,0.015+coverage,abs(band-width-0.105));
             float fine_resolve = 1.0-smoothstep(0.037,0.125,coverage);
             vec3 tint_depth = mix(paint_accent*0.51,paint_accent*1.25,ribbon_depth);
+            float mineral_veil = 0.0;
+            if (has_inclusion_atlas) {
+                // Approximate a path into the glass, then sample the colored
+                // core at a point *under* the rolling surface. The outer
+                // highlights still use the real normal and room reflection.
+                vec3 ray = refract(-normalize(VIEW),normalize(NORMAL),0.671);
+                vec3 inward = vec3(dot(ray,body_axis_x),dot(ray,body_axis_y),dot(ray,body_axis_z));
+                vec3 sub = normalize(p+inward*0.49);
+                vec2 mapped = vec2(dot(sub.xz,turn),dot(sub.xz,vec2(-turn.y,turn.x)));
+                float spin = atan(mapped.y,mapped.x+0.00001);
+                vec2 atlas_uv = vec2(0.5+spin/TAU,
+                    clamp(acos(clamp(sub.y,-1.0,1.0))/PI,0.004,0.996));
+                vec2 dx = dFdx(atlas_uv);
+                vec2 dy = dFdy(atlas_uv);
+                dx.x -= round(dx.x);
+                dy.x -= round(dy.x);
+                vec3 channels = textureGrad(inclusion_atlas,atlas_uv,dx,dy).rgb;
+                float resolve = 1.0-smoothstep(0.09,0.37,length(fwidth(p)));
+                float cloud = smoothstep(0.23,0.79,channels.r);
+                float body = mix(0.82,1.18,cloud);
+                vec3 foil = mix(paint_accent,paint_vein,0.54);
+                tint_depth = mix(tint_depth*body,foil,cloud*(0.14+0.24*resolve));
+                optical_bubbles = smoothstep(0.105,0.54,channels.g)*resolve*layer;
+                inclusion_roughness = (channels.b-0.50)*0.041*layer*resolve;
+                mineral_veil = cloud*resolve*(1.0-layer)*(0.58+0.42*channels.b);
+                tint_depth = mix(tint_depth,paint_vein,0.34*optical_bubbles);
+            }
             vec3 undertone = mix(paint_base*0.78,paint_accent,0.20);
             vec3 slip = mix(undertone,tint_depth,0.84);
             glass = mix(paint_base*(0.91+0.09*ribbon_depth),slip,layer*0.94);
+            glass = mix(glass,mix(paint_base,paint_vein,0.70),mineral_veil*0.23);
             glass = mix(glass,paint_vein,ceramic_edge*(0.71+0.17*ribbon_depth));
             float lines = (inlay*0.63+companion*(earned_finish == 2 ? 0.52 : 0.25))*layer;
             glass = mix(glass,mix(paint_base,paint_vein,0.75),lines*fine_resolve);
@@ -400,7 +441,8 @@ void fragment() {
     if (race_glaze && race_hero) {
         // Raised-looking oxide laps, still a perfectly smooth collider
         // and no second reflection pass. Keep light from bleaching the hue.
-        ROUGHNESS = clamp(ROUGHNESS + (1.0-layer)*0.025 - vitreous_relief*0.036,0.055,0.28);
+        ROUGHNESS = clamp(ROUGHNESS + (1.0-layer)*0.025 - vitreous_relief*0.036
+            + inclusion_roughness,0.055,0.28);
         METALLIC += vitreous_relief*0.14;
         coat_strength -= layer*0.035;
     }
@@ -410,6 +452,6 @@ void fragment() {
     RIM_TINT = 0.26;
     EMISSION = glass*(0.022+boost_strength*0.09+skin_radiance*(0.21+stardust*0.34))+room_sheen;
     if (race_glaze && race_hero) {
-        EMISSION += paint_vein*ceramic_edge*0.055;
+        EMISSION += paint_vein*(ceramic_edge*0.055+optical_bubbles*0.062);
     }
 }
