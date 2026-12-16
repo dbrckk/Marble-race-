@@ -101,10 +101,7 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
     if section_index == 1:
         entry_gaps = _entry_gaps(danger_footprints,first_edge)
     for gap in entry_gaps:
-        var midpoint := (gap.x+gap.y)*0.5
-        var half_width := minf(0.76,(gap.y-gap.x)*0.48)
-        _route_arrow(surface,game,floor_z,Vector2(midpoint,entry_z),
-            half_width,palette[3],game.selected_track)
+        _entry_paint(surface,game,floor_z,gap,entry_z,palette[3])
     surface.index()
     mesh = surface.commit()
     _legacy_shell = mesh as ArrayMesh
@@ -156,9 +153,7 @@ func _bake_detailed_pegs() -> ArrayMesh:
         _route_arrow(surface,game,_stamp_floor_z,passing_marks[i],
             _passing_widths[i],FORGE_PASS_INK,biome)
     for gap in entry_gaps:
-        var midpoint := (gap.x+gap.y)*0.5
-        var half_width := minf(0.76,(gap.y-gap.x)*0.48)
-        _route_arrow(surface,game,_stamp_floor_z,Vector2(midpoint,entry_z),half_width,colors[3],biome)
+        _entry_paint(surface,game,_stamp_floor_z,gap,entry_z,colors[3])
     surface.index()
     var baked := surface.commit()
     baked.resource_name = "AuthoredPegModule_%d" % biome
@@ -470,6 +465,36 @@ static func _obstacle_apron(surface: SurfaceTool, game: Node3D,
             Vector2(x+wide,band.y-0.123),Vector2(x+wide+shift,band.y+0.123),
             Vector2(x-wide+shift,band.y+0.123),
             warning if i == 1 else STOP_FILLS[theme],0.014)
+
+static func _entry_paint(surface: SurfaceTool, game: Node3D, floor_z: float,
+        gap: Vector2, entry: float, ink: Color) -> void:
+    var at := Vector2((gap.x+gap.y)*0.5,entry)
+    var half_gap := (gap.y-gap.x)*0.5
+    if game.selected_track != 0:
+        _route_arrow(surface,game,floor_z,at,minf(0.76,half_gap*0.96),ink,game.selected_track)
+        return
+    # A wider, high-contrast landing mark starts where the player can pick
+    # it out through the pack. End before the first obstruction: the paint
+    # indicates a geometric opening, not a way through a moving field.
+    # Same ten triangles as the old arrow, and no new surface or material.
+    var w := minf(1.05,half_gap*0.94)
+    var base := Color("#172421")
+    _ground_triangle(surface,game,floor_z,at+Vector2(0,-0.51),
+        at+Vector2(w,0.42),at+Vector2(-w,0.42),base)
+    _ground_quad(surface,game,floor_z,
+        at+Vector2(-w,0.42),at+Vector2(w,0.42),
+        at+Vector2(w*0.91,2.25),at+Vector2(-w*0.91,2.25),base)
+    _ground_triangle(surface,game,floor_z,at+Vector2(0,-0.365),
+        at+Vector2(w*0.79,0.53),at+Vector2(-w*0.79,0.53),ink,0.015)
+    _ground_quad(surface,game,floor_z,
+        at+Vector2(-w*0.28,0.53),at+Vector2(w*0.28,0.53),
+        at+Vector2(w*0.28,1.96),at+Vector2(-w*0.28,1.96),
+        Color("#8feabc"),0.015)
+    # The shoulders suggest available width even when a rival hides the arrow.
+    for side: float in [-1.0,1.0]:
+        _ground_strip(surface,game,floor_z,
+            at+Vector2(side*w*0.66,0.81),at+Vector2(side*w*0.61,2.08),
+            w*0.19,Color("#5ca884"),0.015)
 
 static func _route_arrow(surface: SurfaceTool, game: Node3D, floor_z: float,
         at: Vector2, width: float, paint: Color, theme: int) -> void:

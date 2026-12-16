@@ -29,11 +29,14 @@ var boost_pictogram := PackedVector2Array()
 var dial_ticks := PackedVector2Array()
 var dial_tick_center := Vector2.INF
 var dial_tick_radius := -1.0
+var _french_dial := false
+var _dial_text_widths: Dictionary[int,Dictionary] = {}
 var visual_theme := 0
 var visual_quality := 1
 
 func configure(parent_game: Node3D) -> void:
     game = parent_game
+    _french_dial = TranslationServer.get_locale().begins_with("fr")
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     process_mode = Node.PROCESS_MODE_ALWAYS
@@ -273,7 +276,7 @@ func _draw_precision_boost(center: Vector2, scale: float) -> void:
         bolt[i] = bolt_center+bolt[i]*scale
     draw_colored_polygon(bolt,Color(tint,1.0 if engaged else 0.82))
     _draw_centered_text(center,"%d%%" % boost_percent,10.0*scale,roundi(34.0*scale),white)
-    var title := "TURBO" if boost_active else ("BOOST" if ready else "RECHARGE")
+    var title := _boost_title(ready)
     _draw_centered_text(center,title,29.0*scale,roundi(14.0*scale),tint)
 
 func _draw_boost(center: Vector2, scale: float) -> void:
@@ -310,13 +313,36 @@ func _draw_boost(center: Vector2, scale: float) -> void:
         draw_arc(center,radius+4.0*scale,DIAL_START-0.31,DIAL_START+0.31,9,
             Color(tint,0.82),2.0*scale,true)
     draw_colored_polygon(boost_pictogram,Color(tint,0.94 if boost_active else 0.70))
-    var title := "TURBO" if boost_active else ("BOOST" if ready else "RECHARGE")
+    var title := _boost_title(ready)
     _draw_centered_text(center,title,3.0*scale,roundi(20.0*scale),Color("#fcf8ec"))
     _draw_centered_text(center,"%d%%" % boost_percent,23.0*scale,roundi(18.0*scale),tint)
+
+func _boost_title(ready: bool) -> String:
+    # A spent boost does not restart while the original finger is held.
+    # Say how to re-arm it once enough energy is back, rather than showing
+    # a ready control that looks broken. Countdown touches stay unchanged.
+    var racing: bool = is_instance_valid(game) and game.race_state == "RACING"
+    if boost_active or (racing and game.boosting):
+        return "TURBO"
+    if not ready:
+        return "RECHARGE"
+    if racing and boost_pressed:
+        return "RELÂCHE" if _french_dial else "RELEASE"
+    return "TURBO" if _french_dial else "BOOST"
 
 func _draw_centered_text(center: Vector2, value: String, baseline: float,
         font_size: int, tint: Color) -> void:
     var font := DIAL_FONT
-    var width := font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+    if not _dial_text_widths.has(font_size):
+        # The charge has only 101 values, but freely resized windows can
+        # create new font sizes. Bound the shaping cache across resizes.
+        if _dial_text_widths.size() >= 8:
+            _dial_text_widths.clear()
+        _dial_text_widths[font_size] = {}
+    var widths: Dictionary = _dial_text_widths[font_size]
+    var width := float(widths.get(value,-1.0))
+    if width < 0.0:
+        width = font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+        widths[value] = width
     draw_string(font,center+Vector2(-width*0.5,baseline),value,
         HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,tint)

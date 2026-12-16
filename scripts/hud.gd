@@ -1982,7 +1982,7 @@ func _build_race_hud() -> void:
     _bare_instrument(place_label,Rect2(0.022,0.136,0.079,0.055),HORIZONTAL_ALIGNMENT_CENTER)
     _bare_instrument(speed_label,Rect2(0.102,0.136,0.108,0.055),HORIZONTAL_ALIGNMENT_CENTER)
     _bare_instrument(remaining_label,Rect2(0.373,0.029,0.279,0.055),HORIZONTAL_ALIGNMENT_CENTER)
-    leaderboard = _small_panel_text("LEADERBOARD",17,Rect2(0.799,0.025,0.186,0.178))
+    leaderboard = _small_panel_text(_race_words("LEADERBOARD","CLASSEMENT"),17,Rect2(0.799,0.025,0.186,0.178))
     leaderboard.vertical_alignment = VERTICAL_ALIGNMENT_TOP
     leaderboard.size_flags_vertical = Control.SIZE_EXPAND_FILL
     leaderboard.custom_minimum_size.y = 96.0
@@ -2308,7 +2308,7 @@ func _build_opening_grid() -> void:
     content.add_child(opening_grid_lanes)
     opening_grid_lanes.draw.connect(_draw_opening_grid)
     opening_grid_lanes.resized.connect(opening_grid_lanes.queue_redraw)
-    var cue := _text("AIM FOR A MINT GAP",17,TIME_GAIN)
+    var cue := _text(_race_words("AIM FOR A MINT GAP","VISE UNE OUVERTURE VERTE"),17,TIME_GAIN)
     cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
     content.add_child(cue)
@@ -2338,7 +2338,14 @@ func _show_opening_grid() -> void:
         return
     opening_grid_gaps = art.entry_gaps
     var distance := maxi(0,ceili(game.race_start_z-art.entry_z))
-    opening_grid_title.text = "%s  •  ENTRY %d m" % [art.layout_name,distance]
+    var pattern: String = art.layout_name
+    if race_ui_fr:
+        pattern = {
+            "SLALOM BLOCKS":"SLALOM ENTRE LES BLOCS",
+            "PEG ROWS":"RANGÉES DE PICOTS",
+            "POSTS & PADDLE":"POTEAUX ET PALETTE"
+        }.get(pattern,"PREMIERS OBSTACLES")
+    opening_grid_title.text = _race_words("%s  •  ENTRY %d m","%s  •  À %d m") % [pattern,distance]
     remaining_label.add_theme_color_override("font_color",COURSE_BRIEFING.TRACK_COLORS[game.selected_track])
     opening_grid_lanes.queue_redraw()
     opening_grid.show()
@@ -2700,7 +2707,7 @@ func _build_results() -> void:
     result_next_hint = _text("",21)
     result_next_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     focus_column.add_child(result_next_hint)
-    result_map_shortcut = _action("VIEW SECTOR MAP",Color("#375d63"))
+    result_map_shortcut = _action(_race_words("VIEW SECTOR MAP","CARTE DES SECTEURS"),Color("#375d63"))
     result_map_shortcut.name = "ResultMapShortcut"
     result_map_shortcut.pressed.connect(_open_sector_map)
     result_focus.add_child(result_map_shortcut)
@@ -2771,7 +2778,7 @@ func _build_results() -> void:
     replay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     race_actions.add_child(replay)
     replay_button_ref = replay
-    next_layout_button = _action("NEXT LAYOUT", Color("#454c5a"))
+    next_layout_button = _action(_race_words("NEXT LAYOUT","TRACÉ SUIVANT"), Color("#454c5a"))
     next_layout_button.name = "NextLayout"
     next_layout_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     next_layout_button.pressed.connect(func(): game.restart_race())
@@ -2781,7 +2788,7 @@ func _build_results() -> void:
     duel_share_button.add_theme_font_size_override("font_size",18)
     duel_share_button.pressed.connect(_open_duel_dialog.bind(true))
     race_actions.add_child(duel_share_button)
-    next_course_button = _action("NEXT CIRCUIT  →",Color("#4c6b67"))
+    next_course_button = _action(_race_words("NEXT CIRCUIT  →","CIRCUIT SUIVANT  →"),Color("#4c6b67"))
     next_course_button.pressed.connect(_continue_championship)
     col.add_child(next_course_button)
     var menu = _action("MAIN MENU", Color("#343b47"))
@@ -3986,8 +3993,11 @@ func update_hud() -> void:
     if shortcut_label.visible and timed_gate_backdrop.visible and seconds_until > minf(
             urgent_gate_eta,minf(piston_contact_eta,vent_eta))+0.35:
         hazard_label.hide()
+    var opening_traffic_blocks := false
     if still_racing and not timed_gate_backdrop.visible and not final_danger_active:
-        _show_opening_traffic(duel.live_opening_guidance(game.player.global_position,velocity))
+        var opening_guidance: Dictionary = duel.live_opening_guidance(game.player.global_position,velocity)
+        opening_traffic_blocks = bool(opening_guidance.get("blocked",false))
+        _show_opening_traffic(opening_guidance)
     _trim_driving_cues(ordinary_gate_clear,gate_eta,forward_speed,glacier_return_panel)
     player_locator.set_pickup_preview(int(next_item["index"]) if rare_item_label.visible else -1)
     if released >= 0.25 and not grip_return and not ice_impact and ice_drift == 0 and ice_entry <= 0.12:
@@ -3998,9 +4008,6 @@ func update_hud() -> void:
                 not timed_gate_label.visible and not timed_gate_backdrop.visible))
         if woodworks_exit or opening_exit:
             speed_label.text += "  ↑"
-    _update_woodworks_guide(str(route_hint.get("mode","")),
-        rare_item_label.visible and int(next_item.get("index",-1)) == 0,
-        final_danger_active or is_finite(urgent_gate_eta))
     var table = _race_words("TOP RACERS\n","EN TÊTE\n")
     for i in range(min(3,ranking.size())):
         var r = ranking[i]
@@ -4014,6 +4021,11 @@ func update_hud() -> void:
     var focus_warning := still_racing and timed_gate_backdrop.visible and (
         final_danger_active or is_finite(urgent_gate_eta) or
         minf(return_eta,minf(exit_eta,minf(piston_contact_eta,vent_eta))) <= 0.65)
+    # Keep tutorial progress, but let a genuine closing lane have the screen
+    # to itself. Quiet previews and ordinary course signs do not suppress it.
+    _update_woodworks_guide(str(route_hint.get("mode","")),
+        rare_item_label.visible and int(next_item.get("index",-1)) == 0,
+        final_danger_active or is_finite(urgent_gate_eta) or focus_warning or opening_traffic_blocks)
     if focus_warning != driving_focused:
         driving_focused = focus_warning
         timed_gate_backdrop.add_theme_stylebox_override("panel",
@@ -4552,6 +4564,20 @@ func _skin_result_ticket(tone: Color, mark: String) -> void:
     result_rec_analysis.add_theme_stylebox_override("panel",next)
     result_next_title.add_theme_color_override("font_color",tone.lightened(0.14))
 
+func _result_outcome_text(outcome: String) -> String:
+    if race_ui_fr:
+        return {"OFF TRACK":"HORS PISTE","TIME OUT":"TEMPS ÉCOULÉ","DNF":"NON CLASSÉ"}.get(outcome,outcome)
+    return outcome
+
+func _first_woodworks_retry_hint(outcome: String) -> String:
+    if outcome == "OFF TRACK":
+        return "Reste entre les rails. Près d’un bord, corrige doucement."
+    if not woodworks_steered:
+        return "Glisse de côté pour diriger ta bille vers une ouverture."
+    if not woodworks_boosted:
+        return "Maintiens le turbo avec l’autre pouce quand la voie est libre."
+    return "Suis les chevrons verts. Garde le turbo pour une voie libre."
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -4592,9 +4618,9 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         leaders = "No finishers yet\n"
     _show_sector_results(status,finished and not game.net.is_active())
     var outcome: String = str(status.get("outcome", "FINISHED" if finished else "DNF"))
-    var course := "LAYOUT %d / 3" % (game.built_variation + 1)
+    var course := _race_words("LAYOUT %d / 3","TRACÉ %d / 3") % (game.built_variation + 1)
     result_overview.text = "%s  •  %.2fs  •  %s" % [
-        "P%d / %d" % [place, game.MARBLE_COUNT] if finished else outcome, time, course]
+        "P%d / %d" % [place, game.MARBLE_COUNT] if finished else _result_outcome_text(outcome), time, course]
     var measurements: String = game.performance_budget.race_summary(game.selected_track == 2) if (
         game.show_fps) else ""
     performance_text = measurements
@@ -4633,11 +4659,13 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     # The diagnostic footer already uses the spare vertical room.
     _show_result_podium(podium_finishers,finished and not duel and not game.net.is_active()
         and not performance_actions.visible,photo)
-    var award := "DNF"
+    var award := _race_words("DNF","NON CLASSÉ")
     if finished:
-        award = "VICTORY" if place == 1 else ("PODIUM" if place <= 3 else "FINISHED")
+        award = _race_words("VICTORY","VICTOIRE") if place == 1 else (
+            "PODIUM" if place <= 3 else _race_words("FINISHED","ARRIVÉE"))
         if not game.net.is_active() and not duel:
-            award += " / "+("3 STARS" if place <= 3 else ("2 STARS" if place <= 10 else "1 STAR"))
+            award += " / "+(_race_words("3 STARS","3 ÉTOILES") if place <= 3 else (
+                _race_words("2 STARS","2 ÉTOILES") if place <= 10 else _race_words("1 STAR","1 ÉTOILE")))
     var result_tint := Color("#efadab") if not finished else Color("#a6d9eb")
     var ribbon := "DNF" if not finished else ("P%d" % place if place > 0 else "FIN")
     if finished and place >= 1 and place <= 3:
@@ -4755,12 +4783,15 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             highlights.append(record_text)
         if not highlights.is_empty():
             summary.text = "\n".join(PackedStringArray(highlights))+"\n\n"+summary.text
-    if not online and not duel and not finished and game.selected_track == 0 and (
-        game.career.finishes == 0 and is_instance_valid(summary)):
+    var first_woodworks_try: bool = not online and not duel and game.selected_track == 0 and (
+        game.career.finishes == 0)
+    if first_woodworks_try and not finished and is_instance_valid(summary):
         var recovery := "Follow the mint chevrons. Save boost for an open lane."
         if outcome == "OFF TRACK":
             recovery = "Stay between the rails. Make small moves near an edge."
-        summary.text = "NEXT TRY\n"+recovery+"\n\n"+summary.text
+        if race_ui_fr:
+            recovery = _first_woodworks_retry_hint(outcome)
+        summary.text = _race_words("NEXT TRY\n","PROCHAIN ESSAI\n")+recovery+"\n\n"+summary.text
     if online:
         # Solo challenge counters are not available on a display-only
         # multiplayer client: never show a false zero instead of the
@@ -4794,6 +4825,13 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         focus_title = "FINISH THIS LAYOUT"
         focus_hint = "Stay between the rails. Make small moves near an edge." if outcome == "OFF TRACK" else (
             "Follow the track markers. Boost when the lane ahead is clear.")
+    if race_ui_fr and first_woodworks_try and not finished:
+        focus_title = "TERMINE CE TRACÉ"
+        focus_hint = _first_woodworks_retry_hint(outcome)
+    elif race_ui_fr and not online and not duel and finished and game.selected_track == 0 and (
+            game.career.finishes == 1 and bool(status.get("layout_first",false)) and game.practice_sector < 0):
+        focus_title = "PREMIÈRE ARRIVÉE"
+        focus_hint = "Rejoue le même tracé pour améliorer ton premier temps."
     if duel:
         var target_ms: int = status.get("duel_target_ms",0)
         var elapsed_ms: int = status.get("duel_time_ms",0)

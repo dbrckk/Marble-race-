@@ -150,6 +150,27 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
   isolates the lifecycle and save checks; it is not proof of Internet
   deployment, carrier behavior, or Android background/resume timing.
 
+## First-minute driving guidance
+
+- The opening panel in French identifies the actual obstacle layout,
+  distance and available gaps. On Woodworks the original painted arrow
+  on each collider-derived opening has a broader, outlined tail and
+  still stops before the pegs. Both render tiers use the aid. No change
+  in physics, materials, surfaces or triangle count.
+- An actually occupied entry or urgent danger wins over the driving
+  tutorial. The tutorial is not silently marked complete while hidden.
+  The first recap gives a single next action: how to try the same
+  layout again after a failure, or where to improve a real first finish.
+- The turbo control matches the French guidance. If the driver holds an
+  emptied trigger until charge returns, the dial says to release and
+  press again; it does not automatically spend the recovered charge.
+  Repeated labels and charge values reuse bounded font-width measurement.
+- Automated functional verification uses the real first-race and retry
+  buttons, simulated two-finger gestures and unmodified physics, on two
+  separately persisted handedness profiles. Both completed the three
+  checkpoints and Woodworks finish. This is not a human beginner
+  playtest, a touch-latency measurement or an Android FPS result.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |
