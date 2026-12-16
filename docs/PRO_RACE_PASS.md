@@ -14,6 +14,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Three material identities:** walnut workshop panelling, frost glazing with a mineral road tile, and vented forge panels with brushed steel underfoot. Existing wall meshes share one opaque material per biome. Each new packed 256 px road tile replaces the old timber albedo sample on that biome and supplies relief from the same lookup in higher settings. Mipmaps filter fine details at distance. No geometry, lights, collision shapes or race rules were added or changed.
 
+- **Showroom props and hero marble:** the old shelf blocks and floating bulbs are replaced by relief insignias (gear, snowflake, anvil) and rail-spanning lamp housings. The three reusable meshes per biome keep the same count of opaque prop instances and add no lights or colliders. High camera angles hide the cross-track fixtures before they can obscure the race. The player's glass uses a shaped studio highlight and a slightly softer specular response; rival shading, mesh detail, skins and collision are unchanged.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

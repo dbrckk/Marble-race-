@@ -165,6 +165,7 @@ var contact_shadows: Node3D
 var rival_render: Node3D
 var workshop_lamps: Array[OmniLight3D] = []
 var showroom_roof: MeshInstance3D
+var hanging_fixtures: Node3D
 var secondary_showroom_art: Array[MeshInstance3D] = []
 var lamp_refresh := 0.0
 var kinetic_time := 0.0
@@ -1963,18 +1964,22 @@ func _showroom() -> void:
             if i%2==0:
                 _secondary_showroom_box(Vector3(base_x-side*0.73,height_at(z)+0.5,z),
                     Vector3(0.2,0.28,SEGMENT_LENGTH-0.6),_mat(Color("#957052"),0.64))
-    # Exposed beams, side shelves and colored toy cartons.
+    hanging_fixtures = Node3D.new()
+    hanging_fixtures.name = "WorkshopFixtures"
+    board.add_child(hanging_fixtures)
+    var kit := preload("res://scripts/showroom_art.gd").kit(selected_track)
     for i in range(8):
         var z = 7.5-i*25.0
         for side in [-1.0,1.0]:
-            var x=side*15.5
-            _secondary_showroom_box(Vector3(x,height_at(z)+3.9,z),Vector3(2.5,0.28,8.5),
-                _wood_mat(Color("#91715a")))
-            # One restrained branded trophy block per shelf (rather than
-            # two random bright boxes) reduces clutter and draw calls.
-            var trophy_color: Color = TRACK_COLORS[selected_track].darkened(0.34)
-            _secondary_showroom_box(Vector3(x-side*0.25,height_at(z)+4.5,z),
-                Vector3(0.80,0.85,1.15),_mat(trophy_color,0.37,0.22))
+            for part in ["shell","emblem"]:
+                var relief := MeshInstance3D.new()
+                relief.name = "CircuitInsignia_"+part
+                relief.mesh = kit[part]
+                relief.material_override = kit["paint"]
+                relief.rotation.y = -side*PI*0.5
+                relief.position = Vector3(side*(16.16 if part == "shell" else 15.75),height_at(z)+4.45,z)
+                board.add_child(relief)
+                secondary_showroom_art.append(relief)
         var lamp=OmniLight3D.new()
         lamp.name="PendantLight_%02d" % i
         lamp.position=Vector3(0,height_at(z)+10.5,z)
@@ -1984,20 +1989,13 @@ func _showroom() -> void:
         lamp.shadow_enabled=false
         board.add_child(lamp)
         workshop_lamps.append(lamp)
-        var glass=MeshInstance3D.new()
-        var globe=SphereMesh.new()
-        globe.radius=0.45
-        globe.height=0.9
-        glass.mesh=globe
-        var mat=StandardMaterial3D.new()
-        mat.albedo_color=Color("#f5d39b")
-        mat.emission_enabled=true
-        mat.emission=Color("#e9b96d")
-        mat.emission_energy_multiplier=0.75
-        glass.material_override=mat
-        glass.position=lamp.position
-        board.add_child(glass)
-        secondary_showroom_art.append(glass)
+        var fixture := MeshInstance3D.new()
+        fixture.name = "WorkshopFixture_%02d" % i
+        fixture.mesh = kit["lamp"]
+        fixture.material_override = kit["paint"]
+        fixture.position = lamp.position
+        hanging_fixtures.add_child(fixture)
+        secondary_showroom_art.append(fixture)
     # Deep charcoal overhead beam frames the miniature track without glare.
     var roof := _box(board,Vector3(0,SHOWROOM_ROOF_HEIGHT,-80),
         Vector3(38,SHOWROOM_ROOF_THICKNESS,192),_mat(Color("#343339")),false)
@@ -2952,6 +2950,14 @@ func _update_camera(delta: float, force := false) -> void:
 func _update_roof_visibility() -> void:
     if not is_instance_valid(showroom_roof):
         return
+    # The rail-spanning lamps hang below the roof. Cut them away as a
+    # group before either elevated view crosses their plane. Use the
+    # local road height so the same guard works at the downhill finish.
+    if is_instance_valid(hanging_fixtures):
+        var eye := camera.global_position
+        var below_lamps := eye.y-height_at(eye.z) < 9.5
+        if hanging_fixtures.visible != below_lamps:
+            hanging_fixtures.visible = below_lamps
     # Cut away the ceiling for elevated viewpoints while keeping its
     # cast shadow. Use the actual eye so the transition is safe as well.
     var underside := showroom_roof.global_position.y-SHOWROOM_ROOF_THICKNESS*0.5

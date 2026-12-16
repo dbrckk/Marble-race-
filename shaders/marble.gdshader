@@ -20,6 +20,7 @@ varying flat vec3 rival_accent;
 varying flat float rival_id;
 varying flat vec3 studio_key;
 varying flat vec3 studio_fill;
+varying flat vec3 studio_across;
 
 float hash_13(vec3 p) {
     p = fract(p * 0.1031);
@@ -34,6 +35,8 @@ void vertex() {
     rival_id = INSTANCE_CUSTOM.a;
     studio_key = mat3(VIEW_MATRIX)*vec3(0.42,0.8,0.36);
     studio_fill = mat3(VIEW_MATRIX)*vec3(-0.68,0.23,0.62);
+    // Axis across the overhead strip, nearly orthogonal to its key vector.
+    studio_across = mat3(VIEW_MATRIX)*vec3(0.65,-0.50,0.36);
 }
 
 void fragment() {
@@ -155,6 +158,21 @@ void fragment() {
                          + vec3(0.78,0.91,1.0)*softbox_b*0.21;
     float shell = 1.0-facing;
     vec3 optical_core = glass*(1.0-0.18*shell*shell);
+    if (!instanced_rivals) {
+        // Shape the close-up reflection as a long pane, with a second
+        // softer edge. Camera orientation cannot move the painted light.
+        // Distant opponents retain their original two simple lobes.
+        float across = dot(reflected,studio_across);
+        float pane = 1.0-smoothstep(0.075,0.24,abs(across));
+        float highlight = pow(max(dot(reflected,normalize(studio_key)),0.0),7.0);
+        float pane_rim = 1.0-smoothstep(0.018,0.070,abs(across+0.27));
+        chrome_luster = vec3(1.0,0.92,0.76)*highlight*(0.13+0.29*pane)
+            + vec3(0.73,0.91,1.0)*(highlight*pane_rim*0.12+softbox_b*0.18);
+        // Keep the colored core strong, with a thin brighter outer edge.
+        optical_core = glass*(0.98-0.23*shell*shell);
+        float edge = shell*shell;
+        rim_color = mix(rim_color,paint_base,0.26*(1.0-edge));
+    }
     ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.58)+chrome_luster,vec3(0.0),vec3(1.0));
     float exclusive_roughness = 0.0;
     float coat_strength = 0.91;
@@ -170,9 +188,9 @@ void fragment() {
             coat_strength = 0.98;
         }
     }
-    ROUGHNESS = clamp(mix(0.12,0.056,boost_strength) + layer*0.028+exclusive_roughness,0.05,0.30);
+    ROUGHNESS = clamp(mix(instanced_rivals ? 0.12 : 0.145,0.056,boost_strength) + layer*0.028+exclusive_roughness,0.05,0.30);
     METALLIC = 0.03;
-    SPECULAR = 0.96;
+    SPECULAR = instanced_rivals ? 0.96 : 0.82;
     CLEARCOAT = coat_strength;
     RIM = 0.23 + boost_strength*0.18;
     RIM_TINT = 0.26;

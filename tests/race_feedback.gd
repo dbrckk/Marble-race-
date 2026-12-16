@@ -253,6 +253,8 @@ func _run() -> void:
         stage._update_camera(0.016,true)
         assert(stage.camera.global_position.is_finite())
         assert(stage.camera.global_transform.basis.is_finite())
+        assert(stage.hanging_fixtures.visible == (mode == 0),
+            "Cross-track fixtures must be visible in chase and clear both high modes")
         assert(stage.camera.fov >= 60.0 and stage.camera.fov <= 80.0)
         assert(stage.camera_shake <= strength_before)
         strength_before = stage.camera_shake
