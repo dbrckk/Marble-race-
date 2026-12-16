@@ -52,6 +52,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Readable timed gates:** three authored two-surface moving heads replace the same shell and detail on the nine timed obstacles in Balanced and Ultra. The lens repeats the existing obstacle signal; a single deck-aligned footprint tracks the closest gate's current physical position within 27 m. The existing timing, alerts and reward rules still come from the race director; no new light, physical body or playable lane indicator. Economy restores the exact former geometry and signals.
 
+- **Continuous road edges:** three original Cycles-baked satin inlays run along the outside of the existing deck, bringing the bends into view without another piece of geometry. The marks share world coordinates across overlapping course plates and fade at the start, finish and on the bridge side of the fork and merge. One mipmapped lookup only on qualifying outer planks in Balanced/Ultra; no new light, material instance, draw, rider input or change in Economy.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

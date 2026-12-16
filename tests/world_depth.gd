@@ -313,6 +313,29 @@ func _run() -> void:
                 for slot in post_poses.size():
                     assert(post_art.multimesh.get_instance_transform(slot).is_equal_approx(post_poses[slot]))
                     assert(post_art.multimesh.get_instance_color(slot).is_equal_approx(post_tints[slot]))
+                assert(not room_material.get_shader_parameter("has_race_edge"))
+                assert(road_material.get_shader_parameter("has_race_edge") == (quality > 0),
+                    "The authored keyline never runs on Economy or showroom wood")
+                if quality > 0:
+                    var inlay: Texture2D = road_material.get_shader_parameter("race_edge_map")
+                    assert(inlay.resource_path == stage.ROAD_EDGE_MAPS[biome])
+                    var filtered := inlay.get_image()
+                    assert(filtered.has_mipmaps() and filtered.get_size() == Vector2i(256,64))
+                    for px in range(64):
+                        assert(filtered.get_pixel(0,px) == filtered.get_pixel(255,px),
+                            "The Cycles tile must close at every road-edge row")
+                    assert(filtered.get_pixel(96,40).g > 0.53 and
+                        filtered.get_pixel(96,0).g < 0.01 and filtered.get_pixel(96,63).g < 0.01)
+                    var centers: PackedFloat32Array = road_material.get_shader_parameter("race_edge_centers")
+                    var protection: Vector4 = road_material.get_shader_parameter("race_edge_protection")
+                    assert(centers.size() == stage.SEGMENTS)
+                    assert(protection == Vector4(float(route.side),route.ENTRY_PORTAL_Z,route.EXIT_Z,stage.FINISH_Z))
+                    for module in range(centers.size()):
+                        assert(is_equal_approx(centers[module],stage.track_center_at(8.0-module*12.0)))
+                        if module > 0:
+                            var drift := absf(centers[module]-centers[module-1])
+                            assert(drift*0.5+5.764 < stage.FINISH_HALF_WIDTH,
+                                "The broad keyline center spans real track seams without drawing outside the deck")
                 assert(not room_material.get_shader_parameter("has_pendant_projection"))
                 assert(road_material.get_shader_parameter("has_pendant_projection") == (quality > 0))
                 var halo: MeshInstance3D = stage.player.boost_ring
@@ -392,5 +415,6 @@ func _run() -> void:
     print("PENDANT_ATMOSPHERE_PASS: 72 anchored beams, same eight lights, cutaway, zero Economy beams")
     print("MIDCOURSE_CHAMBER_PASS: nine layouts, one static colored mesh, safe vertical and quality cutaways")
     print("SCENIC_VIGNETTE_PASS: 9 safe placements, clear side frame with exact Economy counts")
+    print("ROAD_EDGE_INLAY_PASS: nine layouts, seamless atlases, real deck and protected fork and merge")
     print("WORLD_DEPTH_PASS: nine 3D layouts, nine world batches at most, zero physics and safe quality LOD")
     quit(0)

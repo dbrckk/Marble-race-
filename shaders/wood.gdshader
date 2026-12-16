@@ -9,6 +9,14 @@ uniform sampler2D road_surface : repeat_enable, filter_linear_mipmap;
 // Only main road materials bind it; Economy retains the legacy source.
 uniform sampler2D baked_deck : repeat_enable, filter_linear_mipmap;
 uniform bool has_baked_deck = false;
+// Linear Cycles-baked R material relief, G broad keyline, B metal shoulder.
+// Only marked main-road instances bind the optional outer-edge atlas.
+uniform sampler2D race_edge_map : repeat_enable, filter_linear_mipmap;
+uniform bool has_race_edge = false;
+uniform vec4 race_edge_ink : source_color;
+uniform float race_edge_centers[18];
+// Bypass side, fork center, merge center and actual finish crossing.
+uniform vec4 race_edge_protection = vec4(1.0,-52.0,-104.0,-185.0);
 // Cycles-baked diffuser shadows in linear grayscale. Only the matching
 // track uses this texture, and never in Economy or on showroom wood.
 uniform sampler2D pendant_projection : filter_linear_mipmap, repeat_disable;
@@ -32,7 +40,8 @@ void vertex() {
     deck_code = INSTANCE_CUSTOM;
     deck_world = vec2(0.0);
     if (abs(deck_code.a-0.625) < 0.018 &&
-            (deck_code.g < 0.024 || (visual_quality >= 0.5 && has_pendant_projection))) {
+            (deck_code.g < 0.024 || (visual_quality >= 0.5 &&
+                (has_pendant_projection || has_race_edge)))) {
         deck_world = (MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
     }
 }
@@ -129,6 +138,25 @@ vec4 starting_grid(vec2 p, float top) {
     return vec4(plate,top*board*(0.58+max(frame,mark)*0.39));
 }
 
+float edge_center(float z, int module) {
+    // At the two module lips both neighbors evaluate the same continuous
+    // interpolation, inside the existing ±1.4m overlap skirt.
+    float station_z = 8.0-float(module)*12.0;
+    float dz = z-station_z;
+    float center = race_edge_centers[module];
+    if (dz > 4.65 && module > 0) {
+        return mix(center,race_edge_centers[max(0,module-1)],smoothstep(4.65,7.35,dz));
+    }
+    if (dz < -4.65 && module < 17) {
+        return mix(center,race_edge_centers[min(17,module+1)],smoothstep(4.65,7.35,-dz));
+    }
+    return center;
+}
+
+float protected_gap(float z,float far_lip,float near_lip) {
+    return smoothstep(far_lip-2.0,far_lip,z)*(1.0-smoothstep(near_lip,near_lip+2.0,z));
+}
+
 void fragment() {
     vec2 uv = vec2(local_pos.x*0.27+grain_offset, local_pos.z*0.16+grain_offset*0.4);
     if (surface_finish == 1) {
@@ -208,6 +236,7 @@ void fragment() {
             ROUGHNESS = clamp(mix(0.63,0.42,pigment)-(polish_map-0.5)*resolve*0.06,0.38,0.64);
         }
     }
+    vec3 inlay_bounce = vec3(0.0);
     // Decorative finishes on the top of the instanced race deck only.
     // Property is carried on the plank, so perspective and curves cannot
     // slide these details against the physical board or its original paint.
@@ -293,10 +322,41 @@ void fragment() {
                 disk*pin*0.82);
             face_roughness = mix(face_roughness,0.48,disk*pin*0.57);
         }
+        if (has_race_edge && abs(lane*2.0-1.0) > 0.72) {
+            int module = int(clamp(round(station*18.0),0.0,17.0));
+            float z = deck_world.y;
+            float across = deck_world.x-edge_center(z,module);
+            float strip_v = (6.45-abs(across))/1.08;
+            vec2 trim_uv = vec2(z/7.6,strip_v);
+            vec2 trim_dx = dFdx(trim_uv);
+            vec2 trim_dy = dFdy(trim_uv);
+            float coverage = smoothstep(0.0,0.14,strip_v)*
+                (1.0-smoothstep(0.87,1.0,strip_v));
+            // No compositing over the grid, finish or the side that opens
+            // to the bridge. The alternate lane's cues keep their priority.
+            coverage *= (1.0-smoothstep(-5.4,-1.0,z))*
+                smoothstep(race_edge_protection.w+4.0,race_edge_protection.w+8.0,z);
+            if (sign(across) == race_edge_protection.x) {
+                float fork = protected_gap(z,race_edge_protection.y-4.0,race_edge_protection.y+7.0);
+                float join = protected_gap(z,race_edge_protection.z-4.0,race_edge_protection.z+11.5);
+                coverage *= 1.0-max(fork,join);
+            }
+            if (coverage > 0.001) {
+                vec3 marks = textureGrad(race_edge_map,trim_uv,trim_dx,trim_dy).rgb;
+                float key = marks.g*coverage;
+                vec3 inlay = race_edge_ink.rgb*(0.78+marks.r*0.21+marks.b*0.11);
+                face = mix(face,face*0.53,coverage*(0.56+marks.b*0.22));
+                face = mix(face,inlay,key*0.93);
+                // A fixed material bounce holds neutral trim in deep casts.
+                // Its brightness stays below the bloom and warning palette.
+                inlay_bounce = inlay*key*0.10*top;
+                face_roughness = mix(face_roughness,0.63,coverage*0.84);
+            }
+        }
         ALBEDO = mix(ALBEDO,face,faded);
         ROUGHNESS = mix(ROUGHNESS,clamp(face_roughness,0.31,0.92),faded);
     }
-    vec3 bounced_light = vec3(0.0);
+    vec3 bounced_light = inlay_bounce;
     if (visual_quality >= 0.5 && has_pendant_projection) {
         // Anchor to the actual fixture row, not each board's UV. The same
         // eight physical lamps remain shadowless; this is one optional read
@@ -318,7 +378,7 @@ void fragment() {
             irradiance *= attenuation * mix(0.88,1.0,step(1.5,visual_quality));
             // Warm or cool bounce only adds light. No dark bands, specular
             // glare, emission geometry or markings that look like hazards.
-            bounced_light = ALBEDO*pendant_tint.rgb*irradiance*0.40;
+            bounced_light += ALBEDO*pendant_tint.rgb*irradiance*0.40;
             ALBEDO += ALBEDO*pendant_tint.rgb*irradiance*0.36;
         }
     }

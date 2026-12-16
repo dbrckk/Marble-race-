@@ -195,6 +195,14 @@ var contact_shadows: Node3D
 var rival_render: Node3D
 var workshop_lamps: Array[OmniLight3D] = []
 var _pendant_gobos: Dictionary = {}
+const ROAD_EDGE_MAPS := [
+    "res://assets/textures/road_edge/road_edge_inlay_woodworks.png",
+    "res://assets/textures/road_edge/road_edge_inlay_glacier.png",
+    "res://assets/textures/road_edge/road_edge_inlay_forge.png",
+]
+const ROAD_EDGE_INK := [Color("#ebd29c"),Color("#e7f2ef"),Color("#ddba94")]
+var _road_edge_maps: Dictionary = {}
+var _road_edge_centers: Dictionary = {}
 var showroom_roof: MeshInstance3D
 var showroom_wall_material: ShaderMaterial
 var showroom_ceiling_material: ShaderMaterial
@@ -533,6 +541,7 @@ func _apply_graphics_quality() -> void:
             finish.set_shader_parameter("visual_quality",float(graphics_quality))
             if str(key).begins_with("road_%d_" % selected_track):
                 _bind_deck_projection(finish)
+                _bind_road_edge(finish)
     if is_instance_valid(primary_light):
         primary_light.light_color = [Color("#ffdfb4"),Color("#ebf7ff"),Color("#ffcca4")][selected_track]
         # Each biome gets its own physically consistent studio key direction.
@@ -1263,6 +1272,30 @@ func _bind_deck_projection(material: ShaderMaterial) -> void:
     material.set_shader_parameter("pendant_stations",Vector3(SHOWROOM_PENDANT_FIRST,
         SHOWROOM_PENDANT_STEP,SHOWROOM_PENDANT_COUNT-1))
 
+func _bind_road_edge(material: ShaderMaterial) -> void:
+    if graphics_quality <= 0:
+        material.set_shader_parameter("has_race_edge",false)
+        return
+    if not _road_edge_maps.has(selected_track):
+        var path: String = ROAD_EDGE_MAPS[selected_track]
+        if ResourceLoader.exists(path,"Texture2D"):
+            _road_edge_maps[selected_track] = load(path) as Texture2D
+    var mask := _road_edge_maps.get(selected_track) as Texture2D
+    if mask == null:
+        return
+    if not _road_edge_centers.has(selected_track):
+        var centers := PackedFloat32Array()
+        for section in range(SEGMENTS):
+            centers.append(TrackPath.section_center(section,selected_track))
+        _road_edge_centers[selected_track] = centers
+    material.set_shader_parameter("race_edge_map",mask)
+    material.set_shader_parameter("race_edge_ink",ROAD_EDGE_INK[selected_track])
+    material.set_shader_parameter("race_edge_centers",_road_edge_centers[selected_track])
+    material.set_shader_parameter("race_edge_protection",Vector4(
+        float(ShortcutRoute.side_for(selected_track)),ShortcutRoute.ENTRY_PORTAL_Z,
+        ShortcutRoute.EXIT_Z,FINISH_Z))
+    material.set_shader_parameter("has_race_edge",true)
+
 func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     var key: String = ("road_%d_" % selected_track if road else "wood_")+color.to_html()
     if render_materials.has(key):
@@ -1280,6 +1313,7 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
         m.set_shader_parameter("has_baked_deck",true)
         m.set_shader_parameter("baked_deck",BAKED_DECK_SURFACES[selected_track])
         _bind_deck_projection(m)
+        _bind_road_edge(m)
     m.set_shader_parameter("visual_quality",float(graphics_quality))
     render_materials[key] = m
     return m
