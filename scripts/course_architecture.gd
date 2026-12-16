@@ -6,6 +6,18 @@ const PALETTES := [
     [Color("#3f829e"),Color("#25526e"),Color("#b7f2f7")],
     [Color("#90848b"),Color("#655965"),Color("#f2aa75")]
 ]
+const BRIDGE_PIERS := [
+    preload("res://assets/models/bridge_woodworks_pier.glb"),
+    preload("res://assets/models/bridge_glacier_pier.glb"),
+    preload("res://assets/models/bridge_forge_pier.glb")
+]
+const BRIDGE_TRUSSES := [
+    preload("res://assets/models/bridge_woodworks_truss.glb"),
+    preload("res://assets/models/bridge_glacier_truss.glb"),
+    preload("res://assets/models/bridge_forge_truss.glb")
+]
+const BAKED_PAINT := preload("res://shaders/sector_paint.gdshader")
+static var _bridge_paint: Dictionary = {}
 static var _portals: Dictionary = {}
 static var _piers: Dictionary = {}
 static var _trusses: Dictionary = {}
@@ -92,67 +104,36 @@ static func portal(biome: int, half_span: float) -> ArrayMesh:
     _portals[key] = surface.commit()
     return _portals[key]
 
+static func _model_mesh(scene: PackedScene) -> ArrayMesh:
+    # Each authored GLB contains only one mesh at the world origin.
+    # Cache its resource, not a scene tree per instanced bridge support.
+    var asset := scene.instantiate()
+    var model := asset as MeshInstance3D
+    if model == null:
+        model = asset.find_child("BridgeModule",true,false) as MeshInstance3D
+    assert(model != null and model.mesh.get_surface_count() == 1)
+    var result := model.mesh as ArrayMesh
+    asset.free()
+    return result
+
 static func pier(biome: int) -> ArrayMesh:
-    if _piers.has(biome):
-        return _piers[biome]
-    var surface := _surface()
-    var palette: Array = PALETTES[biome]
-    match biome:
-        0:
-            _profile(surface,[-0.50,-0.50, 0.50,-0.50, 0.24,-0.10, 0.43,0.50,
-                -0.43,0.50, -0.24,-0.10],Vector2.ONE,Vector2.ZERO,0.0,0.72,palette[0])
-            _profile(surface,[-0.41,0.32, 0.41,0.32, 0.45,0.37, -0.45,0.37],
-                Vector2.ONE,Vector2.ZERO,0.0,0.85,palette[2])
-            _profile(surface,[-0.31,-0.34, -0.23,-0.34, 0.27,0.19,
-                0.18,0.19],Vector2.ONE,Vector2.ZERO,0.376,0.026,palette[1])
-        1:
-            _profile(surface,[-0.34,-0.50, 0.31,-0.50, 0.50,-0.16, 0.29,0.50,
-                -0.36,0.50, -0.50,0.19],Vector2.ONE,Vector2.ZERO,0.0,0.83,palette[0])
-            _profile(surface,[-0.36,0.50, 0.29,0.50, 0.04,0.25, -0.27,0.17],
-                Vector2.ONE,Vector2.ZERO,0.414,0.035,palette[2])
-            _profile(surface,[-0.29,-0.23, -0.16,-0.15, 0.11,0.34,
-                0.02,0.26],Vector2.ONE,Vector2.ZERO,0.44,0.025,palette[2])
-        2:
-            for side in [-1.0,1.0]:
-                _profile(surface,[0.11,-0.50, 0.50,-0.50, 0.39,0.50, 0.10,0.50],
-                    Vector2(side,1.0),Vector2.ZERO,0.0,0.78,palette[0])
-            _profile(surface,[-0.48,-0.42, -0.28,-0.46, 0.45,0.29, 0.43,0.39],
-                Vector2.ONE,Vector2.ZERO,0.0,0.54,palette[2])
-            _profile(surface,[-0.35,-0.31, -0.25,-0.31, 0.32,0.32,
-                0.23,0.32],Vector2.ONE,Vector2.ZERO,0.406,0.025,palette[1])
-    surface.index()
-    _piers[biome] = surface.commit()
+    if not _piers.has(biome):
+        _piers[biome] = _model_mesh(BRIDGE_PIERS[biome])
     return _piers[biome]
 
 static func truss(biome: int) -> ArrayMesh:
-    if _trusses.has(biome):
-        return _trusses[biome]
-    var surface := _surface()
-    var palette: Array = PALETTES[biome]
-    match biome:
-        0:
-            _profile(surface,[-0.50,0.50, 0.50,0.50, 0.45,0.08, 0.34,-0.10,
-                0.12,-0.41, -0.12,-0.41, -0.34,-0.10, -0.45,0.08],
-                Vector2.ONE,Vector2.ZERO,0.0,0.83,palette[0])
-            _profile(surface,[-0.34,0.29, -0.27,0.34, 0.27,-0.25,
-                0.19,-0.30],Vector2.ONE,Vector2.ZERO,0.43,0.024,palette[2])
-        1:
-            _profile(surface,[-0.50,0.49, 0.50,0.49, 0.37,0.03, 0.17,-0.24,
-                0.02,-0.50, -0.20,-0.18, -0.36,-0.29],
-                Vector2.ONE,Vector2.ZERO,0.0,0.91,palette[0])
-            _profile(surface,[-0.34,0.30, -0.22,0.31, 0.12,-0.21,
-                0.03,-0.27],Vector2.ONE,Vector2.ZERO,0.47,0.023,palette[2])
-        2:
-            _profile(surface,[-0.50,0.50, 0.50,0.50, 0.50,0.16, 0.31,-0.12,
-                0.31,0.04, -0.31,0.04, -0.31,-0.12, -0.50,0.16],
-                Vector2.ONE,Vector2.ZERO,0.0,0.96,palette[0])
-            _profile(surface,[-0.39,0.10, -0.33,0.20, 0.39,-0.42, 0.34,-0.50],
-                Vector2.ONE,Vector2.ZERO,0.0,0.70,palette[2])
-            _profile(surface,[-0.43,0.31, 0.43,0.31, 0.43,0.38,
-                -0.43,0.38],Vector2.ONE,Vector2.ZERO,0.37,0.024,palette[2])
-    surface.index()
-    _trusses[biome] = surface.commit()
+    if not _trusses.has(biome):
+        _trusses[biome] = _model_mesh(BRIDGE_TRUSSES[biome])
     return _trusses[biome]
+
+static func bridge_material(biome: int) -> ShaderMaterial:
+    if not _bridge_paint.has(biome):
+        var paint := ShaderMaterial.new()
+        paint.shader = BAKED_PAINT
+        paint.set_shader_parameter("baked_roughness",[0.66,0.36,0.47][biome])
+        paint.set_shader_parameter("baked_metallic",[0.09,0.12,0.26][biome])
+        _bridge_paint[biome] = paint
+    return _bridge_paint[biome]
 
 static func vault_rib(biome: int, width: float) -> ArrayMesh:
     var key := Vector2(biome,width)

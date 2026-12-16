@@ -300,7 +300,10 @@ func _bridge_structure() -> void:
     for index in range(4,SEGMENTS-3,4):
         var z: float = lerpf(ENTRY_Z,EXIT_Z,float(index)/float(SEGMENTS))
         var point: Vector3 = point_at(z)
-        var baseline: float = stage.height_at(z)-2.10
+        # Extend the feet to the actual section footing, instead of
+        # ending them in midair below the deck on the steep layouts.
+        var module_z := 8.0-roundf((8.0-z)/12.0)*12.0
+        var baseline: float = stage.height_at(module_z)-3.335
         var top: float = point.y-0.24
         var height: float = maxf(1.0,top-baseline)
         # Square the existing bent to the bridge tangent, not world X.
@@ -315,7 +318,7 @@ func _bridge_structure() -> void:
         braces.append(Transform3D(
             frame.scaled_local(Vector3(WIDTH+1.10,0.38,0.61)),
             point+Vector3(0.0,-0.50,0.0)))
-    var paint := ARCHITECTURE.material(course_id)
+    var paint := ARCHITECTURE.bridge_material(course_id)
     _batch("BatchedBypassBridgePylons",supports,paint,ARCHITECTURE.pier(course_id))
     _batch("BatchedBypassBridgeTrusses",braces,paint,ARCHITECTURE.truss(course_id))
 

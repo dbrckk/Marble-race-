@@ -311,7 +311,7 @@ func _world_passage_vaults() -> void:
                 highlights.append(Transform3D(Basis(),
                     Vector3(center_x,crest_y+0.08,z)))
     vault_posts = _instanced("NineGatewayPillarPairs",ARCHITECTURE.pier(biome),
-        ARCHITECTURE.material(biome),pillars)
+        ARCHITECTURE.bridge_material(biome),pillars)
     var rib_width := FORGE_RIB_LENGTH if forge else VAULT_HALF_WIDTH+0.29
     var rib_tint: Color = COLOR_BODIES[biome].lightened(0.27)
     rib_stock = _material(rib_tint)

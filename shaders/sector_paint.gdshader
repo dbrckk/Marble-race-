@@ -4,6 +4,8 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_back;
 // The Blender export supplies linear COLOR_0. A small material bounce
 // keeps shaped copper, timber and enamel legible under the darker rooms'
 // baked-in fill, without lights, textures or a second shading pass.
+uniform float baked_roughness : hint_range(0.0,1.0) = 0.53;
+uniform float baked_metallic : hint_range(0.0,1.0) = 0.14;
 varying vec3 baked_paint;
 
 void vertex() {
@@ -17,7 +19,7 @@ void fragment() {
     vec3 pigment = OUTPUT_IS_SRGB ? light_srgb : paint;
     ALBEDO = pigment;
     EMISSION = pigment*0.045;
-    METALLIC = 0.14;
-    ROUGHNESS = 0.53;
+    METALLIC = baked_metallic;
+    ROUGHNESS = baked_roughness;
     SPECULAR = 0.34;
 }
