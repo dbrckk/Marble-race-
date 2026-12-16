@@ -33,6 +33,7 @@ const TrackSurface = preload("res://scripts/track_surface.gd")
 const StartGate = preload("res://scripts/start_gate.gd")
 const FinishLine = preload("res://scripts/finish_line.gd")
 const FinishTrophy = preload("res://scripts/finish_trophy.gd")
+const PendantAtmosphere = preload("res://scripts/pendant_atmosphere.gd")
 const SECTOR_PYLONS := [
     preload("res://assets/models/sector_woodworks.glb"),
     preload("res://assets/models/sector_glacier.glb"),
@@ -198,6 +199,7 @@ var showroom_roof: MeshInstance3D
 var showroom_wall_material: ShaderMaterial
 var showroom_ceiling_material: ShaderMaterial
 var hanging_fixtures: Node3D
+var pendant_atmosphere: PendantAtmosphere
 var secondary_showroom_art: Array[MeshInstance3D] = []
 # Animate only the two existing materials, independent of physics and lamps.
 const SHOWROOM_MOTION_PERIOD := 32.0
@@ -500,6 +502,8 @@ func _apply_graphics_quality() -> void:
         showroom_wall_material.set_shader_parameter("visual_quality",float(graphics_quality))
     if is_instance_valid(showroom_ceiling_material):
         showroom_ceiling_material.set_shader_parameter("visual_quality",float(graphics_quality))
+    if is_instance_valid(pendant_atmosphere):
+        pendant_atmosphere.set_quality(graphics_quality)
     if is_instance_valid(hanging_fixtures):
         var mesh: ArrayMesh = ShowroomArt.kit(selected_track)["lamp"] if graphics_quality <= 0 else (
             ShowroomArt.detailed_lamp(selected_track))
@@ -2160,6 +2164,13 @@ func _showroom() -> void:
         fixture.position = lamp.position
         hanging_fixtures.add_child(fixture)
         secondary_showroom_art.append(fixture)
+    var atmosphere := PendantAtmosphere.new()
+    if atmosphere.setup(workshop_lamps,selected_track,graphics_quality):
+        pendant_atmosphere = atmosphere
+        board.add_child(atmosphere)
+    else:
+        pendant_atmosphere = null
+        atmosphere.free()
     # Recessed ceiling panels give the track a vanishing point without
     # another prop, material pass, shadow silhouette or light.
     var ceiling := ShaderMaterial.new()
@@ -3306,6 +3317,8 @@ func _update_roof_visibility() -> void:
         var below_lamps := eye.y-height_at(eye.z) < 9.5
         if hanging_fixtures.visible != below_lamps:
             hanging_fixtures.visible = below_lamps
+        if is_instance_valid(pendant_atmosphere) and pendant_atmosphere.below_lamps != below_lamps:
+            pendant_atmosphere.set_ceiling_cutaway(below_lamps)
     # Cut away the ceiling for elevated viewpoints while keeping its
     # cast shadow. Use the actual eye so the transition is safe as well.
     var underside := showroom_roof.global_position.y-SHOWROOM_ROOF_THICKNESS*0.5

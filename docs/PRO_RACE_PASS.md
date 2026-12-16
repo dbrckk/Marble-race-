@@ -38,6 +38,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Sculpted finish shields:** original Blender reliefs replace the flat center badges in Balanced and Ultra: brass stopwatch, ice crystal and cast anvil. The wall and finish-line wings retain their exact positions. The sculpture gains a soft highlight from the same authoritative local arrival that reveals the finish ribbons; AI crossings, falls and retries do not inherit it. Economy retains the original wall and badge.
 
+- **Pendant light depth:** three baked Blender Cycles scattering masks add warm workshop shafts, soft glacial beams and split Forge lighting above the road. Eight camera-facing cards share one batched draw; opaque objects occlude them, they fade before the camera reaches them, and they cut away with the roof fixtures. Economy draws none. No added lights, shadow pass, depth read, or gameplay geometry.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

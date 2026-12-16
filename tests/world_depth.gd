@@ -194,6 +194,22 @@ func _run() -> void:
                     float(i)*stage.SHOWROOM_PENDANT_STEP))
                 assert(is_equal_approx(site.position.y,stage.height_at(site.position.z)+10.5))
                 assert(is_zero_approx(site.position.x) and not site.shadow_enabled)
+            var haze: MultiMeshInstance3D = stage.pendant_atmosphere
+            assert(haze == stage.board.get_node("PendantAtmosphere"))
+            assert(haze.multimesh.mesh is QuadMesh and haze.multimesh.instance_count == 8)
+            assert(haze.get_child_count() == 0 and haze.cast_shadow ==
+                GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+            var haze_mask: Texture2D = haze.paint.get_shader_parameter("beam_mask")
+            var mist := haze_mask.get_image()
+            assert(mist.get_size() == Vector2i(256,256) and mist.has_mipmaps())
+            assert(is_zero_approx(mist.get_pixel(0,0).r) and is_zero_approx(mist.get_pixel(255,255).r))
+            for i in haze.origins.size():
+                var position: Vector3 = haze.origins[i]
+                var lamp: OmniLight3D = stage.workshop_lamps[i]
+                assert(position.is_equal_approx(lamp.position-Vector3.UP*(haze.LENS_DROP+haze.SPAN.y*0.5)))
+                assert(position.y-haze.SPAN.y*0.5 > stage.height_at(position.z)+5.0)
+                assert(haze.custom_aabb.has_point(position+Vector3(4.39,2.59,4.39)))
+                assert(haze.custom_aabb.has_point(position-Vector3(4.39,2.59,4.39)))
             var post_art := stage.obstacle_finish.get_node("PostTooling") as MultiMeshInstance3D
             var cap_art := stage.obstacle_finish.get_node("PostCrownInlays") as MultiMeshInstance3D
             var opening: MeshInstance3D = stage.opening_obstacle_art
@@ -218,6 +234,17 @@ func _run() -> void:
                     post_tints.append(post_art.multimesh.get_instance_color(slot))
             for quality in range(3):
                 stage.set_graphics_quality(quality)
+                var previous_eye: Vector3 = stage.camera.global_position
+                stage.camera.global_position = Vector3(0,stage.height_at(8.0)+11.0,8.0)
+                stage._update_roof_visibility()
+                assert(not haze.visible and not stage.hanging_fixtures.visible)
+                stage.camera.global_position = Vector3(0,stage.height_at(8.0)+5.0,8.0)
+                stage._update_roof_visibility()
+                assert(haze.visible == (quality > 0) and stage.hanging_fixtures.visible)
+                if quality > 0:
+                    assert(float(haze.paint.get_shader_parameter("range_far")) <= 85.0)
+                stage.camera.global_position = previous_eye
+                stage._update_roof_visibility()
                 assert(opening.entry_gaps == opening_gaps and opening.danger_footprints == opening_footprints)
                 if is_instance_valid(finale):
                     assert(finale.passing_marks == end_guides)
@@ -313,5 +340,6 @@ func _run() -> void:
         await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path(
         "user://qa_world_depth.cfg"))
+    print("PENDANT_ATMOSPHERE_PASS: 72 anchored beams, same eight lights, cutaway, zero Economy beams")
     print("WORLD_DEPTH_PASS: nine 3D biomes/layouts, four depth batches plus speed beacons, eight total GPU batches, zero physics and safe quality LOD")
     quit(0)
