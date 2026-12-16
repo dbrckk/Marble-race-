@@ -734,9 +734,12 @@ func _animate_ripple(index: int) -> void:
         ripple_age[index]/lifetime,0.0,1.0)
     var progress: float = 1.0-ratio
     var strength: float = ripple_strength[index]
-    var radius: float = 0.75+progress*(2.4 if quality == 2 else 1.7)*lerpf(0.65,1.35,strength)
+    # Fast initial shock front, slower outward dissipation. The ring is
+    # already pooled and instanced; no additional draw call or allocation.
+    var expansion: float = 1.0-pow(1.0-progress,2.2)
+    var radius: float = 0.75+expansion*(2.4 if quality == 2 else 1.7)*lerpf(0.65,1.35,strength)
     if transition != 0:
-        radius = 0.77+progress*0.94
+        radius = 0.77+expansion*0.94
     var floor_plane := Basis(Quaternion(Vector3.UP,ripple_normal[index]))
     var pose := Transform3D(floor_plane.scaled_local(Vector3(radius,1.0,radius)),ripple_position[index])
     ripple.multimesh.set_instance_transform(index,pose)
@@ -754,7 +757,10 @@ func _animate_ripple(index: int) -> void:
         tint = tint.lerp(Color("#b5ffe0"),0.55)
     elif ripple_grade[index] == "BIG AIR":
         tint = tint.lightened(0.28)
-    tint.a = (0.89 if transition != 0 else lerpf(0.45,0.88,strength))*ratio*ratio
+    # Short bright flash at impact, then a soft dissipating ring.
+    # Preserve the event's biome color and avoid long-lived screen clutter.
+    var fade: float = ratio*ratio*(0.78+0.22*smoothstep(0.0,0.14,progress))
+    tint.a = (0.89 if transition != 0 else lerpf(0.45,0.88,strength))*fade
     ripple.multimesh.set_instance_color(index,tint)
 
 func advance_visuals(delta: float) -> void:
