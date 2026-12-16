@@ -6,6 +6,8 @@ signal boost_changed(pressed: bool)
 const LEFT_REGION := 0.48
 const BOOST_REGION_START := 0.54
 const BOOST_REGION_END := 0.94
+const DIAL_FONT = preload("res://assets/fonts/Rajdhani-Bold.ttf")
+const DIAL_START := -PI*0.5
 var joystick_finger := -1
 var boost_finger := -1
 var joystick_origin := Vector2.ZERO
@@ -19,6 +21,10 @@ var boost_percent := 100
 var boost_active := false
 var tap_sound: AudioStreamPlayer
 var game: Node3D
+var boost_pictogram := PackedVector2Array()
+var dial_ticks := PackedVector2Array()
+var dial_tick_center := Vector2.INF
+var dial_tick_radius := -1.0
 
 func configure(parent_game: Node3D) -> void:
     game = parent_game
@@ -175,23 +181,45 @@ func _draw() -> void:
 
 func _draw_boost(center: Vector2, scale: float) -> void:
     var radius := clampf(size.y*0.11,56.0,89.0)*scale
-    var tint := Color("#ffd68d") if boost_percent > 3 else Color("#ff9c89")
-    var fill := Color(0.08,0.10,0.15,0.76)
+    var reserve := Color("#ffc276") if boost_percent > 12 else Color("#ffaaa0")
+    var ready := boost_percent > 3
+    var tint := Color("#fff0bf") if boost_active else reserve
+    var fill := Color("#182230",0.86)
     if boost_active:
-        fill = Color(0.49,0.28,0.12,0.93)
-        draw_arc(center,radius+6.0*scale,0,TAU,48,Color("#ffe8b5"),2.0*scale,true)
-    draw_circle(center,radius,fill)
-    draw_arc(center,radius,0,TAU,48,Color(0.92,0.88,0.83,0.34),3.0*scale,true)
+        fill = Color("#583019",0.94)
+    # This is the existing touch widget, not a second boost button.
+    # Cache the ten dial ticks; their geometry only changes on resize/handedness.
+    if dial_tick_center != center or not is_equal_approx(dial_tick_radius,radius):
+        dial_ticks.clear()
+        for i in range(10):
+            var radial := Vector2.from_angle(DIAL_START+TAU*float(i)*0.1)
+            dial_ticks.append(center+radial*(radius-10.0*scale))
+            dial_ticks.append(center+radial*(radius-15.0*scale))
+        boost_pictogram = PackedVector2Array([
+            Vector2(4,-11),Vector2(-7,1),Vector2(-1,1),Vector2(-4,11),
+            Vector2(8,-2),Vector2(2,-2)])
+        for i in boost_pictogram.size():
+            boost_pictogram[i] = center+Vector2(0,-24.0*scale)+boost_pictogram[i]*scale
+        dial_tick_center = center
+        dial_tick_radius = radius
+    draw_circle(center,radius,fill,true,-1.0,true)
+    draw_arc(center,radius-3.0*scale,DIAL_START,DIAL_START+TAU,48,
+        Color("#777d87",0.65),3.0*scale,true)
+    draw_multiline(dial_ticks,Color(tint,0.50 if boost_active else 0.38),1.2*scale,true)
     if boost_percent > 0:
-        draw_arc(center,radius,-PI*0.5,-PI*0.5+TAU*boost_percent/100.0,48,
-            tint,5.0*scale,true)
-    var title := "RECHARGE" if boost_percent <= 3 and not boost_active else "BOOST"
-    _draw_centered_text(center,title,-4.0*scale,roundi(20.0*scale),Color("#fcf8ec"))
-    _draw_centered_text(center,"%d%%" % boost_percent,22.0*scale,roundi(19.0*scale),tint)
+        draw_arc(center,radius-3.0*scale,DIAL_START,DIAL_START+TAU*boost_percent/100.0,
+            maxi(4,ceili(48.0*boost_percent/100.0)),tint,5.0*scale,true)
+    if boost_active:
+        draw_arc(center,radius+4.0*scale,DIAL_START-0.31,DIAL_START+0.31,9,
+            Color(tint,0.82),2.0*scale,true)
+    draw_colored_polygon(boost_pictogram,Color(tint,0.94 if boost_active else 0.70))
+    var title := "TURBO" if boost_active else ("BOOST" if ready else "RECHARGE")
+    _draw_centered_text(center,title,3.0*scale,roundi(20.0*scale),Color("#fcf8ec"))
+    _draw_centered_text(center,"%d%%" % boost_percent,23.0*scale,roundi(18.0*scale),tint)
 
 func _draw_centered_text(center: Vector2, value: String, baseline: float,
         font_size: int, tint: Color) -> void:
-    var font := ThemeDB.fallback_font
+    var font := DIAL_FONT
     var width := font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
     draw_string(font,center+Vector2(-width*0.5,baseline),value,
         HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,tint)

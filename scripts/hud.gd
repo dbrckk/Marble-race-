@@ -171,6 +171,7 @@ var speed_stripes: Array[ColorRect] = []
 var speed_stripe_opacity := 0.0
 var speed_streak_material: ShaderMaterial
 var speed_streak_phase := 0.0
+var speed_streak_shape := 0.0
 var moment_remaining := 0.0
 var moment_priority := 0
 var final_danger_active := false
@@ -2414,6 +2415,7 @@ func show_race_ui() -> void:
         streak.visible = false
     speed_stripe_opacity = 0.0
     speed_streak_phase = 0.0
+    speed_streak_shape = 0.0
     if is_instance_valid(position_feedback):
         position_feedback.visible = false
     bridge_approach_active = false
@@ -2609,6 +2611,8 @@ func update_hud() -> void:
     elif ice_impact:
         speed_label.self_modulate = Color("#ffb2b9")
     var stripe_visible := speed_stripe_opacity >= 0.01
+    speed_streak_shape = move_toward(speed_streak_shape,1.0 if turbo else 0.0,
+        clampf(elapsed,0.0,0.10)*(7.0 if turbo else 4.0)) if stripe_visible else 0.0
     if stripe_visible and is_instance_valid(speed_streak_material):
         # The light travels at the actual measured forward pace, never at
         # a constant movie speed. Freeze decorative flow outside the race.
@@ -2616,7 +2620,7 @@ func update_hud() -> void:
         speed_streak_phase = fposmod(speed_streak_phase+clampf(elapsed,0.0,0.10)*pace*1.65,1.0)
         speed_streak_material.set_shader_parameter("flow_phase",speed_streak_phase)
         speed_streak_material.set_shader_parameter("flow_pace",pace)
-        speed_streak_material.set_shader_parameter("boost_shape",1.0 if turbo else 0.0)
+        speed_streak_material.set_shader_parameter("boost_shape",speed_streak_shape)
     var stripe_color := Color(speed_tint,speed_stripe_opacity)
     for line in speed_stripes:
         if line.visible != stripe_visible:
@@ -2631,7 +2635,7 @@ func update_hud() -> void:
     rank_toast_seconds = maxf(0.0,rank_toast_seconds-elapsed)
     toast_remaining = maxf(0.0,toast_remaining-elapsed)
     _refresh_race_notification()
-    touch_controls.set_boost_state(game.boost_energy,game.boosting)
+    touch_controls.set_boost_state(game.boost_energy,playing and game.boosting and game.boost_energy > 0.0)
     label_timer += get_process_delta_time()
     if label_timer < 0.11:
         return

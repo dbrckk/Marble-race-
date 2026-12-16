@@ -4,6 +4,7 @@ extends Node3D
 ## are written by it. Floor probes and Super Jump prediction run at ~20 Hz
 ## for the local human, using an exclusion list built once per race.
 ## No lights, postprocess, skeletal animations or per-marble VFX.
+const LANDING_FRONT = preload("res://shaders/landing_front.gdshader")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const SHORTCUT = preload("res://scripts/shortcut_route.gd")
 const SCULPTURE = preload("res://scripts/course_sculptures.gd")
@@ -109,23 +110,13 @@ var gravity := Vector3.ZERO
 var world_damping := 0.0
 
 func _ready() -> void:
-    var loop := TorusMesh.new()
-    loop.inner_radius = 0.41
-    loop.outer_radius = 0.54
-    loop.rings = 28
-    loop.ring_segments = 6
-    var material := StandardMaterial3D.new()
-    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    material.vertex_color_use_as_albedo = true
-    material.albedo_color = Color.WHITE
-    material.emission_enabled = true
-    material.emission = Color("#93e7ff")
-    material.emission_energy_multiplier = 0.38
+    var material := ShaderMaterial.new()
+    material.shader = LANDING_FRONT
     var geometry := MultiMesh.new()
     geometry.transform_format = MultiMesh.TRANSFORM_3D
     geometry.use_colors = true
-    geometry.mesh = loop
+    geometry.use_custom_data = true
+    geometry.mesh = _ripple_annulus()
     geometry.instance_count = RIPPLE_POOL
     ripple = MultiMeshInstance3D.new()
     ripple.name = "TrueTouchdownRipples_OneDrawBatch"
@@ -143,6 +134,21 @@ func _ready() -> void:
         ripple_transition.append(0)
         _hide_ripple(i)
     _build_super_jump_target()
+
+func _ripple_annulus() -> Mesh:
+    # Planar annulus aligned to actual contacted normal. One pooled draw
+    # as before, 64 triangles total per instance instead of a solid torus.
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for i in range(32):
+        var first := float(i)/32.0
+        var last := float(i+1)/32.0
+        for uv: Vector2 in [Vector2(first,0),Vector2(last,0),Vector2(last,1),
+                Vector2(first,0),Vector2(last,1),Vector2(first,1)]:
+            var direction := Vector3(cos(uv.x*TAU),0.0,sin(uv.x*TAU))
+            surface.set_uv(uv)
+            surface.add_vertex(direction*lerpf(0.365,0.565,uv.y))
+    return surface.commit()
 
 func _build_super_jump_target() -> void:
     var material := StandardMaterial3D.new()
@@ -164,6 +170,15 @@ func _build_super_jump_target() -> void:
             var b: Vector3 = diamond[(i+1)%diamond.size()]
             for vertex: Vector3 in [a*band.x,b*band.x,b*band.y,a*band.x,b*band.y,a*band.y]:
                 geometry.add_vertex(vertex+lift)
+    # Four small inboard bearings distinguish the existing predicted
+    # target from the outward ground-contact front. Nothing is shown on
+    # a failed prediction, and the original high-contrast frame remains.
+    geometry.set_color(gold.lightened(0.44))
+    for tip: Vector3 in diamond:
+        var skew := Vector3(-tip.z,0.0,tip.x).normalized()*0.10
+        var mark := tip*0.49+Vector3.UP*0.016
+        for point: Vector3 in [mark,mark-tip*0.15+skew,mark-tip*0.15-skew]:
+            geometry.add_vertex(point)
     super_jump_target = MeshInstance3D.new()
     super_jump_target.name = "SuperJumpLandingTarget"
     super_jump_target.mesh = geometry.commit()
@@ -761,6 +776,10 @@ func _animate_ripple(index: int) -> void:
     # Preserve the event's biome color and avoid long-lived screen clutter.
     var fade: float = ratio*ratio*(0.78+0.22*smoothstep(0.0,0.14,progress))
     tint.a = (0.89 if transition != 0 else lerpf(0.45,0.88,strength))*fade
+    # Pass event progress and biome into the existing MultiMesh slot.
+    # No wall-clock blinking and no independent presentation event.
+    ripple.multimesh.set_instance_custom_data(index,Color(
+        progress,float(transition),float(biome),strength))
     ripple.multimesh.set_instance_color(index,tint)
 
 func advance_visuals(delta: float) -> void:

@@ -2,9 +2,37 @@ extends RefCounted
 ## Purely presentational presets on the already-existing local particle pools.
 ## Economy stays particle-free and temporary skin palettes stay authoritative.
 enum Flow { ROLL, BOOST, ICE }
+const WAKE_SHADER = preload("res://shaders/player_wake.gdshader")
+static var _wake_materials: Dictionary = {}
 static var ramps: Dictionary = {}
 static var impact_meshes: Dictionary = {}
 static var impact_material: StandardMaterial3D
+
+static func apply_particle_form(emitter: CPUParticles3D, flow: Flow,
+        premium: bool) -> void:
+    if not emitter.mesh is SphereMesh:
+        return
+    var shaped := flow != Flow.ROLL and not premium
+    if emitter.particle_flag_align_y != shaped:
+        emitter.particle_flag_align_y = shaped
+    var bound := emitter.material_override as ShaderMaterial
+    if shaped:
+        var finish := _particle_finish(flow)
+        if bound != finish:
+            # Touch only the already-existing emitter override. Its mesh
+            # and underlying material stay available to all premium skins.
+            emitter.material_override = finish
+    elif bound != null and bound.shader == WAKE_SHADER:
+        emitter.material_override = null
+
+static func _particle_finish(flow: Flow) -> ShaderMaterial:
+    if _wake_materials.has(flow):
+        return _wake_materials[flow]
+    var material := ShaderMaterial.new()
+    material.shader = WAKE_SHADER
+    material.set_shader_parameter("wake_form",int(flow))
+    _wake_materials[flow] = material
+    return material
 
 static func tint_ramp(flow: Flow) -> Gradient:
     if ramps.has(flow):
@@ -14,16 +42,16 @@ static func tint_ramp(flow: Flow) -> Gradient:
         ramps[flow] = rolling
         return rolling
     var gradient := Gradient.new()
-    gradient.offsets = PackedFloat32Array([0.0,0.12,0.46,0.80,1.0])
+    gradient.offsets = PackedFloat32Array([0.0,0.10,0.38,0.70,1.0])
     if flow == Flow.BOOST:
         gradient.colors = PackedColorArray([
-            Color(1.0,1.0,1.0,0.35),Color(1.0,1.0,1.0,0.96),
-            Color(0.64,0.91,1.0,0.69),Color(0.38,0.70,1.0,0.23),
-            Color(0.30,0.52,1.0,0.0)])
+            Color(0.96,1.0,1.0,0.18),Color(0.98,1.0,1.0,0.99),
+            Color(0.62,0.93,1.0,0.86),Color(0.36,0.66,1.0,0.31),
+            Color(0.27,0.47,0.93,0.0)])
     else:
         gradient.colors = PackedColorArray([
-            Color(1.0,1.0,1.0,0.12),Color(0.98,1.0,1.0,0.77),
-            Color(0.82,0.95,1.0,0.51),Color(0.48,0.79,1.0,0.17),
+            Color(1.0,1.0,1.0,0.20),Color(0.98,1.0,1.0,0.81),
+            Color(0.82,0.95,1.0,0.57),Color(0.48,0.79,1.0,0.17),
             Color(0.42,0.69,1.0,0.0)])
     ramps[flow] = gradient
     return gradient
