@@ -2,6 +2,7 @@ extends SceneTree
 ## Real split-slope mountain apexes, collision-only physics and batched
 ## architectural portal art in all nine Android course rematches.
 const GEOMETRY = preload("res://scripts/course_sculptures.gd")
+const ARCHITECTURE = preload("res://scripts/course_architecture.gd")
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -66,6 +67,29 @@ func _run() -> void:
                 "Lateral lighting reuses the existing GPU batch")
             var pier: Mesh = geometry.vault_posts.multimesh.mesh
             assert(pier is ArrayMesh and pier.get_surface_count() == 1)
+            var stock_pier: ArrayMesh = ARCHITECTURE.pier(biome)
+            var authored_pier: ArrayMesh = ARCHITECTURE.vault_column(biome)
+            assert(authored_pier != stock_pier and authored_pier.get_surface_count() == 1)
+            var post_indices: PackedInt32Array = authored_pier.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+            var stock_indices: PackedInt32Array = stock_pier.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+            assert(post_indices.size() <= 450*3 and post_indices.size() < stock_indices.size())
+            var stock_bounds := stock_pier.get_aabb().grow(0.0001)
+            var post_bounds := authored_pier.get_aabb()
+            assert(stock_bounds.encloses(post_bounds) and
+                is_equal_approx(post_bounds.position.y,-0.5) and
+                is_equal_approx(post_bounds.end.y,0.5),
+                "Authored posts must retain floor and lintel contact, inside the existing footprint")
+            assert(geometry.vault_post_roots.size() == 18)
+            for transform: Transform3D in geometry.vault_post_roots:
+                var world_bounds: AABB = transform*post_bounds
+                for z in [world_bounds.position.z,transform.origin.z,world_bounds.end.z]:
+                    var center: float = game.track_center_at(z)
+                    assert(world_bounds.end.x < center-5.15 or world_bounds.position.x > center+5.15)
+                    if biome == 1 and transform.origin.x < center:
+                        var return_z: float = GEOMETRY.bank_z(GEOMETRY.GLACIER_RETURN_VAULT,layout)
+                        if absf(transform.origin.z-return_z) <= 3.4:
+                            var return_lane: Vector3 = game.shortcut_route.point_at(z)
+                            assert(world_bounds.end.x < return_lane.x-2.0)
             assert(geometry.vault_posts.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
             assert(geometry.canopy_panels.multimesh.instance_count == 12 and
                 geometry.canopy_trims.multimesh.instance_count == 12,
@@ -151,18 +175,24 @@ func _run() -> void:
             assert(geometry.bank_surfaces.visible and
                 geometry.vault_roofs.visible and geometry.vault_posts.visible,
                 "Economy must retain road geometry and silhouette landmarks")
+            assert(geometry.vault_posts.multimesh.mesh == stock_pier,
+                "Economy must keep the original silhouette")
             assert(not geometry.apex_inlays.visible and
                 not geometry.vault_highlights.visible and
                 not geometry.canopy_panels.visible and
                 not geometry.canopy_trims.visible,
                 "Economy retains only physical banks and core passage landmarks")
             game.set_graphics_quality(2)
+            assert(geometry.vault_posts.multimesh.mesh == authored_pier,
+                "Ultra restores the authored gateway columns")
             assert(geometry.apex_inlays.visible and
                 geometry.vault_highlights.visible and
                 geometry.canopy_panels.visible and
                 geometry.canopy_trims.visible,
                 "Ultra restores the overhead skylight and luminous roof trim")
             game.set_graphics_quality(1)
+            assert(geometry.vault_posts.multimesh.mesh == authored_pier,
+                "Balanced keeps the optimized authored posts")
             assert(geometry.canopy_panels.visible and
                 not geometry.canopy_trims.visible,
                 "Balanced keeps roof silhouette while avoiding extra emissive trim")
@@ -176,7 +206,7 @@ func _run() -> void:
         await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path(
         "user://qa_sculpted_course.cfg"))
-    print("SCULPTED_PASSAGES_PASS: 36 real ramps, nine open first forks, Glacier return, exact split markers and GPU budgets")
+    print("SCULPTED_PASSAGES_PASS: 36 real ramps, nine open first forks, Glacier return, exact split markers, 162 checked column placements and GPU budgets")
     quit(0)
 
 func _verify_forge_sightline(game: Node3D, geometry: Node3D) -> void:

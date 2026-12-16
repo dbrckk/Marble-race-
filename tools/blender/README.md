@@ -26,7 +26,7 @@ sector feedback remain in the game code, not in the models.
 The three bridges each use a paired set of original Blender meshes: a
 bearing pier and a transverse structural web. The unit-size modules are
 scaled and oriented by the existing Godot instancing, not by the authoring
-scripts. The piers remain shared with the existing main-track vaults.
+scripts. Economy also reuses these piers in the main-track vaults.
 
 ```sh
 for theme in woodworks glacier forge; do
@@ -229,3 +229,22 @@ into the original finish material; the result remains a single opaque
 surface. Economy retains the old wings and backdrop. The revised board
 pegs use 154 triangles per peg so all 15 opening pegs, blockers and
 markings stay within the existing module budget.
+
+
+## Main-track gateway columns
+
+Woodworks joinery, Switchback layered crystal and Gauntlet cast copper use
+original Blender vertex-painted columns. The three models keep the existing
+18 transforms, floor and lintel contacts, opaque surface and single draw
+batch. Each fits inside the original pier footprint and uses 388–428
+triangles instead of 828–940. The bypass supports are not replaced.
+Balanced and Ultra also add anti-aliased, biome-specific relief to the
+existing canopy and rib materials without textures or extra lights.
+
+```sh
+blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_vault_column.py -- assets/models
+```
+
+The Blender generator checks its exported geometry and attributes. Godot's
+`sculpted_passages.gd` integration check covers the nine route variants,
+the Glacier bridge return, exact Economy fallback and original draw budget.

@@ -17,6 +17,12 @@ const BRIDGE_TRUSSES := [
     preload("res://assets/models/bridge_forge_truss.glb")
 ]
 const BAKED_PAINT := preload("res://shaders/sector_paint.gdshader")
+const VAULT_COLUMNS := [
+    "res://assets/models/vault_column_woodworks.glb",
+    "res://assets/models/vault_column_glacier.glb",
+    "res://assets/models/vault_column_forge.glb"
+]
+static var _vault_columns: Dictionary = {}
 static var _bridge_paint: Dictionary = {}
 static var _portals: Dictionary = {}
 static var _detailed_portals: Dictionary = {}
@@ -150,6 +156,29 @@ static func pier(biome: int) -> ArrayMesh:
     if not _piers.has(biome):
         _piers[biome] = _model_mesh(BRIDGE_PIERS[biome])
     return _piers[biome]
+
+static func vault_column(biome: int) -> ArrayMesh:
+    # Only the current biome loads its high-detail column. Return the original
+    # bridge-derived silhouette if optional art cannot be imported.
+    if _vault_columns.has(biome):
+        return _vault_columns[biome]
+    var scene := load(VAULT_COLUMNS[biome]) as PackedScene
+    if scene == null:
+        return pier(biome)
+    var asset := scene.instantiate()
+    var model := asset as MeshInstance3D
+    if model == null:
+        var models := asset.find_children("*","MeshInstance3D",true,false)
+        if models.size() == 1:
+            model = models.front() as MeshInstance3D
+    var mesh: ArrayMesh
+    if model != null and model.mesh is ArrayMesh and model.mesh.get_surface_count() == 1:
+        mesh = model.mesh
+    asset.free()
+    if mesh == null:
+        return pier(biome)
+    _vault_columns[biome] = mesh
+    return mesh
 
 static func truss(biome: int) -> ArrayMesh:
     if not _trusses.has(biome):

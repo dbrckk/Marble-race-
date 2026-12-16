@@ -65,6 +65,7 @@ var rib_tooling: ShaderMaterial
 var rib_stock: StandardMaterial3D
 var apex_inlays: MultiMeshInstance3D
 var vault_posts: MultiMeshInstance3D
+var vault_post_roots: Array[Transform3D] = []
 var vault_roofs: MultiMeshInstance3D
 var vault_highlights: MultiMeshInstance3D
 var canopy_panels: MultiMeshInstance3D
@@ -210,7 +211,6 @@ func _banked_racing_apexes() -> void:
     apex_inlay_roots = inlays.duplicate()
 
 func _world_passage_vaults() -> void:
-    var pillars: Array[Transform3D] = []
     var highlights: Array[Transform3D] = []
     var trim_transforms: Array[Transform3D] = []
     var forge := biome == 2
@@ -303,7 +303,7 @@ func _world_passage_vaults() -> void:
                         Vector3(center_x+side*crest_x,crest_y+0.14,z)))
                 var origin := Vector3(center_x+side*flank_rib_x,rib_y,z)
                 vault_rib_roots.append(Transform3D(roof_basis.scaled_local(roof_scale),origin))
-                pillars.append(Transform3D(Basis().scaled(
+                vault_post_roots.append(Transform3D(Basis().scaled(
                     Vector3(0.76,support_height,0.75)),
                     Vector3(center_x+side*post_x,
                     floor_y+support_height*0.5,z)))
@@ -311,13 +311,14 @@ func _world_passage_vaults() -> void:
                 highlights.append(Transform3D(Basis(),
                     Vector3(center_x,crest_y+0.08,z)))
     vault_posts = _instanced("NineGatewayPillarPairs",ARCHITECTURE.pier(biome),
-        ARCHITECTURE.bridge_material(biome),pillars)
+        ARCHITECTURE.bridge_material(biome),vault_post_roots)
     var rib_width := FORGE_RIB_LENGTH if forge else VAULT_HALF_WIDTH+0.29
     var rib_tint: Color = COLOR_BODIES[biome].lightened(0.27)
     rib_stock = _material(rib_tint)
     rib_stock.vertex_color_use_as_albedo = true
     rib_stock.vertex_color_is_srgb = true
     rib_tooling = _tooling(rib_tint,1)
+    rib_tooling.set_shader_parameter("gallery_width",rib_width)
     vault_roofs = _instanced("NineSculptedGatewayRidges",ARCHITECTURE.vault_rib(biome,rib_width),
         rib_stock,vault_rib_roots)
     var neon := BoxMesh.new()
@@ -325,7 +326,8 @@ func _world_passage_vaults() -> void:
     vault_highlights = _instanced("NineGatewayCrestLights",neon,
         _tooling(COLOR_GLOWS[biome],2),highlights)
     var bay_width := FORGE_CANOPY_WIDTH if forge else 2.90
-    var canopy_paint := _tooling(COLOR_BODIES[biome].lightened(0.28 if biome == 1 else 0.12),1)
+    var canopy_paint := _tooling(COLOR_BODIES[biome].lightened(0.28 if biome == 1 else 0.12),3)
+    canopy_paint.set_shader_parameter("gallery_width",bay_width)
     canopy_panels = _instanced("TwelveOpenSkyCanopyBays",ARCHITECTURE.canopy_bay(biome,bay_width),
         canopy_paint,canopy_roots)
     var line_mesh := BoxMesh.new()
@@ -453,6 +455,9 @@ func set_quality(value: int) -> void:
         bank_surfaces.material_override = bank_tooling if quality > 0 else bank_stock
     if is_instance_valid(vault_posts):
         vault_posts.visible = true
+        var post_mesh := ARCHITECTURE.pier(biome) if quality == 0 else ARCHITECTURE.vault_column(biome)
+        if vault_posts.multimesh.mesh != post_mesh:
+            vault_posts.multimesh.mesh = post_mesh
     if is_instance_valid(vault_roofs):
         vault_roofs.visible = true
         vault_roofs.material_override = rib_tooling if quality > 0 else rib_stock
