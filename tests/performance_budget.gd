@@ -88,10 +88,18 @@ func _run() -> void:
     # durations, not the host machine's headless FPS estimate.
     var original_quality: int = game.graphics_setting
     game.set_graphics_quality(3)
+    assert(game.android_frame_cap() == 60)
     for window in range(13):
         for frame in range(24):
             game._accumulate_auto_frame(1.0/24.0)
     assert(game.graphics_quality == 0,"Sustained low frame delivery selects Economy")
+    assert(game.android_frame_cap() == 60,
+        "An Auto fallback must not cap its own recovery evidence at 30 FPS")
+    game.set_graphics_quality(0)
+    assert(game.android_frame_cap() == 30,"Manual Economy remains the low-power setting")
+    game.set_graphics_quality(3)
+    game._auto_quality_sample(25.0,12.0,0.3)
+    assert(game.graphics_quality == 0)
     for frame in range(60*29):
         game._accumulate_auto_frame(1.0/60.0)
     assert(game.graphics_quality == 1,"Sustained smooth delivery restores Balanced")
@@ -185,11 +193,17 @@ func _run() -> void:
     game.set_graphics_quality(1)
     var previous_layout: int = game.built_variation
     var previous_perk: String = game.selected_perk
-    game.performance_budget.record_frame(1000,0)
-    game.performance_budget.record_frame(17667,0)
+    # The report should show both profiles when rendering changed. Do
+    # not count a profile if it was selected but never measured.
+    game.performance_budget.record_frame(1000,0,Budget.Focus.NONE,Budget.Focus.NONE,0)
+    game.performance_budget.record_frame(17667,0,Budget.Focus.NONE,Budget.Focus.NONE,1)
+    game.suspend_frame_sampling()
+    game.performance_budget.record_frame(10017667,0,Budget.Focus.NONE,Budget.Focus.NONE,1)
+    game.performance_budget.record_frame(10034334,0,Budget.Focus.NONE,Budget.Focus.NONE,2)
     game._end_race()
     assert(game.ui.performance_actions.is_visible_in_tree() and
-        game.ui.performance_text.contains("BALANCED") and
+        game.ui.performance_text.contains("MODE BALANCED | RENDERED ECONOMY / BALANCED") and
+        game.ui.performance_text.contains("START | 2 frames") and
         game.ui.performance_text.contains("FINAL SECTOR | NO SAMPLES") and
         game.ui.performance_text.contains("BRIDGE RETURN ±8 m | NO SAMPLES"),
         "Results identify the measured profile and distinguish an unreached phase")

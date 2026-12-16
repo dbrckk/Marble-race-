@@ -19,6 +19,9 @@ func _run() -> void:
         if OS.has_feature("android") and not await _await_first_touch(game):
             _finish("seed",false)
             return
+        if OS.has_feature("android") and not _verify_android_pacing_config(game):
+            _finish("seed",false)
+            return
         if not _seed(game):
             _finish("seed",false)
             return
@@ -52,6 +55,23 @@ func _await_first_touch(game: Node3D) -> bool:
         return false
     game.return_to_menu()
     print("ANDROID_FIRST_RACE_PASS: one launcher tap opened Woodworks with 30 racers")
+    return true
+
+func _verify_android_pacing_config(game: Node3D) -> bool:
+    game.set_graphics_quality(0)
+    if Engine.max_fps != 30:
+        push_error("FRAME_PACING_QA: fixed Economy must be capped at 30 FPS")
+        return false
+    game.set_graphics_quality(3)
+    game._auto_quality_sample(24.0,12.0,0.7)
+    if game.graphics_quality != 0 or Engine.max_fps != 60:
+        push_error("FRAME_PACING_QA: Auto fallback must observe headroom above 30 FPS")
+        return false
+    game._auto_quality_sample(59.0,28.0,0.0)
+    if game.graphics_quality != 1 or Engine.max_fps != 60:
+        push_error("FRAME_PACING_QA: Auto must recover after sustained smooth delivery")
+        return false
+    print("ANDROID_PACING_CONFIG_PASS: manual Economy cap and Auto recovery (synthetic input)")
     return true
 
 func _seed(game: Node3D) -> bool:

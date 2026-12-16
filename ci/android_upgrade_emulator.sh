@@ -80,6 +80,7 @@ adb logcat -c
 adb install --no-incremental "$base_apk"
 wait_for_game seed "$base_apk"
 adb logcat -d -s godot:V | grep -F "ANDROID_FIRST_RACE_PASS:"
+adb logcat -d -s godot:V | grep -F "ANDROID_PACING_CONFIG_PASS:"
 adb shell am force-stop "$pkg"
 before="$(save_digests)"
 if (( $(wc -l <<< "$before") != 4 )); then

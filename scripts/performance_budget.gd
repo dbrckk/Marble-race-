@@ -64,6 +64,8 @@ var previous_frame_us := -1
 var current_phase := 0
 var current_focus := Focus.NONE
 var current_course_focus := Focus.NONE
+var quality_mask := 0
+var current_quality := -1
 
 func reset() -> void:
     frame_ms.clear()
@@ -76,6 +78,8 @@ func reset() -> void:
     current_phase = 0
     current_focus = Focus.NONE
     current_course_focus = Focus.NONE
+    quality_mask = 0
+    current_quality = -1
     suspend()
 
 func suspend() -> void:
@@ -92,7 +96,7 @@ static func near_first_obstacle(z: float, entry_z: float) -> bool:
     return absf(z-entry_z) <= FIRST_OBSTACLE_HALF_LENGTH
 
 func record_frame(now_us: int, phase: int, focus: Focus = Focus.NONE,
-        course_focus: Focus = Focus.NONE) -> void:
+        course_focus: Focus = Focus.NONE, quality := -1) -> void:
     if phases.is_empty():
         for i in PHASE_NAMES.size():
             phases.append(PhaseSamples.new())
@@ -101,6 +105,8 @@ func record_frame(now_us: int, phase: int, focus: Focus = Focus.NONE,
     var before := previous_frame_us
     previous_frame_us = now_us
     if before >= 0 and now_us > before:
+        if current_quality >= 0 and current_quality <= 2:
+            quality_mask |= 1 << current_quality
         var seconds := float(now_us-before)/1000000.0
         var monitor_updated := tick(minf(seconds,MAX_VALID_FRAME_SECONDS))
         if current_phase >= 0:
@@ -116,6 +122,7 @@ func record_frame(now_us: int, phase: int, focus: Focus = Focus.NONE,
     current_phase = -1 if phase < 0 else maxi(current_phase,mini(phase,PHASE_NAMES.size()-1))
     current_focus = focus
     current_course_focus = course_focus
+    current_quality = quality
 
 func _record_window(focus: Focus, seconds: float, monitor_updated: bool) -> void:
     var window := focus_windows[focus]

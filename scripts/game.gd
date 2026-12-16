@@ -399,6 +399,16 @@ func toggle_fps_overlay() -> bool:
     _save_visual_preferences()
     return show_fps
 
+func android_frame_cap() -> int:
+    # Auto must sample actual headroom while using Economy rendering. A 30
+    # FPS software cap would make its >55 FPS recovery gate unreachable.
+    # Explicit Economy remains the battery-saving, 30 FPS option.
+    return 30 if graphics_setting == 0 else 60
+
+func suspend_frame_sampling() -> void:
+    performance_budget.suspend()
+    _reset_auto_quality_sampling()
+
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
     # Reuse existing light and material instances across track and quality
@@ -483,7 +493,7 @@ func _apply_graphics_quality() -> void:
     var viewport := get_viewport()
     viewport.msaa_3d = Viewport.MSAA_2X if graphics_quality == 2 else Viewport.MSAA_DISABLED
     if OS.has_feature("mobile"):
-        Engine.max_fps = 30 if graphics_quality == 0 else 60
+        Engine.max_fps = android_frame_cap()
     if is_instance_valid(trail):
         trail.amount = [12,22,36][graphics_quality]
         if graphics_quality == 0:
@@ -2363,7 +2373,6 @@ func return_to_menu() -> void:
     ui.show_menu()
 
 func _process(delta: float) -> void:
-    _tick_auto_quality(delta)
     # Expiry works in menus, races and following Android resume.
     if is_instance_valid(skins):
         skins.remaining()
@@ -2375,7 +2384,8 @@ func _process(delta: float) -> void:
         course_sculptures.advance_visuals(delta)
     if show_fps and is_instance_valid(player) and not player.finished and not player.eliminated:
         if race_state == "COUNTDOWN" and countdown <= PerformanceBudget.GRID_SECONDS:
-            performance_budget.record_frame(Time.get_ticks_usec(),-1,PerformanceBudget.Focus.GRID)
+            performance_budget.record_frame(Time.get_ticks_usec(),-1,PerformanceBudget.Focus.GRID,
+                PerformanceBudget.Focus.NONE,graphics_quality)
         elif race_state == "RACING":
             var z := player.position.z
             var phase := 2 if z <= CHECKPOINT_Z[-1] else int(z <= CHECKPOINT_Z[0])
@@ -2386,7 +2396,10 @@ func _process(delta: float) -> void:
             elif is_instance_valid(shortcut_route) and shortcut_route.in_forge_jump_timing_window(
                     player.global_position):
                 course_focus = PerformanceBudget.Focus.FORGE_BRIDGE_JUMP
-            performance_budget.record_frame(Time.get_ticks_usec(),phase,focus,course_focus)
+            performance_budget.record_frame(Time.get_ticks_usec(),phase,focus,course_focus,graphics_quality)
+    _tick_auto_quality(delta)
+    if show_fps:
+        performance_budget.current_quality = graphics_quality
     world_time += delta
     var replica_speed := -1.0
     var replica_velocity := Vector3.ZERO

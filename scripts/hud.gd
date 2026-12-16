@@ -1647,7 +1647,7 @@ PERK: %s   ·   BOOST %d%%" % [
     )
     rival_marker.hide()
     pause_layer.visible = true
-    game.performance_budget.suspend()
+    game.suspend_frame_sampling()
     get_tree().paused = true
 
 func resume_race() -> void:
@@ -3402,10 +3402,19 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     performance_text = measurements
     performance_actions.visible = not measurements.is_empty()
     if performance_actions.visible:
-        performance_text = "%s | %s | LAYOUT %d | %s | %s | %s | %d MARBLES\n%s" % [
-            OS.get_name(),game.track_title(),game.built_variation+1,
-            game.QUALITY_NAMES[game.graphics_setting],game.selected_perk,"FINISHED" if finished else "DNF",
-            game.racers.size(),measurements]
+        var profiles := PackedStringArray()
+        for profile in range(3):
+            if (int(game.performance_budget.quality_mask) & (1 << profile)) != 0:
+                profiles.append(game.QUALITY_NAMES[profile])
+        var sampled := " / ".join(profiles) if not profiles.is_empty() else "UNKNOWN"
+        var view := get_viewport().get_texture().get_size()
+        performance_text = "%s %s | %dx%d | %s | LAYOUT %d | %s | %s | %d MARBLES\n" % [
+            OS.get_name(),OS.get_version(),int(view.x),int(view.y),game.track_title(),
+            game.built_variation+1,game.selected_perk,"FINISHED" if finished else "DNF",game.racers.size()]
+        performance_text += "MODE %s | RENDERED %s | CAP %s\n%s" % [
+            game.QUALITY_NAMES[game.graphics_setting],sampled,
+            "%d FPS" % game.android_frame_cap() if OS.has_feature("mobile") else "DESKTOP",
+            measurements]
         copy_performance.text = "COPY FPS REPORT"
         copy_performance.disabled = false
         compare_performance.visible = not game.net.is_active()

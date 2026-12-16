@@ -1,9 +1,7 @@
-# Marble Race — Android 40-marble performance diagnosis
+# Marble Race — Android performance diagnosis
 
-The game simulates **40 real rigid bodies** at the original 60 Hz physics tick.
-The 1.33 update is an **algorithmic reduction** in unnecessary work rather
-than a reduction in marble count, physics precision, object detail, collision
-geometry or fidelity.
+The current race simulates **30 real rigid bodies** at 60 Hz regardless of
+render profile. The profile affects rendering only.
 
 ## Gameplay-preserving optimizations
 
@@ -20,7 +18,7 @@ geometry or fidelity.
   impulses and authority are unchanged.
 - **Rare items:** human eligibility is checked once per physics tick,
   reusing an array. Each of the four item positions tests only
-  eligible local/remote human racers, never the other 39 AI marbles.
+  eligible local/remote human racers, never the AI marbles.
   Dedicated server permissions are checked live on every tick.
 - **Race HUD:** one actual standings sort now supplies both the
   player's rank and the top-three leaderboard instead of sorting
@@ -39,7 +37,17 @@ geometry or fidelity.
    the other direction. The selected profile also becomes your graphics preference.
 5. Repeat on Woodworks, Glacier and Forge. Keep the same camera and follow a
    similar line on both runs. For sustained performance, repeat after 15 minutes
-   of play and record the phone model.
+   of play and record the phone model, exact build, battery/thermal conditions,
+   and whether the same refresh-rate setting was used. Keep the **FIRST 5s**
+   and **BRIDGE RETURN** rows separate. A missing window is not a pass.
+
+### Auto and fixed profiles
+
+Fixed Economy caps the game at 30 FPS on Android to save power. Auto can
+render using Economy detail without that 30 FPS cap, so it can observe
+enough headroom to return to Balanced. A run can contain multiple render
+profiles: the report marks every profile sampled. Use fixed profiles for
+comparable measurements. Neither Auto nor the FPS display uploads any data.
 
 ### Metrics
 
