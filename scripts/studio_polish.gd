@@ -4,6 +4,20 @@ extends Node3D
 const TrackPath = preload("res://scripts/track_path.gd")
 const CourseSculptures = preload("res://scripts/course_sculptures.gd")
 const ShortcutRoute = preload("res://scripts/shortcut_route.gd")
+const SPLIT_SHADER := preload("res://shaders/split_deck.gdshader")
+const SPLIT_PATHS := [
+    "res://assets/models/split_decks/split_deck_woodworks.glb",
+    "res://assets/models/split_decks/split_deck_glacier.glb",
+    "res://assets/models/split_decks/split_deck_forge.glb",
+]
+const SPLIT_TINTS := [Color("#f9dda9"),Color("#c4efff"),Color("#ffd2a2")]
+const SPLIT_DURATION := 0.80
+static var split_meshes: Dictionary = {}
+var split_deck: MultiMeshInstance3D
+var split_material: ShaderMaterial
+var active_split := -1
+var split_pulse := 0.0
+
 const SHOULDER := 4.17
 const PAINT_LIFT := 0.021
 const PAINT_TINTS := [Color("#efc990"),Color("#c1dbec"),Color("#d3a18a")]
@@ -17,7 +31,7 @@ func _ready() -> void:
     var stage := get_parent().get_parent()
     var tint: Color = COLORS[clampi(int(stage.selected_track),0,2)]
     _shoulder_inlays(stage)
-    _checkpoint_stripes(tint)
+    _checkpoint_stripes(stage,tint)
     _warning_stripes(stage,tint)
     set_quality(stage.graphics_quality)
 
@@ -180,12 +194,83 @@ static func _paint_quad(paint: SurfaceTool,stage: Node3D,z0: float,z1: float,
         paint.set_normal(normal)
         paint.add_vertex(vertex)
 
-func _checkpoint_stripes(tint: Color) -> void:
+static func _split_mesh(biome: int) -> ArrayMesh:
+    if split_meshes.has(biome):
+        return split_meshes[biome] as ArrayMesh
+    if not ResourceLoader.exists(SPLIT_PATHS[biome],"PackedScene"):
+        return null
+    var packed := load(SPLIT_PATHS[biome]) as PackedScene
+    if packed == null:
+        return null
+    var source := packed.instantiate()
+    var model := source as MeshInstance3D
+    if model == null:
+        var children := source.find_children("*","MeshInstance3D",true,false)
+        if children.size() == 1:
+            model = children[0] as MeshInstance3D
+    var mesh: ArrayMesh
+    if model != null and model.transform == Transform3D.IDENTITY and model.mesh is ArrayMesh:
+        var candidate := model.mesh as ArrayMesh
+        if candidate.get_surface_count() == 1:
+            mesh = candidate
+    source.free()
+    split_meshes[biome] = mesh
+    return mesh
+
+func _checkpoint_stripes(stage: Node3D, tint: Color) -> void:
     var points: Array[Vector3] = []
-    for z in [-46.0,-106.0,-166.0]:
+    for z: float in stage.CHECKPOINT_Z:
         points.append(Vector3(_track_center(z),_height(z)+0.05,z))
-    _batch("PrecisionSplitStripe_3",Vector3(10.8,0.02,0.17),
-        points,tint,0.37)
+    _batch("PrecisionSplitStripe_3",Vector3(10.8,0.02,0.17),points,tint,0.37)
+    var theme: int = stage.selected_track
+    var geometry := _split_mesh(theme)
+    if geometry == null:
+        return
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.mesh = geometry
+    batch.instance_count = points.size()
+    for i in points.size():
+        var basis := Basis(Vector3.RIGHT,-atan(stage.track_grade_at(points[i].z)))
+        batch.set_instance_transform(i,Transform3D(basis,points[i]))
+    split_material = ShaderMaterial.new()
+    split_material.shader = SPLIT_SHADER
+    split_material.set_shader_parameter("phosphor",SPLIT_TINTS[theme])
+    split_material.set_shader_parameter("finish_metal",[0.19,0.09,0.38][theme])
+    split_deck = MultiMeshInstance3D.new()
+    split_deck.name = "AuthoredSplitDeck"
+    split_deck.multimesh = batch
+    split_deck.material_override = split_material
+    split_deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(split_deck)
+    set_process(false)
+
+func reset_round() -> void:
+    active_split = -1
+    split_pulse = 0.0
+    if is_instance_valid(split_material):
+        split_material.set_shader_parameter("active_split",-1)
+        split_material.set_shader_parameter("pulse_remaining",0.0)
+    set_process(false)
+
+func pulse_checkpoint(sector: int) -> void:
+    if quality == 0 or not is_instance_valid(split_deck) or sector < 0 or (
+            sector >= split_deck.multimesh.instance_count):
+        return
+    active_split = sector
+    split_pulse = SPLIT_DURATION
+    split_material.set_shader_parameter("active_split",sector)
+    split_material.set_shader_parameter("pulse_remaining",1.0)
+    set_process(true)
+
+func _process(delta: float) -> void:
+    if not is_finite(delta) or delta <= 0.0:
+        return
+    split_pulse = maxf(0.0,split_pulse-delta)
+    if split_pulse == 0.0:
+        reset_round()
+    else:
+        split_material.set_shader_parameter("pulse_remaining",split_pulse/SPLIT_DURATION)
 
 func _warning_stripes(stage: Node3D, tint: Color) -> void:
     var points: Array[Vector3] = []
@@ -201,9 +286,11 @@ func _warning_stripes(stage: Node3D, tint: Color) -> void:
 
 func set_quality(value: int) -> void:
     quality = clampi(value,0,2)
-    # Keep checkpoint stripes always. No decorative marking costs in economy.
+    var fancy := quality >= 1 and is_instance_valid(split_deck)
+    if is_instance_valid(split_deck):
+        split_deck.visible = fancy
+    if not fancy:
+        reset_round()
+    # The original timing line always remains in Economy and on import fallback.
     for node in guide_nodes:
-        if node.name == "PrecisionSplitStripe_3":
-            node.visible = true
-        else:
-            node.visible = quality >= 1
+        node.visible = not fancy if node.name == "PrecisionSplitStripe_3" else quality >= 1

@@ -2514,6 +2514,9 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     var checkpoint_art := board.get_node_or_null("PolishedToyDetails")
     if is_instance_valid(checkpoint_art):
         checkpoint_art.reset_round()
+    var guide_art := board.get_node_or_null("StudioTrackGuides")
+    if is_instance_valid(guide_art):
+        guide_art.reset_round()
     _reset_vane_skill()
     best_ghost.begin(selected_track,built_variation,selected_perk,
         not net.is_active() and friend_challenge.is_empty())
@@ -2708,6 +2711,9 @@ func _process(delta: float) -> void:
                     var cosmetics := board.get_node_or_null("PolishedToyDetails")
                     if is_instance_valid(cosmetics):
                         cosmetics.pulse_checkpoint(sector)
+                    var guide_art := board.get_node_or_null("StudioTrackGuides")
+                    if is_instance_valid(guide_art):
+                        guide_art.pulse_checkpoint(sector)
                     _burst(player.global_position, false)
                     last_checkpoint = cp
         # Only an actual offline human owns this meter. A disconnected

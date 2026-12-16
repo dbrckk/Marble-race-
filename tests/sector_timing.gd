@@ -311,6 +311,7 @@ func _verify() -> void:
     assert(game.career.best_sector(0,0) == first_best,"DNF must retain previous record")
     assert(game.last_result["ghost_deltas"].is_empty() and not hud.sector_results.visible)
     await _verify_passage_loss(game)
+    await _verify_split_art(game)
     DirAccess.remove_absolute(ProjectSettings.globalize_path(game.best_ghost.save_path))
     DirAccess.remove_absolute(ProjectSettings.globalize_path(c.save_path))
     DirAccess.remove_absolute(ProjectSettings.globalize_path(game.career.save_path))
@@ -319,6 +320,67 @@ func _verify() -> void:
     for k in range(4):
         await process_frame
     quit(0)
+
+
+func _verify_split_art(game: Node3D) -> void:
+    game.career.unlocked = 3
+    for theme in range(3):
+        game.return_to_menu()
+        assert(game.set_track(theme))
+        game.race_variation = theme
+        game.set_graphics_quality(1)
+        game.start_race("Grip Tape")
+        game.countdown = 0.01
+        await process_frame
+        for marble in game.racers:
+            marble.freeze = true
+        var guides: Node3D = game.board.get_node("StudioTrackGuides")
+        var new_deck: MultiMeshInstance3D = guides.split_deck
+        var old_deck := guides.get_node("PrecisionSplitStripe_3") as MultiMeshInstance3D
+        assert(new_deck.visible and not old_deck.visible)
+        assert(new_deck.multimesh.instance_count == 3)
+        assert(new_deck.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+        var sculpt: ArrayMesh = new_deck.multimesh.mesh
+        var arrays: Array = sculpt.surface_get_arrays(0)
+        assert(sculpt.get_surface_count() == 1 and arrays[Mesh.ARRAY_INDEX].size() <= 1800)
+        assert(arrays[Mesh.ARRAY_COLOR].size() == arrays[Mesh.ARRAY_VERTEX].size())
+        var bounds := sculpt.get_aabb()
+        assert(bounds.size.x <= 10.80 and bounds.size.y < 0.032 and bounds.size.z < 0.68)
+        var z: float = game.CHECKPOINT_Z[0]-0.18
+        var center: float = game.track_center_at(z)
+        var player_y: float = game.height_at(z)+0.65
+        game.player.position = Vector3(center+7.40,player_y,z)
+        game.race_time = 18.0
+        game._process(0.016)
+        assert(game.last_checkpoint == -1 and guides.active_split == -1,
+            "An off-course pass cannot light a timing strip")
+        game.player.position = Vector3(center,player_y,z)
+        game._process(0.016)
+        assert(game.last_checkpoint == 0 and guides.active_split == 0)
+        assert(is_equal_approx(guides.split_pulse,guides.SPLIT_DURATION))
+        assert(guides.split_material.get_shader_parameter("active_split") == 0)
+        guides._process(0.25)
+        var remaining: float = guides.split_pulse
+        game._process(0.016)
+        assert(guides.split_pulse == remaining,"An already accepted split must not flash again")
+        var skipped_z: float = game.CHECKPOINT_Z[2]-0.18
+        game.player.position = Vector3(game.track_center_at(skipped_z),
+            game.height_at(skipped_z)+0.65,skipped_z)
+        game._process(0.016)
+        assert(game.last_checkpoint == 2 and guides.active_split == 0)
+        assert(game.checkpoint_splits.is_empty(),"A skipped sector cannot create a timing cue")
+        guides._process(1.0)
+        assert(guides.active_split == -1 and not guides.is_processing())
+        game.set_graphics_quality(0)
+        guides.pulse_checkpoint(0)
+        assert(old_deck.visible and not new_deck.visible and guides.active_split == -1)
+        game.set_graphics_quality(2)
+        assert(new_deck.visible and not old_deck.visible and guides.active_split == -1)
+        guides.pulse_checkpoint(1)
+        assert(guides.active_split == 1)
+        guides.reset_round()
+        assert(guides.active_split == -1 and guides.split_pulse == 0.0)
+    print("SPLIT_DECK_ART_PASS: 3 themes, authority-only pulse, off-track and skip rejection, Economy fallback")
 
 
 func _verify_passage_loss(game: Node3D) -> void:
