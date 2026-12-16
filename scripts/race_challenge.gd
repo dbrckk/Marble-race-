@@ -49,3 +49,30 @@ static func parse(raw: String) -> Dictionary:
         targets.append(ms)
         last = ms
     return {"track":track,"layout":layout,"perk":PERKS[perk],"targets":targets}
+
+# Accept either the bare code or the complete generated invitation. Never
+# silently choose between two invitations copied in a conversation.
+static func extract_code(raw: String) -> String:
+    if raw.length() > 480:
+        return ""
+    var candidate := ""
+    var tokens := raw.replace("\r"," ").replace("\n"," ").replace("\t"," ").split(" ",false)
+    for token: String in tokens:
+        if not token.to_upper().begins_with(PREFIX):
+            continue
+        if not candidate.is_empty() or parse(token).is_empty():
+            return ""
+        candidate = token.to_upper()
+    return candidate
+
+static func invitation(code: String, track_name: String, french := false) -> String:
+    var target := parse(code)
+    if target.is_empty() or track_name.length() > 40:
+        return ""
+    var times: PackedInt32Array = target["targets"]
+    var line := "Beat my time on Marble Race: %.3f s • %s / layout %d." if not french else (
+        "Bats mon chrono sur Marble Race : %.3f s • %s / tracé %d.")
+    var instructions := "Open Marble Race → Duel code → Paste." if not french else (
+        "Dans Marble Race : Duel code → Paste.")
+    return (line % [float(times[3])/1000.0,track_name,int(target["layout"])+1]
+        +" "+instructions+" "+code.to_upper().strip_edges())

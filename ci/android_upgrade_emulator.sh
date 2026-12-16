@@ -87,3 +87,25 @@ actual="$(adb shell dumpsys package "$pkg" | sed -n "s/^[[:space:]]*versionCode=
 wait_for_game verify "$updated_apk"
 [[ "$(save_digests)" == "$before" ]] || { echo "Saved files changed on relaunch" >&2; exit 1; }
 echo "ANDROID_UPGRADE_EMULATOR_PASS: the updated game loaded the career, ghost and settings"
+
+# Check the actual OS foreground activity, not only the GDScript return
+# value. Never select a recipient or hand the synthetic invite to an app.
+share_deadline=$((SECONDS + 60))
+while (( SECONDS < share_deadline )); do
+  share_proof="$(adb shell "run-as $pkg cat files/android-upgrade-duel-share.txt" 2>/dev/null | tr -d '\r' || true)"
+  if [[ "$share_proof" == fail ]]; then
+    echo "The game could not open the duel sharesheet" >&2
+    exit 1
+  fi
+  resumed="$(adb shell dumpsys activity activities |
+      grep -Ei 'mResumedActivity|topResumedActivity' || true)"
+  if [[ "$share_proof" == pass ]] && [[ "$resumed" =~ ChooserActivity|ResolverActivity ]]; then
+    adb shell input keyevent KEYCODE_BACK
+    [[ "$(save_digests)" == "$before" ]] || { echo "Sharing altered saved files" >&2; exit 1; }
+    echo "ANDROID_DUEL_SHARE_PASS: invite preview, native chooser and unchanged saves"
+    exit 0
+  fi
+  sleep 2
+done
+echo "The Android share chooser did not reach the foreground" >&2
+exit 1

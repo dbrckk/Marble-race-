@@ -42,7 +42,9 @@ const PERKS := [
 ]
 
 const RACE_CHALLENGE = preload("res://scripts/race_challenge.gd")
+const ANDROID_DUEL_SHARE = preload("res://scripts/android_duel_share.gd")
 var duel_dialog: ConfirmationDialog
+var duel_extra_button: Button
 var duel_input: LineEdit
 var duel_caption: Label
 var duel_copy_mode := false
@@ -417,6 +419,11 @@ func _build_duel_dialog() -> void:
     duel_dialog.dialog_hide_on_ok = false
     duel_dialog.confirmed.connect(_duel_confirm)
     duel_dialog.get_cancel_button().text = "CLOSE"
+    duel_extra_button = duel_dialog.add_button("PASTE",true,"duel_extra")
+    duel_extra_button.custom_minimum_size = Vector2(102,44)
+    duel_dialog.custom_action.connect(func(action: StringName):
+        if action == &"duel_extra":
+            _duel_extra())
     add_child(duel_dialog)
     var content := _column(10)
     content.custom_minimum_size = Vector2(405,105)
@@ -426,7 +433,7 @@ func _build_duel_dialog() -> void:
     content.add_child(duel_caption)
     duel_input = LineEdit.new()
     duel_input.name = "FriendDuelCode"
-    duel_input.max_length = 96
+    duel_input.max_length = 480
     duel_input.placeholder_text = "Paste the MR1 code"
     duel_input.custom_minimum_size.y = 44
     duel_input.text_changed.connect(_refresh_duel_preview)
@@ -440,19 +447,23 @@ func _open_duel_dialog(copy_mode: bool) -> void:
     duel_copy_mode = copy_mode
     duel_input.editable = not copy_mode
     duel_input.text = code
-    duel_dialog.ok_button_text = "COPY CODE" if copy_mode else "RACE THIS DUEL"
+    duel_dialog.ok_button_text = "COPY INVITE" if copy_mode else "RACE THIS DUEL"
+    duel_extra_button.text = "SHARE…" if copy_mode else "PASTE"
+    duel_extra_button.visible = (ANDROID_DUEL_SHARE.is_supported() if copy_mode
+        else DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD))
     _refresh_duel_preview(code)
     duel_dialog.popup_centered()
-    duel_input.grab_focus()
+    if not OS.has_feature("android") or copy_mode:
+        duel_input.grab_focus()
     if copy_mode:
         duel_input.select_all()
 
 func _refresh_duel_preview(value: String) -> void:
-    var target := RACE_CHALLENGE.parse(value)
+    var target := RACE_CHALLENGE.parse(RACE_CHALLENGE.extract_code(value))
     duel_dialog.get_ok_button().disabled = target.is_empty()
     if target.is_empty():
         duel_caption.text = ("Race the same layout and perk. No account or career changes."
-            if value.is_empty() else "Code invalid or unsupported. Paste the complete MR1 code.")
+            if value.is_empty() else "Code invalid or unsupported. Paste one complete MR1 code or invitation.")
         return
     var targets: PackedInt32Array = target["targets"]
     duel_caption.text = "%s  /  LAYOUT %d  /  %s\nTIME TO BEAT: %.3fs  •  %s" % [
@@ -460,19 +471,46 @@ func _refresh_duel_preview(value: String) -> void:
         str(target["perk"]).to_upper(),float(targets[3])/1000.0,
         "SEND THIS CODE TO A FRIEND" if duel_copy_mode else "OFFLINE DUEL"]
 
-func _duel_confirm() -> void:
-    if RACE_CHALLENGE.parse(duel_input.text).is_empty():
+func _duel_invitation(code: String) -> String:
+    var target := RACE_CHALLENGE.parse(code)
+    if target.is_empty():
+        return ""
+    return RACE_CHALLENGE.invitation(code,game.TRACK_NAMES[int(target["track"])],
+        TranslationServer.get_locale().begins_with("fr"))
+
+func _duel_extra() -> void:
+    if not duel_dialog.visible:
         return
     if duel_copy_mode:
-        if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
-            DisplayServer.clipboard_set(duel_input.text)
-            if DisplayServer.clipboard_get() == duel_input.text:
-                duel_caption.text += "\nCOPIED" if not duel_caption.text.ends_with("COPIED") else ""
+        var message := _duel_invitation(RACE_CHALLENGE.extract_code(duel_input.text))
+        if not ANDROID_DUEL_SHARE.open_chooser(message):
+            duel_caption.text = "Sharing is unavailable. Use COPY INVITE instead."
+        return
+    if not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+        return
+    var code := RACE_CHALLENGE.extract_code(DisplayServer.clipboard_get())
+    if code.is_empty():
+        duel_caption.text = "No valid duel found on the clipboard. Copy a single invitation."
+        return
+    duel_input.text = code
+    _refresh_duel_preview(code)
+
+func _duel_confirm() -> void:
+    var code := RACE_CHALLENGE.extract_code(duel_input.text)
+    if code.is_empty():
+        return
+    if duel_copy_mode:
+        var message := _duel_invitation(code)
+        if not message.is_empty() and DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+            DisplayServer.clipboard_set(message)
+            if DisplayServer.clipboard_get() == message:
+                _refresh_duel_preview(code)
+                duel_caption.text += "\nINVITE COPIED"
                 return
         duel_input.select_all()
         duel_caption.text = "Clipboard not confirmed. Select and copy the code manually."
         return
-    if game.start_friend_challenge(duel_input.text):
+    if game.start_friend_challenge(code):
         duel_dialog.hide()
 
 func _build_backup_dialog() -> void:
@@ -2355,6 +2393,9 @@ func update_hud() -> void:
         remaining_label.text = "%s  •  %d FINISHED" % [game.track_title(),game.racer_finish_order.size()]
         if finished:
             remaining_label.text = "AWAITING RESULTS" if game.net.is_client() else "FINISHED"
+        elif not game.friend_challenge.is_empty():
+            var targets: PackedInt32Array = game.friend_challenge["targets"]
+            remaining_label.text = "FRIEND DUEL  •  TARGET %.3fs" % (float(targets[3])/1000.0)
     var drafting: bool = playing and not game.net.is_active() and game.slipstream != null and (
         game.slipstream.strength >= 0.30)
     boost_label.visible = drafting

@@ -2,6 +2,8 @@ extends Node
 # This autoload is added only to the two APKs built by the emulator workflow.
 const FINISH_TIME := 45.25
 const PERK := "Grip Tape"
+const DUEL = preload("res://scripts/race_challenge.gd")
+const SHARE = preload("res://scripts/android_duel_share.gd")
 
 func _ready() -> void:
     await get_tree().process_frame
@@ -19,7 +21,10 @@ func _run() -> void:
         _finish("seed",true)
         return
     if OS.has_feature("android_upgrade_verify") or "--verify" in OS.get_cmdline_user_args():
-        _finish("verify",_verify(game))
+        var verified := _verify(game)
+        _finish("verify",verified)
+        if verified and OS.has_feature("android"):
+            _verify_duel_sharesheet(game)
 
 func _seed(game: Node3D) -> bool:
     if game.career.finishes != 0 or FileAccess.file_exists(game.best_ghost.save_path):
@@ -59,6 +64,23 @@ func _verify(game: Node3D) -> bool:
         push_error("Updated game did not load the video and touch settings")
         return false
     return true
+
+func _verify_duel_sharesheet(game: Node3D) -> void:
+    var code := DUEL.make(0,0,PERK,[10.0,21.0,33.0],FINISH_TIME)
+    var message := DUEL.invitation(code,"WOODWORKS")
+    if code.is_empty() or DUEL.extract_code(message) != code:
+        _finish("duel-share",false)
+        return
+    # Use the product's actual paste-confirmation path but keep the race
+    # unstarted here, to retain byte-identical upgrade save assertions.
+    var hud: CanvasLayer = game.ui
+    hud._open_duel_dialog(false)
+    hud.duel_input.text = message
+    hud._refresh_duel_preview(message)
+    var preview_ok: bool = not hud.duel_dialog.get_ok_button().disabled and (
+        hud.duel_caption.text.contains("45.250"))
+    hud.duel_dialog.hide()
+    _finish("duel-share",preview_ok and SHARE.open_chooser(message))
 
 func _finish(phase: String, passed: bool) -> void:
     var proof := FileAccess.open("user://android-upgrade-%s.txt" % phase,FileAccess.WRITE)
