@@ -7,6 +7,7 @@ func _check() -> void:
     var game = load("res://scenes/main.tscn").instantiate()
     root.add_child(game)
     await process_frame
+    game.career.save_path = "user://test_visual_polish_career.cfg"
     assert(game.ui.position_feedback != null, "Missing position feedback")
     for profile in range(3):
         game.set_graphics_quality(profile)
@@ -150,6 +151,7 @@ func _check() -> void:
     assert(not game.ui.result_trophy_well.visible and game.ui.result_trophy_art.texture == null)
     print("RESULT_TROPHY_PASS: three real podiums, legacy Economy, no duel or mismatched place award")
     print("POLISH_PASS: result grades, 5-racer summary, FX profiles, rank feedback")
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(game.career.save_path))
     game.queue_free()
     for i in range(4):
         await process_frame

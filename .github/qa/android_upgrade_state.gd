@@ -5,6 +5,8 @@ const PERK := "Grip Tape"
 const DUEL_BEST_MS := 46250
 const DUEL = preload("res://scripts/race_challenge.gd")
 const SHARE = preload("res://scripts/android_duel_share.gd")
+const CARD = preload("res://scripts/duel_card.gd")
+const CARD_SAVE = preload("res://scripts/duel_card_save.gd")
 
 func _ready() -> void:
     await get_tree().process_frame
@@ -169,10 +171,40 @@ func _verify_duel_sharesheet(game: Node3D) -> void:
     hud.duel_dialog.hide()
     if not preview_ok:
         push_error("DUEL_SHARE_QA: invitation preview rejected")
+    elif not await _verify_duel_card(code):
+        push_error("DUEL_CARD_QA: card PNG did not reach Android MediaStore")
+        preview_ok = false
     elif not SHARE.open_chooser(message):
         push_error("DUEL_SHARE_QA: Android chooser could not be constructed")
         preview_ok = false
     _finish("duel-share",preview_ok)
+
+func _verify_duel_card(code: String) -> bool:
+    # Sandbox emulator only: create a synthetic public card, reopen its own
+    # URI through the platform, then remove this exact generated row.
+    var image := await CARD.render(self,code,true)
+    var saved := CARD_SAVE.save(image,code)
+    if saved.is_empty():
+        return false
+    var wrapped := Engine.get_singleton("JavaClassWrapper")
+    var runtime := Engine.get_singleton("AndroidRuntime")
+    var uri_type: Variant = wrapped.wrap("android.net.Uri")
+    var bitmap_type: Variant = wrapped.wrap("android.graphics.BitmapFactory")
+    var resolver: Variant = runtime.getActivity().getContentResolver()
+    var uri: Variant = uri_type.parse(str(saved["uri"]))
+    var stream: Variant = resolver.openInputStream(uri)
+    var verified := false
+    if stream != null:
+        var decoded: Variant = bitmap_type.decodeStream(stream)
+        if decoded != null:
+            verified = int(decoded.getWidth()) == 1080 and int(decoded.getHeight()) == 1920
+            decoded.recycle()
+        stream.close()
+    var removed: Variant = resolver.delete(uri,"",PackedStringArray())
+    if verified and removed == 1:
+        print("ANDROID_DUEL_CARD_PASS: Android MediaStore wrote and reopened the 1080x1920 PNG")
+        return true
+    return false
 
 func _finish(phase: String, passed: bool) -> void:
     var proof := FileAccess.open("user://android-upgrade-%s.txt" % phase,FileAccess.WRITE)

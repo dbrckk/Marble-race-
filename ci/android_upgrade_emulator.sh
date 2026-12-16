@@ -114,6 +114,7 @@ while (( SECONDS < share_deadline )); do
   if [[ "$share_proof" == pass ]] && [[ "$resumed" =~ ChooserActivity|ResolverActivity ]]; then
     adb shell input keyevent KEYCODE_BACK
     [[ "$(save_digests)" == "$before" ]] || { echo "Sharing altered saved files" >&2; exit 1; }
+    adb logcat -d -s godot:V | grep -F "ANDROID_DUEL_CARD_PASS:"
     echo "ANDROID_DUEL_SHARE_PASS: invite preview, native chooser and unchanged saves"
     exit 0
   fi

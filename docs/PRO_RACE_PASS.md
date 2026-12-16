@@ -56,6 +56,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Podium result tickets:** an original Cycles-rendered trophy for each circuit appears only for a valid solo top-three result, confirmed against the real timed ranking. The recap separates circuit, podium outcome, earned stars and time, while keeping the existing retry, next circuit, map and details actions. The art is lazy loaded and never shown for a duel, a non-podium finish, a DNF, online standings, diagnostics or Economy.
 
+- **Visual duel invitations:** the existing result share sheet opens a 9:16 preview displaying the exact validated MR1 code, course, layout, perk, target and actual sector durations. The player can explicitly save a 1080 × 1920 PNG to Pictures / Marble Race; copy and native text sharing are unchanged. Only a completed offline result with valid splits can open the card. Saving writes an image, not a result, and never opens a recipient picker. The isolated API 30 upgrade harness writes, reopens and removes its own synthetic MediaStore PNG before proving the existing Android chooser and untouched saves.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

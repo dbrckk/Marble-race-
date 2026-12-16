@@ -57,6 +57,14 @@ var duel_forget_button: Button
 var duel_input: LineEdit
 var duel_caption: Label
 var duel_copy_mode := false
+const DUEL_CARD := preload("res://scripts/duel_card.gd")
+const DUEL_CARD_SAVE := preload("res://scripts/duel_card_save.gd")
+var duel_card_button: Button
+var duel_card_dialog: ConfirmationDialog
+var duel_card_art: TextureRect
+var duel_card_status: Label
+var _duel_card_code := ""
+var _duel_card_revision := 0
 var duel_share_button: Button
 
 var game: Node3D
@@ -565,13 +573,21 @@ func _build_duel_dialog() -> void:
     duel_dialog.dialog_hide_on_ok = false
     duel_dialog.confirmed.connect(_duel_confirm)
     duel_dialog.get_cancel_button().text = "CLOSE"
+    duel_dialog.get_cancel_button().custom_minimum_size = Vector2(90,44)
+    duel_dialog.get_ok_button().custom_minimum_size = Vector2(132,44)
     duel_extra_button = duel_dialog.add_button("PASTE",true,"duel_extra")
     duel_extra_button.custom_minimum_size = Vector2(102,44)
+    duel_card_button = duel_dialog.add_button("IMAGE CARD",false,"duel_card")
+    duel_card_button.name = "OpenDuelImageCard"
+    duel_card_button.custom_minimum_size = Vector2(102,44)
+    duel_card_button.hide()
     duel_forget_button = duel_dialog.add_button("FORGET",false,"duel_forget")
     duel_forget_button.custom_minimum_size = Vector2(90,44)
     duel_dialog.custom_action.connect(func(action: StringName):
         if action == &"duel_extra":
             _duel_extra()
+        elif action == &"duel_card":
+            _open_duel_card()
         elif action == &"duel_forget" and not duel_copy_mode:
             if game.friend_duel_slot.forget():
                 duel_input.clear()
@@ -580,10 +596,10 @@ func _build_duel_dialog() -> void:
                 duel_caption.text = "Could not remove the last duel. Try again.")
     add_child(duel_dialog)
     var content := _column(10)
-    content.custom_minimum_size = Vector2(405,105)
+    content.custom_minimum_size = Vector2(480,122)
     duel_dialog.add_child(content)
     duel_caption = _text("",17,DIM)
-    duel_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    duel_caption.autowrap_mode = TextServer.AUTOWRAP_OFF
     content.add_child(duel_caption)
     duel_input = LineEdit.new()
     duel_input.name = "FriendDuelCode"
@@ -593,6 +609,108 @@ func _build_duel_dialog() -> void:
     duel_input.text_changed.connect(_refresh_duel_preview)
     duel_input.text_submitted.connect(func(_value: String): _duel_confirm())
     content.add_child(duel_input)
+    _build_duel_card_dialog()
+
+func _build_duel_card_dialog() -> void:
+    duel_card_dialog = ConfirmationDialog.new()
+    duel_card_dialog.name = "DuelImageCard"
+    duel_card_dialog.title = "Offline duel card"
+    duel_card_dialog.dialog_hide_on_ok = false
+    duel_card_dialog.ok_button_text = "SAVE PNG"
+    duel_card_dialog.get_ok_button().custom_minimum_size = Vector2(112,44)
+    duel_card_dialog.get_ok_button().disabled = true
+    duel_card_dialog.get_cancel_button().text = "BACK"
+    duel_card_dialog.get_cancel_button().custom_minimum_size = Vector2(98,44)
+    duel_card_dialog.confirmed.connect(_save_duel_card)
+    add_child(duel_card_dialog)
+    var row := HBoxContainer.new()
+    row.custom_minimum_size = Vector2(480,380)
+    row.add_theme_constant_override("separation",19)
+    duel_card_dialog.add_child(row)
+    duel_card_art = TextureRect.new()
+    duel_card_art.name = "DuelCardPreview"
+    duel_card_art.custom_minimum_size = Vector2(214,380)
+    duel_card_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    duel_card_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    duel_card_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    row.add_child(duel_card_art)
+    var information := _column(12)
+    information.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    information.custom_minimum_size.x = 244
+    information.alignment = BoxContainer.ALIGNMENT_CENTER
+    row.add_child(information)
+    var title := _text("CHALLENGE CARD",25)
+    title.autowrap_mode = TextServer.AUTOWRAP_OFF
+    information.add_child(title)
+    var how := _text("Save a vertical 1080 × 1920 PNG.\nSend it with the copied invite\nso a friend can paste the code.",17,DIM)
+    how.autowrap_mode = TextServer.AUTOWRAP_OFF
+    information.add_child(how)
+    duel_card_status = _text("",17,Color("#a8e8d8"))
+    duel_card_status.autowrap_mode = TextServer.AUTOWRAP_OFF
+    duel_card_status.clip_text = true
+    duel_card_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    duel_card_status.name = "DuelCardStatus"
+    information.add_child(duel_card_status)
+    duel_card_dialog.visibility_changed.connect(func():
+        if not duel_card_dialog.visible:
+            var previous := _duel_card_code
+            _duel_card_revision += 1
+            _duel_card_code = ""
+            duel_card_art.texture = null
+            if not previous.is_empty():
+                _return_to_duel_invite.call_deferred(previous)
+    )
+
+func _return_to_duel_invite(code: String) -> void:
+    if code == game.friend_challenge_code() and not duel_dialog.visible and (
+        not duel_card_dialog.visible and results_layer.visible):
+        _open_duel_dialog(true)
+
+func _open_duel_card() -> void:
+    if not duel_dialog.visible or not duel_copy_mode or duel_card_dialog.visible:
+        return
+    var canonical := RACE_CHALLENGE.extract_code(duel_input.text)
+    if canonical.is_empty() or canonical != game.friend_challenge_code():
+        return
+    _duel_card_revision += 1
+    var revision := _duel_card_revision
+    _duel_card_code = canonical
+    duel_card_status.text = "Preparing preview…"
+    duel_card_dialog.get_ok_button().disabled = true
+    # Godot allows only one exclusive child window. Exchange them instead
+    # of putting the card behind/over the invite's still-exclusive popup.
+    duel_dialog.hide()
+    duel_card_dialog.popup_centered(Vector2i(520,442))
+    var image := await DUEL_CARD.render(self,canonical,false,
+        TranslationServer.get_locale().begins_with("fr"))
+    if revision != _duel_card_revision or not duel_card_dialog.visible:
+        return
+    if image == null:
+        duel_card_status.text = "Image unavailable.\nYou can still copy the invite."
+        return
+    duel_card_art.texture = ImageTexture.create_from_image(image)
+    duel_card_status.text = "Ready to save.\nNothing has been sent."
+    duel_card_dialog.get_ok_button().disabled = false
+
+func _save_duel_card() -> void:
+    if not duel_card_dialog.visible or duel_card_dialog.get_ok_button().disabled or (
+        _duel_card_code.is_empty() or _duel_card_code != game.friend_challenge_code()):
+        return
+    duel_card_dialog.get_ok_button().disabled = true
+    duel_card_status.text = "Preparing PNG…"
+    var revision := _duel_card_revision
+    var canonical := _duel_card_code
+    var image := await DUEL_CARD.render(self,canonical,true,
+        TranslationServer.get_locale().begins_with("fr"))
+    if revision != _duel_card_revision or not duel_card_dialog.visible:
+        return
+    var saved := DUEL_CARD_SAVE.save(image,canonical)
+    if saved.is_empty():
+        duel_card_status.text = "Could not save the image.\nYou can still copy the invite."
+        duel_card_dialog.get_ok_button().disabled = false
+    else:
+        duel_card_status.text = "Saved in Pictures / Marble Race."
+        duel_card_status.tooltip_text = str(saved["folder"])
 
 func _open_duel_dialog(copy_mode: bool) -> void:
     var code: String = game.friend_challenge_code() if copy_mode else game.friend_duel_slot.code
@@ -606,7 +724,7 @@ func _open_duel_dialog(copy_mode: bool) -> void:
     duel_extra_button.visible = (ANDROID_DUEL_SHARE.is_supported() if copy_mode
         else DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD))
     _refresh_duel_preview(code)
-    duel_dialog.popup_centered()
+    duel_dialog.popup_centered(Vector2i(528,190))
     if not OS.has_feature("android") or copy_mode:
         duel_input.grab_focus()
     if copy_mode:
@@ -617,17 +735,19 @@ func _refresh_duel_preview(value: String) -> void:
     var target := RACE_CHALLENGE.parse(code)
     var last_duel: bool = not duel_copy_mode and not code.is_empty() and code == game.friend_duel_slot.code
     duel_forget_button.visible = last_duel
+    duel_card_button.visible = duel_copy_mode and not target.is_empty() and (
+        code == game.friend_challenge_code() and DisplayServer.get_name() != "headless")
     duel_dialog.get_ok_button().disabled = target.is_empty()
     if not duel_copy_mode:
         duel_dialog.ok_button_text = "REPLAY DUEL" if last_duel else "RACE THIS DUEL"
     if target.is_empty():
         duel_caption.text = ("Race the same layout and perk. No account or career changes."
-            if value.is_empty() else "Code invalid or unsupported. Paste one complete MR1 code or invitation.")
+            if value.is_empty() else "Code invalid or unsupported.\nPaste one complete MR1 code or invitation.")
         return
     var targets: PackedInt32Array = target["targets"]
-    duel_caption.text = "%s  /  LAYOUT %d  /  %s\nTIME TO BEAT: %.3fs  •  %s" % [
+    duel_caption.text = "%s  /  LAYOUT %d\nTIME TO BEAT: %.3fs  •  %s\n%s" % [
         game.TRACK_NAMES[int(target["track"])],int(target["layout"])+1,
-        str(target["perk"]).to_upper(),float(targets[3])/1000.0,
+        float(targets[3])/1000.0,str(target["perk"]).to_upper(),
         "SEND THIS CODE TO A FRIEND" if duel_copy_mode else ("LAST DUEL" if last_duel else "OFFLINE DUEL")]
     if last_duel and game.friend_duel_slot.best_ms > 0:
         duel_caption.text += "  •  YOUR BEST %.3fs" % (float(game.friend_duel_slot.best_ms)/1000.0)
@@ -2733,6 +2853,9 @@ func _hide_all() -> void:
     performance_copy_request += 1
     if is_instance_valid(performance_report_dialog):
         performance_report_dialog.hide()
+    if is_instance_valid(duel_card_dialog):
+        _duel_card_code = ""
+        duel_card_dialog.hide()
     if is_instance_valid(duel_dialog):
         duel_dialog.hide()
     if is_instance_valid(lan_layer):

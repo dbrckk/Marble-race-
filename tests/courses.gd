@@ -1,9 +1,12 @@
 extends SceneTree
+const CAREER = preload("res://scripts/career.gd")
 func _initialize() -> void: call_deferred("_run")
 func _run() -> void:
     var game = load("res://scenes/main.tscn").instantiate()
     root.add_child(game)
     await process_frame
+    # Ignore whatever career a previous integration fixture populated.
+    game.career = CAREER.new()
     game.career.save_path="user://test_course_career.cfg"
     assert(game.selected_track == 0 and not game.set_track(2))
     var all_results: Array[int] = []
