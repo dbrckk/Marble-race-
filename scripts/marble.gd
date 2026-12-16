@@ -125,6 +125,7 @@ func apply_player_style(style: int) -> void:
     glass_material.set_shader_parameter("base_color",PLAYER_STYLE_BASE[chosen])
     glass_material.set_shader_parameter("accent_color",PLAYER_STYLE_ACCENT[chosen])
     glass_material.set_shader_parameter("vein_color",PLAYER_STYLE_VEIN[chosen])
+    glass_material.set_shader_parameter("earned_finish",chosen)
     glass_material.set_shader_parameter("stripe_scale",0.80+float(chosen)*0.19)
     glass_material.set_shader_parameter("pattern_seed",
         seed_value+float(chosen)*2.83)

@@ -16,6 +16,7 @@ uniform float skin_signature = 0.0;
 uniform bool instanced_rivals = false;
 // Opt-in only on the local racer's live glass, not a menu preview material.
 uniform bool race_hero = false;
+uniform int earned_finish : hint_range(0,4) = 0;
 varying vec3 marble_local;
 varying flat vec3 rival_base;
 varying flat vec3 rival_accent;
@@ -68,6 +69,7 @@ void fragment() {
     float swirl = p.y * (10.0 + stripes * 2.0);
     float layer = 0.0;
     float ceramic_edge = 0.0;
+    float vitreous_relief = 0.0;
     vec3 glass = paint_base;
     if (race_glaze) {
         // Kiln-painted bands use a skewed unit-sphere plane. No angular
@@ -79,19 +81,51 @@ void fragment() {
         float bent = latitude + 0.25*xz.x*xz.y + 0.13*(p.y*p.y-0.39);
         float coverage = clamp(fwidth(bent)*0.63,0.016,0.17);
         if (race_hero) {
-            // One thick glass ribbon and two bright enameled borders identify
-            // the local racer at rolling scale regardless of the worn skin.
-            float band = abs(bent+0.07);
-            layer = 1.0-smoothstep(0.34-coverage,0.34+coverage,band);
-            ceramic_edge = 1.0-smoothstep(0.036,0.036+coverage,
-                abs(band-0.40));
-            float glaze_seam = 1.0-smoothstep(0.012,0.012+coverage,abs(bent+0.22));
-            vec3 slip = mix(paint_base*0.57,paint_accent,0.72);
-            glass = mix(paint_base,slip,layer*0.94);
-            glass = mix(glass,paint_vein,ceramic_edge*0.94);
-            glass = mix(glass,mix(paint_base,paint_vein,0.40),glaze_seam*layer*0.52);
-            // Deeper colored metal oxide on the two ends of the ribbon.
-            glass *= 0.87+0.13*smoothstep(-0.54,0.34,bent);
+            // Kiln finishes share a bold rolling-scale silhouette, but
+            // each earned palette has a different construction in glass.
+            float fold = bent + 0.07;
+            float width = 0.335;
+            if (earned_finish == 1) {
+                // Azure: a bowed, slow wave under a polished surface.
+                fold += 0.16*(xz.y*xz.y-0.31)-0.07*xz.x;
+                width = 0.29;
+            } else if (earned_finish == 2) {
+                // Gold: a tighter pair of amber-glass ribbons.
+                fold = 1.10*bent-0.065*xz.y;
+                width = 0.32;
+            } else if (earned_finish == 3) {
+                // Amethyst: asymmetric geode bevels instead of a ring.
+                fold += 0.13*abs(xz.x-0.25);
+                width = 0.36;
+            } else if (earned_finish == 4) {
+                // Pearl: a wide dipped coat with a soft opaline split.
+                fold = bent*0.89+0.12*xz.x*xz.x-0.10;
+                width = 0.39;
+            }
+            float band = abs(fold);
+            coverage = clamp(fwidth(fold)*0.68,0.013,0.19);
+            layer = 1.0-smoothstep(width-coverage,width+coverage,band);
+            float lip = abs(band-width-0.018);
+            ceramic_edge = 1.0-smoothstep(0.029,0.029+coverage,lip);
+            // Counter-curved screens reveal dense and translucent glass
+            // at different points without actual alpha or a second shell.
+            float ribbon_depth = 0.50+0.50*sin(fold*7.9+xz.y*3.1+0.85*xz.x*p.y);
+            float inner_plane = fold+0.082*xz.x-0.045*xz.y;
+            float inlay = 1.0-smoothstep(0.013,0.013+coverage,abs(inner_plane+0.175));
+            float companion = 1.0-smoothstep(0.011,0.011+coverage,
+                abs(inner_plane-(earned_finish == 2 ? 0.16 : 0.26)));
+            float outer_key = 1.0-smoothstep(0.015,0.015+coverage,abs(band-width-0.105));
+            float fine_resolve = 1.0-smoothstep(0.037,0.125,coverage);
+            vec3 tint_depth = mix(paint_accent*0.51,paint_accent*1.25,ribbon_depth);
+            vec3 undertone = mix(paint_base*0.78,paint_accent,0.20);
+            vec3 slip = mix(undertone,tint_depth,0.84);
+            glass = mix(paint_base*(0.91+0.09*ribbon_depth),slip,layer*0.94);
+            glass = mix(glass,paint_vein,ceramic_edge*(0.71+0.17*ribbon_depth));
+            float lines = (inlay*0.63+companion*(earned_finish == 2 ? 0.52 : 0.25))*layer;
+            glass = mix(glass,mix(paint_base,paint_vein,0.75),lines*fine_resolve);
+            glass = mix(glass,paint_vein,outer_key*fine_resolve*0.29);
+            vitreous_relief = (ceramic_edge*0.71+lines*fine_resolve*0.29)*
+                (0.50+0.50*ribbon_depth);
         } else {
             // Rivals alternate between a single dipped band, a swept pair
             // and a large dyed cap. Same color/ID instance data and buffers.
@@ -129,56 +163,113 @@ void fragment() {
         glass = mix(paint_base,paint_accent,layer);
         glass = mix(glass,paint_vein,milk*0.71);
     }
-    // Ten premium waveforms, retaining mobile GL compatibility: no
-    // transparency sorting, secondary texture, geometry pass or extra mesh.
-    // Default and opponent marbles have no premium skin. Skip its animated
-    // trigonometry and power operation on their fragment shaders entirely.
-    // The uniform branch is coherent for every fragment of a given marble.
+    // Existing ten exclusive palettes, each with its own paint silhouette.
+    // The branch only runs on the equipped skin or its Gallery preview.
     float stardust = 0.0;
     if (skin_radiance > 0.001) {
-        float signature = skin_signature*0.71;
-        float t = TIME*(0.45+mod(skin_signature,5.0)*0.15);
-        float harmonic = 3.0+mod(skin_signature,4.0);
-        float latitude_rate = 10.0+mod(skin_signature,3.0)*4.0;
-        float phase = theta*harmonic+p.y*latitude_rate+t+signature;
-        // Six coherent optical families, with per-skin palette and
-        // harmonic variation. No discontinuity at the angular seam.
-        if (skin_signature == 1.0 || skin_signature == 5.0) {
-            phase += sin(p.y*8.0-t*2.0)*1.5;
-            latitude_rate += 12.0;
-        } else if (skin_signature == 2.0 || skin_signature == 8.0) {
-            harmonic = 2.0;
-            latitude_rate = 5.0;
-            phase = theta*harmonic+p.y*5.0+t*0.45+signature;
-        } else if (skin_signature == 3.0) {
-            harmonic = 4.0;
-            latitude_rate = 20.0;
-            phase = theta*harmonic+p.y*8.0+sin(p.y*6.0+t)*2.0;
-        } else if (skin_signature == 4.0 || skin_signature == 7.0) {
-            harmonic = 6.0;
-            latitude_rate = 13.0;
-            phase = theta*harmonic+abs(p.y)*13.0+t;
-        } else if (skin_signature == 6.0) {
-            harmonic = 5.0;
-            latitude_rate = 16.0;
-            phase = theta*harmonic+sin(p.y*8.0)*2.0+t;
+        float a = skin_signature*0.57+0.38;
+        vec2 axis = vec2(cos(a),sin(a));
+        vec3 q = vec3(dot(p.xz,axis),p.y,dot(p.xz,vec2(-axis.y,axis.x)));
+        float slant = q.y+0.43*q.x;
+        float drift = sin(TIME*0.82+skin_signature*0.61);
+        float field = 0.0;
+        float seam = 0.0;
+        float inclusion = 0.0;
+        vec3 enamel = paint_accent;
+        vec3 glint = paint_vein;
+        if (skin_signature < 0.5) {
+            // Nebula: two sweeping, thick atmospheric arms.
+            float arm = slant+0.45*sin(3.2*q.z-1.6*q.x);
+            field = 0.25-min(abs(arm-0.16),abs(arm+0.53)*1.25);
+            seam = abs(arm-0.32);
+            inclusion = q.z*3.0-q.x*3.1+q.y*2.7;
+        } else if (skin_signature < 1.5) {
+            // Solar: a molten cap with broad coronal scallops.
+            float crest = slant+0.24*sin(4.0*q.x-2.6*q.z);
+            field = crest-0.02;
+            seam = abs(crest-0.27);
+            inclusion = 4.3*q.x+3.1*q.z;
+            glint = mix(paint_vein,paint_accent,0.65);
+        } else if (skin_signature < 2.5) {
+            // Void: one asymmetric eclipse ring; the dark field stays open.
+            float halo = length(vec2(q.x*0.88+0.11,q.y+0.20))*0.89;
+            field = 0.19-abs(halo-0.64);
+            seam = abs(halo-0.67);
+            inclusion = 4.0*slant+1.6*q.z;
+            enamel *= 0.64;
+        } else if (skin_signature < 3.5) {
+            // Aurora: three ribbons of stained glass, pinched at one end.
+            float tide = slant-0.48*sin(q.z*2.8+q.x*1.14);
+            field = 0.16-min(abs(tide),min(abs(tide-0.40),abs(tide+0.49)*1.30));
+            seam = min(abs(tide-0.10),abs(tide+0.48));
+            inclusion = 3.4*q.z+q.x;
+        } else if (skin_signature < 4.5) {
+            // Ice: angular fracture planes and contrasting mineral faces.
+            float cut_a = q.x+0.58*q.y-0.18*q.z;
+            float cut_b = q.z-0.27*q.x-0.49*q.y;
+            float corner = max(abs(cut_a),abs(cut_b+0.08));
+            field = 0.59-corner;
+            seam = min(abs(abs(cut_a)-0.58),abs(abs(cut_b+0.08)-0.60));
+            inclusion = (cut_a-cut_b)*3.1;
+            glint = paint_vein*0.82;
+        } else if (skin_signature < 5.5) {
+            // Dragonfire: layered, pointed scales with ember-lit seams.
+            float scale = abs(q.z+0.38*q.x)*0.67+q.y*0.86;
+            float row = cos(scale*9.1);
+            field = row-0.15;
+            seam = abs(row-0.62)*0.26;
+            inclusion = 4.7*q.x-2.0*q.y+2.6*q.z;
+        } else if (skin_signature < 6.5) {
+            // Lotus: crossed, asymmetric petals with pearl-colored edges.
+            float petals = min(abs(q.x+q.y*0.49),abs(q.z-q.y*0.45));
+            float crown = petals+0.34*abs(q.y+0.31)-0.12*q.x*q.z;
+            field = 0.30-crown;
+            seam = abs(crown-0.22);
+            inclusion = 2.9*q.y-3.1*q.x+q.z;
+            enamel = mix(paint_accent,paint_vein,0.16);
+        } else if (skin_signature < 7.5) {
+            // Quantum: square, intersecting electric traces instead of swirls.
+            vec2 grid = vec2(slant+q.z*0.19,q.z-q.x*0.43)*5.8;
+            float buses = max(cos(grid.x),cos(grid.y));
+            field = buses-0.49;
+            seam = abs(buses-0.86)*0.55;
+            inclusion = grid.x-grid.y;
+        } else if (skin_signature < 8.5) {
+            // Obsidian: black glass, a split cut and slim gold mineral veins.
+            float fault = slant+0.26*abs(q.z+0.35*q.x)-0.21;
+            field = 0.16-min(abs(fault),abs(fault+0.43)*1.5);
+            seam = min(abs(fault-0.04),abs(fault+0.44));
+            inclusion = 3.5*q.x+2.0*q.z;
+            enamel = mix(paint_base,paint_accent,0.53);
+        } else {
+            // Royal: violet diagonal sash between polished gold filigree.
+            float silk = slant+0.26*q.x*q.z+0.13*q.z;
+            field = 0.35-abs(silk-0.08);
+            seam = abs(abs(silk-0.08)-0.42);
+            inclusion = 3.8*q.z-3.0*q.x+1.40*q.y;
+            glint = mix(paint_base,paint_vein,0.55);
         }
-        float aurora = sin(phase);
-        // A raw derivative of atan-based phase jumps by whole cycles at
-        // the longitude seam. Bound the local angular gradient from the
-        // continuous unit sphere instead, and fade unresolved polar detail.
-        vec3 px = dFdx(p);
-        vec3 py = dFdy(p);
-        float inv_radius2 = 1.0/max(radial*radial,0.008);
-        float angular_width = (abs(p.x*px.z-p.z*px.x)+
-            abs(p.x*py.z-p.z*py.x))*inv_radius2;
-        float phase_width = harmonic*angular_width+
-            latitude_rate*(abs(px.y)+abs(py.y));
-        float resolved = 1.0-smoothstep(1.0,3.8,phase_width);
-        float highlight = mix(0.169765,pow(max(0.0,aurora),5.0),resolved*polar_fade);
-        stardust = highlight;
-        glass = mix(glass,paint_vein,
-            stardust*skin_radiance*(race_glaze ? 0.34 : 0.52));
+        // Coverage from seamless 3D fields: distant bands broaden rather
+        // than flicker. Only close, non-Economy glass gets lit inclusions.
+        float field_width = max(fwidth(field)*0.70,0.019);
+        float reserve = 1.0-smoothstep(0.12,0.39,field_width);
+        float body = mix(0.42,smoothstep(-field_width,field_width,field),reserve);
+        float seam_width = clamp(fwidth(seam)*0.65,0.012,0.24);
+        float edge = (1.0-smoothstep(0.024,0.043+seam_width,seam))*
+            (1.0-smoothstep(0.06,0.24,seam_width));
+        vec3 mineral = mix(paint_base*(0.78+0.22*(0.5+0.5*q.y)),enamel,body*0.89);
+        if (visual_quality >= 0.5) {
+            // Lobes shift inside the colored stripe, never over the exterior
+            // silhouette. Affected by local orientation, not screen UV.
+            float vein = smoothstep(0.66,0.96,sin(inclusion+drift*0.94));
+            float visible = (1.0-smoothstep(0.29,1.10,fwidth(inclusion)))
+                *(1.0-smoothstep(0.14,0.22,field_width));
+            stardust = edge*0.37+vein*visible*(0.19+body*0.30);
+            mineral = mix(mineral,glint,vein*visible*body*0.18);
+        }
+        mineral = mix(mineral,glint,edge*0.57);
+        glass = mix(glass,mineral,skin_radiance*0.90);
+        layer = mix(layer,body,skin_radiance);
     }
     float inner_glow = race_glaze ? 0.94 :
         (0.84+0.13*sin(swirl*0.37 + theta*2.0)*polar_fade);
@@ -265,6 +356,13 @@ void fragment() {
         (instanced_rivals ? 0.12 : 0.145);
     ROUGHNESS = clamp(mix(base_roughness,0.056,boost_strength) + layer*0.028+exclusive_roughness,0.05,0.30);
     METALLIC = 0.03;
+    if (race_glaze && race_hero) {
+        // Raised-looking oxide laps, still a perfectly smooth collider
+        // and no second reflection pass. Keep light from bleaching the hue.
+        ROUGHNESS = clamp(ROUGHNESS + (1.0-layer)*0.025 - vitreous_relief*0.036,0.055,0.28);
+        METALLIC += vitreous_relief*0.14;
+        coat_strength -= layer*0.035;
+    }
     SPECULAR = instanced_rivals ? (pack_glaze ? 0.70 : 0.96) : 0.82;
     CLEARCOAT = coat_strength;
     RIM = (pack_glaze ? 0.16 : 0.23) + boost_strength*0.18;
