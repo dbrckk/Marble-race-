@@ -584,6 +584,8 @@ func _apply_graphics_quality() -> void:
         race_items.set_quality(graphics_quality)
     if is_instance_valid(track_surface):
         track_surface.set_detail_quality(graphics_quality)
+    if is_instance_valid(shortcut_route):
+        shortcut_route.set_art_quality(graphics_quality)
     if is_instance_valid(board):
         var dressing := board.get_node_or_null("ModularBrassAndSilkDressing")
         if is_instance_valid(dressing):

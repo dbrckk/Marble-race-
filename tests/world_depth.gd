@@ -29,6 +29,14 @@ func _run() -> void:
                 WORLDS.THEMES[biome].replace(" ","_"))
             var world: Node3D = stage.board.get_node(name) as Node3D
             var route: Node3D = stage.shortcut_route
+            var arches: MultiMeshInstance3D = route.get_node("BypassPrecisionPortalArches")
+            var arch_vertices: PackedVector3Array = arches.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+            for z in BYPASS.BRIDGE_POST_Z:
+                var gate: Vector3 = route.point_at(z)
+                for local in arch_vertices:
+                    var p: Vector3 = gate+local
+                    assert(absf(p.x-stage.track_center_at(p.z)) >= stage.FINISH_HALF_WIDTH+0.35,
+                        "Each portal must stay clear of the main course on all nine layouts")
             for z in [-52.0,-70.0,-86.0,-100.0]:
                 var center: Vector3 = route.point_at(z)
                 var side: float = route.side

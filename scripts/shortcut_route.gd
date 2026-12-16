@@ -98,6 +98,8 @@ const TINTS := [Color("#f9bf79"),Color("#a3f5ff"),Color("#f89a6e")]
 
 var stage: Node3D
 var course_id := 0
+var _portal_rendering: MultiMeshInstance3D
+var _sign_plate_finish: ShaderMaterial
 var side := 1
 var decks: Array[StaticBody3D] = []
 var guards: Array[StaticBody3D] = []
@@ -214,7 +216,9 @@ func setup(owner: Node3D, track: int) -> void:
         Color("#493224"),Color("#21374f"),Color("#422b29")][course_id],false)
     panel.set_shader_parameter("wayfinding_plate",true)
     _batch("RouteSignPlates",signs,panel)
+    _sign_plate_finish = panel
     _arrow_batch("RouteDirectionArrows",paint,colors)
+    set_art_quality(stage.graphics_quality)
     reset_round()
 
 func _physics_process(_delta: float) -> void:
@@ -373,6 +377,7 @@ func _bridge_precision_corridor(material: StandardMaterial3D) -> void:
     _batch("BypassPrecisionEdgePosts",post_art,material)
     _batch("BypassPrecisionPortalArches",arch_art,ARCHITECTURE.material(course_id),
         ARCHITECTURE.portal(course_id,BRIDGE_ARCH_HALF_SPAN))
+    _portal_rendering = get_node("BypassPrecisionPortalArches") as MultiMeshInstance3D
     # Three lightweight, noncolliding deck stripes identify the EXACT
     # physical crossing planes. The existing trim material is reused.
     var marks: Array[Transform3D] = []
@@ -409,6 +414,19 @@ func _bridge_precision_corridor(material: StandardMaterial3D) -> void:
     gate_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     gate_paint.emission_enabled = false
     _batch("BypassPrecisionSkillStripes",marks,gate_paint)
+
+func set_art_quality(quality: int) -> void:
+    if is_instance_valid(_sign_plate_finish):
+        _sign_plate_finish.set_shader_parameter("wayfinding_detail",quality > 0)
+    if not is_instance_valid(_portal_rendering):
+        return
+    var legacy := ARCHITECTURE.portal(course_id,BRIDGE_ARCH_HALF_SPAN)
+    var mesh := legacy if quality <= 0 else ARCHITECTURE.detailed_portal(course_id,BRIDGE_ARCH_HALF_SPAN)
+    if _portal_rendering.multimesh.mesh == mesh:
+        return
+    _portal_rendering.multimesh.mesh = mesh
+    _portal_rendering.material_override = ARCHITECTURE.material(course_id) if mesh == legacy else (
+        ARCHITECTURE.bridge_material(course_id))
 
 func _racing_line(material: Material) -> void:
     var marks: Array[Transform3D] = []

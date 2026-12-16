@@ -19,6 +19,7 @@ const BRIDGE_TRUSSES := [
 const BAKED_PAINT := preload("res://shaders/sector_paint.gdshader")
 static var _bridge_paint: Dictionary = {}
 static var _portals: Dictionary = {}
+static var _detailed_portals: Dictionary = {}
 static var _piers: Dictionary = {}
 static var _trusses: Dictionary = {}
 static var _vault_ribs: Dictionary = {}
@@ -103,6 +104,35 @@ static func portal(biome: int, half_span: float) -> ArrayMesh:
     surface.index()
     _portals[key] = surface.commit()
     return _portals[key]
+
+static func detailed_portal(biome: int, half_span: float) -> ArrayMesh:
+    # The source artwork is authored at the real existing 2.52m span.
+    if not is_equal_approx(half_span,2.52):
+        return portal(biome,half_span)
+    if _detailed_portals.has(biome):
+        return _detailed_portals[biome]
+    var path: String = [
+        "res://assets/models/portal_woodworks.glb",
+        "res://assets/models/portal_glacier.glb",
+        "res://assets/models/portal_forge.glb"
+    ][biome]
+    var scene := load(path) as PackedScene
+    if scene == null:
+        return portal(biome,half_span)
+    var asset := scene.instantiate()
+    var model := asset as MeshInstance3D
+    if model == null:
+        var geometry_nodes := asset.find_children("*","MeshInstance3D",true,false)
+        if geometry_nodes.size() == 1:
+            model = geometry_nodes.front() as MeshInstance3D
+    var mesh: ArrayMesh
+    if model != null and model.mesh != null and model.mesh.get_surface_count() == 1:
+        mesh = model.mesh as ArrayMesh
+    asset.free()
+    if mesh == null:
+        return portal(biome,half_span)
+    _detailed_portals[biome] = mesh
+    return mesh
 
 static func _model_mesh(scene: PackedScene) -> ArrayMesh:
     # Each authored GLB contains only one mesh at the world origin.

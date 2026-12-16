@@ -137,3 +137,19 @@ pendants. It only adds local bounce to the main track; the start
 paint is composited on top. The same fixtures light the rolling marbles
 and nearby obstacles without any new lights or shadow maps. Economy and
 the raised shortcut keep their existing material path.
+
+## Precision bridge portals
+
+```sh
+blender -b -t 4 --python-exit-code 1 --python tools/blender/biome_portal.py
+python tools/blender/check_portal_glb.py
+```
+
+The timber, ice and copper checkpoint wings were authored as complete
+vertex-painted pairs in Blender. Each pair is one opaque mesh instanced
+at the three existing bridge gates. No vertex or triangle crosses the
+open center; the boots fit behind the real collision posts. The fork
+and merge plates receive a shallow shader bevel outside the existing
+lettering, with the original panel dimensions and arrows intact.
+Economy uses the previous mesh and plate finish. No extra light, shadow
+or physics body is added.

@@ -7,6 +7,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform int theme = 0;
 uniform bool guard = false;
 uniform bool wayfinding_plate = false;
+uniform bool wayfinding_detail = false;
 uniform vec4 edge_metal : source_color;
 uniform vec2 entry_exit = vec2(-48.0,-104.0);
 uniform vec3 stations = vec3(-65.0,-80.0,-90.0);
@@ -16,6 +17,7 @@ uniform sampler2D grain : source_color, repeat_enable, filter_linear_mipmap;
 varying vec3 box_position;
 varying vec3 box_normal;
 varying float route_z;
+varying flat float display_board;
 
 float band(float x, float center, float half_width, float aa) {
     return 1.0 - smoothstep(max(0.0,half_width-aa),half_width+aa,abs(x-center));
@@ -25,6 +27,8 @@ void vertex() {
     box_position = VERTEX;
     box_normal = NORMAL;
     route_z = (MODEL_MATRIX * vec4(VERTEX,1.0)).z;
+    display_board = (wayfinding_plate && wayfinding_detail) ?
+        step(1.0,length(MODEL_MATRIX[0].xyz)) : 0.0;
 }
 
 void fragment() {
@@ -42,6 +46,23 @@ void fragment() {
         ALBEDO = mix(tint.rgb*0.76,edge_metal.rgb,0.43*strike + 0.26*rivet);
         ROUGHNESS = 0.58;
         METALLIC = 0.20;
+        if (wayfinding_detail && display_board > 0.5) {
+            // Machined collars and bevels live entirely outside the
+            // lettering. Keep both the embossed arrow and paint unchanged.
+            vec2 p = abs(box_position.xy);
+            float aa = max(aa_x,aa_y);
+            float bevel = smoothstep(0.407-aa,0.48+aa,max(p.x,p.y))*n.z;
+            float lip = max(band(p.x,0.476,0.014,aa_x),
+                band(p.y,0.464,0.014,aa_y))*n.z;
+            float socket = 1.0-smoothstep(0.047-aa,0.047+aa,length(head_pos));
+            float cap = 1.0-smoothstep(0.030-aa,0.030+aa,length(head_pos));
+            float head_slot = band(head_pos.y+0.38*head_pos.x,0.0,0.008,aa_y);
+            vec3 bezel = mix(tint.rgb*0.58,edge_metal.rgb,0.19+lip*0.55);
+            ALBEDO = mix(ALBEDO,bezel,bevel*0.82);
+            ALBEDO = mix(ALBEDO,tint.rgb*0.40,socket*n.z*0.60);
+            ALBEDO = mix(ALBEDO,edge_metal.rgb,cap*n.z*(0.66-head_slot*0.42));
+            ROUGHNESS = mix(ROUGHNESS,0.40,max(lip,cap)*n.z);
+        }
     } else if (guard) {
         float aa_z = max(0.03,fwidth(route_z)*0.8);
         float cap_exit = band(route_z,entry_exit.y+5.8,0.35,aa_z);
