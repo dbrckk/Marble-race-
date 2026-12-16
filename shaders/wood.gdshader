@@ -53,14 +53,25 @@ void fragment() {
             filament_roughness = sin(filament_phase)*0.045*detail*filament_visibility;
         }
     }
+    // Shared, filtered surface variation. Reuse the existing oak lookup so
+    // ice and alloy gain depth without extra textures or draw calls.
+    float broad_grain = smoothstep(0.25,0.82,fibers.g);
+    float resolved_grain = detail * filament_visibility;
     ROUGHNESS = clamp(0.68 + filament_roughness + (1.0 - fibers.r) * 0.12, 0.53, 0.91);
     SPECULAR = 0.18;
     if (surface_finish == 1) {
-        ROUGHNESS = clamp(0.36+(1.0-fibers.r)*0.13+filament_roughness*0.25,0.30,0.54);
+        // Frosted channels remain satin, with tiny polished ice islands.
+        // Fade the contrast as texture detail becomes subpixel.
+        float ice_polish = broad_grain*resolved_grain;
+        ROUGHNESS = clamp(0.42+(1.0-fibers.r)*0.10-ice_polish*0.12+
+            filament_roughness*0.20,0.27,0.55);
         SPECULAR = 0.52;
-        CLEARCOAT = 0.26;
+        CLEARCOAT = 0.26 + resolved_grain*broad_grain*0.18;
     } else if (surface_finish == 2) {
-        ROUGHNESS = clamp(0.46+(1.0-fibers.r)*0.10+filament_roughness*0.5,0.39,0.62);
+        // Brushed foundry alloy: filtered alternating matte/polished grain.
+        float brush = (broad_grain-0.5)*resolved_grain;
+        ROUGHNESS = clamp(0.47+(1.0-fibers.r)*0.08-brush*0.14+
+            filament_roughness*0.45,0.36,0.63);
         METALLIC = 0.23;
         SPECULAR = 0.43;
     }
