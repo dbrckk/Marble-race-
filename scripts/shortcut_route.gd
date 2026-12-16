@@ -210,10 +210,9 @@ func setup(owner: Node3D, track: int) -> void:
     var colors: Array[Color] = []
     _fork_signage(signs,paint,colors)
     _return_markings(signs,paint,colors)
-    var panel := StandardMaterial3D.new()
-    panel.albedo_color = [Color("#493224"),Color("#21374f"),Color("#422b29")][course_id]
-    panel.roughness = 0.52
-    panel.metallic = 0.28
+    var panel := _bridge_finish([
+        Color("#493224"),Color("#21374f"),Color("#422b29")][course_id],false)
+    panel.set_shader_parameter("wayfinding_plate",true)
     _batch("RouteSignPlates",signs,panel)
     _arrow_batch("RouteDirectionArrows",paint,colors)
     reset_round()
@@ -286,6 +285,11 @@ func _bridge_finish(color: Color, guard: bool) -> ShaderMaterial:
         Color("#50392d"),Color("#235069"),Color("#41303a")][course_id])
     finish.set_shader_parameter("guard",guard)
     finish.set_shader_parameter("theme",course_id)
+    finish.set_shader_parameter("edge_metal",[
+        Color("#f0c77c"),Color("#c4f5ff"),Color("#edb187")][course_id])
+    finish.set_shader_parameter("entry_exit",Vector2(ENTRY_Z,EXIT_Z))
+    finish.set_shader_parameter("stations",Vector3(
+        BRIDGE_POST_Z[0],BRIDGE_POST_Z[1],BRIDGE_POST_Z[2]))
     finish.set_shader_parameter("grain",BRIDGE_GRAIN[course_id])
     return finish
 
@@ -299,14 +303,17 @@ func _bridge_structure() -> void:
         var baseline: float = stage.height_at(z)-2.10
         var top: float = point.y-0.24
         var height: float = maxf(1.0,top-baseline)
-        var center_y: float = baseline+height*0.5
+        # Square the existing bent to the bridge tangent, not world X.
+        # This is visual-only: every pier and brace remains below deck.
+        var tangent := point_at(z-0.8)-point_at(z+0.8)
+        var frame := Basis(Vector3.UP,-atan2(tangent.x,-tangent.z))
         for cross_side in [-1.0,1.0]:
-            var support_x: float = point.x+cross_side*(WIDTH*0.5+0.38)
+            var center := Vector3(point.x,baseline+height*0.5,z)
+            center += frame.x*float(cross_side)*(WIDTH*0.5+0.38)
             supports.append(Transform3D(
-                Basis().scaled(Vector3(0.68,height,0.67)),
-                Vector3(support_x,center_y,z)))
+                frame.scaled_local(Vector3(0.68,height,0.67)),center))
         braces.append(Transform3D(
-            Basis().scaled(Vector3(WIDTH+1.10,0.38,0.61)),
+            frame.scaled_local(Vector3(WIDTH+1.10,0.38,0.61)),
             point+Vector3(0.0,-0.50,0.0)))
     var paint := ARCHITECTURE.material(course_id)
     _batch("BatchedBypassBridgePylons",supports,paint,ARCHITECTURE.pier(course_id))

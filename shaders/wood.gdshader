@@ -11,9 +11,17 @@ uniform float grain_offset = 0.0;
 uniform int surface_finish = 0;
 uniform float visual_quality = 1.0;
 varying vec3 local_pos;
+varying flat vec4 deck_code;
 
 void vertex() {
     local_pos = VERTEX;
+    deck_code = INSTANCE_CUSTOM;
+}
+
+// Width is measured against the actual 1.315m deck panel. Soft derivatives
+// fade small details before the pole of a mobile chase view aliases.
+float seam_ink(float distance, float width, float footprint) {
+    return 1.0-smoothstep(width-footprint, width+footprint, distance);
 }
 void fragment() {
     vec2 uv = vec2(local_pos.x*0.27+grain_offset, local_pos.z*0.16+grain_offset*0.4);
@@ -67,5 +75,76 @@ void fragment() {
             SPECULAR = 0.36;
             ROUGHNESS = clamp(mix(0.63,0.42,tile.r)-(polish_map-0.5)*resolve*0.06,0.38,0.64);
         }
+    }
+    // Decorative finishes on the top of the instanced race deck only.
+    // Property is carried on the plank, so perspective and curves cannot
+    // slide these details against the physical board or its original paint.
+    if (visual_quality >= 0.5 && abs(deck_code.a-0.625) < 0.018) {
+        // The shared chamfered board has opposite face winding in GLES.
+        // Match both horizontal crowns without changing its mesh/culling.
+        float top = smoothstep(0.255,0.314,abs(local_pos.y));
+        float ax = abs(local_pos.x);
+        float az = abs(local_pos.z);
+        float footprint_x = fwidth(local_pos.x)*0.66;
+        float footprint_z = fwidth(local_pos.z)*0.66;
+        float aa_x = clamp(footprint_x,0.009,0.105);
+        float aa_z = clamp(footprint_z,0.012,0.26);
+        float clarity = 1.0-smoothstep(0.057,0.27,footprint_x+footprint_z*0.44);
+        float lane = deck_code.r;
+        float border = step(0.93,abs(lane*2.0-1.0));
+        float outside = local_pos.x*(lane < 0.5 ? -1.0 : 1.0);
+        float station = deck_code.g;
+        float stagger = deck_code.b;
+        float faded = top*(0.66+0.34*clarity);
+        float join_z = (stagger-0.36)*3.1 +
+            (lane > 0.5 ? 2.92 : -2.96) + local_pos.x*0.18;
+        float seam = seam_ink(abs(local_pos.z-join_z),0.025,aa_z) *
+            (1.0-smoothstep(0.44,0.59,ax))*clarity;
+        float cut_edge = smoothstep(0.46,0.65,ax);
+        float lips = smoothstep(4.98,5.98,az);
+        float interrupted = 1.0-smoothstep(0.19,0.25,
+            abs(fract((local_pos.z+station)*0.57+stagger)-0.5));
+        vec3 face = ALBEDO;
+        float face_roughness = ROUGHNESS;
+        if (surface_finish == 0) {
+            // Routed wooden edges, staggered end grain and short brass
+            // mortises on the two outermost planks. Clear inner wheel paths.
+            float lacquer = seam_ink(abs(outside-0.46),0.122,aa_x)*border;
+            float brass = seam_ink(abs(outside-0.45),0.042,aa_x) *
+                (0.50+interrupted*0.50)*border*clarity;
+            float shoulders = smoothstep(0.31,0.54,outside)*border;
+            face *= 1.0-cut_edge*0.20-seam*0.33-lips*0.09-shoulders*0.19
+                +stagger*0.05;
+            face = mix(face,vec3(0.12,0.062,0.036),lacquer*0.77);
+            face = mix(face,vec3(0.60,0.36,0.146),brass*0.87);
+            face_roughness -= 0.11*brass;
+        } else if (surface_finish == 1) {
+            // Satin-blue dry plates. Silvery edges are deliberately not
+            // emissive like the distinct darker slick slab and its cues.
+            float enamel = seam_ink(abs(outside-0.465),0.118,aa_x)*border;
+            float flange = seam_ink(abs(outside-0.50),0.035,aa_x)*border*clarity;
+            float cross_join = seam_ink(abs(local_pos.z-(stagger*1.9-0.64)),0.052,aa_z) *
+                smoothstep(0.21,0.43,outside)*border*clarity;
+            face = mix(face,vec3(0.34,0.47,0.49),0.22+stagger*0.032);
+            face *= 1.0-cut_edge*0.13-seam*0.25-lips*0.12;
+            face = mix(face,vec3(0.08,0.18,0.23),enamel*0.84);
+            face = mix(face,vec3(0.54,0.71,0.75),max(flange,cross_join)*0.72);
+            face_roughness = max(face_roughness,0.43+0.10*cut_edge);
+        } else {
+            // Darker machined plate with inset copper shoulder sockets.
+            float spine = seam_ink(abs(outside-0.45),0.111,aa_x)*border;
+            float sockets = seam_ink(abs(outside-0.46),0.049,aa_x) *
+                seam_ink(abs(fract(local_pos.z*0.46+stagger)-0.5),
+                    0.077,aa_z*0.46)*border*clarity;
+            float joint = seam_ink(abs(local_pos.z-join_z-0.08),0.059,aa_z) *
+                (1.0-smoothstep(0.42,0.59,ax))*clarity;
+            face *= 0.96-seam*0.24-joint*0.11-cut_edge*0.22-lips*0.11
+                +stagger*0.13;
+            face = mix(face,vec3(0.30,0.154,0.098),spine*0.80);
+            face = mix(face,vec3(0.65,0.37,0.20),sockets*0.81);
+            face_roughness -= sockets*0.11;
+        }
+        ALBEDO = mix(ALBEDO,face,faded);
+        ROUGHNESS = mix(ROUGHNESS,clamp(face_roughness,0.31,0.92),faded);
     }
 }

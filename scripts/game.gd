@@ -2963,6 +2963,26 @@ func _update_camera(delta: float, force := false) -> void:
             focus.x = lerpf(focus.x,reading_x,weight*0.65)
             focus.z = lerpf(focus.z,minf(focus.z,FINISH_Z),finish_weight*weight*0.56)
             target_fov = minf(RaceFeedback.FOV_MAX,target_fov+weight*(1.25 if has_pair else 0.45))
+    # Beyond the normal chase, anticipate the actual bend and crest. A
+    # jump, a precision/merge guide or the podium approach owns framing
+    # instead. Restrict it to the free main route, not a second bridge aim.
+    if live_chase and graphics_quality > 0 and jump_preview.is_empty() and (
+            airborne_weight < 0.30 and racer_z > final_straight_z+13.0 and racer_z < -9.0) and (
+            race_moments == null or not race_moments.evasion_target.is_finite()):
+        var corridor := smoothstep(0.0,5.0,-9.0-racer_z) * (
+            smoothstep(0.0,7.0,racer_z-final_straight_z-13.0))
+        if is_instance_valid(shortcut_route):
+            corridor *= maxf(smoothstep(3.0,10.0,racer_z-ShortcutRoute.ENTRY_Z),
+                smoothstep(7.0,15.0,ShortcutRoute.EXIT_Z-racer_z))
+        var grounded := 1.0-smoothstep(0.0,0.30,airborne_weight)
+        var reveal := Vector3.ZERO
+        if corridor > 0.0:
+            reveal = _course_reading_preview(racer_z,forward_speed,float(pose["risk"]))*corridor*grounded
+        # The existing chase and focus damping absorb these small offsets.
+        desired.y += reveal.y
+        focus.z -= reveal.z
+        focus.x += reveal.x
+        target_fov = minf(RaceFeedback.FOV_MAX,target_fov+reveal.y*0.49)
     # Match the camera to the real 3D grade without per-frame raycasts.
     focus = RaceFeedback.terrain_safe_focus(focus,height_at(focus.z))
     desired = RaceFeedback.terrain_safe_camera(desired,height_at(desired.z))
@@ -3051,6 +3071,28 @@ func _update_camera(delta: float, force := false) -> void:
     camera.fov = clampf(smoothed_fov,63.0,78.0)
     camera.set_meta("smoothed_fov",camera.fov)
     _update_roof_visibility()
+
+func _course_reading_preview(z: float, forward_speed: float, hazard_weight: float) -> Vector3:
+    var pace := smoothstep(9.0,23.0,forward_speed)
+    if pace <= 0.0:
+        return Vector3.ZERO
+    # Three samples already describe the real convex crest and curved
+    # tangent well at these speeds. No collider probes or draws.
+    var reach := lerpf(14.0,23.0,pace)
+    var middle := z-reach*0.5
+    var far := z-reach
+    var now_x := track_center_at(z)
+    var middle_x := track_center_at(middle)
+    var far_x := track_center_at(far)
+    var center_curve := far_x-2.0*middle_x+now_x
+    var grade_delta := height_at(middle)-0.5*(height_at(z)+height_at(far))
+    var crest := smoothstep(0.06,0.31,maxf(0.0,grade_delta))
+    var winding := smoothstep(0.10,0.72,absf(center_curve))
+    var restraint := (1.0-0.58*clampf(hazard_weight,0.0,1.0)) * pace
+    var importance := maxf(crest,winding*0.72) * restraint
+    var drift := (far_x-now_x)*0.45+center_curve*0.32
+    return Vector3(clampf(drift,-1.15,1.15)*importance,
+        (crest*1.23+winding*0.47)*restraint,2.7*importance)
 
 func _update_roof_visibility() -> void:
     if not is_instance_valid(showroom_roof):

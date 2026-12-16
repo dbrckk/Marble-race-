@@ -59,15 +59,20 @@ func register_groove(at: Vector3, grade: float = SLOPE) -> void:
     grooves.append(Transform3D(_basis(grade),at))
     original_mesh_count += 1
 
-func _batch(label_text: String, mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> void:
+func _batch(label_text: String, mesh: Mesh, material: Material,
+        transforms: Array[Transform3D], plank_codes: Array[Color] = []) -> void:
     if transforms.is_empty():
         return
     var geometry := MultiMesh.new()
     geometry.transform_format = MultiMesh.TRANSFORM_3D
     geometry.mesh = mesh
+    var has_codes := plank_codes.size() == transforms.size()
+    geometry.use_custom_data = has_codes
     geometry.instance_count = transforms.size()
     for i in range(transforms.size()):
         geometry.set_instance_transform(i,transforms[i])
+        if has_codes:
+            geometry.set_instance_custom_data(i,plank_codes[i])
     var art := MultiMeshInstance3D.new()
     art.name = label_text
     art.multimesh = geometry
@@ -77,12 +82,23 @@ func _batch(label_text: String, mesh: Mesh, material: Material, transforms: Arra
     batches.append(art)
 
 func _build_group(items: Array[Dictionary], materials: Array, mesh: Mesh, prefix: String) -> void:
+    var stage := get_parent().get_parent() as Node3D
+    var lane_count := int(stage.PLANK_COUNT)
     for index in range(materials.size()):
         var transforms: Array[Transform3D] = []
-        for item in items:
-            if int(item["material"]) == index:
-                transforms.append(Transform3D(_basis(float(item["grade"])),item["at"]))
-        _batch("%s_%02d" % [prefix,index],mesh,materials[index],transforms)
+        var codes: Array[Color] = []
+        for slot in range(items.size()):
+            var item := items[slot]
+            if int(item["material"]) != index:
+                continue
+            transforms.append(Transform3D(_basis(float(item["grade"])),item["at"]))
+            var lane := slot%lane_count
+            var section: int = slot/lane_count
+            # Deck metadata travels with the existing instances. Neither
+            # ordinary showroom meshes nor any rail use the unique tag.
+            codes.append(Color(float(lane)/float(lane_count-1),
+                float(section)/18.0,float((section+lane*2)%4)*0.25,0.625))
+        _batch("%s_%02d" % [prefix,index],mesh,materials[index],transforms,codes)
 
 static func _rail_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,
         d: Vector3, color: Color) -> void:
@@ -228,6 +244,12 @@ func finish(wood_materials: Array, biome: int, groove_material: Material) -> voi
     var groove_mesh := Visuals.rounded_box(GROOVE,0.00144)
     _build_group(planks,wood_materials,plank_mesh,"OakPlank")
     _batch("ProfiledSafetyRails",_rail_mesh(biome),_rail_material(biome),rails)
+    var inlay := groove_material as StandardMaterial3D
+    if biome > 0 and is_instance_valid(inlay):
+        inlay = inlay.duplicate() as StandardMaterial3D
+        inlay.albedo_color = [Color("#82563d"),Color("#567785"),Color("#38444b")][biome]
+        inlay.roughness = 0.64
+        groove_material = inlay
     _batch("GrooveInlays",groove_mesh,groove_material,grooves)
 
 func set_detail_quality(quality: int) -> void:
