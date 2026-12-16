@@ -55,6 +55,8 @@ var duel_dialog: ConfirmationDialog
 var duel_extra_button: Button
 var duel_forget_button: Button
 var duel_input: LineEdit
+var duel_new_code_button: Button
+var duel_clipboard_revision := 0
 var duel_caption: Label
 var duel_copy_mode := false
 const DUEL_CARD := preload("res://scripts/duel_card.gd")
@@ -646,21 +648,30 @@ func _refresh_menu_identity() -> void:
     focus.set_border_width_all(3)
     menu_quick_race.add_theme_stylebox_override("focus",focus)
 
+func _style_duel_dialog(dialog: ConfirmationDialog) -> void:
+    var inherited := dialog.get_theme_stylebox("panel","AcceptDialog")
+    if inherited is StyleBoxFlat:
+        var panel := inherited.duplicate() as StyleBoxFlat
+        panel.bg_color = Color("#13202f")
+        panel.border_color = Color("#628797")
+        dialog.add_theme_stylebox_override("panel",panel)
+
 func _build_duel_dialog() -> void:
     duel_dialog = ConfirmationDialog.new()
-    duel_dialog.title = "Friend time challenge"
+    duel_dialog.title = _race_words("Friend time challenge","Défi chrono entre amis")
+    _style_duel_dialog(duel_dialog)
     duel_dialog.dialog_hide_on_ok = false
     duel_dialog.confirmed.connect(_duel_confirm)
-    duel_dialog.get_cancel_button().text = "CLOSE"
+    duel_dialog.get_cancel_button().text = _race_words("CLOSE","FERMER")
     duel_dialog.get_cancel_button().custom_minimum_size = Vector2(90,44)
     duel_dialog.get_ok_button().custom_minimum_size = Vector2(132,44)
-    duel_extra_button = duel_dialog.add_button("PASTE",true,"duel_extra")
+    duel_extra_button = duel_dialog.add_button(_race_words("PASTE","COLLER"),true,"duel_extra")
     duel_extra_button.custom_minimum_size = Vector2(102,44)
-    duel_card_button = duel_dialog.add_button("IMAGE CARD",false,"duel_card")
+    duel_card_button = duel_dialog.add_button(_race_words("IMAGE CARD","CARTE PNG"),false,"duel_card")
     duel_card_button.name = "OpenDuelImageCard"
     duel_card_button.custom_minimum_size = Vector2(102,44)
     duel_card_button.hide()
-    duel_forget_button = duel_dialog.add_button("FORGET",false,"duel_forget")
+    duel_forget_button = duel_dialog.add_button(_race_words("FORGET","OUBLIER"),false,"duel_forget")
     duel_forget_button.custom_minimum_size = Vector2(90,44)
     duel_dialog.custom_action.connect(func(action: StringName):
         if action == &"duel_extra":
@@ -672,7 +683,11 @@ func _build_duel_dialog() -> void:
                 duel_input.clear()
                 _refresh_duel_preview("")
             else:
-                duel_caption.text = "Could not remove the last duel. Try again.")
+                duel_caption.text = _race_words("Could not remove the last duel. Try again.",
+                    "Le dernier duel n’a pas pu être effacé. Réessaie."))
+    duel_dialog.visibility_changed.connect(func():
+        if not duel_dialog.visible:
+            duel_clipboard_revision += 1)
     add_child(duel_dialog)
     var content := _column(10)
     content.custom_minimum_size = Vector2(480,122)
@@ -683,22 +698,41 @@ func _build_duel_dialog() -> void:
     duel_input = LineEdit.new()
     duel_input.name = "FriendDuelCode"
     duel_input.max_length = 480
-    duel_input.placeholder_text = "Paste the MR1 code"
+    duel_input.placeholder_text = _race_words("Paste the MR1 code","Colle le code MR1")
     duel_input.custom_minimum_size.y = 44
     duel_input.text_changed.connect(_refresh_duel_preview)
     duel_input.text_submitted.connect(func(_value: String): _duel_confirm())
-    content.add_child(duel_input)
+    var input_row := HBoxContainer.new()
+    input_row.add_theme_constant_override("separation",8)
+    content.add_child(input_row)
+    duel_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    input_row.add_child(duel_input)
+    duel_new_code_button = _action(_race_words("NEW CODE","NOUVEAU CODE"))
+    duel_new_code_button.name = "NewDuelInput"
+    duel_new_code_button.add_theme_font_size_override("font_size",17)
+    duel_new_code_button.custom_minimum_size = Vector2(115,44)
+    duel_new_code_button.tooltip_text = _race_words("Clear this field only. Keep the saved duel.",
+        "Vide seulement le champ, sans effacer le duel enregistré.")
+    duel_new_code_button.accessibility_name = duel_new_code_button.tooltip_text
+    duel_new_code_button.pressed.connect(func():
+        if duel_copy_mode or not duel_dialog.visible:
+            return
+        duel_input.clear()
+        _refresh_duel_preview("")
+        duel_input.grab_focus())
+    input_row.add_child(duel_new_code_button)
     _build_duel_card_dialog()
 
 func _build_duel_card_dialog() -> void:
     duel_card_dialog = ConfirmationDialog.new()
     duel_card_dialog.name = "DuelImageCard"
-    duel_card_dialog.title = "Offline duel card"
+    duel_card_dialog.title = _race_words("Offline duel card","Carte de duel hors ligne")
+    _style_duel_dialog(duel_card_dialog)
     duel_card_dialog.dialog_hide_on_ok = false
-    duel_card_dialog.ok_button_text = "SAVE PNG"
+    duel_card_dialog.ok_button_text = _race_words("SAVE PNG","ENREGISTRER")
     duel_card_dialog.get_ok_button().custom_minimum_size = Vector2(112,44)
     duel_card_dialog.get_ok_button().disabled = true
-    duel_card_dialog.get_cancel_button().text = "BACK"
+    duel_card_dialog.get_cancel_button().text = _race_words("BACK","RETOUR")
     duel_card_dialog.get_cancel_button().custom_minimum_size = Vector2(98,44)
     duel_card_dialog.confirmed.connect(_save_duel_card)
     add_child(duel_card_dialog)
@@ -718,10 +752,12 @@ func _build_duel_card_dialog() -> void:
     information.custom_minimum_size.x = 244
     information.alignment = BoxContainer.ALIGNMENT_CENTER
     row.add_child(information)
-    var title := _text("CHALLENGE CARD",25)
+    var title := _text(_race_words("CHALLENGE CARD","CARTE DE DÉFI"),25)
     title.autowrap_mode = TextServer.AUTOWRAP_OFF
     information.add_child(title)
-    var how := _text("Save a vertical 1080 × 1920 PNG.\nA friend can scan the QR code\nor paste the copied invite.",17,DIM)
+    var how := _text(_race_words(
+        "Save a vertical 1080 × 1920 PNG.\nScan with the phone’s QR reader,\nthen paste the code in Marble Race.",
+        "Enregistre le PNG 1080 × 1920.\nLis le QR avec ton téléphone,\npuis colle le code dans Marble Race."),17,DIM)
     how.autowrap_mode = TextServer.AUTOWRAP_OFF
     information.add_child(how)
     duel_card_status = _text("",17,Color("#a8e8d8"))
@@ -754,7 +790,7 @@ func _open_duel_card() -> void:
     _duel_card_revision += 1
     var revision := _duel_card_revision
     _duel_card_code = canonical
-    duel_card_status.text = "Preparing preview…"
+    duel_card_status.text = _race_words("Preparing preview…","Préparation de l’aperçu…")
     duel_card_dialog.get_ok_button().disabled = true
     # Godot allows only one exclusive child window. Exchange them instead
     # of putting the card behind/over the invite's still-exclusive popup.
@@ -765,10 +801,12 @@ func _open_duel_card() -> void:
     if revision != _duel_card_revision or not duel_card_dialog.visible:
         return
     if image == null:
-        duel_card_status.text = "Image unavailable.\nYou can still copy the invite."
+        duel_card_status.text = _race_words("Image unavailable.\nYou can still copy the invite.",
+            "Image indisponible.\nTu peux copier l’invitation.")
         return
     duel_card_art.texture = ImageTexture.create_from_image(image)
-    duel_card_status.text = "Ready to save.\nNothing has been sent."
+    duel_card_status.text = _race_words("Ready to save.\nNothing has been sent.",
+        "Prêt à enregistrer.\nRien n’a été envoyé.")
     duel_card_dialog.get_ok_button().disabled = false
 
 func _save_duel_card() -> void:
@@ -776,7 +814,7 @@ func _save_duel_card() -> void:
         _duel_card_code.is_empty() or _duel_card_code != game.friend_challenge_code()):
         return
     duel_card_dialog.get_ok_button().disabled = true
-    duel_card_status.text = "Preparing PNG…"
+    duel_card_status.text = _race_words("Preparing PNG…","Préparation du PNG…")
     var revision := _duel_card_revision
     var canonical := _duel_card_code
     var image := await DUEL_CARD.render(self,canonical,true,
@@ -785,21 +823,25 @@ func _save_duel_card() -> void:
         return
     var saved := DUEL_CARD_SAVE.save(image,canonical)
     if saved.is_empty():
-        duel_card_status.text = "Could not save the image.\nYou can still copy the invite."
+        duel_card_status.text = _race_words("Could not save the image.\nYou can still copy the invite.",
+            "Échec de l’enregistrement.\nTu peux copier l’invitation.")
         duel_card_dialog.get_ok_button().disabled = false
     else:
-        duel_card_status.text = "Saved in Pictures / Marble Race."
+        duel_card_status.text = _race_words("Saved in Pictures / Marble Race.",
+            "Enregistré dans Images / Marble Race.")
         duel_card_status.tooltip_text = str(saved["folder"])
 
 func _open_duel_dialog(copy_mode: bool) -> void:
     var code: String = game.friend_challenge_code() if copy_mode else game.friend_duel_slot.code
     if copy_mode and code.is_empty():
         return
+    duel_clipboard_revision += 1
     duel_copy_mode = copy_mode
     duel_input.editable = not copy_mode
     duel_input.text = code
-    duel_dialog.ok_button_text = "COPY INVITE" if copy_mode else "RACE THIS DUEL"
-    duel_extra_button.text = "SHARE…" if copy_mode else "PASTE"
+    duel_dialog.ok_button_text = _race_words("COPY INVITE","COPIER L’INVITATION") if copy_mode else (
+        _race_words("RACE THIS DUEL","LANCER LE DUEL"))
+    duel_extra_button.text = _race_words("SHARE…","PARTAGER…") if copy_mode else _race_words("PASTE","COLLER")
     duel_extra_button.visible = (ANDROID_DUEL_SHARE.is_supported() if copy_mode
         else DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD))
     _refresh_duel_preview(code)
@@ -814,22 +856,29 @@ func _refresh_duel_preview(value: String) -> void:
     var target := RACE_CHALLENGE.parse(code)
     var last_duel: bool = not duel_copy_mode and not code.is_empty() and code == game.friend_duel_slot.code
     duel_forget_button.visible = last_duel
+    duel_new_code_button.visible = not duel_copy_mode and not value.is_empty()
     duel_card_button.visible = duel_copy_mode and not target.is_empty() and (
         code == game.friend_challenge_code() and DisplayServer.get_name() != "headless")
     duel_dialog.get_ok_button().disabled = target.is_empty()
     if not duel_copy_mode:
-        duel_dialog.ok_button_text = "REPLAY DUEL" if last_duel else "RACE THIS DUEL"
+        duel_dialog.ok_button_text = _race_words("REPLAY DUEL","REJOUER LE DUEL") if last_duel else (
+            _race_words("RACE THIS DUEL","LANCER LE DUEL"))
     if target.is_empty():
-        duel_caption.text = ("Race the same layout and perk. No account or career changes."
-            if value.is_empty() else "Code invalid or unsupported.\nPaste one complete MR1 code or invitation.")
+        duel_caption.text = (_race_words("Paste a friend's challenge. Your career stays unchanged.",
+            "Colle le défi d’un ami. Ta carrière ne change pas.") if value.is_empty() else (
+                _race_words("Code invalid or unsupported.\nPaste one complete MR1 code or invitation.",
+                    "Code invalide ou incompatible.\nColle un seul code MR1 complet ou une invitation.")))
         return
     var targets: PackedInt32Array = target["targets"]
-    duel_caption.text = "%s  /  LAYOUT %d\nTIME TO BEAT: %.3fs  •  %s\n%s" % [
+    var note := _race_words("SEND THIS CODE TO A FRIEND","ENVOIE CE CODE À UN AMI") if duel_copy_mode else (
+        _race_words("LAST DUEL","DERNIER DUEL") if last_duel else _race_words("OFFLINE DUEL","DUEL HORS LIGNE"))
+    duel_caption.text = _race_words("%s  /  LAYOUT %d\nTIME TO BEAT: %.3fs  •  %s\n%s",
+        "%s  /  TRACÉ %d\nTEMPS À BATTRE : %.3f s  •  %s\n%s") % [
         game.TRACK_NAMES[int(target["track"])],int(target["layout"])+1,
-        float(targets[3])/1000.0,str(target["perk"]).to_upper(),
-        "SEND THIS CODE TO A FRIEND" if duel_copy_mode else ("LAST DUEL" if last_duel else "OFFLINE DUEL")]
+        float(targets[3])/1000.0,str(target["perk"]).to_upper(),note]
     if last_duel and game.friend_duel_slot.best_ms > 0:
-        duel_caption.text += "  •  YOUR BEST %.3fs" % (float(game.friend_duel_slot.best_ms)/1000.0)
+        duel_caption.text += _race_words("  •  YOUR BEST %.3fs","  •  TON RECORD %.3f s") % (
+            float(game.friend_duel_slot.best_ms)/1000.0)
 
 func _duel_invitation(code: String) -> String:
     var target := RACE_CHALLENGE.parse(code)
@@ -844,34 +893,65 @@ func _duel_extra() -> void:
     if duel_copy_mode:
         var message := _duel_invitation(RACE_CHALLENGE.extract_code(duel_input.text))
         if not ANDROID_DUEL_SHARE.open_chooser(message):
-            duel_caption.text = "Sharing is unavailable. Use COPY INVITE instead."
+            duel_caption.text = _race_words("Sharing unavailable. Use COPY INVITE.",
+                "Partage indisponible. Copie plutôt l’invitation.")
         return
     if not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
         return
     var code := RACE_CHALLENGE.extract_code(DisplayServer.clipboard_get())
     if code.is_empty():
-        duel_caption.text = "No valid duel found on the clipboard. Copy a single invitation."
+        duel_caption.text = _race_words("No valid duel in the clipboard.\nCopy a single invitation.",
+            "Aucun duel valide dans le presse-papiers.\nCopie une seule invitation.")
         return
     duel_input.text = code
     _refresh_duel_preview(code)
 
 func _duel_confirm() -> void:
+    if not duel_dialog.visible or duel_dialog.get_ok_button().disabled:
+        return
     var code := RACE_CHALLENGE.extract_code(duel_input.text)
     if code.is_empty():
         return
     if duel_copy_mode:
-        var message := _duel_invitation(code)
-        if not message.is_empty() and DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
-            DisplayServer.clipboard_set(message)
-            if DisplayServer.clipboard_get() == message:
-                _refresh_duel_preview(code)
-                duel_caption.text += "\nINVITE COPIED"
-                return
-        duel_input.select_all()
-        duel_caption.text = "Clipboard not confirmed. Select and copy the code manually."
+        if code == game.friend_challenge_code():
+            _copy_duel_invite(code)
         return
     if game.start_friend_challenge(code):
         duel_dialog.hide()
+
+func _is_current_duel_copy(revision: int, code: String) -> bool:
+    return revision == duel_clipboard_revision and duel_dialog.visible and duel_copy_mode and (
+        code == RACE_CHALLENGE.extract_code(duel_input.text) and code == game.friend_challenge_code())
+
+func _copy_duel_invite(code: String) -> void:
+    var message := _duel_invitation(code)
+    duel_clipboard_revision += 1
+    var revision := duel_clipboard_revision
+    var confirm := duel_dialog.get_ok_button()
+    confirm.disabled = true
+    if not message.is_empty() and DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+        DisplayServer.clipboard_set(message)
+        # Android commits the clipboard write on its UI thread. A successful
+        # immediate read is allowed, but a delayed write is also normal.
+        var attempts := 4 if OS.has_feature("android") else 0
+        if attempts > 0:
+            duel_caption.text += _race_words("\nCOPYING…","\nCOPIE EN COURS…")
+        for attempt in range(attempts+1):
+            if attempt > 0:
+                await get_tree().create_timer(0.15).timeout
+            if not _is_current_duel_copy(revision,code):
+                return
+            if DisplayServer.clipboard_get() == message:
+                _refresh_duel_preview(code)
+                duel_caption.text += _race_words("\nINVITE COPIED","\nINVITATION COPIÉE")
+                return
+    if not _is_current_duel_copy(revision,code):
+        return
+    confirm.disabled = false
+    duel_input.grab_focus()
+    duel_input.select_all()
+    duel_caption.text = _race_words("Clipboard not confirmed.\nSelect and copy the code manually.",
+        "Copie non confirmée.\nSélectionne et copie le code manuellement.")
 
 func _build_backup_dialog() -> void:
     # Large-touch-target modal for Android without storage permissions.
@@ -4301,7 +4381,8 @@ func _settle_podium_layout() -> void:
 func _set_result_details(open: bool) -> void:
     results_scroll.visible = open
     result_focus.visible = not open
-    result_details_button.text = "BACK TO RECAP" if open else "RACE DETAILS"
+    result_details_button.text = _race_words("BACK TO RECAP","RETOUR AU RÉCAP") if open else (
+        _race_words("RACE DETAILS","DÉTAILS DE LA COURSE"))
     if result_trophy_well.visible:
         _settle_podium_layout()
 
@@ -4568,9 +4649,12 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         # multiplayer client: never show a false zero instead of the
         # server-authoritative remote clean-pass count.
         summary.text = "TOP FINISHERS\n%s" % leaders
-    duel_share_button.visible = not online and finished and not game.friend_challenge_code().is_empty()
-    duel_share_button.text = "SHARE YOUR TIME" if duel else "CHALLENGE A FRIEND"
-    replay_button_ref.text = "RETRY DUEL" if duel else "RETRY SAME LAYOUT"
+    duel_share_button.visible = not online and finished and (not duel or (
+        bool(status.get("duel_valid_time",finished)))) and not game.friend_challenge_code().is_empty()
+    duel_share_button.text = _race_words("SHARE YOUR TIME","PARTAGER TON TEMPS") if duel else (
+        _race_words("CHALLENGE A FRIEND","DÉFIER UN AMI"))
+    replay_button_ref.text = _race_words("RETRY DUEL","REJOUER LE DUEL") if duel else (
+        _race_words("RETRY SAME LAYOUT","REJOUER CE TRACÉ"))
     next_layout_button.visible = not duel
     var focus_title: String = game.career.layout_goal(game.selected_track,game.built_variation)
     var focus_hint := "Retry this layout or take on the next one."
@@ -4596,29 +4680,41 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     if duel:
         var target_ms: int = status.get("duel_target_ms",0)
         var elapsed_ms: int = status.get("duel_time_ms",0)
-        var verdict := "DID NOT FINISH"
-        if finished:
-            verdict = "TIME BEATEN" if elapsed_ms < target_ms else ("TIED" if elapsed_ms == target_ms else "TARGET HELD")
+        var valid_time := finished and bool(status.get("duel_valid_time",finished)) and (
+            elapsed_ms > 0 and target_ms > 0)
+        var verdict := _race_words("DID NOT FINISH","ABANDON")
+        if valid_time:
+            verdict = _race_words("TIME BEATEN","TEMPS BATTU") if elapsed_ms < target_ms else (
+                _race_words("TIED","ÉGALITÉ") if elapsed_ms == target_ms else (
+                    _race_words("TARGET HELD","TEMPS NON BATTU")))
+        elif finished:
+            verdict = _race_words("CHECKPOINT MISSED","POINT DE PASSAGE MANQUÉ")
         result_header.text = "DUEL  •  "+verdict
-        if finished and elapsed_ms < target_ms:
+        if valid_time and elapsed_ms < target_ms:
             _skin_result_ticket(Color("#a2e8cc"),"VS")
-        focus_title = "TARGET  %.3fs" % (float(target_ms)/1000.0)
-        focus_hint = "Retry the same layout. Your career stays unchanged."
-        if finished:
-            focus_hint = "Your time  %.3fs  ·  %+.3fs vs target" % [
+        focus_title = _race_words("TARGET  %.3fs","OBJECTIF  %.3f s") % (float(target_ms)/1000.0)
+        focus_hint = _race_words("Retry the same layout. Your career stays unchanged.",
+            "Rejoue le même tracé. Ta carrière ne change pas.")
+        if valid_time:
+            focus_hint = _race_words("Your time  %.3fs  ·  %+.3fs vs target",
+                "Ton temps  %.3f s  ·  %+.3f s sur l’objectif") % [
                 float(elapsed_ms)/1000.0,float(elapsed_ms-target_ms)/1000.0]
+        elif finished:
+            focus_hint = _race_words("Cross all three checkpoints in order for a valid time.",
+                "Passe les trois points de passage dans l’ordre pour valider ton temps.")
         var rows := PackedStringArray()
         var splits: PackedInt32Array = status.get("duel_splits",PackedInt32Array())
         var targets: PackedInt32Array = game.friend_challenge["targets"]
-        for i in mini(splits.size(),3):
-            rows.append("CHECKPOINT %d  %+.3fs" % [i+1,float(splits[i]-targets[i])/1000.0])
-        if finished:
-            rows.append("FINISH  %+.3fs" % (float(elapsed_ms-target_ms)/1000.0))
+        if valid_time:
+            for i in mini(splits.size(),3):
+                rows.append(_race_words("CHECKPOINT %d  %+.3fs","PASSAGE %d  %+.3f s") % [
+                    i+1,float(splits[i]-targets[i])/1000.0])
+            rows.append(_race_words("FINISH  %+.3fs","ARRIVÉE  %+.3f s") % (float(elapsed_ms-target_ms)/1000.0))
             var best_ms := int(status.get("duel_best_ms",0))
             var before_ms := int(status.get("duel_best_before_ms",0))
             if best_ms > 0:
-                rows.append("YOUR BEST  %.3fs%s" % [float(best_ms)/1000.0,
-                    "  •  %+.3fs VS PREVIOUS" % (float(elapsed_ms-before_ms)/1000.0) if before_ms > 0 else ""])
+                rows.append(_race_words("YOUR BEST  %.3fs%s","TON RECORD  %.3f s%s") % [float(best_ms)/1000.0,
+                    _race_words("  •  %+.3fs VS PREVIOUS","  •  %+.3f s VS PRÉCÉDENT") % (float(elapsed_ms-before_ms)/1000.0) if before_ms > 0 else ""])
             # Offer one actionable sector, based on segment time rather than
             # cumulative deficit; a slow early split otherwise dominates the rest.
             if splits.size() == 3:
@@ -4634,10 +4730,13 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                         worst_loss = delta-before_delta
                     before_delta = delta
                 if costliest >= 0:
-                    focus_hint += "\nBest chance to gain time: sector %d (+%.3fs)." % [
+                    focus_hint += _race_words("\nBest chance to gain time: sector %d (+%.3fs).",
+                        "\nTemps à gagner : secteur %d (+%.3f s).") % [
                         costliest+1,float(worst_loss)/1000.0]
-                    rows.append("GAIN TIME IN SECTOR %d  •  %+.3fs" % [costliest+1,float(worst_loss)/1000.0])
-        summary.text = "TARGET  %.3fs\n%s\nCareer unchanged." % [float(target_ms)/1000.0,"\n".join(rows)]
+                    rows.append(_race_words("GAIN TIME IN SECTOR %d  •  %+.3fs",
+                        "TEMPS À GAGNER AU SECTEUR %d  •  %+.3f s") % [costliest+1,float(worst_loss)/1000.0])
+        summary.text = _race_words("TARGET  %.3fs\n%s\nCareer unchanged.",
+            "OBJECTIF  %.3f s\n%s\nCarrière inchangée.") % [float(target_ms)/1000.0,"\n".join(rows)]
         result_photo_finish.hide()
         result_highlight_panel.hide()
         sector_results.hide()
@@ -4648,5 +4747,6 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     _set_result_details(online)
     replay_button_ref.get_parent().visible = not online
     next_course_button.visible = not online and not duel and game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1)
-    results_exit_button.text = "LEAVE ROOM" if online else "MAIN MENU"
+    results_exit_button.text = _race_words("LEAVE ROOM","QUITTER LE SALON") if online else (
+        _race_words("MAIN MENU","MENU PRINCIPAL"))
     update_online_rematch()

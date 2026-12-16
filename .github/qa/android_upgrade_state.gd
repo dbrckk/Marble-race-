@@ -171,6 +171,9 @@ func _verify_duel_sharesheet(game: Node3D) -> void:
     hud.duel_dialog.hide()
     if not preview_ok:
         push_error("DUEL_SHARE_QA: invitation preview rejected")
+    elif not await _verify_duel_clipboard(game,code):
+        push_error("DUEL_SHARE_QA: Android could not confirm and paste the duel invitation")
+        preview_ok = false
     elif not await _verify_duel_card(code):
         push_error("DUEL_CARD_QA: card PNG did not reach Android MediaStore")
         preview_ok = false
@@ -178,6 +181,46 @@ func _verify_duel_sharesheet(game: Node3D) -> void:
         push_error("DUEL_SHARE_QA: Android chooser could not be constructed")
         preview_ok = false
     _finish("duel-share",preview_ok)
+
+func _verify_duel_clipboard(game: Node3D, code: String) -> bool:
+    # CI-only synthetic recap. Start the already saved exhibition so neither
+    # calendar records, the friend best, nor the ghost are rewritten.
+    if not game.start_friend_challenge(code):
+        return false
+    var hud: CanvasLayer = game.ui
+    game.race_state = "RESULTS"
+    game.checkpoint_splits.assign([10.0,21.0,33.0])
+    game.player.finished = true
+    game.player.finish_time = FINISH_TIME
+    game.last_result = {"finished":true,"duel_valid_time":true,
+        "duel_time_ms":45250,"duel_target_ms":45250}
+    hud.show_results(1,FINISH_TIME,game.get_rankings())
+    hud.duel_share_button.pressed.emit()
+    await get_tree().process_frame
+    if not hud.duel_dialog.visible or not hud.duel_copy_mode:
+        game.return_to_menu()
+        return false
+    hud.duel_dialog.confirmed.emit()
+    var deadline := Time.get_ticks_msec()+2500
+    while hud.duel_dialog.get_ok_button().disabled and Time.get_ticks_msec() < deadline:
+        await get_tree().process_frame
+    var copied: bool = (hud.duel_caption.text.contains("INVITE COPIED") or (
+        hud.duel_caption.text.contains("INVITATION COPIÉE"))) and (
+        DUEL.extract_code(DisplayServer.clipboard_get()) == code)
+    hud.duel_dialog.hide()
+    game.return_to_menu()
+    if not copied:
+        return false
+    await get_tree().process_frame
+    hud._open_duel_dialog(false)
+    hud.duel_input.clear()
+    hud._refresh_duel_preview("")
+    hud.duel_dialog.custom_action.emit(&"duel_extra")
+    var pasted: bool = hud.duel_input.text == code and not hud.duel_dialog.get_ok_button().disabled
+    hud.duel_dialog.hide()
+    if pasted:
+        print("ANDROID_DUEL_CLIPBOARD_PASS: copied exact invite and pasted the matching MR1 code")
+    return pasted
 
 func _verify_duel_card(code: String) -> bool:
     # Sandbox emulator only: create a synthetic public card, reopen its own

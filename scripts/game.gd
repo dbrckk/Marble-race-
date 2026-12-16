@@ -3707,9 +3707,14 @@ func _end_race() -> void:
             var splits := PackedInt32Array()
             for crossing in checkpoint_splits:
                 splits.append(roundi(crossing*1000.0))
-            last_result["duel_splits"] = splits
-            var finish_ms := roundi(player.finish_time*1000.0) if (
-                completed and is_finite(player.finish_time)) else 0
+            var times := RaceChallenge.completed_times(checkpoint_splits,player.finish_time) if (
+                completed) else PackedInt32Array()
+            var valid_time := not times.is_empty()
+            # Crossing the finish stripe is not an eligible duel time when
+            # one of the checked sector boundaries was missed or invalid.
+            last_result["duel_valid_time"] = valid_time
+            last_result["duel_splits"] = PackedInt32Array() if completed and not valid_time else splits
+            var finish_ms := times[-1] if valid_time else 0
             last_result["duel_time_ms"] = finish_ms
             last_result["duel_target_ms"] = targets[targets.size()-1]
             last_result["duel_best_before_ms"] = friend_duel_slot.best_ms

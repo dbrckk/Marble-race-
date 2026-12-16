@@ -127,7 +127,7 @@ func _draw() -> void:
         _draw_qr(Vector2(352,728))
         _ink("SCANNE LE CODE" if french else "SCAN THE CODE",67,752,28,ink)
         _ink("Copie le code détecté, puis colle-le" if french else "Copy the scanned text, then paste it",67,790,17,DIM,false)
-        _ink("dans Marble Race > Duel code." if french else "in Marble Race > Duel code.",67,819,17,DIM,false)
+        _ink("dans Marble Race > Code duel." if french else "in Marble Race > Duel code.",67,819,17,DIM,false)
         _ink("CODE À COPIER" if french else "OR COPY THE CODE",67,852,16,ink)
         _ink(code,67,875,19,TEXT,true,271)
     else:

@@ -99,6 +99,38 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
   camera snapshots, including the transforms and lens values. The timed
   lookup stage is cheaper in the local CPU probe; no Android FPS claim.
 
+## Offline duel acceptance
+
+- The invitation and entry guidance are consistent in French: **Code duel**
+  then **Coller**. Use the phone's own QR reader, then paste the raw MR1
+  text; the game does not request camera access. The draft can be cleared
+  without deleting the last accepted duel or its personal best.
+- Copy confirmation polls the asynchronous Android clipboard briefly and
+  only reports success after reading back the exact invite on the same
+  still-visible result. An unconfirmed write offers manual selection.
+- A duel score and personal best require a classified finish and all
+  three strictly increasing checkpoint times at comparison precision.
+  A missed checkpoint, DNF or tie does not win. A valid time may be
+  reshared as a new target. QR, text and physics IDs stay compatible with
+  the existing MR1 format and the original checksum. Compare on the same
+  game version; MR1 is not a signed record or a cross-version track hash.
+- Functional desktop evidence: two independent Godot user directories,
+  with the real race/recap used for staged checkpoint and finish crossings.
+  A saved full portrait PNG was decoded independently into B; B’s return
+  card was decoded into A. Malformed input, a duplicate code, tie, missed
+  checkpoint, DNF, faster retry and slower return were checked. Relaunch
+  restored B’s exact code and record. Career and solo ghost digests
+  remained byte-for-byte unchanged during the duel runs. Android clipboard
+  capture is separately asserted by the emulator upgrade job.
+- Final device check: use two independent Android installs with separate
+  app data, same build and airplane mode. Finish a complete race on A,
+  save the PNG via **Image card**, and transfer only the image (for example
+  via USB). Use an independent reader to decode the complete gallery
+  image. Paste that one code into B, initially on Woodworks with Forge
+  locked. Check the course/layout/perk and target, finish/retry, relaunch,
+  then return B’s card to A. Inspect the two careers and solo ghosts
+  before and after. Keep this gate open until actual Android evidence.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |
