@@ -1711,7 +1711,7 @@ func _build_start_card() -> void:
     var card := Panel.new()
     card.name = "GridSignalCard"
     card.anchor_left = 0.016
-    card.anchor_right = 0.218
+    card.anchor_right = 0.195
     card.anchor_top = 0.282
     card.anchor_bottom = 0.361
     card.mouse_filter = Control.MOUSE_FILTER_IGNORE

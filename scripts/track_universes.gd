@@ -15,7 +15,8 @@ const SLOPE := 0.085
 # 100% static and NON-COLLIDING, even along the elevated shortcut.
 const RIDGE_STATIONS := [1,4,7,10,13,16]
 const FAR_SHOULDER := 28.0
-const NEAR_SHOULDER := 17.8
+# Visible inside the opaque showroom; bypass clearance takes precedence.
+const NEAR_SHOULDER := 13.35
 const GLOW_SHOULDER := 19.5
 var depth_ridges: MultiMeshInstance3D
 var near_forms: MultiMeshInstance3D
@@ -111,7 +112,7 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
     # Avoid a flat 2D skybox: 12 large geological silhouettes create real
     # camera parallax, 36 biome-specific props create a middle distance and
     # 36 tiny lit accents outline the world without realtime light sources.
-    # Every position remains 5m+ outside the furthest bypass guard rail.
+    # Their complete footprints stay out of both playable routes.
     var far_mesh := shoulder_mesh(theme,3)
     var far_transforms: Array[Transform3D] = []
     var variation: int = posmod(int(stage.built_variation),3)
@@ -137,29 +138,30 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
     var prop_material := StandardMaterial3D.new()
     prop_material.albedo_color = Color.WHITE
     prop_material.vertex_color_is_srgb = true
-    prop_material.metallic = [0.0,0.17,0.69][theme]
-    prop_material.roughness = [0.82,0.24,0.43][theme]
+    prop_material.metallic = [0.0,0.13,0.46][theme]
+    prop_material.roughness = [0.75,0.31,0.45][theme]
     # Individual variation in the existing instanced props avoids identical
     # repeated silhouettes without extra geometry or draw calls.
     prop_material.vertex_color_use_as_albedo = true
     var near_transforms: Array[Transform3D] = []
     for section in range(SEGMENTS):
-        var z: float = 8.0-float(section)*LEN+float(variation-1)*1.8
         for side in [-1.0,1.0]:
+            # Offset the taller structures from the existing banks and keep
+            # their complete roots on the real section's showroom footing.
+            var floor_z: float = 8.0-float(section)*LEN
+            var z: float = floor_z+4.62+float(variation-1)*0.63+side*0.52
             var x: float = stage.track_center_at(z)+side*(
-                NEAR_SHOULDER+float((section+variation)%4)*0.84)
-            var ground: float = stage.height_at(z)
-            var y: float = ground+[1.65,2.15,1.98][theme]
-            # Reserve the complete footprint, including the authored
-            # branch/shard silhouettes, under every nonuniform scale.
-            x = bridge_safe_prop_x(stage.shortcut_route,x,z,side,1.40)
+                NEAR_SHOULDER+float((section+variation)%3)*0.51)
+            var vertical := 1.38+float((section+int(side)+3)%4)*0.095
+            var root: float = stage.height_at(floor_z)-3.36
+            var y: float = root+[1.9,2.6,2.55][theme]*vertical
+            x = bridge_safe_prop_x(stage.shortcut_route,x,z,side,1.65)
             var place := Vector3(x,y,z)
             near_positions.append(place)
             near_transforms.append(Transform3D(
-                Basis(Vector3.UP,float(section)*0.29+side*0.30).scaled(
-                    Vector3(0.72+float(section%3)*0.18,
-                        0.82+float(section%4)*0.16,0.75)),
-                place))
+                Basis(Vector3.UP,float(section)*0.31+side*0.48).scaled(
+                    Vector3(0.82+float(section%3)*0.13,vertical,
+                        0.80+float((section+variation)%3)*0.072)),place))
     near_forms = _batch("BiomeSpecificForeground_36",prop_mesh,
         near_transforms)
     near_forms.material_override = prop_material
@@ -411,57 +413,116 @@ static func foreground_mesh(theme: int) -> ArrayMesh:
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     match theme:
         0:
-            # Exposed roots, bark trunk and overlapping evergreen boughs.
-            _skyline_profile(surface,PackedVector2Array([
-                Vector2(0,-1.9),Vector2(0.40,-1.9),Vector2(0.25,-1.58),
-                Vector2(0.18,0.95),Vector2(0,0.95)]),
-                PackedColorArray([Color("#64432b"),Color("#906b44"),
-                    Color("#775335"),Color("#53382a")]),8)
-            for tier in range(3):
-                var bottom := -1.02+float(tier)*0.84
-                var width: float = [1.12,0.85,0.59][tier]
-                _skyline_profile(surface,PackedVector2Array([
-                    Vector2(0,bottom),Vector2(width,bottom),
-                    Vector2(width*0.77,bottom+0.25),Vector2(0,bottom+1.24)]),
-                    PackedColorArray([Color("#254534"),Color("#3e6c46"),
-                        Color("#7d9d59")]),8,Vector3.ZERO,Vector2.ZERO,float(tier)*0.39)
+            _foreground_fir(surface)
         1:
-            # Mineral pedestal, tall faceted ice shaft, asymmetric satellites.
-            _skyline_profile(surface,PackedVector2Array([
-                Vector2(0,-2.6),Vector2(0.85,-2.6),Vector2(0.72,-2.24),
-                Vector2(0,-2.24)]),PackedColorArray([
-                    Color("#254c6a"),Color("#537d9d"),Color("#92c9e2")]),6)
-            _skyline_profile(surface,PackedVector2Array([
-                Vector2(0,-2.24),Vector2(0.47,-2.24),Vector2(0.58,0.55),
-                Vector2(0.43,1.52),Vector2(0,2.6)]),PackedColorArray([
-                    Color("#497c9d"),Color("#78b4ce"),Color("#b1e6f4"),
-                    Color("#e0faff")]),6,Vector3.ZERO,Vector2(0.05,0.0),0.25)
-            for side in [-1.0,1.0]:
-                _skyline_profile(surface,PackedVector2Array([
-                    Vector2(0,-2.24),Vector2(0.22,-2.24),
-                    Vector2(0.25,-0.65),Vector2(0,0.35)]),
-                    PackedColorArray([Color("#457696"),Color("#70c1df"),
-                        Color("#c4eff8")]),5,Vector3(side*0.43,0,0.07),
-                    Vector2(side*0.04,0.0),side*0.4)
+            _foreground_glacier(surface)
         _:
-            # Foundry cooling stack with ribbed iron, copper bands and a
-            # visibly recessed exhaust mouth, rather than a solid cylinder.
-            _skyline_profile(surface,PackedVector2Array([
-                Vector2(0,-2.55),Vector2(0.91,-2.55),Vector2(0.91,-2.25),
-                Vector2(0.72,-2.10),Vector2(0.62,-0.45),Vector2(0.78,-0.39),
-                Vector2(0.78,-0.18),Vector2(0.59,-0.12),Vector2(0.54,1.38),
-                Vector2(0.77,1.45),Vector2(0.77,1.68),Vector2(0.63,1.75),
-                Vector2(0.70,2.30),Vector2(0.70,2.55),Vector2(0.42,2.55),
-                Vector2(0.38,2.15),Vector2(0,2.15)]),PackedColorArray([
-                    Color("#202b33"),Color("#515d65"),Color("#8a7061"),
-                    Color("#414951"),Color("#ae6e45"),Color("#eeb16f"),
-                    Color("#805033"),Color("#505b64"),Color("#a86644"),
-                    Color("#f0ad6b"),Color("#784a35"),Color("#424b56"),
-                    Color("#859099"),Color("#575e66"),Color("#20252d"),
-                    Color("#171c22")]),10)
+            _foreground_foundry(surface)
     var mesh := surface.commit()
     _foreground_meshes[theme] = mesh
     return mesh
+
+# Solid fittings sharing the body surface and vertex paint.
+static func _foreground_box(surface: SurfaceTool, at: Vector3,
+        size: Vector3, yaw: float, color: Color) -> void:
+    var basis := Basis(Vector3.UP,yaw)
+    var half := size*0.5
+    var corners: Array[Vector3] = []
+    for yy in [-1.0,1.0]:
+        for zz in [-1.0,1.0]:
+            for xx in [-1.0,1.0]:
+                corners.append(at+basis*Vector3(half.x*xx,half.y*yy,half.z*zz))
+    var faces := [[0,2,3,1],[4,5,7,6],[0,1,5,4],[2,6,7,3],[0,4,6,2],[1,3,7,5]]
+    for i in range(faces.size()):
+        var f: Array = faces[i]
+        var tint := color.lightened(0.13) if i == 1 else color.darkened(0.075*float(i%3))
+        _skyline_triangle(surface,corners[f[0]],corners[f[1]],corners[f[2]],tint)
+        _skyline_triangle(surface,corners[f[0]],corners[f[2]],corners[f[3]],tint)
+
+static func _foreground_fir(surface: SurfaceTool) -> void:
+    # Amber heartwood, mature evergreen boughs and moss at the roots.
+    _skyline_profile(surface,PackedVector2Array([
+        Vector2(0,-1.90),Vector2(0.43,-1.90),Vector2(0.26,-1.65),
+        Vector2(0.18,1.22),Vector2(0,1.22)]),PackedColorArray([
+        Color("#4b3127"),Color("#7f5238"),Color("#af7951"),Color("#62402c")]),
+        7,Vector3.ZERO,Vector2(0.026,-0.011))
+    for root in range(3):
+        var angle := TAU*float(root)/3.0
+        var feet := Vector3(cos(angle)*0.38,0,sin(angle)*0.38)
+        _skyline_profile(surface,PackedVector2Array([
+            Vector2(0,-1.9),Vector2(0.26,-1.9),Vector2(0.17,-1.74),
+            Vector2(0,-1.47)]),PackedColorArray([
+            Color("#383b2d"),Color("#677846"),Color("#8d9854")]),5,feet)
+    for tier in range(4):
+        var stem: float = [-1.19,-0.52,0.13,0.73][tier]
+        var width: float = [1.08,0.91,0.68,0.49][tier]
+        _skyline_profile(surface,PackedVector2Array([
+            Vector2(0.14,stem+0.14),Vector2(width,stem),
+            Vector2(width*0.91,stem+0.21),Vector2(width*0.65,stem+0.48),
+            Vector2(0,stem+1.15)]),PackedColorArray([
+            Color("#193a2f"),Color("#2e5b3e"),Color("#57744a"),
+            Color("#8dab61").lightened(float(tier)*0.043)]),
+            7,Vector3.ZERO,Vector2(0.020,-0.016),float(tier)*0.41)
+    for i in range(3):
+        var yaw := TAU*float(i)/3.0
+        _foreground_box(surface,Vector3(cos(yaw)*0.207,-1.42,sin(yaw)*0.207),
+            Vector3(0.08,0.68,0.075),yaw,Color("#996c46"))
+
+static func _foreground_glacier(surface: SurfaceTool) -> void:
+    # Broad staggered fracture strata read from a chase camera without an
+    # emissive glow or tiny texture-dependent cracks.
+    _skyline_profile(surface,PackedVector2Array([
+        Vector2(0,-2.6),Vector2(0.84,-2.6),Vector2(0.80,-2.40),
+        Vector2(0.67,-2.06),Vector2(0,-2.06)]),PackedColorArray([
+        Color("#23394f"),Color("#3a5b74"),Color("#6b93a6"),Color("#83b9cc")]),6)
+    _skyline_profile(surface,PackedVector2Array([
+        Vector2(0,-2.12),Vector2(0.44,-2.12),Vector2(0.58,-0.32),
+        Vector2(0.55,-0.25),Vector2(0.51,0.61),Vector2(0.42,1.34),
+        Vector2(0.48,1.56),Vector2(0.27,2.10),Vector2(0,2.60)]),
+        PackedColorArray([Color("#50768d"),Color("#5a9fbf"),Color("#b7edf7"),
+        Color("#518ba8"),Color("#75bdce"),Color("#ceeaf0"),Color("#91d8eb"),
+        Color("#d5fcf9")]),6,Vector3.ZERO,Vector2(0.082,-0.061),0.17)
+    for side in [-1.0,1.0]:
+        var lift: float = 0.42 if side > 0 else 0.95
+        _skyline_profile(surface,PackedVector2Array([
+            Vector2(0,-2.17),Vector2(0.23,-2.17),Vector2(0.28,-1.31),
+            Vector2(0.28,-1.21),Vector2(0.22,-0.25),Vector2(0,lift)]),
+            PackedColorArray([Color("#3d6588"),Color("#518cab"),Color("#a8e7f2"),
+                Color("#5d99bc"),Color("#b7eef5")]),5,
+            Vector3(side*0.44,0,0.11),Vector2(side*0.042,-0.032),side*0.4)
+    _skyline_profile(surface,PackedVector2Array([
+        Vector2(0,-2.48),Vector2(0.19,-2.48),Vector2(0.24,-1.96),
+        Vector2(0,-1.18)]),PackedColorArray([
+        Color("#527b93"),Color("#78adca"),Color("#ccf3f6")]),
+        5,Vector3(0.13,0,-0.49),Vector2(-0.023,0.022),0.3)
+
+static func _foreground_foundry(surface: SurfaceTool) -> void:
+    # Hollow crown, split supports and copper fins on a heat exchanger.
+    _skyline_profile(surface,PackedVector2Array([
+        Vector2(0,-2.55),Vector2(0.91,-2.55),Vector2(0.91,-2.36),
+        Vector2(0.76,-2.20),Vector2(0.67,-1.69),Vector2(0.58,-1.55),
+        Vector2(0.54,0.67),Vector2(0.66,0.75),Vector2(0.66,1.01),
+        Vector2(0.49,1.16),Vector2(0.52,1.89),Vector2(0.77,2.02),
+        Vector2(0.77,2.36),Vector2(0.66,2.55),Vector2(0.45,2.55),
+        Vector2(0.40,2.12),Vector2(0,2.12)]),PackedColorArray([
+        Color("#272a32"),Color("#4f525a"),Color("#776157"),Color("#604d47"),
+        Color("#905d44"),Color("#3d4851"),Color("#4d535a"),Color("#d78b55"),
+        Color("#87533b"),Color("#697780"),Color("#586469"),Color("#9a6249"),
+        Color("#c99672"),Color("#59616b"),Color("#2c333b"),Color("#111820")]),8)
+    for i in range(4):
+        var yaw := PI*0.5*float(i)+0.31
+        var arm := Vector3(cos(yaw)*0.58,0,sin(yaw)*0.58)
+        _foreground_box(surface,arm+Vector3(0,-0.61,0),
+            Vector3(0.18,1.76,0.20),-yaw,Color("#c58355"))
+        _foreground_box(surface,arm+Vector3(0,-1.32,0),
+            Vector3(0.28,0.26,0.23),-yaw,Color("#f1ba7d"))
+    for rib in range(2):
+        var y := -0.65+float(rib)*0.57
+        _skyline_profile(surface,PackedVector2Array([
+            Vector2(0.543,y-0.06),Vector2(0.61,y-0.048),
+            Vector2(0.61,y+0.058),Vector2(0.53,y+0.08)]),
+            PackedColorArray([Color("#996342"),Color("#bd895f"),Color("#623f34")]),6)
+
 
 func _signature_landmarks(theme: int, stage: Node3D) -> void:
     # Same instance count, placement and quality gates; richer geometry.
