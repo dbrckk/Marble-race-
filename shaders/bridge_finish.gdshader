@@ -6,6 +6,9 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // keeps grain continuous when adjacent overlapping bridge spans turn.
 uniform int theme = 0;
 uniform bool guard = false;
+uniform bool guard_detail = false;
+uniform bool deck_detail = false;
+uniform sampler2D baked_deck : repeat_enable, filter_linear_mipmap;
 uniform bool wayfinding_plate = false;
 uniform bool wayfinding_detail = false;
 uniform vec4 edge_metal : source_color;
@@ -18,6 +21,7 @@ varying vec3 box_position;
 varying vec3 box_normal;
 varying float route_z;
 varying flat float display_board;
+varying vec3 guard_pigment;
 
 float band(float x, float center, float half_width, float aa) {
     return 1.0 - smoothstep(max(0.0,half_width-aa),half_width+aa,abs(x-center));
@@ -26,6 +30,7 @@ float band(float x, float center, float half_width, float aa) {
 void vertex() {
     box_position = VERTEX;
     box_normal = NORMAL;
+    guard_pigment = COLOR.rgb;
     route_z = (MODEL_MATRIX * vec4(VERTEX,1.0)).z;
     display_board = (wayfinding_plate && wayfinding_detail) ?
         step(1.0,length(MODEL_MATRIX[0].xyz)) : 0.0;
@@ -84,9 +89,38 @@ void fragment() {
         EMISSION = tint.rgb * (0.028*flange + 0.071*top);
         ROUGHNESS = mix(0.52,0.32,max(top,flange));
         METALLIC = theme == 2 ? 0.42 : 0.20;
+        if (guard_detail) {
+            // Imported glTF vertex tints are linear. Keep the same color
+            // under both rendering backends without using a second material.
+            vec3 c = clamp(guard_pigment,vec3(0.0),vec3(1.0));
+            vec3 srgb = mix(c*12.92,1.055*pow(c,vec3(0.416667))-0.055,
+                step(vec3(0.0031308),c));
+            vec3 pigment = OUTPUT_IS_SRGB ? srgb : c;
+            float profile = smoothstep(0.24,0.43,box_position.y);
+            float join = band(mod(-route_z,2.0),0.11,0.037,aa_z);
+            float collar = shoulder_cap*max(top,flange);
+            // The laid-in structural highlights stay dimmer than hazard
+            // and direction paint. No point lights or transparent strips.
+            ALBEDO = mix(pigment*(0.94+0.07*profile-0.18*join),
+                edge_metal.rgb,0.22*collar);
+            ROUGHNESS = theme == 0 ? 0.62-0.23*profile : 0.48-0.17*profile;
+            EMISSION = pigment*(0.032+0.043*profile);
+        }
     } else {
         vec2 uv = vec2(box_position.x*(theme == 0 ? 1.25 : 0.75)+0.5,-route_z*0.16);
-        float material_mark = texture(grain,uv).r;
+        // The calibrated Cycles packed bake replaces, rather than adds to,
+        // the existing surface read. Longitudinal phase is shared by spans.
+        vec2 relief_uv = vec2(box_position.x*1.35+0.5,-route_z*0.26);
+        vec2 relief_dx = dFdx(relief_uv);
+        vec2 relief_dy = dFdy(relief_uv);
+        vec3 packed_tile = vec3(0.52,0.5,0.5);
+        float material_mark;
+        if (deck_detail) {
+            packed_tile = textureGrad(baked_deck,relief_uv,relief_dx,relief_dy).rgb;
+            material_mark = clamp(0.54+(packed_tile.r-0.55)*1.45,0.22,0.84);
+        } else {
+            material_mark = texture(grain,uv).r;
+        }
         float on_top = smoothstep(0.60,0.9,n.y) * step(0.0,box_normal.y);
         float border = band(abs(box_position.x),0.445,0.022,aa_x) * on_top;
         float ribs = theme == 0 ? band(abs(box_position.x),0.238,0.013,aa_x) : 0.0;
@@ -101,5 +135,42 @@ void fragment() {
         ALBEDO = mix(fascia,surface,on_top);
         ROUGHNESS = theme == 0 ? 0.66 : (theme == 1 ? 0.32 : 0.49);
         METALLIC = theme == 2 ? 0.33 : 0.10;
+        if (deck_detail) {
+            vec2 normal_xy = packed_tile.gb*2.0-1.0;
+            float normal_z = sqrt(max(1.0-dot(normal_xy,normal_xy),0.0));
+            NORMAL_MAP = vec3(packed_tile.gb,normal_z*0.5+0.5);
+            NORMAL_MAP_DEPTH = on_top*0.27*fade;
+            float a = abs(box_position.x);
+            float aa_route = max(0.016,fwidth(route_z));
+            float shoulder = smoothstep(0.265,0.404,a)*on_top;
+            float fine = 1.0-smoothstep(0.06,0.22,aa_route);
+            float flange = max(band(a,0.414,0.016,aa_x),band(a,0.472,0.011,aa_x));
+            float cladding = band(abs(box_position.y),0.353,0.073,aa_y)*n.x;
+            float longitudinal = -route_z;
+            float segment = mod(longitudinal + floor(box_position.x*7.0+4.0)*0.46,2.04);
+            float pitch_mark = min(mod(longitudinal,0.68),0.68-mod(longitudinal,0.68));
+            float fixing = (1.0-smoothstep(0.013,0.032+aa_x,length(
+                vec2((a-0.443)*1.38,pitch_mark*0.26))))*shoulder*fine;
+            float shade_band;
+            if (theme == 0) {
+                float groove = band(abs(fract(box_position.x*6.9)-0.5),0.47,0.024,aa_x*6.9);
+                float join = band(segment,0.17,0.036,aa_route);
+                shade_band = (0.17*groove+0.29*join*fine)*on_top*fade;
+                ROUGHNESS = mix(0.75,0.48,shoulder*(0.36+0.40*flange));
+            } else if (theme == 1) {
+                float facet = 0.5+0.5*sin((longitudinal+box_position.x*1.5)*5.6);
+                float join = band(segment+box_position.x*0.78,0.45,0.055,aa_route);
+                shade_band = (0.18*join*fine+0.085*facet)*on_top;
+                ROUGHNESS = mix(0.44,0.30,clamp(material_mark,0.0,1.0));
+            } else {
+                float join = band(segment,0.27,0.080,aa_route);
+                float channel = band(a,0.36,0.032,aa_x);
+                shade_band = (0.27*join*fine+0.24*channel)*on_top*fade;
+                ROUGHNESS = 0.58-0.13*shoulder;
+            }
+            ALBEDO *= 1.0-shade_band;
+            ALBEDO = mix(ALBEDO,edge_metal.rgb*0.72,
+                shoulder*(0.34*flange+0.28*fixing)+0.20*cladding);
+        }
     }
 }

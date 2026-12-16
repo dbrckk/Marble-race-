@@ -265,3 +265,17 @@ python3 tools/blender/check_start_tower_glb.py
 The upgraded road stripe mirrors the existing countdown through six inset
 tiles in the original plank material. The tiles do not drive marble release or
 timing, and only the original gameplay transition can send the GO state.
+
+## Elevated bypass rail cladding
+
+Three original Blender cross-sections replace only the visible guard boxes in
+Balanced and Ultra. The unit models have exactly the original extents, carry
+linear vertex pigment, seal both ends and use 84 triangles in one opaque
+primitive. Every instance preserves its physical box transform. The bypass
+deck uses the existing Cycles pigment/normal tiles at bridge scale, with
+machined seams and restrained shoulder hardware. Both materials preserve
+the Economy render, authored route arrows and physical friction.
+
+```sh
+blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_bridge_guard.py -- assets/models
+```

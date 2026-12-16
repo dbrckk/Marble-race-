@@ -8,6 +8,17 @@ const BRIDGE_GRAIN := [
     preload("res://assets/textures/glacier_frost.png"),
     preload("res://assets/textures/forge_brush.png"),
 ]
+const PACKED_DECKS := [
+    "res://assets/textures/woodworks_deck_baked.png",
+    "res://assets/textures/glacier_deck_baked.png",
+    "res://assets/textures/forge_deck_baked.png"
+]
+const GUARD_MODULES := [
+    "res://assets/models/bridge_guard_woodworks.glb",
+    "res://assets/models/bridge_guard_glacier.glb",
+    "res://assets/models/bridge_guard_forge.glb"
+]
+static var _guard_modules: Dictionary = {}
 const ARCHITECTURE = preload("res://scripts/course_architecture.gd")
 const TrackSurface = preload("res://scripts/track_surface.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
@@ -100,6 +111,11 @@ var stage: Node3D
 var course_id := 0
 var _portal_rendering: MultiMeshInstance3D
 var _sign_plate_finish: ShaderMaterial
+var _deck_finish: ShaderMaterial
+var _guard_finish: ShaderMaterial
+var _guard_rendering: MultiMeshInstance3D
+var _guard_stock: Mesh
+var guard_render_roots: Array[Transform3D] = []
 var side := 1
 var decks: Array[StaticBody3D] = []
 var guards: Array[StaticBody3D] = []
@@ -159,7 +175,6 @@ func setup(owner: Node3D, track: int) -> void:
     edge_material.emission = edge_material.albedo_color
     edge_material.emission_energy_multiplier = 0.46
     var deck_art: Array[Transform3D] = []
-    var guard_art: Array[Transform3D] = []
     for i in range(SEGMENTS):
         var za: float = lerpf(ENTRY_Z,EXIT_Z,float(i)/float(SEGMENTS))
         var zb: float = lerpf(ENTRY_Z,EXIT_Z,float(i+1)/float(SEGMENTS))
@@ -200,9 +215,13 @@ func setup(owner: Node3D, track: int) -> void:
             var guard := _solid("BypassGuard_%02d_%s" % [
                 i,"L" if rail_side < 0 else "R"],guard_pos,basis,size,0.9)
             guards.append(guard)
-            guard_art.append(guard.transform.scaled_local(size))
-    _batch("BatchedBypassDeck",deck_art,_bridge_finish(deck_material.albedo_color,false))
-    _batch("BatchedBypassGuards",guard_art,_bridge_finish(edge_material.albedo_color,true))
+            guard_render_roots.append(guard.transform.scaled_local(size))
+    _deck_finish = _bridge_finish(deck_material.albedo_color,false)
+    _guard_finish = _bridge_finish(edge_material.albedo_color,true)
+    _batch("BatchedBypassDeck",deck_art,_deck_finish)
+    _batch("BatchedBypassGuards",guard_render_roots,_guard_finish)
+    _guard_rendering = get_node("BatchedBypassGuards") as MultiMeshInstance3D
+    _guard_stock = _guard_rendering.multimesh.mesh
     _bridge_structure()
     _launch_ramps(deck_material)
     _bridge_precision_corridor(edge_material)
@@ -415,7 +434,36 @@ func _bridge_precision_corridor(material: StandardMaterial3D) -> void:
     gate_paint.emission_enabled = false
     _batch("BypassPrecisionSkillStripes",marks,gate_paint)
 
+static func _guard_module(biome: int) -> ArrayMesh:
+    if _guard_modules.has(biome):
+        return _guard_modules[biome]
+    var scene := load(GUARD_MODULES[biome]) as PackedScene
+    if scene == null:
+        return null
+    var shell := scene.instantiate()
+    var model := shell as MeshInstance3D
+    if model == null:
+        var meshes := shell.find_children("*","MeshInstance3D",true,false)
+        if meshes.size() == 1:
+            model = meshes.front() as MeshInstance3D
+    var art: ArrayMesh
+    if model != null and model.mesh is ArrayMesh and model.mesh.get_surface_count() == 1:
+        art = model.mesh
+    shell.free()
+    _guard_modules[biome] = art
+    return art
+
 func set_art_quality(quality: int) -> void:
+    if is_instance_valid(_deck_finish):
+        if quality > 0 and _deck_finish.get_shader_parameter("baked_deck") == null:
+            _deck_finish.set_shader_parameter("baked_deck",load(PACKED_DECKS[course_id]))
+        _deck_finish.set_shader_parameter("deck_detail",quality > 0)
+    if is_instance_valid(_guard_rendering):
+        var authored := _guard_module(course_id) if quality > 0 else null
+        var guard_mesh: Mesh = authored if authored != null else _guard_stock
+        if _guard_rendering.multimesh.mesh != guard_mesh:
+            _guard_rendering.multimesh.mesh = guard_mesh
+        _guard_finish.set_shader_parameter("guard_detail",authored != null)
     if is_instance_valid(_sign_plate_finish):
         _sign_plate_finish.set_shader_parameter("wayfinding_detail",quality > 0)
     if not is_instance_valid(_portal_rendering):

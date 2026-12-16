@@ -36,16 +36,51 @@ func _check() -> void:
         assert(trusses.multimesh.instance_count == 6)
         assert(columns.multimesh.mesh is ArrayMesh and columns.multimesh.mesh.get_surface_count() == 1)
         assert(trusses.multimesh.mesh is ArrayMesh and trusses.multimesh.mesh.get_surface_count() == 1)
+        var rails: MultiMeshInstance3D = road.get_node("BatchedBypassGuards")
+        var decks: MultiMeshInstance3D = road.get_node("BatchedBypassDeck")
+        var rail_finish := rails.material_override as ShaderMaterial
+        var deck_finish := decks.material_override as ShaderMaterial
+        assert(rails.get_child_count() == 0 and decks.get_child_count() == 0)
+        assert(rails.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and
+            decks.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+        assert(rails.multimesh.instance_count == road.guards.size() and
+            decks.multimesh.instance_count == road.decks.size())
+        var deck_mesh := decks.multimesh.mesh
+        var auth_rail: Mesh
+        var economy_rail: Mesh
         var trackside: MultiMeshInstance3D = game.course_sculptures.vault_posts
         var bridge_pier: ArrayMesh = Architecture.pier(biome)
         var authored_pier: ArrayMesh = Architecture.vault_column(biome)
         for tier in [0,1,2]:
             game.set_graphics_quality(tier)
+            assert(decks.multimesh.mesh == deck_mesh,
+                "Surface bake may not alter the physical bridge's visual footprint")
+            assert(bool(deck_finish.get_shader_parameter("deck_detail")) == (tier > 0) and
+                bool(rail_finish.get_shader_parameter("guard_detail")) == (tier > 0))
+            if tier == 0:
+                economy_rail = rails.multimesh.mesh
+                assert(economy_rail is BoxMesh)
+            elif tier == 1:
+                auth_rail = rails.multimesh.mesh
+                assert(auth_rail is ArrayMesh and auth_rail.get_surface_count() == 1 and
+                    auth_rail.get_faces().size() <= 120*3)
+                assert(auth_rail.get_aabb().is_equal_approx(economy_rail.get_aabb()),
+                    "Every authored rail must retain the full collider-sized envelope")
+            else:
+                assert(rails.multimesh.mesh == auth_rail)
             assert(columns.multimesh.mesh == bridge_pier,
                 "The elevated bridge must retain its authored supports in every tier")
             assert(trackside.multimesh.mesh == (bridge_pier if tier == 0 else authored_pier),
                 "Only Economy shares the bridge model with the main-course vault")
         game.set_graphics_quality(1)
+        assert(road.guard_render_roots.size() == road.guards.size())
+        for i in road.guards.size():
+            var body: StaticBody3D = road.guards[i]
+            var hitbox := body.get_node("PhysicalShape") as CollisionShape3D
+            assert(hitbox.shape is BoxShape3D and not hitbox.disabled)
+            var size: Vector3 = hitbox.shape.size
+            assert(road.guard_render_roots[i].is_equal_approx(body.transform.scaled_local(size)),
+                "Render-only rail retains its authoritative collider pose")
         assert(columns.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
         assert(trusses.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
         assert(road.guards.size() >= 20,
@@ -83,5 +118,5 @@ func _check() -> void:
     await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path(
         "user://qa_elevated_bypass_career.cfg"))
-    print("ELEVATED_SHORTCUTS_PASS: three real graduated bridges, 12 pylons, six trusses, physical contacts, 30 racers")
+    print("ELEVATED_SHORTCUTS_PASS: three real graduated bridges, 12 pylons, six trusses, guard envelope, physical contacts, 30 racers")
     quit(0)
