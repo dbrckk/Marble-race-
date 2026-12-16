@@ -13,6 +13,8 @@ dist/
 !/assets/textures/oak_albedo.png.import
 !/assets/textures/oak_normal.png.import
 !/assets/textures/lacquer_micro.png.import
+!/assets/textures/glacier_frost.png.import
+!/assets/textures/forge_brush.png.import
 __pycache__/
 .pytest_cache/
 *.tmp

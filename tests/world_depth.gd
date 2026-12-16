@@ -101,6 +101,12 @@ func _run() -> void:
             assert(road_material != room_material)
             assert(int(road_material.get_shader_parameter("surface_finish")) == biome)
             assert(int(room_material.get_shader_parameter("surface_finish")) == 0)
+            if biome > 0:
+                var tile: Texture2D = road_material.get_shader_parameter("road_surface")
+                assert(is_instance_valid(tile) and tile.get_size() == Vector2(256,256))
+                assert(tile.resource_path.ends_with(["","glacier_frost.png","forge_brush.png"][biome]))
+                assert(room_material.get_shader_parameter("road_surface") == null,
+                    "The showroom's real timber must not acquire the road's finish")
             for quality in range(3):
                 stage.set_graphics_quality(quality)
                 assert(is_equal_approx(float(road_material.get_shader_parameter("visual_quality")),float(quality)))

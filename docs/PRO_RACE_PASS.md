@@ -12,6 +12,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Race recap** keeps the result, reward and one useful next step visible without scrolling. Solo pilots can open the sector map directly, or expand the full split, ranking and mastery report; race actions stay visible. A duel instead shows the exact target and the biggest segment loss, never career stats. Online defaults to the authoritative ranking.
 
+- **Three material identities:** walnut workshop panelling, frost glazing with a mineral road tile, and vented forge panels with brushed steel underfoot. Existing wall meshes share one opaque material per biome. Each new packed 256 px road tile replaces the old timber albedo sample on that biome and supplies relief from the same lookup in higher settings. Mipmaps filter fine details at distance. No geometry, lights, collision shapes or race rules were added or changed.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

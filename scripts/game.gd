@@ -7,6 +7,9 @@ const HUD = preload("res://scripts/hud.gd")
 const WOOD_SHADER = preload("res://shaders/wood.gdshader")
 const OAK = preload("res://assets/textures/oak_albedo.png")
 const OAK_NORMAL = preload("res://assets/textures/oak_normal.png")
+const ROAD_SURFACES := [null,preload("res://assets/textures/glacier_frost.png"),
+    preload("res://assets/textures/forge_brush.png")]
+const SHOWROOM_WALL_SHADER = preload("res://shaders/showroom_wall.gdshader")
 const Audio = preload("res://scripts/audio.gd")
 const Visuals = preload("res://scripts/visuals.gd")
 const TrackFX = preload("res://scripts/track_fx.gd")
@@ -1100,6 +1103,8 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     m.set_shader_parameter("oak_normal", OAK_NORMAL)
     m.set_shader_parameter("grain_offset", float(render_materials.size() % 8)*0.13)
     m.set_shader_parameter("surface_finish",selected_track if road else 0)
+    if road and selected_track > 0:
+        m.set_shader_parameter("road_surface",ROAD_SURFACES[selected_track])
     m.set_shader_parameter("visual_quality",float(graphics_quality))
     render_materials[key] = m
     return m
@@ -1363,9 +1368,9 @@ func _obstacle_layout(section: int) -> int:
 
 func _themed_wood(base: Color) -> Color:
     if selected_track == 1:
-        return base.lerp(Color("#83b6c8"),0.34)
+        return base.lerp(Color("#91c6db"),0.86)
     if selected_track == 2:
-        return base.lerp(Color("#aa6353"),0.29)
+        return base.lerp(Color("#68737e"),0.87)
     return base
 
 func _uses_solo_course_clearance(layout: int) -> bool:
@@ -1938,8 +1943,15 @@ func _decorations() -> void:
                 Vector3(0.6,4.4,0.65),_mat(Color("#79523b")))
 
 func _showroom() -> void:
-    # Warm miniature workshop: walnut workbench, paneled walls, lit windows and
-    # hanging display lamps. Deliberately sparse near the play area for 60fps.
+    # Each world uses a distinct studio set. Reuse the wall geometry and
+    # one opaque material for every section; only its surface changes.
+    var wall := ShaderMaterial.new()
+    wall.shader = SHOWROOM_WALL_SHADER
+    wall.set_shader_parameter("theme",selected_track)
+    wall.set_shader_parameter("case_color",[Color("#34342d"),Color("#243750"),Color("#362c33")][selected_track])
+    wall.set_shader_parameter("inset_color",[Color("#5a4538"),Color("#315b79"),Color("#54414a")][selected_track])
+    wall.set_shader_parameter("trim_color",[Color("#a77d5e"),Color("#6190aa"),Color("#976760")][selected_track])
+    wall.set_shader_parameter("glow_color",[Color("#e7a95d"),Color("#82d7fa"),Color("#ec7937")][selected_track])
     for i in range(SEGMENTS):
         var z = 8.0 - i * SEGMENT_LENGTH
         _secondary_showroom_box(Vector3(0,height_at(z)-3.7,z),
@@ -1947,7 +1959,7 @@ func _showroom() -> void:
         for side in [-1.0,1.0]:
             var base_x = side * 17.0
             _box(board,Vector3(base_x,height_at(z)+4.5,z),
-                Vector3(1.3,19.0,SEGMENT_LENGTH+0.05),_mat(Color("#37353a")),false)
+                Vector3(1.3,19.0,SEGMENT_LENGTH+0.05),wall,false)
             if i%2==0:
                 _secondary_showroom_box(Vector3(base_x-side*0.73,height_at(z)+0.5,z),
                     Vector3(0.2,0.28,SEGMENT_LENGTH-0.6),_mat(Color("#957052"),0.64))
