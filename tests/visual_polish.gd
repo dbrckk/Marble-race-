@@ -1,4 +1,5 @@
 extends SceneTree
+const DUEL_QR := preload("res://scripts/duel_qr.gd")
 ## Product regression for HUD ranking, medal semantics and scaled celebration FX.
 func _initialize() -> void:
     call_deferred("_check")
@@ -113,6 +114,10 @@ func _check() -> void:
         game._end_race()
         var recap: CanvasLayer = game.ui
         assert(game.player_rank() == biome+1 and recap.result_trophy_well.visible)
+        var code: String = game.friend_challenge_code()
+        var matrix := DUEL_QR.encode(code)
+        assert(matrix.size() == DUEL_QR.SIDE*DUEL_QR.SIDE,
+            "Each real finished race with valid splits yields a plain-text QR")
         assert(recap.result_trophy_art.texture.resource_path == recap.RESULT_TROPHY_IMAGES[biome])
         assert(recap.result_trophy_art.texture.get_image().has_mipmaps())
         assert(recap.result_poster_caption.visible and not recap.result_header.visible)
@@ -149,6 +154,16 @@ func _check() -> void:
                 "A place that disagrees with the real ranking cannot show a trophy")
     game.return_to_menu()
     assert(not game.ui.result_trophy_well.visible and game.ui.result_trophy_art.texture == null)
+    # Fixed independent matrix from python-qrcode 8.2 (version 2-L, mask 1).
+    # This catches a mode/correction/format change before Android export.
+    var expected := DUEL_QR.encode("MR1-001009420019010030500040768-6D820")
+    var digest := HashingContext.new()
+    assert(digest.start(HashingContext.HASH_SHA256) == OK and digest.update(expected) == OK)
+    assert(digest.finish().hex_encode() ==
+        "46e7deb25a0566a9562b468cb96d1e8594f0ef431ee36ff6be8cf0fbabb64cef")
+    assert(DUEL_QR.encode("https://example.invalid").is_empty())
+    assert(DUEL_QR.encode("MR1-001009420019010030500040768-00000").is_empty())
+    print("DUEL_QR_CARD_PASS: real race codes, reference matrix, invalid tokens refused")
     print("RESULT_TROPHY_PASS: three real podiums, legacy Economy, no duel or mismatched place award")
     print("POLISH_PASS: result grades, 5-racer summary, FX profiles, rank feedback")
     DirAccess.remove_absolute(ProjectSettings.globalize_path(game.career.save_path))

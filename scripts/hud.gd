@@ -642,7 +642,7 @@ func _build_duel_card_dialog() -> void:
     var title := _text("CHALLENGE CARD",25)
     title.autowrap_mode = TextServer.AUTOWRAP_OFF
     information.add_child(title)
-    var how := _text("Save a vertical 1080 × 1920 PNG.\nSend it with the copied invite\nso a friend can paste the code.",17,DIM)
+    var how := _text("Save a vertical 1080 × 1920 PNG.\nA friend can scan the QR code\nor paste the copied invite.",17,DIM)
     how.autowrap_mode = TextServer.AUTOWRAP_OFF
     information.add_child(how)
     duel_card_status = _text("",17,Color("#a8e8d8"))

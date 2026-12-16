@@ -90,7 +90,20 @@ if (( $(wc -l <<< "$before") != 4 )); then
   exit 1
 fi
 
-adb install --no-incremental -r "$updated_apk"
+# Software emulators occasionally drop a streamed APK transfer with no
+# PackageManager status. Retry only an unspecified transport failure, without
+# uninstalling or bypassing the version, certificate and save checks above.
+if install_update="$(adb install --no-incremental -r "$updated_apk" 2>&1)"; then
+  printf '%s\n' "$install_update"
+else
+  printf '%s\n' "$install_update" >&2
+  if grep -Eq 'INSTALL_(FAILED|PARSE_FAILED)|Failure[[:space:]]*\[' <<< "$install_update"; then
+    exit 1
+  fi
+  echo "Upgrade transport did not return a PackageManager result; retrying once without streaming" >&2
+  timeout 30s adb wait-for-device
+  adb install --no-incremental --no-streaming -r "$updated_apk"
+fi
 actual="$(adb shell dumpsys package "$pkg" | sed -n "s/^[[:space:]]*versionCode=\([0-9][0-9]*\)[[:space:]].*/\1/p" | tr -d '\r')"
 [[ "$actual" == "$code_b" ]] || { echo "Unexpected installed version: $actual" >&2; exit 1; }
 [[ "$(save_digests)" == "$before" ]] || { echo "Saved files changed during installation" >&2; exit 1; }

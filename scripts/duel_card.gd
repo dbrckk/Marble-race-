@@ -3,6 +3,10 @@ extends Node2D
 ## No user data, current screen grab, network, OS picker or game writes.
 
 const CHALLENGE := preload("res://scripts/race_challenge.gd")
+const CODE_QR := preload("res://scripts/duel_qr.gd")
+const QR_MOAT := 4
+# QR modules map exactly to 9×9 output pixels in the portrait PNG.
+const QR_PITCH := 4.8
 const HEAVY := preload("res://assets/fonts/Rajdhani-Bold.ttf")
 const REGULAR := preload("res://assets/fonts/Rajdhani-Medium.ttf")
 const DESIGN := Vector2i(576,1024)
@@ -20,6 +24,7 @@ var code := ""
 var target: Dictionary = {}
 var plate: Texture2D
 var french := false
+var qr_cells := PackedByteArray()
 
 static func render(host: Node, invitation: String, high := false,
         localize_fr := false) -> Image:
@@ -36,6 +41,7 @@ static func render(host: Node, invitation: String, high := false,
     host.add_child(shell)
     var artwork: Node2D = (load("res://scripts/duel_card.gd") as Script).new()
     artwork.code = canonical
+    artwork.qr_cells = CODE_QR.encode(canonical)
     artwork.target = data
     artwork.french = localize_fr
     var asset: String = PLATES[int(data["track"])]
@@ -72,6 +78,16 @@ func _panel(rect: Rect2, color: Color, outline: Color, radius: int) -> void:
     surface.set_corner_radius_all(radius)
     draw_style_box(surface,rect)
 
+func _draw_qr(origin: Vector2) -> void:
+    var span := (CODE_QR.SIDE+QR_MOAT*2)*QR_PITCH
+    draw_rect(Rect2(origin,Vector2.ONE*span),Color.WHITE)
+    # No antialias, icon, trim, tint or border in the four-module quiet zone.
+    for y in range(CODE_QR.SIDE):
+        for x in range(CODE_QR.SIDE):
+            if qr_cells[y*CODE_QR.SIDE+x] != 0:
+                var cell := origin+Vector2(x+QR_MOAT,y+QR_MOAT)*QR_PITCH
+                draw_rect(Rect2(cell,Vector2.ONE*QR_PITCH),Color.BLACK)
+
 func _draw() -> void:
     if target.is_empty():
         return
@@ -106,10 +122,18 @@ func _draw() -> void:
             x+8.0,667,26,TEXT,true,96)
         previous = stamps[i]
 
-    _panel(Rect2(52,723,472,150),Color("#101b25"),Color(ink,0.65),15)
-    _ink("CODE DU DÉFI" if french else "DUEL CODE",68,756,19,ink,true,440)
-    _ink(code,66,796,22,TEXT,true,444)
-    _ink("MARBLE RACE  >  DUEL CODE  >  COLLER" if french else (
-        "MARBLE RACE  >  DUEL CODE  >  PASTE"),69,840,18,DIM,true,438)
+    _panel(Rect2(52,707,472,195),Color("#101b25"),Color(ink,0.65),15)
+    if qr_cells.size() == CODE_QR.SIDE*CODE_QR.SIDE:
+        _draw_qr(Vector2(352,728))
+        _ink("SCANNE LE CODE" if french else "SCAN THE CODE",67,752,28,ink)
+        _ink("Copie le code détecté, puis colle-le" if french else "Copy the scanned text, then paste it",67,790,17,DIM,false)
+        _ink("dans Marble Race > Duel code." if french else "in Marble Race > Duel code.",67,819,17,DIM,false)
+        _ink("CODE À COPIER" if french else "OR COPY THE CODE",67,852,16,ink)
+        _ink(code,67,875,19,TEXT,true,271)
+    else:
+        _ink("CODE DU DÉFI" if french else "DUEL CODE",68,756,19,ink,true,440)
+        _ink(code,66,796,22,TEXT,true,444)
+        _ink("MARBLE RACE  >  DUEL CODE  >  COLLER" if french else (
+            "MARBLE RACE  >  DUEL CODE  >  PASTE"),69,840,18,DIM,true,438)
     _ink("DÉFI HORS LIGNE  /  AUCUN COMPTE REQUIS" if french else (
         "OFFLINE CHALLENGE  /  NO ACCOUNT REQUIRED"),53,941,18,TEXT,true,470)
