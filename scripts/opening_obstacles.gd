@@ -16,6 +16,8 @@ const ENTRY_TRAFFIC_CLEARANCE := Racer.RADIUS*2.0+0.16
 const LAYOUT_NAMES := ["SLALOM BLOCKS","PEG ROWS","POSTS & PADDLE"]
 const FORGE_PASS_INK := Color("#b5ffe6")
 const MARKING_OUTLINE := Color("#20252a")
+const GUIDE_FILLS := [Color("#77c29e"),Color("#7addf0"),Color("#55c7a6")]
+const STOP_FILLS := [Color("#865d33"),Color("#53667a"),Color("#884537")]
 const PALETTES := [
     [Color("#3d3029"),Color("#62472e"),Color("#ffbd5e"),Color("#b6ffdc")],
     [Color("#233848"),Color("#38566a"),Color("#ffc66e"),Color("#c4f9ff")],
@@ -62,19 +64,7 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
         if body.name.begins_with("AntiEdgeBaffle"):
             baffle_footprints.append(footprint)
         first_edge = maxf(first_edge,footprint.end.y)
-        # A dark apron separates the amber warning from bright floor seams.
-        var center := Vector2(footprint.get_center().x,footprint.end.y+0.22)
-        var half_width := Vector2(footprint.size.x*0.5,0)
-        _marked_strip(surface,game,floor_z,center-half_width,center+half_width,0.28,palette[2])
-        if footprint.size.x > 1.0:
-            var far_edge := center+Vector2(0,0.36)
-            _ground_strip(surface,game,floor_z,far_edge-half_width*0.78,
-                far_edge+half_width*0.78,0.11,MARKING_OUTLINE)
-            # A second thin amber stripe remains readable against both bright
-            # ice and dark timber at racing speed, without adding a draw call.
-            var warning_edge := center+Vector2(0,0.72)
-            _marked_strip(surface,game,floor_z,warning_edge-half_width*0.70,
-                warning_edge+half_width*0.70,0.12,palette[2])
+        _obstacle_apron(surface,game,floor_z,footprint,palette[2])
 
     var spinner := section.get_node_or_null("KineticPaddle_%02d" % section_index) as AnimatableBody3D
     if spinner != null:
@@ -102,13 +92,9 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
         entry_gaps = _entry_gaps(danger_footprints,first_edge)
     for gap in entry_gaps:
         var midpoint := (gap.x+gap.y)*0.5
-        var width := minf(0.68,(gap.y-gap.x)*0.51)
-        for flank in [-1.0,1.0]:
-            var tail := Vector2(midpoint+flank*width,entry_z+0.43)
-            var nose := Vector2(midpoint,entry_z-0.24)
-            _marked_strip(surface,game,floor_z,tail,nose,0.23,palette[3])
-            _marked_strip(surface,game,floor_z,
-                tail+Vector2(0.0,0.64),nose+Vector2(0.0,0.64),0.16,palette[3])
+        var half_width := minf(0.69,(gap.y-gap.x)*0.46)
+        _route_arrow(surface,game,floor_z,Vector2(midpoint,entry_z),
+            half_width,palette[3],game.selected_track)
     surface.index()
     mesh = surface.commit()
     var material := StandardMaterial3D.new()
@@ -168,10 +154,10 @@ func _forge_passing_marks(surface: SurfaceTool, section: Node3D, game: Node3D,
             if not best.is_finite():
                 continue
             var mark := Vector2(best_x,z)
-            var half_width := clampf(minf(best_x-best.x,best.y-best_x)+0.12,0.32,0.60)
-            for flank in [-1.0,1.0]:
-                _marked_strip(surface,game,floor_z,mark+Vector2(flank*half_width,0.42),
-                    mark-Vector2(0,0.30),0.24,FORGE_PASS_INK)
+            # Keep the new tapered paint wholly inside the selected opening,
+            # even if the preferred left/right lane is close to one boundary.
+            var half_width := minf(0.60,minf(best_x-best.x,best.y-best_x)*0.93)
+            _route_arrow(surface,game,floor_z,mark,half_width,FORGE_PASS_INK,2)
             passing_marks.append(mark)
 
 func passing_mark_ahead(game: Node3D, at: Vector3, velocity: Vector3) -> Vector3:
@@ -401,16 +387,73 @@ static func _mesh_with_paint(surface: SurfaceTool, source: Mesh,
         surface.set_normal(pose.basis*normals[index])
         surface.add_vertex(pose*vertices[index])
 
+static func _obstacle_apron(surface: SurfaceTool, game: Node3D,
+        floor_z: float, footprint: Rect2, warning: Color) -> void:
+    var half := footprint.size.x*0.5
+    var center := Vector2(footprint.get_center().x,footprint.end.y+0.20)
+    # Amber leading threshold, and an apron confined to the blocked footprint
+    # rather than spilling paint into the neighboring marble-size gap.
+    var across := Vector2(half,0)
+    _ground_strip(surface,game,floor_z,center-across,center+across,
+        0.39,MARKING_OUTLINE)
+    _ground_strip(surface,game,floor_z,center-across*0.94,center+across*0.94,
+        0.174,warning,0.013)
+    if footprint.size.x <= 1.0:
+        return
+    var band := center+Vector2(0,0.39)
+    _ground_strip(surface,game,floor_z,band-across*0.89,band+across*0.89,
+        0.31,MARKING_OUTLINE)
+    var theme := clampi(int(game.selected_track),0,2)
+    for i in range(3):
+        var x := band.x+float(i-1)*half*0.51
+        var wide := half*0.14
+        var shift: float = [wide*0.53,wide*0.24,-wide*0.50][theme]
+        _ground_quad(surface,game,floor_z,Vector2(x-wide,band.y-0.123),
+            Vector2(x+wide,band.y-0.123),Vector2(x+wide+shift,band.y+0.123),
+            Vector2(x-wide+shift,band.y+0.123),
+            warning if i == 1 else STOP_FILLS[theme],0.014)
+
+static func _route_arrow(surface: SurfaceTool, game: Node3D, floor_z: float,
+        at: Vector2, width: float, paint: Color, theme: int) -> void:
+    # Compact approach markers, not continuous lanes or a promise beyond the
+    # first collision row. Large solid tips survive motion and small screens.
+    var tip := at+Vector2(0,-0.36)
+    var throat := at+Vector2(0,0.01)
+    var outline_tail := 0.43
+    var fill: Color = GUIDE_FILLS[theme]
+    for side in [-1.0,1.0]:
+        var root := at+Vector2(side*width,outline_tail)
+        var notch := at+Vector2(side*width*0.63,outline_tail+0.13)
+        _ground_quad(surface,game,floor_z,root,tip,throat,notch,MARKING_OUTLINE)
+        _ground_quad(surface,game,floor_z,
+            root.lerp(notch,0.18)-Vector2(0.0,0.035),
+            tip+Vector2(0,0.083),throat+Vector2(0,0.012),
+            notch.lerp(root,0.23)-Vector2(0.0,0.049),paint,0.014)
+        var tail := at+Vector2(side*width*0.72,0.91)
+        var inside := at+Vector2(side*width*0.44,0.76)
+        var dash: float = [0.07,0.15,0.12][theme]
+        var wedge: float = [0.46,0.51,0.42][theme]
+        _ground_quad(surface,game,floor_z,tail,at+Vector2(side*width*0.30,wedge),
+            at+Vector2(side*width*0.11,wedge+dash),inside,fill,0.010)
+
+static func _ground_quad(surface: SurfaceTool, game: Node3D, floor_z: float,
+        a: Vector2, b: Vector2, c: Vector2, d: Vector2, tint: Color,
+        lift: float = 0.0) -> void:
+    var offset := Vector3.UP*lift
+    var pa := _ground_point(game,floor_z,a)+offset
+    var pb := _ground_point(game,floor_z,b)+offset
+    var pc := _ground_point(game,floor_z,c)+offset
+    var pd := _ground_point(game,floor_z,d)+offset
+    if (b-a).cross(c-a) > 0.0:
+        _quad(surface,Transform3D.IDENTITY,pa,pb,pc,pd,tint)
+    else:
+        _quad(surface,Transform3D.IDENTITY,pa,pd,pc,pb,tint)
+
 static func _ground_point(game: Node3D, floor_z: float, point: Vector2) -> Vector3:
     # Project onto the same tilted plank plane as the module physics.
     # Max also clears the overlapping seam at the top of this section.
     var height: float = game.height_at(floor_z)+(point.y-floor_z)*game.track_grade_at(floor_z)
     return Vector3(point.x,maxf(height,game.height_at(point.y))+0.072,point.y)
-
-static func _marked_strip(surface: SurfaceTool, game: Node3D, floor_z: float,
-        start: Vector2, end: Vector2, width: float, tint: Color) -> void:
-    _ground_strip(surface,game,floor_z,start,end,width+0.15,MARKING_OUTLINE)
-    _ground_strip(surface,game,floor_z,start,end,width,tint,0.012)
 
 static func _ground_strip(surface: SurfaceTool, game: Node3D, floor_z: float,
         start: Vector2, end: Vector2, width: float, tint: Color, lift := 0.0) -> void:
@@ -430,11 +473,18 @@ static func _sweep_radius(spinner: AnimatableBody3D) -> float:
 
 static func _sweep_arcs(surface: SurfaceTool, game: Node3D, floor_z: float,
         hub: Vector2, radius: float, tint: Color) -> void:
+    # The band's inner edge hugs the real furthest blade tip. The checked
+    # path remains governed by the real rotating box, never these marks.
     for index in range(12):
         var angle := TAU*float(index)/12.0
-        _marked_strip(surface,game,floor_z,
-            hub+Vector2.from_angle(angle)*radius,
-            hub+Vector2.from_angle(angle+0.34)*radius,0.12,tint)
+        var a := Vector2.from_angle(angle)
+        var b := Vector2.from_angle(angle+0.34)
+        _ground_quad(surface,game,floor_z,
+            hub+a*(radius-0.07),hub+a*(radius+0.24),
+            hub+b*(radius+0.24),hub+b*(radius-0.07),MARKING_OUTLINE)
+        _ground_quad(surface,game,floor_z,
+            hub+a*(radius+0.005),hub+a*(radius+0.14),
+            hub+b*(radius+0.14),hub+b*(radius+0.005),tint,0.013)
 
 static func _quad(surface: SurfaceTool, pose: Transform3D, a: Vector3,
         b: Vector3, c: Vector3, d: Vector3, tint: Color) -> void:

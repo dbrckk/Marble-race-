@@ -215,6 +215,11 @@ var backup_confirm_button: Button
 var backup_previous_button: Button
 var pending_backup_code := ""
 var result_header: Label
+var result_banner: PanelContainer
+var result_badge: PanelContainer
+var result_medal: Label
+var result_rec_analysis: PanelContainer
+
 var performance_actions: HBoxContainer
 var copy_performance: Button
 var compare_performance: Button
@@ -1828,14 +1833,37 @@ func _build_results() -> void:
     results_card = panel
     var col = _column(11)
     panel.add_child(col)
-    var title = _text("RACE RESULTS", 40, ORANGE)
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    col.add_child(title)
-    result_header = title
-    result_overview = _text("", 24)
+    result_banner = PanelContainer.new()
+    result_banner.name = "RaceResultTicket"
+    result_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    col.add_child(result_banner)
+    var banner_row := HBoxContainer.new()
+    banner_row.add_theme_constant_override("separation",14)
+    banner_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_banner.add_child(banner_row)
+    result_badge = PanelContainer.new()
+    result_badge.name = "RaceResultMedal"
+    result_badge.custom_minimum_size = Vector2(102,66)
+    result_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    banner_row.add_child(result_badge)
+    result_medal = _text("",30)
+    result_medal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    result_medal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    result_medal.autowrap_mode = TextServer.AUTOWRAP_OFF
+    result_medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_badge.add_child(result_medal)
+    var results_copy := _column(1)
+    results_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    results_copy.alignment = BoxContainer.ALIGNMENT_CENTER
+    results_copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    banner_row.add_child(results_copy)
+    result_header = _text("RACE RESULTS",34,ORANGE)
+    result_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    results_copy.add_child(result_header)
+    result_overview = _text("",21)
     result_overview.name = "RaceResultOverview"
-    result_overview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    col.add_child(result_overview)
+    result_overview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    results_copy.add_child(result_overview)
     result_photo_finish = _text("",21,Color("#f6e8b6"))
     result_photo_finish.name = "PhotoFinishResult"
     result_photo_finish.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1859,14 +1887,12 @@ func _build_results() -> void:
     result_focus.alignment = BoxContainer.ALIGNMENT_CENTER
     result_focus.size_flags_vertical = Control.SIZE_EXPAND_FILL
     col.add_child(result_focus)
-    var focus_card := PanelContainer.new()
-    var focus_style := _surface(Color("#1b272d"),Color("#3c696c"),12)
-    focus_style.content_margin_top = 18
-    focus_style.content_margin_bottom = 18
-    focus_card.add_theme_stylebox_override("panel",focus_style)
-    result_focus.add_child(focus_card)
+    result_rec_analysis = PanelContainer.new()
+    result_rec_analysis.name = "RaceNextActionCard"
+    result_rec_analysis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_focus.add_child(result_rec_analysis)
     var focus_column := _column(7)
-    focus_card.add_child(focus_column)
+    result_rec_analysis.add_child(focus_column)
     result_next_title = _text("",30,Color("#b2ebe2"))
     result_next_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     focus_column.add_child(result_next_title)
@@ -3475,6 +3501,30 @@ func _set_result_details(open: bool) -> void:
     result_focus.visible = not open
     result_details_button.text = "BACK TO RECAP" if open else "RACE DETAILS"
 
+func _skin_result_ticket(tone: Color, mark: String) -> void:
+    var surface := _surface(Color("#101e2b").lerp(tone,0.10),tone.darkened(0.35),13)
+    surface.border_width_left = 4
+    surface.content_margin_top = 7
+    surface.content_margin_bottom = 7
+    surface.content_margin_left = 10
+    result_banner.add_theme_stylebox_override("panel",surface)
+    var badge := _surface(tone,tone.lightened(0.24),9)
+    badge.border_width_bottom = 4
+    badge.content_margin_top = 0
+    badge.content_margin_bottom = 0
+    badge.content_margin_left = 0
+    badge.content_margin_right = 0
+    result_badge.add_theme_stylebox_override("panel",badge)
+    result_medal.text = mark
+    result_medal.add_theme_color_override("font_color",Color("#18212a"))
+    result_header.add_theme_color_override("font_color",tone)
+    var next := _surface(Color("#121e2c").lerp(tone,0.08),tone.darkened(0.50),12)
+    next.border_width_top = 2
+    next.content_margin_top = 13
+    next.content_margin_bottom = 13
+    result_rec_analysis.add_theme_stylebox_override("panel",next)
+    result_next_title.add_theme_color_override("font_color",tone.lightened(0.14))
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -3543,8 +3593,15 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         award = "VICTORY" if place == 1 else ("PODIUM" if place <= 3 else "FINISHED")
         if not game.net.is_active() and not duel:
             award += " / "+("3 STARS" if place <= 3 else ("2 STARS" if place <= 10 else "1 STAR"))
-    var result_tint := Color("#f6d58a") if finished and place == 1 else (
-        TIME_GAIN if finished and place <= 3 else (TEXT if finished else TIME_LOSS))
+    var result_tint := Color("#efadab") if not finished else Color("#a6d9eb")
+    var ribbon := "DNF" if not finished else ("P%d" % place if place > 0 else "FIN")
+    if finished and place >= 1 and place <= 3:
+        result_tint = [Color("#ffcf76"),Color("#bed4ea"),Color("#e6a98a")][place-1]
+        ribbon = ["1ST","2ND","3RD"][place-1]
+    if duel:
+        result_tint = Color("#d6b7fa")
+        ribbon = "VS"
+    _skin_result_ticket(result_tint,ribbon)
     var highlight := earned_result_highlight(status,game.net.is_active(),place)
     result_highlight.text = highlight
     result_highlight_panel.visible = not highlight.is_empty()
@@ -3690,6 +3747,8 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         if finished:
             verdict = "TIME BEATEN" if elapsed_ms < target_ms else ("TIED" if elapsed_ms == target_ms else "TARGET HELD")
         result_header.text = "DUEL  •  "+verdict
+        if finished and elapsed_ms < target_ms:
+            _skin_result_ticket(Color("#a2e8cc"),"VS")
         focus_title = "TARGET  %.3fs" % (float(target_ms)/1000.0)
         focus_hint = "Retry the same layout. Your career stays unchanged."
         if finished:

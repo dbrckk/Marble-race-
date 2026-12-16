@@ -46,6 +46,7 @@ func _run() -> void:
 
 func _verify_same_step_order(game: Node3D) -> bool:
     game.set_physics_process(false)
+    game.set_graphics_quality(1)
     game.start_race("Grip Tape")
     game.race_state = "RACING"
     game.race_time = 54.2
@@ -62,10 +63,15 @@ func _verify_same_step_order(game: Node3D) -> bool:
     assert(absf(a.finish_time-b.finish_time-step*0.5) < 0.0002)
     assert(game.get_rankings().slice(0,2) == [b,a])
     assert(game.racer_finish_order == [b.display_name,a.display_name])
+    assert(game.finish_stage_clock < 0.0,"AI arrivals must not trigger the local ceremony")
     c.previous_race_position = finish+Vector3(0,0.45,0.03)
     c.position = finish+Vector3(0,0.45,-0.37)
     game._physics_process(step)
     assert(c.finish_time > a.finish_time and game.player_rank() == 3)
+    assert(game.finish_stage_clock == 0.0)
+    game._update_finish_stage(0.30)
+    assert(float(game.finish_backdrop_material.get_shader_parameter("arrival")) > 0.5,
+        "An authoritative local crossing should reveal the finish ribbons")
     assert(game.ui.race_moment_label.text == "PHOTO FINISH!")
     assert(not game.ui.touch_controls.enabled and not game.boosting)
     var hud: CanvasLayer = game.ui
@@ -81,6 +87,9 @@ func _verify_same_step_order(game: Node3D) -> bool:
     assert(hud.result_map_shortcut.is_visible_in_tree() and not hud.results_scroll.visible)
     hud.replay_button_ref.pressed.emit()
     assert(game.race_state == "COUNTDOWN" and game.built_variation == layout)
+    assert(game.finish_stage_clock < 0.0 and
+        float(game.finish_backdrop_material.get_shader_parameter("arrival")) == 0.0,
+        "A retry must start with an idle finish stage")
     assert(game.practice_sector == -1 and not hud.practice_entry_pending,
         "The main retry runs the full course without a sector practice goal")
     assert(hud.touch_controls.enabled and not game.race_moments.finish_seen)

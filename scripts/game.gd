@@ -181,6 +181,9 @@ var shortcut_route: Node3D
 var track_surface: Node3D
 var start_gate: Node3D
 var finish_origin := Vector3.ZERO
+var finish_backdrop_material: ShaderMaterial
+var finish_stage_clock := -1.0
+const FINISH_STAGE_LENGTH := 1.45
 var track_physics_material: PhysicsMaterial
 var primary_light: DirectionalLight3D
 var world_environment: Environment
@@ -2037,6 +2040,7 @@ func _showroom() -> void:
     silk.set_shader_parameter("panel_color",[Color("#544031"),Color("#345774"),Color("#50353b")][selected_track])
     silk.set_shader_parameter("accent",[Color("#d49c60"),Color("#81c3dd"),Color("#d68457")][selected_track])
     backwall.material_override = silk
+    finish_backdrop_material = silk
     backwall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     var back_z := 8.0-(SEGMENTS-0.18)*SEGMENT_LENGTH
     backwall.position = Vector3(0.0,height_at(back_z)+3.7,back_z)
@@ -2308,6 +2312,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
         audio.set_track_theme(selected_track)
         _apply_graphics_quality()
     race_variation = (race_variation+1)%3
+    _reset_finish_stage()
     race_state = "COUNTDOWN"
     race_time = 0.0
     countdown = 3.3
@@ -2397,6 +2402,7 @@ func retry_current_layout(sector_to_practice := -1) -> void:
     start_race(selected_perk,sector_to_practice,previous_time,passages,target_passage)
 
 func return_to_menu() -> void:
+    _reset_finish_stage()
     practice_sector = -1
     practice_passage = 0
     practice_previous_time = NAN
@@ -2459,6 +2465,7 @@ func _process(delta: float) -> void:
     _tick_auto_quality(delta)
     if show_fps:
         performance_budget.current_quality = graphics_quality
+    _update_finish_stage(delta)
     world_time += delta
     var replica_speed := -1.0
     var replica_velocity := Vector3.ZERO
@@ -2754,6 +2761,8 @@ func _physics_process(delta: float) -> void:
         finish_crossings.sort_custom(_finisher_precedes)
         for m in finish_crossings:
             racer_finish_order.append(m.display_name)
+        if not net.is_active() and finish_crossings.has(player):
+            _trigger_finish_stage(player_rank())
         if not net.is_active() and race_moments != null and is_instance_valid(player) and player.finished:
             race_moments.on_finish()
     if selected_perk == "Sticky Magnet" and is_instance_valid(player) and not player.finished:
@@ -3190,6 +3199,39 @@ func _burst(where: Vector3, finale: bool, place := 0) -> void:
     add_child(n)
     n.finished.connect(n.queue_free)
     n.emitting = true
+
+func _reset_finish_stage() -> void:
+    finish_stage_clock = -1.0
+    if is_instance_valid(finish_backdrop_material):
+        finish_backdrop_material.set_shader_parameter("arrival",0.0)
+        finish_backdrop_material.set_shader_parameter("reveal",0.0)
+
+func _trigger_finish_stage(finish_place: int) -> void:
+    if graphics_quality <= 0 or finish_place <= 0 or not is_instance_valid(finish_backdrop_material):
+        return
+    var palette: Color = TRACK_COLORS[selected_track]
+    if friend_challenge.is_empty(): # a duel finish alone is not a win
+        if finish_place == 1:
+            palette = Color("#ffcd75")
+        elif finish_place <= 3:
+            palette = Color("#b5eadc")
+    finish_backdrop_material.set_shader_parameter("arrival_tint",palette)
+    finish_stage_clock = 0.0
+
+func _update_finish_stage(delta: float) -> void:
+    if finish_stage_clock < 0.0 or not is_instance_valid(finish_backdrop_material):
+        return
+    if graphics_quality <= 0 or not is_finite(delta):
+        _reset_finish_stage()
+        return
+    finish_stage_clock = minf(FINISH_STAGE_LENGTH,finish_stage_clock+maxf(0.0,delta))
+    var progress := finish_stage_clock/FINISH_STAGE_LENGTH
+    # A single soft reveal and fade on the existing stage mesh, no flashes.
+    var amplitude := smoothstep(0.0,0.12,progress)*(1.0-smoothstep(0.48,1.0,progress))
+    finish_backdrop_material.set_shader_parameter("arrival",amplitude)
+    finish_backdrop_material.set_shader_parameter("reveal",smoothstep(0.0,0.58,progress))
+    if progress >= 1.0:
+        _reset_finish_stage()
 
 func _end_race() -> void:
     if race_state == "RESULTS":

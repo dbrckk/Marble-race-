@@ -5,6 +5,9 @@ uniform int theme = 0;
 uniform vec4 bezel : source_color;
 uniform vec4 panel_color : source_color;
 uniform vec4 accent : source_color;
+uniform vec4 arrival_tint : source_color = vec4(1.0,0.76,0.40,1.0);
+uniform float arrival : hint_range(0.0,1.0) = 0.0;
+uniform float reveal : hint_range(0.0,1.0) = 0.0;
 
 float stamp(float d, float aa) {
     return 1.0-smoothstep(-aa,aa,d);
@@ -38,5 +41,18 @@ void fragment() {
     }
     float side_ribs = stamp(abs(p.y)-0.12,aa)*stamp(abs(abs(p.x)-0.94)-0.31,aa);
     float rib_line = stamp(abs(fract(p.y*18.0+0.5)-0.5)/18.0-0.006,aa);
-    ALBEDO = mix(surface,accent.rgb,clamp(glyph*0.49+trim*0.30+side_ribs*rib_line*0.16,0.0,1.0));
+    vec3 painted = mix(surface,accent.rgb,clamp(glyph*0.49+trim*0.30+side_ribs*rib_line*0.16,0.0,1.0));
+    if (arrival > 0.0) {
+        float strips = stamp(abs(abs(p.y)-0.301)-0.053,aa);
+        vec2 tile = floor((p+vec2(1.35,0.4))*vec2(10.0,18.0));
+        float check = step(0.5,mod(tile.x+tile.y,2.0));
+        // Two checkered ribbons sweep outwards behind the finish. Filter
+        // their fine edges before they can sparkle at distance.
+        float detail = 1.0-smoothstep(0.012,0.052,aa);
+        float opened = 1.0-smoothstep(reveal*1.35-0.09,reveal*1.35+0.07,abs(p.x));
+        float ceremony = arrival*(glyph*0.35+trim*0.24+
+            strips*opened*frame*mix(0.48,0.23+0.52*check,detail));
+        painted = mix(painted,arrival_tint.rgb,clamp(ceremony,0.0,0.70));
+    }
+    ALBEDO = painted;
 }

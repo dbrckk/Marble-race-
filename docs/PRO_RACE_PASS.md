@@ -28,6 +28,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Showroom-to-grid presentation:** circuit-specific menu identities keep one-tap race, setup and duel access native. A composed right-hand camera frames the actual starting grid, with subtle menu-only movement outside Economy. Woodworks clock faces, Glacier ice fins and Forge exhaust housings share the original start-gate surfaces, preserving all six signal lenses, countdown timing and open approach.
 
+- **Visual race milestones:** wider, zone-specific approach paint frames the same computed passages and sweep envelopes in the existing opening mesh. A verified solo finish reveals two soft checkered ribbons on the existing end wall outside Economy; no AI finish, failed run, or retry can inherit it. The recap uses a distinct place badge and color hierarchy for podium, DNF and friend duels without moving the fixed replay actions.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |
