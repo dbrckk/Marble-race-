@@ -11,10 +11,10 @@ static func build() -> Array[AudioStreamWAV]:
     # Wood: two dry knocks; ice: descending chimes; piston: a rising steel
     # alarm; vent: a single breathy lift. All have short fades and no loops.
     var voices := [
-        [[0.0,0.11,720.0,360.0,0.16],[0.105,0.14,850.0,440.0,0.17]],
+        [[0.0,0.11,880.0,600.0,0.16],[0.105,0.14,1060.0,680.0,0.17]],
         [[0.0,0.16,1230.0,1040.0,0.20],[0.12,0.19,880.0,720.0,0.24]],
-        [[0.0,0.14,520.0,660.0,0.40],[0.10,0.21,660.0,905.0,0.36]],
-        [[0.0,0.28,350.0,820.0,0.24]]
+        [[0.0,0.14,720.0,850.0,0.31],[0.10,0.21,850.0,1120.0,0.30]],
+        [[0.0,0.28,660.0,1080.0,0.25]]
     ]
     var names := ["Wood clack","Ice chimes","Piston alarm","Vent hiss"]
     for index in range(voices.size()):
@@ -37,10 +37,16 @@ static func render(notes: Array, duration: float, label: String, chime := false,
             # Close-spaced upper partials make the vent sound airy.
             var air := sin(phase*3.14)*sin(phase*1.13)*0.29 if airy else 0.0
             mix[start+frame] += 0.63*envelope*(fundamental+overtone+air)
+    # Normalize each cue to a safe peak without flat-topping overlaps.
+    # This is done once for each short clip, never in the render loop.
+    var peak := 0.0
+    for sample: float in mix:
+        peak = maxf(peak,absf(sample))
+    var gain := 0.80/maxf(peak,0.0001)
     var pcm := PackedByteArray()
     pcm.resize(mix.size()*2)
     for frame in range(mix.size()):
-        pcm.encode_s16(frame*2,roundi(clampf(mix[frame],-0.92,0.92)*32767.0))
+        pcm.encode_s16(frame*2,roundi(mix[frame]*gain*32767.0))
     var clip := AudioStreamWAV.new()
     clip.format = AudioStreamWAV.FORMAT_16_BITS
     clip.mix_rate = SAMPLE_RATE

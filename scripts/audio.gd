@@ -100,6 +100,7 @@ var warned_vents: Dictionary = {}
 var hazard_cues: Array[AudioStreamWAV] = []
 var hazard_duck := 0.0
 var hazard_cooldown := 0.0
+var hazard_voice: AudioStreamPlayer
 var target_marble: RigidBody3D
 var enabled := true
 var collision_delay := 0.0
@@ -339,7 +340,10 @@ func _process(delta: float) -> void:
     collision_duck = move_toward(collision_duck,0.0,delta*9.0)
     pass_mix_seconds = maxf(0.0,pass_mix_seconds-elapsed)
     hazard_cooldown = maxf(0.0,hazard_cooldown-elapsed)
-    hazard_duck = move_toward(hazard_duck,0.0,delta*13.0)
+    # Hold the gap in the mix through both syllables of the alert.
+    # Restore the score and Foley gradually after the cue, not on its onset.
+    if hazard_cooldown <= 0.12:
+        hazard_duck = move_toward(hazard_duck,0.0,delta*19.0)
     var priority_duck := maxf(collision_duck,hazard_duck)
     var warning_active := hazard_cooldown > 0.0
     var turbo_target := 1.0 if turbo_requested and not warning_active else 0.0
@@ -365,7 +369,8 @@ func _process(delta: float) -> void:
         if music_fade >= 1.0:
             music_previous.stop()
     else:
-        var music_response := 55.0 if priority_duck > 0.0 and music_mix_db < music.volume_db else 7.0
+        var attack := 165.0 if warning_active else 55.0
+        var music_response := attack if priority_duck > 0.0 and music_mix_db < music.volume_db else 7.0
         music.volume_db = move_toward(music.volume_db,music_mix_db,delta*music_response)
     mechanism_timer -= delta
     if mechanism_timer <= 0.0:
@@ -401,7 +406,8 @@ func _process(delta: float) -> void:
     if not enabled:
         pace_target = -80.0
         air_target = -80.0
-    var pace_response := 48.0 if priority_duck > 0.0 and pace_target < percussion.volume_db else 11.0
+    var pace_attack := 130.0 if warning_active else 48.0
+    var pace_response := pace_attack if priority_duck > 0.0 and pace_target < percussion.volume_db else 11.0
     percussion.volume_db = move_toward(percussion.volume_db,pace_target,delta*pace_response)
     var wind_response := 110.0 if air_target < air.volume_db else 16.0
     air.volume_db = move_toward(air.volume_db,air_target,delta*wind_response)
@@ -615,17 +621,28 @@ func _spatial_voice(stream: AudioStream, at: Vector3, loudness: float, pitch: fl
     channel.pitch_scale = pitch
     channel.play()
 
-func _voice(stream: AudioStream, loudness := -10.0, pitch := 1.0) -> void:
+func _voice(stream: AudioStream, loudness := -10.0, pitch := 1.0, priority := false) -> void:
     if not enabled or stream == null or channels.is_empty() or (
             not is_finite(loudness) or not is_finite(pitch) or pitch <= 0.0):
         return
-    var p = channels[current_channel]
+    var p := channels[current_channel]
     current_channel = (current_channel + 1) % channels.size()
+    # Protect the short alert from being cut off by a burst of simultaneous
+    # collisions/checkpoints. The same pool and total voice count are used.
+    if not priority and p == hazard_voice and hazard_cooldown > 0.0 and p.playing:
+        if channels.size() < 2:
+            return
+        p = channels[current_channel]
+        current_channel = (current_channel + 1) % channels.size()
     p.stream = stream
     p.pitch_scale = pitch
     p.volume_db = minf(loudness,WARNED_BOOST_DB) if (
         hazard_cooldown > 0.0 and _ducks_for_hazard(stream)) else loudness
     p.play()
+    if priority:
+        hazard_voice = p
+    elif p == hazard_voice:
+        hazard_voice = null
 
 func ui_click() -> void:
     _voice(UI_CLICK,-18.0,1.0)
@@ -700,6 +717,9 @@ func _reset_priority_mix() -> void:
     collision_duck = 0.0
     last_impact_intensity = 0.0
     pass_mix_seconds = 0.0
+    if is_instance_valid(hazard_voice):
+        hazard_voice.stop()
+        hazard_voice = null
     hazard_duck = 0.0
     hazard_cooldown = 0.0
     turbo_requested = false
@@ -765,11 +785,11 @@ func _warn_hazard(played: Dictionary, index: int, cue: int) -> void:
         hazard_cues = HazardAudio.build()
     played[index] = true
     hazard_cooldown = 0.36
-    hazard_duck = 4.5
+    hazard_duck = 5.5
     for voice in channels:
         if voice.playing and _ducks_for_hazard(voice.stream):
             voice.volume_db = minf(voice.volume_db,WARNED_BOOST_DB)
-    _voice(hazard_cues[cue],-15.0)
+    _voice(hazard_cues[cue],-14.0,1.0,true)
 
 func course_event(kind: String) -> void:
     match kind:

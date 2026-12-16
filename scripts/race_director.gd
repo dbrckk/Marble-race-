@@ -50,6 +50,7 @@ var obstacles: Array[AnimatableBody3D] = []
 var warning_rings: Array[MeshInstance3D] = []
 var signs: Array[Label3D] = []
 var forge_approach_paint: Array[MultiMeshInstance3D] = []
+var _forge_approach_decks: Array[Transform3D] = []
 var awarded: Dictionary = {}
 var clock := 0.0
 var collisions_enabled := true
@@ -280,6 +281,7 @@ func _mark_forge_approach(index: int, x: float, side: float,
     for row in range(3):
         var at_z := approach_row_z(event_z(index),row,biome)
         var deck := _forge_deck_frame(at_z,x)
+        _forge_approach_decks.append(deck)
         batch.set_instance_transform(row*4,deck*Transform3D(
             Basis.from_scale(Vector3(2.58,0.018,0.61)),Vector3(0,0.052,0)))
         batch.set_instance_color(row*4,Color("#26212b"))
@@ -295,6 +297,27 @@ func _mark_forge_approach(index: int, x: float, side: float,
     marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(marks)
     forge_approach_paint.append(marks)
+
+func _paint_forge_phase(index: int, tint: Color) -> void:
+    # The exact phase already used by the signal also changes the silhouette.
+    # Across = blocked, diagonal = moving, separated dashes = retracted.
+    # Marks identify the piston footprint only, never a guaranteed safe line.
+    var profile := Vector3(0.20,0.018,0.45)
+    var lean := 0.0
+    if tint == BLOCKED_COLOR:
+        profile = Vector3(0.742,0.018,0.26)
+    elif tint == MOVING_COLOR:
+        profile = Vector3(0.51,0.018,0.37)
+        lean = side_at(index)*0.45
+    var stamp := Basis(Vector3.UP,lean).scaled_local(profile)
+    var batch := forge_approach_paint[index].multimesh
+    for row in range(3):
+        var deck := _forge_approach_decks[index*3+row]
+        for stripe in range(3):
+            var slot := row*4+stripe+1
+            batch.set_instance_color(slot,tint)
+            batch.set_instance_transform(slot,deck*Transform3D(stamp,
+                Vector3((stripe-1)*0.75,0.069,0)))
 
 static func precision_grade(lateral: float, forward_speed: float) -> float:
     if not is_finite(lateral) or not is_finite(forward_speed) or (
@@ -572,10 +595,7 @@ func animate(elapsed: float) -> void:
                 signal_material.albedo_color = signal_tint
                 signal_material.emission = signal_tint
             if signs[i].modulate != tint:
-                var markings := forge_approach_paint[i].multimesh
-                for row in range(3):
-                    for stripe in range(1,4):
-                        markings.set_instance_color(row*4+stripe,tint)
+                _paint_forge_phase(i,tint)
         else:
             warning_rings[i].position = Vector3(point.x,
                 game.height_at(event_z(i))+0.10,event_z(i))

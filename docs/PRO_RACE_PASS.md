@@ -171,6 +171,28 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
   checkpoints and Woodworks finish. This is not a human beginner
   playtest, a touch-latency measurement or an Android FPS result.
 
+## Hazard cues with and without sound
+
+- A high-contrast outlined triangle identifies an imminent danger next
+  to its existing advice. The symbol does not rely on red, sound, vibration,
+  flashing, animation, or new text that can grow the driving panel.
+- The existing Forge approach paint distinguishes a blocked piston
+  (transverse bars), a moving piston (diagonal hatch) and a retracted one
+  (short dashes), even in Economy. It identifies the original footprint,
+  not a guaranteed driving line. No new meshes, lights, shadow draws or
+  physics contacts were added.
+- The four short mono alerts keep distinct rhythms/pitches. A warning
+  keeps its slot within the existing ten-voice pool during a cue, while
+  music and percussion duck earlier and return smoothly. It cannot be
+  interrupted by a burst of ordinary sounds wrapping the pool. Starting
+  a new race, returning to the menu or disabling sound stops a stale cue.
+- Native grayscale comparison uses a real predicted interception with
+  sound/vibration disabled. The digital Godot mix was captured under a
+  saturated voice burst; the after cue retained its voice with no clipping
+  in that fixture. Band-limited PCM is a proxy, not a physical speaker
+  test. Compare on-device at two comfortable volume settings before the
+  release is signed off.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

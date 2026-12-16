@@ -229,7 +229,7 @@ const RACE_CUE_FR := {
     "BRIDGE LEFT":"PONT À GAUCHE", "BRIDGE RIGHT":"PONT À DROITE",
     "GAP LEFT":"PASSAGE À GAUCHE", "GAP RIGHT":"PASSAGE À DROITE",
     "GRIP CENTER":"ADHÉRENCE AU CENTRE", "KEEP LEFT":"RESTE À GAUCHE",
-    "KEEP RIGHT":"RESTE À DROITE", "SWEEP ARM":"BRAS MOBILE",
+    "KEEP RIGHT":"RESTE À DROITE", "SWEEP ARM":"BRAS MOBILE", "SWEEPING ARM":"BRAS MOBILE",
     "INSTANT TURBO DIAMOND":"DIAMANT TURBO", "MAIN TRAFFIC":"VOIE PRINCIPALE OCCUPÉE",
     "LEFT":"GAUCHE", "RIGHT":"DROITE", "CENTER":"CENTRE", "AHEAD":"DEVANT",
     "CHARGING":"EN CHARGE", "LIVE":"ACTIF", "NOW":"MAINTENANT",
@@ -2074,6 +2074,7 @@ func _build_race_hud() -> void:
     timed_gate_backdrop.add_theme_stylebox_override("panel",ordinary_driving_style)
     timed_gate_backdrop.hide()
     hud_layer.add_child(timed_gate_backdrop)
+    timed_gate_backdrop.draw.connect(_draw_imminent_warning)
     timed_gate_label = _text("",19,Color("#f6d49b"))
     timed_gate_label.name = "PredictedTimedGate"
     timed_gate_label.anchor_left = 0.237
@@ -4028,6 +4029,7 @@ func update_hud() -> void:
         final_danger_active or is_finite(urgent_gate_eta) or focus_warning or opening_traffic_blocks)
     if focus_warning != driving_focused:
         driving_focused = focus_warning
+        timed_gate_backdrop.queue_redraw()
         timed_gate_backdrop.add_theme_stylebox_override("panel",
             urgent_driving_style if focus_warning else ordinary_driving_style)
     for cue: Label in driving_cue_backgrounds:
@@ -4037,6 +4039,24 @@ func update_hud() -> void:
     if practice_entry_pending or not practice_landmarks.is_empty() or practice_passage_bounds != Vector2.ZERO:
         _update_practice_sector(forward_speed)
         _refresh_race_notification()
+
+func _draw_imminent_warning() -> void:
+    if not driving_focused:
+        return
+    # Draw outside the caption's left edge so it never narrows text or
+    # changes a cue's location. White outline + dark fill deliberately
+    # communicate urgency even without color or sound.
+    var center := Vector2(-18.0,timed_gate_backdrop.size.y*0.5)
+    var vertices := PackedVector2Array([
+        center+Vector2(0,-12),center+Vector2(13,10),center+Vector2(-13,10)
+    ])
+    var outline := vertices.duplicate()
+    outline.append(vertices[0])
+    var ink := Color("#fff9f1")
+    timed_gate_backdrop.draw_colored_polygon(vertices,Color("#151720"))
+    timed_gate_backdrop.draw_polyline(outline,ink,2.4,true)
+    timed_gate_backdrop.draw_line(center+Vector2(0,-4),center+Vector2(0,2),ink,2.6,true)
+    timed_gate_backdrop.draw_circle(center+Vector2(0,6),1.6,ink)
 
 func _show_opening_traffic(guidance: Dictionary) -> void:
     var target: Vector3 = guidance.get("target",Vector3.INF)
