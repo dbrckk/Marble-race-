@@ -166,8 +166,27 @@ func _run() -> void:
                 assert(tile.resource_path.ends_with(["","glacier_frost.png","forge_brush.png"][biome]))
                 assert(room_material.get_shader_parameter("road_surface") == null,
                     "The showroom's real timber must not acquire the road's finish")
+            assert(stage.workshop_lamps.size() == stage.SHOWROOM_PENDANT_COUNT)
+            for i in stage.workshop_lamps.size():
+                var site: OmniLight3D = stage.workshop_lamps[i]
+                assert(is_equal_approx(site.position.z,stage.SHOWROOM_PENDANT_FIRST-
+                    float(i)*stage.SHOWROOM_PENDANT_STEP))
+                assert(is_equal_approx(site.position.y,stage.height_at(site.position.z)+10.5))
+                assert(is_zero_approx(site.position.x) and not site.shadow_enabled)
             for quality in range(3):
                 stage.set_graphics_quality(quality)
+                assert(not room_material.get_shader_parameter("has_pendant_projection"))
+                assert(road_material.get_shader_parameter("has_pendant_projection") == (quality > 0))
+                if quality > 0:
+                    var diffuser: Texture2D = road_material.get_shader_parameter("pendant_projection")
+                    assert(diffuser.resource_path == stage.SHOWROOM_PROJECTION_PATHS[biome])
+                    assert(road_material.get_shader_parameter("pendant_stations") == Vector3(
+                        stage.SHOWROOM_PENDANT_FIRST,stage.SHOWROOM_PENDANT_STEP,
+                        stage.SHOWROOM_PENDANT_COUNT-1))
+                    var projection := diffuser.get_image()
+                    assert(projection.has_mipmaps() and projection.get_size() == Vector2i(192,192))
+                    assert(is_zero_approx(projection.get_pixel(0,0).r))
+                    assert(is_zero_approx(projection.get_pixel(191,191).r))
                 assert(is_equal_approx(float(road_material.get_shader_parameter("visual_quality")),float(quality)))
                 assert(is_equal_approx(float(room_material.get_shader_parameter("visual_quality")),float(quality)))
                 assert(int(lacquer.get_shader_parameter("surface_style")) == biome)

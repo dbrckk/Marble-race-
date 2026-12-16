@@ -9,6 +9,12 @@ uniform sampler2D road_surface : repeat_enable, filter_linear_mipmap;
 // Only main road materials bind it; Economy retains the legacy source.
 uniform sampler2D baked_deck : repeat_enable, filter_linear_mipmap;
 uniform bool has_baked_deck = false;
+// Cycles-baked diffuser shadows in linear grayscale. Only the matching
+// track uses this texture, and never in Economy or on showroom wood.
+uniform sampler2D pendant_projection : filter_linear_mipmap, repeat_disable;
+uniform bool has_pendant_projection = false;
+uniform vec4 pendant_tint : source_color = vec4(1.0);
+uniform vec3 pendant_stations = vec3(7.5,25.0,7.0);
 uniform float grain_offset = 0.0;
 // Road finish: timber (0), frost lacquer (1), brushed alloy (2).
 // The showroom's original timber remains independent of the selected road.
@@ -18,14 +24,15 @@ uniform vec4 grid_row_centers = vec4(0.0);
 uniform float grid_line_center = 0.0;
 varying vec3 local_pos;
 varying flat vec4 deck_code;
-varying vec2 grid_world;
+varying vec2 deck_world;
 
 void vertex() {
     local_pos = VERTEX;
     deck_code = INSTANCE_CUSTOM;
-    grid_world = vec2(0.0);
-    if (abs(deck_code.a-0.625) < 0.018 && deck_code.g < 0.024) {
-        grid_world = (MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
+    deck_world = vec2(0.0);
+    if (abs(deck_code.a-0.625) < 0.018 &&
+            (deck_code.g < 0.024 || (visual_quality >= 0.5 && has_pendant_projection))) {
+        deck_world = (MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
     }
 }
 
@@ -263,15 +270,43 @@ void fragment() {
         ALBEDO = mix(ALBEDO,face,faded);
         ROUGHNESS = mix(ROUGHNESS,clamp(face_roughness,0.31,0.92),faded);
     }
+    vec3 bounced_light = vec3(0.0);
+    if (visual_quality >= 0.5 && has_pendant_projection) {
+        // Anchor to the actual fixture row, not each board's UV. The same
+        // eight physical lamps remain shadowless; this is one optional read
+        // on the already lit planks, with softly filtered distant edges.
+        float station = clamp(round((pendant_stations.x-deck_world.y)/pendant_stations.y),
+            0.0,pendant_stations.z);
+        vec2 shift = vec2(deck_world.x,deck_world.y-pendant_stations.x+
+            station*pendant_stations.y);
+        vec2 stamp_uv = shift/vec2(11.6,13.4)+vec2(0.5);
+        // Alternate physical fixture orientation without another asset.
+        stamp_uv.x = mix(stamp_uv.x,1.0-stamp_uv.x,mod(station,2.0));
+        vec2 gobo_dx = dFdx(stamp_uv);
+        vec2 gobo_dy = dFdy(stamp_uv);
+        float attenuation = (1.0-smoothstep(29.0,56.0,-VERTEX.z))*
+            smoothstep(0.275,0.322,abs(local_pos.y));
+        if (abs(deck_code.a-0.625) < 0.018 && attenuation > 0.001 &&
+                all(lessThan(abs(stamp_uv-vec2(0.5)),vec2(0.5)))) {
+            float irradiance = textureGrad(pendant_projection,stamp_uv,gobo_dx,gobo_dy).r;
+            irradiance *= attenuation * mix(0.88,1.0,step(1.5,visual_quality));
+            // Warm or cool bounce only adds light. No dark bands, specular
+            // glare, emission geometry or markings that look like hazards.
+            bounced_light = ALBEDO*pendant_tint.rgb*irradiance*0.40;
+            ALBEDO += ALBEDO*pendant_tint.rgb*irradiance*0.36;
+        }
+    }
     // Section zero alone carries the real start grid. It remains opaque
     // and legible in Economy, without extending this work along the course.
     if (abs(deck_code.a-0.625) < 0.018 && deck_code.g < 0.024 &&
             abs(local_pos.y) > 0.30) {
         float crown = smoothstep(0.301,0.323,abs(local_pos.y));
-        vec4 paint = starting_grid(grid_world,crown);
+        vec4 paint = starting_grid(deck_world,crown);
         ALBEDO = mix(ALBEDO,paint.rgb,paint.a);
+        bounced_light *= 1.0-paint.a;
         ROUGHNESS = mix(ROUGHNESS,0.58,paint.a);
         METALLIC *= 1.0-paint.a;
         NORMAL_MAP_DEPTH *= 1.0-paint.a*0.75;
     }
+    EMISSION = bounced_light;
 }

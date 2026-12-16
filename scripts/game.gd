@@ -95,6 +95,15 @@ const CHECKPOINT_Z := [-46.0,-106.0,-166.0]
 const RACE_TIMEOUT := 155.0
 const TRACK_NAMES := ["WOODWORKS","SWITCHBACK","GAUNTLET"]
 const SHOWROOM_ROOF_HEIGHT := 14.0
+const SHOWROOM_PENDANT_FIRST := 7.5
+const SHOWROOM_PENDANT_STEP := 25.0
+const SHOWROOM_PENDANT_COUNT := 8
+const SHOWROOM_PROJECTION_PATHS := [
+    "res://assets/textures/overhead_gobo_woodworks.png",
+    "res://assets/textures/overhead_gobo_glacier.png",
+    "res://assets/textures/overhead_gobo_forge.png"
+]
+const SHOWROOM_DECK_LIGHT := [Color("#ffc180"),Color("#bee9ff"),Color("#ffc092")]
 const SHOWROOM_ROOF_THICKNESS := 0.8
 const BALANCED_SHADOW_RANGES := [36.0,47.0,33.0]
 const TRACK_SUBTITLES := [
@@ -180,6 +189,7 @@ var starting_camera_target := Vector3(0, 0, 0)
 var contact_shadows: Node3D
 var rival_render: Node3D
 var workshop_lamps: Array[OmniLight3D] = []
+var _pendant_gobos: Dictionary = {}
 var showroom_roof: MeshInstance3D
 var showroom_wall_material: ShaderMaterial
 var showroom_ceiling_material: ShaderMaterial
@@ -449,7 +459,9 @@ func _update_showroom_lamps(view_z: float) -> void:
     # Fade each of the existing lamps before its culling edge. No extra
     # active lights, shadow maps or per-frame light animation in Economy.
     var reach: float = [0.0,29.0,42.0][graphics_quality]
-    var intensity: float = [0.71,0.64,0.79][selected_track]
+    # Strengthen the existing key pools, not the global exposure. Objects
+    # crossing the pool pick up the same tone as the projected floor detail.
+    var intensity: float = [0.99,0.86,1.08][selected_track]
     for i in workshop_lamps.size():
         var lamp := workshop_lamps[i]
         if not is_instance_valid(lamp) or not lamp.is_inside_tree():
@@ -496,7 +508,10 @@ func _apply_graphics_quality() -> void:
         if str(key).begins_with("lacquer_"):
             _configure_lacquer(render_materials[key] as ShaderMaterial)
         elif str(key).begins_with("wood_") or str(key).begins_with("road_"):
-            (render_materials[key] as ShaderMaterial).set_shader_parameter("visual_quality",float(graphics_quality))
+            var finish := render_materials[key] as ShaderMaterial
+            finish.set_shader_parameter("visual_quality",float(graphics_quality))
+            if str(key).begins_with("road_%d_" % selected_track):
+                _bind_deck_projection(finish)
     if is_instance_valid(primary_light):
         primary_light.light_color = [Color("#ffdfb4"),Color("#ebf7ff"),Color("#ffcca4")][selected_track]
         # Each biome gets its own physically consistent studio key direction.
@@ -1190,6 +1205,21 @@ func _configure_lacquer(finish: ShaderMaterial) -> void:
     finish.set_shader_parameter("surface_style",selected_track)
     finish.set_shader_parameter("visual_quality",float(graphics_quality))
 
+func _bind_deck_projection(material: ShaderMaterial) -> void:
+    if graphics_quality <= 0:
+        material.set_shader_parameter("has_pendant_projection",false)
+        return
+    if not _pendant_gobos.has(selected_track):
+        _pendant_gobos[selected_track] = load(SHOWROOM_PROJECTION_PATHS[selected_track]) as Texture2D
+    var gobo := _pendant_gobos[selected_track] as Texture2D
+    if gobo == null:
+        return
+    material.set_shader_parameter("has_pendant_projection",true)
+    material.set_shader_parameter("pendant_projection",gobo)
+    material.set_shader_parameter("pendant_tint",SHOWROOM_DECK_LIGHT[selected_track])
+    material.set_shader_parameter("pendant_stations",Vector3(SHOWROOM_PENDANT_FIRST,
+        SHOWROOM_PENDANT_STEP,SHOWROOM_PENDANT_COUNT-1))
+
 func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     var key: String = ("road_%d_" % selected_track if road else "wood_")+color.to_html()
     if render_materials.has(key):
@@ -1206,6 +1236,7 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     if road:
         m.set_shader_parameter("has_baked_deck",true)
         m.set_shader_parameter("baked_deck",BAKED_DECK_SURFACES[selected_track])
+        _bind_deck_projection(m)
     m.set_shader_parameter("visual_quality",float(graphics_quality))
     render_materials[key] = m
     return m
@@ -2069,8 +2100,8 @@ func _showroom() -> void:
     hanging_fixtures.name = "WorkshopFixtures"
     board.add_child(hanging_fixtures)
     var kit := preload("res://scripts/showroom_art.gd").kit(selected_track)
-    for i in range(8):
-        var z = 7.5-i*25.0
+    for i in range(SHOWROOM_PENDANT_COUNT):
+        var z := SHOWROOM_PENDANT_FIRST-float(i)*SHOWROOM_PENDANT_STEP
         for side in [-1.0,1.0]:
             for part in ["shell","emblem"]:
                 var relief := MeshInstance3D.new()

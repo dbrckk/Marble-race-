@@ -123,3 +123,17 @@ per-instance tint. Economy uses the original silhouettes. The source
 and binary validator pin a single indexed surface, a fixed local footprint,
 and the exact bottom height so each model lands on the existing footing.
 The road, elevated bypass and scenery instance transforms are unchanged.
+
+## Suspended light patterns
+
+```sh
+blender -b -t 4 --python-exit-code 1 --python tools/blender/bake_lamp_gobos.py
+```
+
+The three linear 192 × 192 plates record the light and soft shadow of
+wood slats, frosted prisms and metal lattice modeled in Blender Cycles.
+The shader uses their mipmapped intensity under the existing eight
+pendants. It only adds local bounce to the main track; the start
+paint is composited on top. The same fixtures light the rolling marbles
+and nearby obstacles without any new lights or shadow maps. Economy and
+the raised shortcut keep their existing material path.
