@@ -54,6 +54,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Continuous road edges:** three original Cycles-baked satin inlays run along the outside of the existing deck, bringing the bends into view without another piece of geometry. The marks share world coordinates across overlapping course plates and fade at the start, finish and on the bridge side of the fork and merge. One mipmapped lookup only on qualifying outer planks in Balanced/Ultra; no new light, material instance, draw, rider input or change in Economy.
 
+- **Podium result tickets:** an original Cycles-rendered trophy for each circuit appears only for a valid solo top-three result, confirmed against the real timed ranking. The recap separates circuit, podium outcome, earned stars and time, while keeping the existing retry, next circuit, map and details actions. The art is lazy loaded and never shown for a duel, a non-podium finish, a DNF, online standings, diagnostics or Economy.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

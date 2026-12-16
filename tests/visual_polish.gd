@@ -96,6 +96,59 @@ func _check() -> void:
     var exit: Rect2 = game.ui.results_exit_button.get_global_rect()
     assert(card.encloses(retry) and card.encloses(exit),
         "The duel recap must leave retry and exit within the card")
+    assert(not game.ui.result_trophy_well.visible and game.ui.result_trophy_art.texture == null)
+    game.career.unlocked = 3
+    for biome in range(3):
+        game.return_to_menu()
+        assert(game.set_track(biome))
+        game.set_graphics_quality(1)
+        game.start_race("Grip Tape")
+        game.checkpoint_splits.assign([10.0,20.0,30.0])
+        for faster in range(biome):
+            game.racers[faster].finished = true
+            game.racers[faster].finish_time = 39.0+faster*0.25
+        game.player.finished = true
+        game.player.finish_time = 40.0
+        game._end_race()
+        var recap: CanvasLayer = game.ui
+        assert(game.player_rank() == biome+1 and recap.result_trophy_well.visible)
+        assert(recap.result_trophy_art.texture.resource_path == recap.RESULT_TROPHY_IMAGES[biome])
+        assert(recap.result_trophy_art.texture.get_image().has_mipmaps())
+        assert(recap.result_poster_caption.visible and not recap.result_header.visible)
+        assert(recap.result_poster_headline.text == ("VICTORY" if biome == 0 else "PODIUM"))
+        assert(recap.result_poster_stars.text == "3 STARS")
+        assert(recap.result_trophy_well.mouse_filter == Control.MOUSE_FILTER_IGNORE and
+            recap.result_trophy_art.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+        for frame in range(3):
+            await process_frame
+        assert(recap.results_card.get_global_rect().encloses(recap.replay_button_ref.get_global_rect()))
+        assert(recap.results_card.get_global_rect().encloses(recap.results_exit_button.get_global_rect()))
+        assert(root.get_visible_rect().grow(1.0).encloses(recap.results_exit_button.get_global_rect()),
+            "A podium ticket must keep the actual exit inside the viewport")
+        assert(recap.result_poster_headline.size.x >= recap.result_poster_headline.get_minimum_size().x,
+            "The victory headline must not be squeezed into individual letters")
+        recap.result_details_button.pressed.emit()
+        for frame in range(5):
+            await process_frame
+        assert(recap.results_scroll.visible and root.get_visible_rect().grow(1.0).encloses(
+            recap.results_exit_button.get_global_rect()))
+        recap.result_details_button.pressed.emit()
+        for frame in range(5):
+            await process_frame
+        assert(recap.result_focus.visible and root.get_visible_rect().grow(1.0).encloses(
+            recap.replay_button_ref.get_global_rect()))
+        game.set_graphics_quality(0)
+        recap.show_results(biome+1,game.player.finish_time,game.get_rankings())
+        assert(not recap.result_trophy_well.visible and recap.result_trophy_art.texture == null)
+        assert(recap.result_header.visible and not recap.result_poster_caption.visible)
+        game.set_graphics_quality(1)
+        recap.show_results(3-biome,game.player.finish_time,game.get_rankings())
+        if biome != 1:
+            assert(not recap.result_trophy_well.visible,
+                "A place that disagrees with the real ranking cannot show a trophy")
+    game.return_to_menu()
+    assert(not game.ui.result_trophy_well.visible and game.ui.result_trophy_art.texture == null)
+    print("RESULT_TROPHY_PASS: three real podiums, legacy Economy, no duel or mismatched place award")
     print("POLISH_PASS: result grades, 5-racer summary, FX profiles, rank feedback")
     game.queue_free()
     for i in range(4):

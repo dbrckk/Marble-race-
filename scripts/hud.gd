@@ -96,6 +96,21 @@ var pause_button_ref: Button
 var replay_button_ref: Button
 var next_layout_button: Button
 var results_exit_button: Button
+const RESULT_TROPHY_WELL = preload("res://shaders/result_trophy_well.gdshader")
+const RESULT_TROPHY_IMAGES := [
+    "res://assets/ui/result_trophies/podium_woodworks.png",
+    "res://assets/ui/result_trophies/podium_glacier.png",
+    "res://assets/ui/result_trophies/podium_forge.png",
+]
+var _result_trophy_textures: Dictionary = {}
+var result_trophy_well: Control
+var result_trophy_art: TextureRect
+var result_trophy_back: ColorRect
+var result_poster_caption: VBoxContainer
+var result_poster_venue: Label
+var result_poster_headline: Label
+var result_poster_stars: Label
+var _result_layout_revision := 0
 var result_overview: Label
 var result_photo_finish: Label
 var result_highlight: Label
@@ -2209,6 +2224,7 @@ func _build_results() -> void:
     result_header = _text("RACE RESULTS",34,ORANGE)
     result_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
     results_copy.add_child(result_header)
+    _build_result_showcase(results_copy,banner_row)
     result_overview = _text("",21)
     result_overview.name = "RaceResultOverview"
     result_overview.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2359,6 +2375,111 @@ func _build_results() -> void:
     col.add_child(menu)
     results_exit_button = menu
     _build_sector_map()
+
+func _build_result_showcase(copy: VBoxContainer, row: HBoxContainer) -> void:
+    result_poster_caption = _column(0)
+    result_poster_caption.name = "PodiumResultCaption"
+    result_poster_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    copy.add_child(result_poster_caption)
+    result_poster_venue = _text("",13,Color("#c1ccd7"))
+    result_poster_venue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_poster_venue.autowrap_mode = TextServer.AUTOWRAP_OFF
+    result_poster_caption.add_child(result_poster_venue)
+    var statement := HBoxContainer.new()
+    statement.add_theme_constant_override("separation",10)
+    statement.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_poster_caption.add_child(statement)
+    result_poster_headline = _text("",29)
+    result_poster_headline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_poster_headline.autowrap_mode = TextServer.AUTOWRAP_OFF
+    statement.add_child(result_poster_headline)
+    result_poster_stars = _text("",15,Color("#efe5d2"))
+    result_poster_stars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    result_poster_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_poster_stars.autowrap_mode = TextServer.AUTOWRAP_OFF
+    statement.add_child(result_poster_stars)
+    result_trophy_well = Control.new()
+    result_trophy_well.name = "CircuitTrophyWell"
+    result_trophy_well.custom_minimum_size = Vector2(114,72)
+    result_trophy_well.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    result_trophy_well.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_trophy_well.clip_contents = true
+    result_trophy_well.hide()
+    row.add_child(result_trophy_well)
+    result_trophy_back = ColorRect.new()
+    result_trophy_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    result_trophy_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var foil := ShaderMaterial.new()
+    foil.shader = RESULT_TROPHY_WELL
+    result_trophy_back.material = foil
+    result_trophy_well.add_child(result_trophy_back)
+    result_trophy_art = TextureRect.new()
+    result_trophy_art.name = "CircuitTrophyArtwork"
+    result_trophy_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    result_trophy_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    result_trophy_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    result_trophy_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+    result_trophy_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_trophy_well.add_child(result_trophy_art)
+    _clear_result_showcase()
+
+func _clear_result_showcase() -> void:
+    if not is_instance_valid(result_trophy_well):
+        return
+    _result_layout_revision += 1
+    var had_trophy := result_trophy_well.visible
+    result_trophy_well.hide()
+    if had_trophy:
+        _restore_result_card_anchors()
+    result_trophy_art.texture = null
+    result_trophy_art.modulate = Color.WHITE
+    result_poster_caption.modulate = Color.WHITE
+    result_poster_caption.hide()
+    result_header.show()
+    _set_podium_recap_text(false)
+
+func _set_podium_recap_text(compact: bool) -> void:
+    # Result focus is hidden in the detailed report; a wrapped label may
+    # briefly measure a zero-width parent on the following race/circuit.
+    # The premium recap always fits its short lead in a fixed visual row.
+    for label in [result_next_title,result_next_hint]:
+        if not is_instance_valid(label):
+            continue
+        label.autowrap_mode = TextServer.AUTOWRAP_OFF if compact else TextServer.AUTOWRAP_WORD_SMART
+        label.clip_text = compact
+        label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact else (
+            TextServer.OVERRUN_NO_TRIMMING)
+
+func _present_result_showcase(place: int, elapsed: float, top_finishers: Array,
+        status: Dictionary, tone: Color, duel: bool) -> void:
+    if not bool(status.get("finished",false)) or duel or game.net.is_active() or (
+        game.graphics_quality <= 0 or performance_actions.visible or place < 1 or place > 3 or (
+            not is_finite(elapsed) or elapsed <= 0.0 or top_finishers.size() < place or
+            not is_instance_valid(game.player) or top_finishers[place-1] != game.player or (
+                not game.player.finished or not is_equal_approx(game.player.finish_time,elapsed)))):
+        return
+    var venue: int = game.selected_track
+    if not _result_trophy_textures.has(venue):
+        var path: String = RESULT_TROPHY_IMAGES[venue]
+        if ResourceLoader.exists(path,"Texture2D"):
+            _result_trophy_textures[venue] = load(path) as Texture2D
+    var artwork := _result_trophy_textures.get(venue) as Texture2D
+    if artwork == null:
+        return
+    result_trophy_art.texture = artwork
+    var foil := result_trophy_back.material as ShaderMaterial
+    foil.set_shader_parameter("venue",venue)
+    foil.set_shader_parameter("metal",tone)
+    result_poster_venue.text = game.track_title().to_upper()
+    result_poster_headline.text = "VICTORY" if place == 1 else "PODIUM"
+    result_poster_headline.add_theme_color_override("font_color",tone)
+    var stars := clampi(int(status.get("stars",0)),0,3)
+    result_poster_stars.visible = stars > 0
+    result_poster_stars.text = "1 STAR" if stars == 1 else "%d STARS" % stars
+    result_header.hide()
+    result_poster_caption.show()
+    result_trophy_well.show()
+    _set_podium_recap_text(true)
 
 func _build_sector_results(parent: VBoxContainer) -> void:
     sector_results = _column(4)
@@ -2598,6 +2719,7 @@ func _hide_all() -> void:
     hud_layer.visible = false
     if result_reveal != null and result_reveal.is_valid():
         result_reveal.kill()
+    _clear_result_showcase()
     if is_instance_valid(result_header):
         result_header.modulate = Color.WHITE
     if is_instance_valid(result_overview):
@@ -3898,10 +4020,38 @@ static func earned_result_highlight(status: Dictionary, online: bool, place: int
         return "PERFECT PRECISION  •  3/3"
     return ""
 
+func _restore_result_card_anchors() -> void:
+    # Containers clamp size to a temporarily expanded minimum. Restoring
+    # zero offsets returns to the layout anchors instead of inheriting the
+    # previous race's measured content height.
+    results_card.offset_left = 0.0
+    results_card.offset_top = 0.0
+    results_card.offset_right = 0.0
+    results_card.offset_bottom = 0.0
+    var intended := results_layer.size*Vector2(
+        results_card.anchor_right-results_card.anchor_left,
+        results_card.anchor_bottom-results_card.anchor_top)
+    if intended.x > 0.0 and intended.y > 0.0:
+        results_card.size = intended
+        results_card.queue_sort()
+
+func _settle_podium_layout() -> void:
+    _result_layout_revision += 1
+    var revision := _result_layout_revision
+    # Wait for the inner labels, focus column and card to each sort once.
+    # No per-frame work after these four result-only layout passes.
+    for frame in range(4):
+        await get_tree().process_frame
+        if revision != _result_layout_revision or not results_layer.visible:
+            return
+        _restore_result_card_anchors()
+
 func _set_result_details(open: bool) -> void:
     results_scroll.visible = open
     result_focus.visible = not open
     result_details_button.text = "BACK TO RECAP" if open else "RACE DETAILS"
+    if result_trophy_well.visible:
+        _settle_podium_layout()
 
 func _show_result_podium(finishers: Array, show_podium: bool, photo: bool) -> void:
     result_podium.visible = show_podium and not finishers.is_empty()
@@ -4048,6 +4198,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         result_header.text = "%s  •  %s" % [game.track_title(),award]
         result_header.add_theme_color_override("font_color",result_tint)
         result_overview.add_theme_color_override("font_color",TEXT if finished else TIME_LOSS)
+        _present_result_showcase(place,time,podium_finishers,status,result_tint,duel)
         # Animate only presentation, never the buttons, layout, or timer.
         # Economy retains an immediate, fully readable results screen.
         if game.graphics_quality > 0:
@@ -4056,6 +4207,11 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             result_reveal = create_tween().set_parallel(true)
             result_reveal.tween_property(result_header,"modulate",Color.WHITE,0.28)
             result_reveal.tween_property(result_overview,"modulate",Color.WHITE,0.36)
+            if result_trophy_well.visible:
+                result_trophy_art.modulate = Color(1.0,1.0,1.0,0.40)
+                result_poster_caption.modulate = Color(1.0,1.0,1.0,0.72)
+                result_reveal.tween_property(result_trophy_art,"modulate",Color.WHITE,0.32)
+                result_reveal.tween_property(result_poster_caption,"modulate",Color.WHITE,0.25)
             if result_highlight_panel.visible:
                 result_highlight_panel.modulate = Color(1.0,1.0,1.0,0.55)
                 result_reveal.tween_property(result_highlight_panel,"modulate",Color.WHITE,0.42)
