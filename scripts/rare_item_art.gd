@@ -1,5 +1,16 @@
 extends RefCounted
 ## Collectible meshes and matching screen glyphs, cached by power identity.
+const OPTICS = preload("res://shaders/pickup_optics.gdshader")
+const PICKUP_SHELLS := [
+    "res://assets/models/pickup_turbo.glb",
+    "res://assets/models/pickup_spring.glb",
+    "res://assets/models/pickup_pulse.glb",
+    "res://assets/models/pickup_stabilizer.glb",
+    "res://assets/models/pickup_slingshot.glb",
+    "res://assets/models/pickup_aegis.glb"
+]
+static var _crafted: Dictionary = {}
+static var _optics_materials: Dictionary = {}
 const DARK := Color("#101927")
 const CASE := Color("#283750")
 const PROFILES := [
@@ -52,6 +63,65 @@ static func build(effect: int, tint: Color) -> ArrayMesh:
         _panel(mesh,mark,side*0.394,tint.lerp(Color.WHITE,0.77))
     var result := mesh.commit()
     cached_meshes[key] = result
+    return result
+
+static func optics_material(effect: int, tint: Color) -> ShaderMaterial:
+    var key := Vector2i(effect,tint.to_rgba32())
+    if not _optics_materials.has(key):
+        var paint := ShaderMaterial.new()
+        paint.shader = OPTICS
+        paint.set_shader_parameter("effect",effect)
+        paint.set_shader_parameter("accent",tint)
+        _optics_materials[key] = paint
+    return _optics_materials[key]
+
+static func crafted(effect: int, tint: Color) -> ArrayMesh:
+    var key := Vector2i(effect,tint.to_rgba32())
+    if _crafted.has(key):
+        return _crafted[key]
+    var scene := load(PICKUP_SHELLS[effect]) as PackedScene
+    if scene == null:
+        return null
+    var shell := scene.instantiate()
+    var model := shell as MeshInstance3D
+    if model == null:
+        var models := shell.find_children("*","MeshInstance3D",true,false)
+        if models.size() == 1:
+            model = models.front() as MeshInstance3D
+    if model == null or model.mesh == null or model.mesh.get_surface_count() != 1:
+        shell.free()
+        return null
+    var arrays: Array = model.mesh.surface_get_arrays(0)
+    shell.free()
+    var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+    var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+    var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+    if normals.size() != vertices.size() or colors.size() != vertices.size() or indices.is_empty():
+        return null
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for index in indices:
+        surface.set_color(colors[index])
+        surface.set_normal(normals[index])
+        surface.add_vertex(vertices[index])
+    # Preserve the original gameplay glyph geometry, size, colors and depth.
+    # Ink remains unlit in both directions as the visual-only token bobs.
+    for side in [-1.0,1.0]:
+        var mark := glyph(effect)
+        var width: float = [0.24,0.27,0.38,0.33,0.35,0.36][effect]
+        for i in mark.size():
+            mark[i] *= Vector2(width,0.32)
+            if side < 0.0:
+                mark[i].x = -mark[i].x
+        var ink := tint.lerp(Color.WHITE,0.77).srgb_to_linear()
+        ink.a = 0.0
+        surface.set_normal(Vector3.BACK*side)
+        _panel(surface,mark,side*0.394,ink)
+    surface.index()
+    var result := surface.commit()
+    result.resource_name = "PickUp_Blender_%d" % effect
+    _crafted[key] = result
     return result
 
 static func _scaled(points: PackedVector2Array, scale: float) -> PackedVector2Array:

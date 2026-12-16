@@ -67,6 +67,7 @@ var pulse_material: StandardMaterial3D
 var pulse_remaining := 0.0
 var pulse_hit_mask := 0
 var visual_quality := 1
+var _legacy_pickup_finish: StandardMaterial3D
 var confirmed_pulses := 0
 var activation_mesh: MeshInstance3D
 var activation_material: StandardMaterial3D
@@ -102,10 +103,21 @@ func _refresh_pickup_identity(index: int) -> void:
     var pickup := items[index]
     var effect := current_effect(index)
     var shell := pickup.get_node("EffectCrystal") as MeshInstance3D
-    shell.mesh = RARE_ART.build(effect,COLORS[effect])
+    _set_crystal_art(shell,effect)
     var title := pickup.get_node("ImmediateEffectLabel") as Label3D
     title.text = ITEM_NAMES[effect]
     title.modulate = COLORS[effect].lightened(0.27)
+
+func _set_crystal_art(shell: MeshInstance3D, effect: int) -> void:
+    var art: ArrayMesh
+    if visual_quality > 0:
+        art = RARE_ART.crafted(effect,COLORS[effect])
+    if art != null:
+        shell.mesh = art
+        shell.material_override = RARE_ART.optics_material(effect,COLORS[effect])
+    else:
+        shell.mesh = RARE_ART.build(effect,COLORS[effect])
+        shell.material_override = _legacy_pickup_finish
 
 static func lane_offset(index: int, track: int, variation: int, solo := true) -> float:
     return _line_at(index,track,variation,solo).y
@@ -178,11 +190,12 @@ func pickup_marker_position(index: int) -> Vector3:
 
 func setup(owner: Node3D, track: int, variation: int) -> void:
     game = owner
-    var finish := StandardMaterial3D.new()
-    finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    finish.cull_mode = BaseMaterial3D.CULL_DISABLED
-    finish.vertex_color_use_as_albedo = true
-    finish.vertex_color_is_srgb = true
+    visual_quality = game.graphics_quality
+    _legacy_pickup_finish = StandardMaterial3D.new()
+    _legacy_pickup_finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    _legacy_pickup_finish.cull_mode = BaseMaterial3D.CULL_DISABLED
+    _legacy_pickup_finish.vertex_color_use_as_albedo = true
+    _legacy_pickup_finish.vertex_color_is_srgb = true
     for i in range(ITEM_Z.size()):
         var pickup := Node3D.new()
         pickup.name = "RarePickup_%02d" % i
@@ -190,8 +203,7 @@ func setup(owner: Node3D, track: int, variation: int) -> void:
         var effect_index := effect_at(i,track,variation,solo)
         var shell := MeshInstance3D.new()
         shell.name = "EffectCrystal"
-        shell.mesh = RARE_ART.build(effect_index,COLORS[effect_index])
-        shell.material_override = finish
+        _set_crystal_art(shell,effect_index)
         shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         pickup.add_child(shell)
         pickup.position = placement_at(i,track,variation,solo)
@@ -254,7 +266,12 @@ func _build_pulse_fx() -> void:
     add_child(pulse_ring)
 
 func set_quality(quality: int) -> void:
+    var was_detailed := visual_quality > 0
     visual_quality = clampi(quality,0,2)
+    if was_detailed != (visual_quality > 0):
+        for index in items.size():
+            var shell := items[index].get_node("EffectCrystal") as MeshInstance3D
+            _set_crystal_art(shell,current_effect(index))
     if is_instance_valid(pulse_ring):
         pulse_ring.visible = visual_quality > 0 and pulse_remaining > 0.0
     if is_instance_valid(activation_mesh):

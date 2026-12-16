@@ -291,3 +291,16 @@ added. Economy retains the original cylindrical shell and static warnings.
 ```sh
 blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_bumper_shell.py -- assets/models
 ```
+
+## Race power tokens
+
+Six original Blender housings replace the race pickup meshes in Balanced
+and Ultra. Each retains the legacy outline, effect color and dark center.
+Godot appends the two original glyphs at their exact ±0.394 m planes to the
+same opaque surface. An analytic highlight catches the already animated
+edges without adding lights, textures, scene nodes or draw calls. Labels,
+pickup distance, effect authority and the Economy asset are unchanged.
+
+```sh
+blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_pickup.py -- assets/models
+```
