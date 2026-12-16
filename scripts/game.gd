@@ -699,9 +699,9 @@ func upcoming_hazard_distance(at_z: float) -> float:
             found = true
     var result: float = float(maxi(0,int(round(nearest)))) if found else -1.0
     if is_instance_valid(race_director):
-        var event: Dictionary = race_director.event_ahead(at_z)
-        if not event.is_empty() and float(event["distance"]) < nearest:
-            result = float(event["distance"])
+        var gate_distance: float = race_director.event_ahead_distance(at_z)
+        if gate_distance >= 0.0 and gate_distance < nearest:
+            result = gate_distance
     return result
 
 func upcoming_hazard(at_z: float, downstream_limit := INF) -> Dictionary:
@@ -3087,8 +3087,7 @@ func _update_camera(delta: float, force := false) -> void:
     var racer_z := player.global_position.z
     var ahead_x: float = track_center_at(racer_z-12.0)
     var behind_x: float = track_center_at(racer_z+5.0)
-    var next_gate: Dictionary = upcoming_hazard(racer_z)
-    var distance: float = float(next_gate.get("distance",-1.0))
+    var distance := upcoming_hazard_distance(racer_z)
     var airborne_weight: float = airtime.camera_weight() if is_instance_valid(airtime) else 0.0
     var jump_preview: Dictionary = airtime.jump_preview if cam_mode == 0 and race_state == "RACING" and (
         not player.finished and not player.eliminated and is_instance_valid(airtime)) else {}

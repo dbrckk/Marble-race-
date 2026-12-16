@@ -81,6 +81,24 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
   the road and obstacle paint draw the eye. Economy retains the same image
   in the controlled wall comparison. Device frame pacing is still unmeasured.
 
+## Track composition and chase cost
+
+- Forge's last straight now faces a recessed furnace hall instead of a
+  printed medallion and louvers. The nested portal is painted in the
+  existing backdrop shader behind the real finish posts and existing
+  podium relief. No scene nodes, light or draw pass were added.
+- Glacier's sculpted ice slabs have a brighter physical exit lip and
+  short directional scrapes. The treatment stays on the same slab face;
+  it does not draw a new racing lane, change the traction boundary or
+  replace the live shutter warning. Economy uses its original surfaces.
+- Chase framing reads the exact same rounded distance from the closest
+  static or timed hazard without building or evaluating phase data for
+  a HUD notice. Full warnings and timing forecasts still use the same
+  underlying gate selection and physical state. A controlled comparison
+  covered 26,217 distances/limits over nine layouts and 4,320 identical
+  camera snapshots, including the transforms and lens values. The timed
+  lookup stage is cheaper in the local CPU probe; no Android FPS claim.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

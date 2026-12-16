@@ -25,6 +25,10 @@ render profile. The profile affects rendering only.
   order, cull margin, colors and native transform updates are unchanged.
   An isolated moving-pack comparison verifies instance and image parity;
   its script time is not a measurement of Android frame time.
+- **Chase camera:** obtain the same rounded distance to the nearest
+  obstacle without constructing a forecast notice or evaluating its phase.
+  Full warnings preserve the same selected event and state. The local
+  lookup probe is not a device frame-rate result.
 - **Race HUD:** one actual standings sort now supplies both the
   player's rank and the top-three leaderboard instead of sorting
   the 30 marbles twice.

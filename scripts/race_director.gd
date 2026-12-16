@@ -637,24 +637,37 @@ func reset_round() -> void:
         ring_flash_strength[i] = 0.0
     animate(0.0)
 
-func event_ahead(z: float, downstream_limit := INF, reach := HAZARD_LOOKAHEAD) -> Dictionary:
+func _nearest_event_index(z: float, downstream_limit: float, reach: float) -> int:
     if not is_finite(z) or is_nan(downstream_limit) or not is_finite(reach) or reach <= 0.0:
-        return {}
-    var nearest: float = reach
-    var result: Dictionary = {}
+        return -1
+    var nearest := reach
+    var result := -1
     for i in range(EVENT_Z.size()):
         var gate_z: float = event_z(i)
         var distance := z-gate_z
         if gate_z > downstream_limit or distance <= 0.0 or distance >= nearest:
             continue
         nearest = distance
-        result = {"distance":maxi(0,int(round(distance))),
-            "side":"LEFT" if side_at(i) < 0 else "RIGHT",
-            "kind":EVENT_NAMES[biome],
-            "index":i, "z":gate_z,
-            "active":piston_up(i,clock),
-            "phase":phase_at(i,clock)}
+        result = i
     return result
+
+func event_ahead_distance(z: float, downstream_limit := INF, reach := HAZARD_LOOKAHEAD) -> float:
+    # Chase framing only needs the same rounded distance, never visual
+    # piston phase or hunt-direction data.
+    var index := _nearest_event_index(z,downstream_limit,reach)
+    return float(maxi(0,roundi(z-event_z(index)))) if index >= 0 else -1.0
+
+func event_ahead(z: float, downstream_limit := INF, reach := HAZARD_LOOKAHEAD) -> Dictionary:
+    var index := _nearest_event_index(z,downstream_limit,reach)
+    if index < 0:
+        return {}
+    var gate_z: float = event_z(index)
+    return {"distance":maxi(0,roundi(z-gate_z)),
+        "side":"LEFT" if side_at(index) < 0 else "RIGHT",
+        "kind":EVENT_NAMES[biome],
+        "index":index, "z":gate_z,
+        "active":piston_up(index,clock),
+        "phase":phase_at(index,clock)}
 
 func tick(racers: Array[RigidBody3D], net: Node) -> void:
     if net.role == "client" or not collisions_enabled:

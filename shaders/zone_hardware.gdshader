@@ -36,11 +36,37 @@ void fragment() {
         METALLIC = 0.32+0.20*bright;
     } else if (kind == 1) {
         float facets = face*bright;
-        ALBEDO = paint;
-        EMISSION = paint*(0.064+0.055*facets);
-        ROUGHNESS = 0.49-0.16*facets;
+        // The GLB runs from -3.25 to +3.25 metres. Local -Z is the
+        // physical down-course lip; the ice remains slick up to that edge.
+        // Freeze-whiten the last piece of ice, never paint a fake grip lane.
+        float depth = clamp(local_position.z+3.25,0.0,6.50);
+        float edge_aa = clamp(fwidth(depth)*0.68,0.014,0.19);
+        float scratch_aa = clamp(fwidth(local_position.x)*2.65,0.026,0.28);
+        float crust = 0.0;
+        float rim = 0.0;
+        float abrasion = 0.0;
+        // Beyond 1.2m the bounded masks are exactly zero. Keep the
+        // derivatives uniform, but skip frost work on the rest of the plate.
+        if (depth < 1.2 && face > 0.0) {
+            float cleave = 0.74+0.10*sin(local_position.x*6.5)
+                +0.04*sin(local_position.x*16.0+1.6);
+            crust = (1.0-smoothstep(cleave-0.075,cleave+0.11+edge_aa,depth))*face;
+            rim = (1.0-smoothstep(0.083,0.132+edge_aa,depth))*face;
+            // Scuffs are embedded in the frosted edge, with broad anti-
+            // aliasing and no temporal shimmer or flashing hazard color.
+            float scratch = abs(fract((local_position.x+0.037*depth)*2.65)-0.5);
+            abrasion = (1.0-smoothstep(0.061,0.104+scratch_aa,scratch))
+                *crust*smoothstep(0.045,0.22,depth)*(1.0-0.66*rim);
+        }
+        // A dark trapped-ice band behind the existing cyan rim makes
+        // the break readable. Cyan hairlines stay inside that material;
+        // the signaled way around the shutter remains separate and amber.
+        ALBEDO = mix(paint,paint*vec3(0.35,0.55,0.76),0.84*crust);
+        ALBEDO = mix(ALBEDO,highlight.rgb,0.19*rim+0.32*abrasion);
+        EMISSION = paint*(0.064+0.055*facets)+highlight.rgb*(0.022*crust+0.095*rim+0.054*abrasion);
+        ROUGHNESS = clamp(0.49-0.16*facets+0.28*crust-0.09*abrasion,0.0,1.0);
         METALLIC = 0.07;
-        CLEARCOAT = detail_tier > 1.5 ? 0.25 : 0.0;
+        CLEARCOAT = detail_tier > 1.5 ? 0.25*(1.0-0.84*crust) : 0.0;
     } else {
         float radius = length(local_position.xz);
         float core = (1.0-smoothstep(0.25,1.22,radius))*face;
