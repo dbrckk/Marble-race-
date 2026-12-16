@@ -4,7 +4,8 @@ extends Node3D
 
 const FLAG_SHADER = preload("res://shaders/race_flag.gdshader")
 const TrackWorld = preload("res://scripts/track_universes.gd")
-const STATION_Z := [-22.0,-118.0,-166.0]
+const STATION_Z := [-22.0,-118.0,-154.0]
+const STATION_LIFT := [[1.27,1.18,1.38],[1.36,1.40,1.23]]
 const STATION_NAMES := [
     ["GlacierSurveyStation","GlacierPrismRig","GlacierCoolantManifold"],
     ["ForgeTippingCrucible","ForgeQuenchRadiator","ForgeRiserStacks"]
@@ -210,10 +211,13 @@ func _biome_stations(stage: Node3D) -> void:
         instance.instance_count = 2
         for flank in range(2):
             var side := -1.0 if flank == 0 else 1.0
-            var proposed := _center(z)+side*(9.85+float(station%2)*0.46)
+            var proposed := _center(z)+side*(9.63+float(station%2)*0.37)
             var x := TrackWorld.bridge_safe_prop_x(
                 stage.shortcut_route,proposed,z,side,STATION_RADIUS)
             var facing := Basis(Vector3.UP,-side*0.26+float(station-1)*0.07)
+            # Stretch only the height from each ground anchor. All the upper
+            # silhouettes clear the verge in chase view without widening.
+            facing = facing.scaled_local(Vector3(1,STATION_LIFT[theme-1][station],1))
             instance.set_instance_transform(flank,Transform3D(
                 facing,Vector3(x,_height(z)-3.36,z)))
         var art := MultiMeshInstance3D.new()
