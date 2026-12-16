@@ -2038,6 +2038,11 @@ func _showroom() -> void:
     wall.shader = SHOWROOM_WALL_SHADER
     showroom_wall_material = wall
     wall.set_shader_parameter("theme",selected_track)
+    wall.set_shader_parameter("courtyard_view",[
+        preload("res://assets/textures/opening/opening_woodworks.png"),
+        preload("res://assets/textures/opening/opening_glacier.png"),
+        preload("res://assets/textures/opening/opening_forge.png")
+    ][selected_track])
     wall.set_shader_parameter("ambient_phase",showroom_motion_clock/SHOWROOM_MOTION_PERIOD)
     wall.set_shader_parameter("case_color",[Color("#40342a"),Color("#223448"),Color("#30262b")][selected_track])
     wall.set_shader_parameter("inset_color",[Color("#614230"),Color("#245779"),Color("#4e3a37")][selected_track])
@@ -3065,6 +3070,19 @@ func _update_camera(delta: float, force := false) -> void:
             # Lifting reveals the shoulders; don't compound this with an
             # extra wide lens pulse that would shrink their markings.
             turn_level = clampf(reveal.z*0.52,0.0,0.70)
+    # Establish the three arenas during the existing solo countdown.
+    # Return to normal chase before the gate opens; no second timer.
+    if graphics_quality > 0 and race_state == "COUNTDOWN" and cam_mode == 0 and (
+            not net.is_active()):
+        var reveal := smoothstep(1.38,3.30,countdown)
+        var grid_eye: Vector3 = [
+            Vector3(-3.75,-1.15,0.95),
+            Vector3(2.90,2.60,1.40),
+            Vector3(3.90,-2.05,1.35)
+        ][selected_track]
+        desired += grid_eye*reveal
+        focus += Vector3(grid_eye.x*0.15,0.85,-0.65)*reveal
+        target_fov = minf(RaceFeedback.FOV_MAX,target_fov+2.6*reveal)
     # Match the camera to the real 3D grade without per-frame raycasts.
     focus = RaceFeedback.terrain_safe_focus(focus,height_at(focus.z))
     desired = RaceFeedback.terrain_safe_camera(desired,height_at(desired.z))

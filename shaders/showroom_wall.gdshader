@@ -8,6 +8,7 @@ uniform vec4 case_color : source_color;
 uniform vec4 inset_color : source_color;
 uniform vec4 trim_color : source_color;
 uniform vec4 glow_color : source_color;
+uniform sampler2D courtyard_view : source_color, filter_linear_mipmap, repeat_disable;
 uniform float visual_quality = 1.0;
 // Normalized periodic phase, advanced only with the live showroom.
 uniform float ambient_phase = 0.0;
@@ -33,6 +34,7 @@ void fragment() {
     float led = 0.0;
     float airlight = 0.0;
     float phase = 0.0;
+    float window_mask = 0.0;
     if (visual_quality >= 0.5) {
         // Start adjacent wall bays at different points without another
         // varying, material instance, draw, or texture lookup.
@@ -75,6 +77,7 @@ void fragment() {
             airlight = smoothstep(-0.15,0.96,leaf)*(pane*0.098+spill*0.068);
         }
         led = glazed*(1.0-muntin)*0.043;
+        window_mask = glazed*(1.0-muntin);
     } else if (theme == 1) {
         // Ice observatory: large chamfered aperture with blue glacier facets;
         // faceted glass is baked into the surface, never transparent.
@@ -105,6 +108,7 @@ void fragment() {
         surface = mix(surface,ice,inner);
         surface = mix(surface,glow_color.rgb,inner*ridge*0.29);
         led = inner*(0.039+ridge*0.058)*smoothstep(-5.3,3.8,q.y);
+        window_mask = inner*(1.0-ridge*0.35);
     } else {
         // Foundry: armored cladding, a deep radiator grille and copper pipes.
         vec2 q = p-vec2(0.0,0.43);
@@ -134,6 +138,9 @@ void fragment() {
                 smoothstep(-2.6,0.95,q.y)*0.109;
         }
         led = hot*0.12+pipes*0.035;
+        // An observation slit above the machinery, keeping the radiator below.
+        float slit = fill(round_box(p-vec2(0.0,2.52),vec2(4.44,2.21),0.23),aa);
+        window_mask = slit*inside*(1.0-pipes);
     }
     if (visual_quality >= 0.5) {
         // Use the existing architecture as a lightwell: broad baked contact
@@ -146,9 +153,32 @@ void fragment() {
         surface *= 1.0-max(0.20*seam,max(0.20*upper,0.31*plinth));
         surface = mix(surface,surface*1.12+glow_color.rgb*0.026,lightwell);
     }
+    vec3 transmitted = vec3(0.0);
+    if (visual_quality >= 0.5) {
+        // Keep the horizon upright. Mirror the view on the opposite wall
+        // and vary its crop a little between bays, without time-based shimmer.
+        vec2 origin = theme == 0 ? vec2(0.0,3.54) :
+            (theme == 1 ? vec2(0.0,1.10) : vec2(0.0,2.52));
+        vec2 span = theme == 0 ? vec2(9.24,-5.04) :
+            (theme == 1 ? vec2(10.4,-12.5) : vec2(8.9,-4.58));
+        vec2 plate_uv = (p-origin) / span+vec2(0.5);
+        plate_uv.x = mix(plate_uv.x,1.0-plate_uv.x,step(0.0,MODEL_MATRIX[3].x));
+        plate_uv.x = plate_uv.x*0.9+0.05+0.038*sin(MODEL_MATRIX[3].z*0.17);
+        vec2 plate_dx = dFdx(plate_uv);
+        vec2 plate_dy = dFdy(plate_uv);
+        if (window_mask > 0.001) {
+            vec3 landscape = textureGrad(courtyard_view,plate_uv,plate_dx,plate_dy).rgb;
+            // Color through glazing, not a practical light. Framing ribs,
+            // safety paint and other materials stay intact.
+            float glaze = theme == 1 ? 0.86 : 0.92;
+            surface = mix(surface,landscape,window_mask*glaze);
+            airlight = mix(airlight,airlight*0.38,window_mask);
+            led = mix(led,led*0.40,window_mask);
+            transmitted = landscape*window_mask*0.31;
+        }
+    }
     ALBEDO = surface;
-    // Reflected color is a dim broad tint, not a practical light source.
-    EMISSION = glow_color.rgb * (led+airlight);
+    EMISSION = glow_color.rgb * (led+airlight)+transmitted;
     ROUGHNESS = theme == 2 ? 0.69 : (theme == 1 ? 0.65 : 0.82);
     SPECULAR = 0.26;
 }

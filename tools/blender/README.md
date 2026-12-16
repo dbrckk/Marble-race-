@@ -77,3 +77,18 @@ B. The checked-in Godot texture settings generate mipmaps without treating
 the entire packed texture as a normal map. Balanced and Ultra substitute
 this packed read on the existing deck; Economy keeps the legacy materials.
 No change is made to road collision or warning meshes.
+
+## Opening panoramas
+
+```sh
+blender --background --threads 4 --python-exit-code 1 \
+  --python tools/blender/opening_backdrops.py
+```
+
+The three original, opaque 768 × 384 images are rendered with Cycles from
+layered miniature sets: cedars, glacial ridgelines and a foundry skyline.
+Godot uses the color-managed mipmapped plates behind the existing wall
+mullions in Balanced and Ultra. The art adds no meshes, lights, shadow maps
+or transparency pass. Economy keeps the old windows. During the existing
+solo countdown, a per-circuit establishing angle eases back to normal
+chase before green. Alternate cameras and online starts retain their framing.
