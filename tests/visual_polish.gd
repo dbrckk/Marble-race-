@@ -40,8 +40,11 @@ func _check() -> void:
         "Successful near misses must become a visible replay goal")
     var report_scroll: ScrollContainer = game.ui.results_layer.find_child(
         "RaceResultsScroll",true,false) as ScrollContainer
-    assert(report_scroll != null and near_miss_summary.get_parent() == report_scroll,
+    assert(report_scroll != null and report_scroll.is_ancestor_of(near_miss_summary),
         "Long mastery/split result reports must scroll without hiding replay")
+    assert(game.ui.result_focus.is_visible_in_tree() and not report_scroll.visible)
+    game.ui.result_details_button.pressed.emit()
+    assert(report_scroll.is_visible_in_tree() and not game.ui.result_focus.visible)
     assert(game.ui.replay_button_ref.visible,
         "Replay button must stay reachable after a detailed race report")
     var summary: Label = game.ui.results_layer.find_child("Summary",true,false)
@@ -58,6 +61,8 @@ func _check() -> void:
     assert("DNF" in game.ui.result_header.text,"DNF must not show medals")
     assert(not game.ui.result_highlight_panel.visible and not game.ui.result_photo_finish.visible,
         "An incomplete result may never inherit a reward or photo finish")
+    assert(game.ui.result_next_title.text == "FINISH THIS LAYOUT" and
+        game.ui.result_next_hint.text.contains("between the rails"))
     assert(game.ui.result_overview.text.contains("OFF TRACK") and not game.ui.result_overview.text.contains("P%d" % game.MARBLE_COUNT))
     game.ui.next_layout_button.pressed.emit()
     assert(game.built_variation == (layout+1)%3 and game.race_state == "COUNTDOWN")
@@ -69,6 +74,28 @@ func _check() -> void:
     game.ui.last_seen_rank = game.MARBLE_COUNT
     game.ui.update_hud()
     assert(game.ui.position_feedback != null)
+    game.return_to_menu()
+    var finishes: int = game.career.finishes
+    var duel := preload("res://scripts/race_challenge.gd").make(
+        0,1,"Grip Tape",[10.0,20.0,30.0],40.0)
+    assert(game.start_friend_challenge(duel))
+    game.checkpoint_splits.assign([10.25,22.0,31.0])
+    game.player.finished = true
+    game.player.finish_time = 40.0
+    game._end_race()
+    assert(game.ui.result_header.text == "DUEL  •  TIED")
+    assert(game.ui.result_next_title.text == "TARGET  40.000s" and
+        game.ui.result_next_hint.text.contains("sector 2 (+1.750s)"))
+    assert(not game.ui.result_map_shortcut.visible and game.ui.duel_share_button.visible and
+        game.ui.duel_share_button.text == "SHARE YOUR TIME" and
+        not game.ui.results_scroll.visible and game.career.finishes == finishes)
+    for frame in range(3):
+        await process_frame
+    var card: Rect2 = game.ui.results_card.get_global_rect()
+    var retry: Rect2 = game.ui.replay_button_ref.get_global_rect()
+    var exit: Rect2 = game.ui.results_exit_button.get_global_rect()
+    assert(card.encloses(retry) and card.encloses(exit),
+        "The duel recap must leave retry and exit within the card")
     print("POLISH_PASS: result grades, 5-racer summary, FX profiles, rank feedback")
     game.queue_free()
     for i in range(4):

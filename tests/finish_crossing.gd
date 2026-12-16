@@ -78,7 +78,7 @@ func _verify_same_step_order(game: Node3D) -> bool:
     game._end_race()
     assert(hud.result_photo_finish.is_visible_in_tree())
     assert(hud.result_photo_finish.text == "PHOTO FINISH  •  0.005s BEHIND %s" % a.display_name)
-    assert(hud.sector_result_hint.is_visible_in_tree())
+    assert(hud.result_map_shortcut.is_visible_in_tree() and not hud.results_scroll.visible)
     hud.replay_button_ref.pressed.emit()
     assert(game.race_state == "COUNTDOWN" and game.built_variation == layout)
     assert(game.practice_sector == -1 and not hud.practice_entry_pending,

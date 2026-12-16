@@ -40,12 +40,8 @@ func _await_first_touch(game: Node3D) -> bool:
     if not launch.is_visible_in_tree() or launch.size.y < 48.0:
         push_error("FIRST_RACE_QA: the launch button is not visible or too small")
         return false
-    var center := launch.get_screen_transform()* (launch.size*0.5)
-    var proof := FileAccess.open("user://android-first-race-tap.txt",FileAccess.WRITE)
-    if proof == null or not center.is_finite():
+    if not _offer_tap(launch,"first-race"):
         return false
-    proof.store_string("%d %d" % [roundi(center.x),roundi(center.y)])
-    proof.close()
     var deadline := Time.get_ticks_msec()+75000
     while game.race_state == "MENU" and Time.get_ticks_msec() < deadline:
         await get_tree().process_frame
@@ -53,8 +49,43 @@ func _await_first_touch(game: Node3D) -> bool:
         game.built_variation != 0 or game.selected_perk != PERK or game.racers.size() != 30):
         push_error("FIRST_RACE_QA: tap did not launch Woodworks with the default perk")
         return false
-    game.return_to_menu()
     print("ANDROID_FIRST_RACE_PASS: one launcher tap opened Woodworks with 30 racers")
+    # Drive only presentation; leave all save files to the existing seed.
+    var hud: CanvasLayer = game.ui
+    game.race_state = "RESULTS"
+    game.last_result = {"finished":false,"outcome":"OFF TRACK"}
+    hud.show_results(0,12.0,[])
+    await get_tree().process_frame
+    await get_tree().process_frame
+    if not hud.result_focus.is_visible_in_tree() or hud.results_scroll.visible or (
+        not hud.result_next_hint.text.contains("between the rails")):
+        push_error("RACE_RECAP_QA: expected off-track coaching in the compact recap")
+        return false
+    if not _offer_tap(hud.result_details_button,"race-details"):
+        return false
+    deadline = Time.get_ticks_msec()+75000
+    while not hud.results_scroll.visible and Time.get_ticks_msec() < deadline:
+        await get_tree().process_frame
+    await get_tree().process_frame
+    var card: Rect2 = hud.results_card.get_global_rect()
+    if not hud.results_scroll.is_visible_in_tree() or hud.result_focus.visible or (
+        not hud.replay_button_ref.is_visible_in_tree()) or (
+        not card.encloses(hud.replay_button_ref.get_global_rect())):
+        push_error("RACE_RECAP_QA: detail tap must leave retry in view")
+        return false
+    game.return_to_menu()
+    print("ANDROID_RACE_RECAP_PASS: tap opens race details while leaving retry visible")
+    return true
+
+func _offer_tap(button: Button, key: String) -> bool:
+    var center := button.get_screen_transform() * (button.size*0.5)
+    if not button.is_visible_in_tree() or not center.is_finite():
+        return false
+    var proof := FileAccess.open("user://android-%s-tap.txt" % key,FileAccess.WRITE)
+    if proof == null:
+        return false
+    proof.store_string("%d %d" % [roundi(center.x),roundi(center.y)])
+    proof.close()
     return true
 
 func _verify_android_pacing_config(game: Node3D) -> bool:

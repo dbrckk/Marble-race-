@@ -91,6 +91,11 @@ var result_highlight: Label
 var result_highlight_panel: PanelContainer
 var result_reveal: Tween
 var online_rematch_label: Label
+var result_focus: VBoxContainer
+var result_next_title: Label
+var result_next_hint: Label
+var result_map_shortcut: Button
+var result_details_button: Button
 var results_scroll: ScrollContainer
 var results_card: PanelContainer
 var sector_results: VBoxContainer
@@ -1744,8 +1749,8 @@ func _build_results() -> void:
     root.add_child(results_layer)
     results_layer.add_child(_shade())
     var panel = _panel()
-    panel.anchor_left = 0.23
-    panel.anchor_right = 0.77
+    panel.anchor_left = 0.17
+    panel.anchor_right = 0.83
     panel.anchor_top = 0.04
     panel.anchor_bottom = 0.96
     results_layer.add_child(panel)
@@ -1776,8 +1781,32 @@ func _build_results() -> void:
     result_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
     result_highlight_panel.add_child(result_highlight)
     col.add_child(result_highlight_panel)
-    _build_sector_results(col)
-    # Keep the timing and race actions in view while mastery and rankings scroll.
+    # Keep one next action above the fixed race buttons. Full splits,
+    # rankings and mastery live behind an explicit, scrollable detail view.
+    result_focus = _column(10)
+    result_focus.name = "RaceResultFocus"
+    result_focus.alignment = BoxContainer.ALIGNMENT_CENTER
+    result_focus.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    col.add_child(result_focus)
+    var focus_card := PanelContainer.new()
+    var focus_style := _surface(Color("#1b272d"),Color("#3c696c"),12)
+    focus_style.content_margin_top = 18
+    focus_style.content_margin_bottom = 18
+    focus_card.add_theme_stylebox_override("panel",focus_style)
+    result_focus.add_child(focus_card)
+    var focus_column := _column(7)
+    focus_card.add_child(focus_column)
+    result_next_title = _text("",30,Color("#b2ebe2"))
+    result_next_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    focus_column.add_child(result_next_title)
+    result_next_hint = _text("",21)
+    result_next_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    focus_column.add_child(result_next_hint)
+    result_map_shortcut = _action("VIEW SECTOR MAP",Color("#375d63"))
+    result_map_shortcut.name = "ResultMapShortcut"
+    result_map_shortcut.pressed.connect(_open_sector_map)
+    result_focus.add_child(result_map_shortcut)
+
     var detail_scroll := ScrollContainer.new()
     detail_scroll.name = "RaceResultsScroll"
     results_scroll = detail_scroll
@@ -1786,11 +1815,19 @@ func _build_results() -> void:
     detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     detail_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
     col.add_child(detail_scroll)
-    var summary = _text("", 19)
+    var detail_column := _column(14)
+    detail_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    detail_scroll.add_child(detail_column)
+    _build_sector_results(detail_column)
+    var summary = _text("",19)
     summary.name = "Summary"
     summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    detail_scroll.add_child(summary)
+    detail_column.add_child(summary)
+    result_details_button = _action("RACE DETAILS",Color("#343b47"))
+    result_details_button.name = "ToggleRaceDetails"
+    result_details_button.pressed.connect(func(): _set_result_details(not results_scroll.visible))
+    col.add_child(result_details_button)
     online_rematch_label = _text("",21,Color("#aaf2e5"))
     online_rematch_label.name = "OnlineRematchStatus"
     online_rematch_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1831,7 +1868,7 @@ func _build_results() -> void:
     next_layout_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     next_layout_button.pressed.connect(func(): game.restart_race())
     race_actions.add_child(next_layout_button)
-    duel_share_button = _action("SHARE TIME",Color("#375d63"))
+    duel_share_button = _action("CHALLENGE A FRIEND",Color("#375d63"))
     duel_share_button.name = "ShareFriendDuel"
     duel_share_button.add_theme_font_size_override("font_size",18)
     duel_share_button.pressed.connect(_open_duel_dialog.bind(true))
@@ -1948,7 +1985,8 @@ func _build_sector_map() -> void:
     sector_map_panel.hide()
 
 func _open_sector_map() -> void:
-    if not sector_result_hint.is_visible_in_tree() or game.net.is_active():
+    if not results_card.is_visible_in_tree() or not sector_result_hint.visible or (
+        not sector_results.visible or game.net.is_active()):
         return
     sector_map.configure(game,game.selected_track,game.built_variation)
     results_card.hide()
@@ -1990,7 +2028,10 @@ func _select_map_sector(sector: int) -> void:
 func _close_sector_map() -> void:
     sector_map_panel.hide()
     results_card.show()
-    sector_result_hint.grab_focus()
+    if sector_result_hint.is_visible_in_tree():
+        sector_result_hint.grab_focus()
+    elif result_map_shortcut.is_visible_in_tree():
+        result_map_shortcut.grab_focus()
 
 func _copy_fps_report() -> void:
     if copy_performance.disabled or performance_text.is_empty() or not results_layer.is_visible_in_tree():
@@ -3357,6 +3398,11 @@ static func earned_result_highlight(status: Dictionary, online: bool, place: int
         return "PERFECT PRECISION  •  3/3"
     return ""
 
+func _set_result_details(open: bool) -> void:
+    results_scroll.visible = open
+    result_focus.visible = not open
+    result_details_button.text = "BACK TO RECAP" if open else "RACE DETAILS"
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -3429,9 +3475,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         TIME_GAIN if finished and place <= 3 else (TEXT if finished else TIME_LOSS))
     var highlight := earned_result_highlight(status,game.net.is_active(),place)
     result_highlight.text = highlight
-    # Keep the fixed footer and timing grid readable. The large sector
-    # report already contains achievements in its scrollable summary.
-    result_highlight_panel.visible = not highlight.is_empty() and not sector_results.visible
+    result_highlight_panel.visible = not highlight.is_empty()
     if result_highlight_panel.visible:
         var highlight_style := _surface(Color("#24302f"),result_tint.darkened(0.25),9)
         highlight_style.content_margin_top = 4
@@ -3543,14 +3587,30 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         # server-authoritative remote clean-pass count.
         summary.text = "TOP FINISHERS\n%s" % leaders
     duel_share_button.visible = not online and finished and not game.friend_challenge_code().is_empty()
+    duel_share_button.text = "SHARE YOUR TIME" if duel else "CHALLENGE A FRIEND"
     replay_button_ref.text = "RETRY DUEL" if duel else "RETRY SAME LAYOUT"
-    if not online and not duel:
-        var goal: String = game.career.layout_goal(game.selected_track,game.built_variation)
-        if goal == "BEAT YOUR PERSONAL BEST":
-            goal = "BEAT YOUR BEST"
-        if not goal.is_empty():
-            replay_button_ref.text = "RETRY  •  "+goal
     next_layout_button.visible = not duel
+    var focus_title: String = game.career.layout_goal(game.selected_track,game.built_variation)
+    var focus_hint := "Retry this layout or take on the next one."
+    if finished and sector_results.visible:
+        if slowest_sector >= 0:
+            focus_title = "GAIN TIME IN SECTOR %d" % (slowest_sector+1)
+            focus_hint = "%s vs your ghost. Open the map to practice this section." % sector_result_gaps[slowest_sector].text
+        else:
+            focus_hint = "Open the sector map to practice a section, or race the full layout again."
+        var practice: Dictionary = status.get("practice_comparison",{})
+        var hotspot: Dictionary = practice.get("worst_passage",{})
+        if not practice.is_empty() and hotspot.is_empty():
+            focus_title = "SECTOR %d PRACTICE" % (int(practice["sector"])+1)
+            focus_hint = passage_retry_comparison.text if passage_retry_comparison.visible else sector_retry_comparison.text
+        if not hotspot.is_empty():
+            focus_title = "PRACTICE PASSAGE %d" % int(hotspot["number"])
+            focus_hint = "Sector %d  ·  %s lost on this passage" % [
+                int(practice["sector"])+1,_gap_time(float(hotspot["loss"]))]
+    if not finished:
+        focus_title = "FINISH THIS LAYOUT"
+        focus_hint = "Stay between the rails. Make small moves near an edge." if outcome == "OFF TRACK" else (
+            "Follow the track markers. Boost when the lane ahead is clear.")
     if duel:
         var target_ms: int = status.get("duel_target_ms",0)
         var elapsed_ms: int = status.get("duel_time_ms",0)
@@ -3558,6 +3618,11 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         if finished:
             verdict = "TIME BEATEN" if elapsed_ms < target_ms else ("TIED" if elapsed_ms == target_ms else "TARGET HELD")
         result_header.text = "DUEL  •  "+verdict
+        focus_title = "TARGET  %.3fs" % (float(target_ms)/1000.0)
+        focus_hint = "Retry the same layout. Your career stays unchanged."
+        if finished:
+            focus_hint = "Your time  %.3fs  ·  %+.3fs vs target" % [
+                float(elapsed_ms)/1000.0,float(elapsed_ms-target_ms)/1000.0]
         var rows := PackedStringArray()
         var splits: PackedInt32Array = status.get("duel_splits",PackedInt32Array())
         var targets: PackedInt32Array = game.friend_challenge["targets"]
@@ -3585,11 +3650,18 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                         worst_loss = delta-before_delta
                     before_delta = delta
                 if costliest >= 0:
+                    focus_hint += "\nBest chance to gain time: sector %d (+%.3fs)." % [
+                        costliest+1,float(worst_loss)/1000.0]
                     rows.append("GAIN TIME IN SECTOR %d  •  %+.3fs" % [costliest+1,float(worst_loss)/1000.0])
         summary.text = "TARGET  %.3fs\n%s\nCareer unchanged." % [float(target_ms)/1000.0,"\n".join(rows)]
         result_photo_finish.hide()
         result_highlight_panel.hide()
         sector_results.hide()
+    result_next_title.text = focus_title
+    result_next_hint.text = focus_hint
+    result_map_shortcut.visible = not online and not duel and sector_results.visible and sector_result_hint.visible
+    result_details_button.visible = not online
+    _set_result_details(online)
     replay_button_ref.get_parent().visible = not online
     next_course_button.visible = not online and not duel and game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1)
     results_exit_button.text = "LEAVE ROOM" if online else "MAIN MENU"

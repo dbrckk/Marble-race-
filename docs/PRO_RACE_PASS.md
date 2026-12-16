@@ -10,6 +10,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 - The existing Woodworks bridge batch uses ivory precision lines distinct from the copper rail, Glacier marks lead from ochre to pale gold toward dry grip, and Forge vents transition from cool steel to amber to active orange. No new mesh instances, lights, screen effects or collision shapes.
 - The target stays visible while racing. The last accepted duel and its personal best have their own tiny local save. Opening **Duel code** preloads it; **Forget** clears only that slot, and accepting a different challenge replaces it. Results flag the sector with the biggest loss against the friend’s sector time, not the biggest cumulative deficit. The invite includes the circuit, layout and time; its code includes the selected perk and four increasing millisecond timestamps. Only one valid code may be pasted at a time. A checksum catches typical mistypes; the code is neither a verified record nor a leaderboard entry. Winning means strictly faster at the precision shown. Ties and incomplete runs are not wins. Bump the prefix when layout, start timing or competitive physics becomes incompatible. An actual trajectory remains private; only checkpoint and finish times are sent.
 
+- **Race recap** keeps the result, reward and one useful next step visible without scrolling. Solo pilots can open the sector map directly, or expand the full split, ranking and mastery report; race actions stay visible. A duel instead shows the exact target and the biggest segment loss, never career stats. Online defaults to the authoritative ranking.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

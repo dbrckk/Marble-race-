@@ -71,6 +71,10 @@ func _verify() -> void:
     assert(absf(float(splits[3])-19.0) < 0.05,"Finish sector must use actual finish time")
     assert(game.career.best_sector(0,3) > 18.9)
     var hud = game.ui
+    assert(hud.result_focus.is_visible_in_tree() and not hud.results_scroll.visible)
+    assert(hud.result_next_title.text == "GAIN TIME IN SECTOR 2" and
+        hud.result_next_hint.text.contains("+2.00s"))
+    hud.result_details_button.pressed.emit()
     assert(hud.sector_results.is_visible_in_tree() and hud.sector_result_row.is_visible_in_tree())
     assert(hud.sector_result_times[0].text == "20.02s ★")
     assert(hud.sector_result_times[3].text == "18.98s ★")
@@ -82,7 +86,7 @@ func _verify() -> void:
         hud.sector_result_hint.text.contains("SECTOR 2  +2.00s"))
     assert(hud.sector_result_header.text.contains("FINISH -2.00s VS GHOST"),
         "Show the old ghost difference even after replacing it")
-    var summary := hud.results_scroll.get_node("Summary") as Label
+    var summary := hud.results_scroll.find_child("Summary",true,false) as Label
     assert(summary.text.contains("S1 -0.98s  •  S2 +1.02s  •  S3 -0.98s"),
         "The detailed report should retain cumulative checkpoint gaps")
     assert(bool(result["ghost_record"]) and is_equal_approx(game.best_ghost.best_time,98.0))
@@ -93,13 +97,14 @@ func _verify() -> void:
     game.performance_budget.record_frame(1000000,0)
     game.performance_budget.record_frame(1016000,0)
     hud.show_results(game.player_rank(),98.0,game.get_rankings())
+    hud.result_details_button.pressed.emit()
     for frame in range(4):
         await process_frame
     assert(hud.performance_actions.is_visible_in_tree() and hud.next_course_button.is_visible_in_tree())
     var sectors_rect: Rect2 = hud.sector_results.get_global_rect()
     var report_rect: Rect2 = hud.results_scroll.get_global_rect()
-    assert(sectors_rect.end.y <= report_rect.position.y and report_rect.size.y > 70.0,
-        "Pinned sectors must leave the report scrollable with all actions visible")
+    assert(sectors_rect.position.y >= report_rect.position.y and report_rect.size.y > 70.0,
+        "Splits belong to the scrollable report, above the fixed race actions")
     assert(hud.replay_button_ref.get_global_rect().end.y <= hud.next_course_button.get_global_rect().position.y)
     game.show_fps = false
 
@@ -141,6 +146,7 @@ func _verify() -> void:
     assert(hud.sector_result_hint.text == "VIEW MAP  →  CHOOSE A SECTOR" and hud.sector_result_gaps[3].text == "0.00s")
     result["ghost_deltas"] = [NAN,NAN,NAN,-0.25]
     hud.show_results(game.player_rank(),98.0,game.get_rankings())
+    hud.result_details_button.pressed.emit()
     assert(hud.sector_result_row.is_visible_in_tree() and
         hud.sector_result_header.text.contains("FINISH -0.25s VS GHOST"))
     for gap_label in hud.sector_result_gaps:
@@ -148,7 +154,7 @@ func _verify() -> void:
     result["ghost_deltas"] = []
     hud.show_results(game.player_rank(),98.0,game.get_rankings())
     assert(hud.sector_result_header.text == "SECTOR TIMES" and hud.sector_result_hint.visible)
-    hud.sector_result_hint.pressed.emit()
+    hud.result_map_shortcut.pressed.emit()
     assert(hud.sector_map.focused_sector == 0 and not hud.sector_map_title.text.contains("VS GHOST"))
     hud.sector_map_buttons[1].pressed.emit()
     assert(hud.sector_map.focused_sector == 1 and hud.sector_map_title.text.contains("25.00s"))
@@ -221,6 +227,7 @@ func _verify() -> void:
     game.player.finished = true
     game.player.finish_time = 96.0
     game._end_race()
+    hud.result_details_button.pressed.emit()
     assert(hud.sector_retry_comparison.is_visible_in_tree())
     assert(hud.sector_retry_comparison.text == "SECTOR 4 VS LAST TRY   18.98s → 18.00s   •   0.98s FASTER")
     assert(hud.sector_result_header.text.contains("FINISH -2.00s VS GHOST"))
@@ -249,6 +256,7 @@ func _verify() -> void:
     game.performance_budget.record_frame(1000000,0)
     game.performance_budget.record_frame(1016000,0)
     hud.show_results(game.player_rank(),98.9,game.get_rankings())
+    hud.result_details_button.pressed.emit()
     for frame in range(4):
         await process_frame
     assert(hud.performance_actions.is_visible_in_tree() and hud.sector_result_hint.is_visible_in_tree())
@@ -374,6 +382,7 @@ func _verify_passage_loss(game: Node3D) -> void:
     game.performance_budget.record_frame(1000000,0)
     game.performance_budget.record_frame(1016000,0)
     hud.show_results(game.player_rank(),98.9,game.get_rankings())
+    hud.result_details_button.pressed.emit()
     for frame in range(4):
         await process_frame
     assert(hud.passage_retry_comparison.is_visible_in_tree() and hud.performance_actions.is_visible_in_tree())
