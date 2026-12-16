@@ -2,6 +2,14 @@ extends CanvasLayer
 ## Native Godot touch UI. Full game remains playable offline and by keyboard.
 
 const TOUCH_CONTROLS = preload("res://scripts/touch_controls.gd")
+const CONSOLE_ICONS := [
+    preload("res://assets/ui/race/woodworks.svg"),
+    preload("res://assets/ui/race/glacier.svg"),
+    preload("res://assets/ui/race/forge.svg")
+]
+const CONSOLE_RIMS := [Color("#e4bf87"),Color("#a8deef"),Color("#efad83")]
+const CONSOLE_BASE := [Color("#20201e"),Color("#111d2a"),Color("#241b22")]
+
 const CAREER_TRANSFER = preload("res://scripts/career_transfer.gd")
 const RACE_MOMENTS = preload("res://scripts/race_moments.gd")
 const PracticeTiming = preload("res://scripts/practice_timing.gd")
@@ -138,6 +146,13 @@ var rival_marker: Label3D
 var quality_button: Button
 var fps_button: Button
 var course_progress: ProgressBar
+var race_console_frame: Panel
+var race_course_frame: Panel
+var race_console_badge: TextureRect
+var race_console_captions: Array[Label] = []
+var race_console_theme := -1
+var race_console_quality := -1
+
 var race_radar: Control
 var opening_grid: PanelContainer
 var opening_grid_title: Label
@@ -1461,6 +1476,81 @@ func _progress_bar(fill_color: Color) -> ProgressBar:
     bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
     return bar
 
+func _rect_anchors(item: Control, rect: Rect2) -> void:
+    item.anchor_left = rect.position.x
+    item.anchor_right = rect.end.x
+    item.anchor_top = rect.position.y
+    item.anchor_bottom = rect.end.y
+
+func _race_console_panel(box: Rect2, node_name: String) -> Panel:
+    var panel := Panel.new()
+    panel.name = node_name
+    panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _rect_anchors(panel,box)
+    hud_layer.add_child(panel)
+    return panel
+
+func _make_console_caption(value: String, box: Rect2) -> void:
+    var label := _text(value,14)
+    label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    label.add_theme_font_override("font",FONT_HEAVY)
+    _rect_anchors(label,box)
+    hud_layer.add_child(label)
+    race_console_captions.append(label)
+
+func _bare_instrument(label: Label, rect: Rect2, alignment: HorizontalAlignment) -> void:
+    var panel := label.get_parent() as PanelContainer
+    _rect_anchors(panel,rect)
+    panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+    label.horizontal_alignment = alignment
+    label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    var font_size := label.get_theme_font_size("font_size")
+    label.custom_minimum_size.y = ceilf(label.get_theme_font("font").get_height(font_size))+1.0
+    label.autowrap_mode = TextServer.AUTOWRAP_OFF
+    label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
+func _console_surface(base: Color, rim: Color, accent_edge := true) -> StyleBoxFlat:
+    var plate := _surface(Color(base,0.87),Color(rim,0.50),10)
+    plate.set_border_width_all(1)
+    if accent_edge:
+        plate.border_width_top = 2
+    plate.shadow_color = Color(0.0,0.0,0.0,0.30)
+    plate.shadow_size = 3
+    plate.shadow_offset = Vector2(0,2)
+    return plate
+
+func refresh_race_console() -> void:
+    if not is_instance_valid(race_console_frame) or not is_instance_valid(touch_controls):
+        return
+    var theme := clampi(int(game.selected_track),0,2)
+    var quality := int(game.graphics_quality)
+    if race_console_theme != theme:
+        race_console_theme = theme
+        var accent: Color = CONSOLE_RIMS[theme]
+        var base: Color = CONSOLE_BASE[theme]
+        race_console_frame.add_theme_stylebox_override("panel",_console_surface(base,accent))
+        race_course_frame.add_theme_stylebox_override("panel",_console_surface(base,accent))
+        race_console_badge.texture = CONSOLE_ICONS[theme]
+        race_console_badge.modulate = accent
+        for caption in race_console_captions:
+            caption.add_theme_color_override("font_color",accent)
+        var standings := _console_surface(base,accent)
+        standings.content_margin_left = 13.0
+        standings.content_margin_right = 9.0
+        standings.content_margin_top = 8.0
+        standings.content_margin_bottom = 6.0
+        leaderboard.get_parent().add_theme_stylebox_override("panel",standings)
+        var fill := StyleBoxFlat.new()
+        fill.bg_color = accent
+        fill.set_corner_radius_all(3)
+        course_progress.add_theme_stylebox_override("fill",fill)
+        race_radar.set_course_tint(accent)
+    if race_console_quality != quality or touch_controls.visual_theme != theme:
+        race_console_quality = quality
+        touch_controls.set_visual_theme(theme,quality)
+
 func _build_race_hud() -> void:
     hud_layer = Control.new()
     hud_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1470,11 +1560,38 @@ func _build_race_hud() -> void:
     hud_layer.add_child(player_locator)
     player_locator.configure(game)
 
-    clock_label = _small_panel_text("00:00.00", 23, Rect2(0.016,0.025,0.155,0.081))
-    place_label = _small_panel_text("#—", 22, Rect2(0.016,0.115,0.155,0.082))
-    speed_label = _small_panel_text("00  SPEED", 17, Rect2(0.016,0.21,0.155,0.066))
-    remaining_label = _small_panel_text("WOODWORKS", 19, Rect2(0.335,0.02,0.330,0.080), HORIZONTAL_ALIGNMENT_CENTER)
-    leaderboard = _small_panel_text("LEADERBOARD", 16, Rect2(0.79,0.025,0.195,0.18))
+    # Give the timer top billing and tuck position/speed into one chassis.
+    # This leaves the centre of the race open, with no new touch target.
+    race_console_frame = _race_console_panel(Rect2(0.016,0.025,0.203,0.174),"RaceConsoleFrame")
+    race_course_frame = _race_console_panel(Rect2(0.335,0.020,0.330,0.128),"RaceCourseFrame")
+    _make_console_caption("RACE TIME",Rect2(0.028,0.032,0.179,0.026))
+    _make_console_caption("POSITION",Rect2(0.024,0.115,0.074,0.024))
+    _make_console_caption("SPEED",Rect2(0.103,0.115,0.107,0.024))
+    race_console_badge = TextureRect.new()
+    race_console_badge.name = "CircuitBadge"
+    race_console_badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    race_console_badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    race_console_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _rect_anchors(race_console_badge,Rect2(0.344,0.032,0.025,0.043))
+    hud_layer.add_child(race_console_badge)
+    clock_label = _small_panel_text("00:00.00",30,Rect2(0.027,0.053,0.181,0.059))
+    place_label = _small_panel_text("#—",22,Rect2(0.022,0.136,0.079,0.055))
+    speed_label = _small_panel_text("00 KM/H",16,Rect2(0.102,0.136,0.108,0.055))
+    remaining_label = _small_panel_text("WOODWORKS",20,Rect2(0.373,0.029,0.279,0.055),HORIZONTAL_ALIGNMENT_CENTER)
+    for label: Label in [clock_label,place_label,speed_label,remaining_label]:
+        label.add_theme_font_override("font",FONT_HEAVY)
+        label.add_theme_color_override("font_color",Color("#fff6e8"))
+    _bare_instrument(clock_label,Rect2(0.027,0.053,0.181,0.059),HORIZONTAL_ALIGNMENT_CENTER)
+    _bare_instrument(place_label,Rect2(0.022,0.136,0.079,0.055),HORIZONTAL_ALIGNMENT_CENTER)
+    _bare_instrument(speed_label,Rect2(0.102,0.136,0.108,0.055),HORIZONTAL_ALIGNMENT_CENTER)
+    _bare_instrument(remaining_label,Rect2(0.373,0.029,0.279,0.055),HORIZONTAL_ALIGNMENT_CENTER)
+    leaderboard = _small_panel_text("LEADERBOARD",17,Rect2(0.799,0.025,0.186,0.178))
+    leaderboard.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+    leaderboard.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    leaderboard.custom_minimum_size.y = 96.0
+    leaderboard.autowrap_mode = TextServer.AUTOWRAP_OFF
+    leaderboard.add_theme_constant_override("line_spacing",3)
+    leaderboard.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
     network_quality_label = _small_panel_text("NET: CONNECTING",14,Rect2(0.79,0.32,0.195,0.060))
     network_quality_label.get_parent().visible = false
     ghost_label = _small_panel_text("",14,Rect2(0.02,0.31,0.265,0.051))
@@ -1513,17 +1630,11 @@ func _build_race_hud() -> void:
     performance_label.get_parent().visible = game.show_fps
     course_progress = _progress_bar(Color("#e9ac5d"))
     course_progress.name = "CourseProgress"
-    course_progress.anchor_left = 0.335
-    course_progress.anchor_right = 0.665
-    course_progress.anchor_top = 0.109
-    course_progress.anchor_bottom = 0.134
+    _rect_anchors(course_progress,Rect2(0.349,0.097,0.302,0.018))
     hud_layer.add_child(course_progress)
     race_radar = PROGRESS_RADAR.new()
     race_radar.name = "ThirtyMarbleRadar"
-    race_radar.anchor_left = 0.335
-    race_radar.anchor_right = 0.665
-    race_radar.anchor_top = 0.136
-    race_radar.anchor_bottom = 0.150
+    _rect_anchors(race_radar,Rect2(0.349,0.123,0.302,0.016))
     race_radar.configure(game)
     hud_layer.add_child(race_radar)
     hazard_label = _text("",21,Color("#ffd39c"))
@@ -1680,6 +1791,7 @@ func _build_race_hud() -> void:
     touch_controls.name = "MultitouchJoystickAndBoost"
     hud_layer.add_child(touch_controls)
     touch_controls.configure(game)
+    refresh_race_console()
     touch_controls.direction_changed.connect(func(v: float): game.change_steer(v))
     touch_controls.boost_changed.connect(func(v: bool): game.change_boost(v))
     boost_label = _text("DRAFT", 17, Color("#a4f4e5"))
@@ -2562,8 +2674,11 @@ func show_perks() -> void:
     perks_layer.visible = true
 
 func show_race_ui() -> void:
+    refresh_race_console()
     boost_label.hide()
     hazard_label.hide()
+    race_console_captions[2].show()
+    speed_label.get_parent().show()
     label_timer = 0.12
     touch_controls.set_boost_state(game.boost_energy,false)
     last_seen_rank = -1
@@ -2866,6 +2981,7 @@ func update_hud() -> void:
         boost_label.anchor_left = boost_x-0.10
         boost_label.anchor_right = boost_x+0.10
     speed_label.get_parent().visible = not finished
+    race_console_captions[2].visible = not finished
     speed_label.text = "%02d KM/H" % int(Vector2(velocity.x,velocity.z).length()*3.6)
     if grip_return:
         speed_label.text += "  /  GRIP"
@@ -3332,7 +3448,7 @@ func update_hud() -> void:
         table += "%02d  %s%s\n" % [i+1, r.display_name, " ★" if r.is_player else ""]
     if place > 3:
         table += "%02d  YOU ★" % place
-    leaderboard.text = table
+    leaderboard.text = table.trim_suffix("\n")
     for cue: Label in driving_cue_backgrounds:
         _refresh_driving_cue_background(cue)
     if practice_entry_pending or not practice_landmarks.is_empty() or practice_passage_bounds != Vector2.ZERO:

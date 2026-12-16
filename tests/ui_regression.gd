@@ -65,6 +65,26 @@ func _run() -> void:
     assert(game.ui.hud_layer.visible)
     assert(game.ui.remaining_label.text.contains("SWITCHBACK"),"Course label missing")
     assert(game.ui.touch_controls.is_visible_in_tree())
+    var hud: CanvasLayer = game.ui
+    var console: Panel = hud.race_console_frame
+    var course: Panel = hud.race_course_frame
+    assert(console.visible and course.visible and hud.race_console_badge.texture != null)
+    assert(hud.touch_controls.visual_theme == 1 and hud.race_console_theme == 1)
+    assert(console.mouse_filter == Control.MOUSE_FILTER_IGNORE and
+        course.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+    for instrument: Label in [hud.clock_label,hud.place_label,hud.speed_label,
+            hud.remaining_label,hud.leaderboard]:
+        assert(instrument.is_visible_in_tree() and instrument.get_global_rect().size.y >= 18.0,
+            "The live instrumentation text must never collapse to a one-pixel row")
+        assert(not instrument.text.is_empty() and instrument.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+    assert(not hud.place_label.get_global_rect().intersects(hud.speed_label.get_global_rect()))
+    assert(course.get_global_rect().encloses(hud.remaining_label.get_global_rect()))
+    assert(hud.race_radar.course_ink == hud.CONSOLE_RIMS[1])
+    game.set_graphics_quality(0)
+    assert(hud.touch_controls.visual_quality == 0 and hud.race_console_badge.is_visible_in_tree())
+    game.set_graphics_quality(2)
+    assert(hud.touch_controls.visual_quality == 2 and hud.touch_controls.visual_theme == 1)
+    print("RACE_CONSOLE_PASS: real timer/rank/speed geometry, themed radar, touch-safe layout")
     game.player.finished=true
     game.player.finish_time=game.race_time
     game._end_race()

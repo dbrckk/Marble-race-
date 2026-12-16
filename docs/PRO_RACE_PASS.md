@@ -42,6 +42,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Player glass inclusions:** the five earned race finishes keep their original silhouettes and colors, with new Blender Cycles internal mineral bands, foil and small air bubbles seen through a view-dependent glass ray. The detail rolls with the sphere and softens at distance. One packed mipmapped lookup on the live offline player in Balanced and Ultra; no second shell, changed collider, rival sampling, or paid-skin/garage redesign.
 
+- **Race instrumentation:** the live timer, position and speed share one formatted chassis, leaving the central road clear. Three original circuit badges and palette-matched progress rails use the real timing planes as ticks; hazards keep their existing priority and color. The steering widget and turbo gauge have clearer active feedback in Balanced and Ultra, with charge as the primary number. Handedness, touch zones, deadzone, boost events and Economy touch art are unchanged.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

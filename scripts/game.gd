@@ -498,6 +498,8 @@ func _advance_showroom_motion(delta: float) -> void:
 
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
+    if is_instance_valid(ui):
+        ui.refresh_race_console()
     if is_instance_valid(showroom_wall_material):
         showroom_wall_material.set_shader_parameter("visual_quality",float(graphics_quality))
     if is_instance_valid(showroom_ceiling_material):

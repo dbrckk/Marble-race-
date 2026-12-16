@@ -8,6 +8,10 @@ const BOOST_REGION_START := 0.54
 const BOOST_REGION_END := 0.94
 const DIAL_FONT = preload("res://assets/fonts/Rajdhani-Bold.ttf")
 const DIAL_START := -PI*0.5
+const CONTROL_ACCENT := [Color("#f5bf7d"),Color("#8de6ed"),Color("#f9a478")]
+const CONTROL_TEXT := [Color("#fff1d2"),Color("#dbfbff"),Color("#ffe6d7")]
+const CONTROL_WELL := [Color("#211b21"),Color("#142630"),Color("#291d22")]
+const CHARGE_SECTORS := 10
 var joystick_finger := -1
 var boost_finger := -1
 var joystick_origin := Vector2.ZERO
@@ -25,6 +29,8 @@ var boost_pictogram := PackedVector2Array()
 var dial_ticks := PackedVector2Array()
 var dial_tick_center := Vector2.INF
 var dial_tick_radius := -1.0
+var visual_theme := 0
+var visual_quality := 1
 
 func configure(parent_game: Node3D) -> void:
     game = parent_game
@@ -150,6 +156,15 @@ func set_boost_state(charge: float, active: bool) -> void:
     boost_active = active
     queue_redraw()
 
+func set_visual_theme(biome: int, quality: int) -> void:
+    var theme := clampi(biome,0,CONTROL_ACCENT.size()-1)
+    var level := clampi(quality,0,2)
+    if theme == visual_theme and level == visual_quality:
+        return
+    visual_theme = theme
+    visual_quality = level
+    queue_redraw()
+
 func _draw() -> void:
     if not _controls_allowed():
         return
@@ -158,6 +173,10 @@ func _draw() -> void:
     var idle_center := Vector2(size.x*(0.79 if left_handed else 0.19),size.y*0.81)
     var base := joystick_origin if has_steering_finger else idle_center
     var radius := steering_radius()
+    if visual_quality > 0:
+        _draw_precision_thumb(base,radius,scale,has_steering_finger)
+        _draw_precision_boost(Vector2(size.x*boost_center_fraction(),size.y*0.81),scale)
+        return
     draw_circle(base,radius,Color(0.06,0.10,0.15,0.30))
     draw_arc(base,radius,0,TAU,52,Color(0.73,0.86,0.96,0.63),2.5*scale,true)
     var rail := Vector2(radius*0.78,0)
@@ -178,6 +197,84 @@ func _draw() -> void:
     draw_circle(knob,knob_radius,Color(0.82,0.94,0.99,0.56 if has_steering_finger else 0.24))
     draw_arc(knob,knob_radius,0,TAU,36,Color("#e3f7ff"),2.0*scale,true)
     _draw_boost(Vector2(size.x*boost_center_fraction(),size.y*0.81),scale)
+
+func _draw_precision_thumb(base: Vector2, radius: float, scale: float,
+        engaged: bool) -> void:
+    var accent: Color = CONTROL_ACCENT[visual_theme]
+    var white: Color = CONTROL_TEXT[visual_theme]
+    var well: Color = CONTROL_WELL[visual_theme]
+    # Quiet idle well. Bold, isolated lateral cues stay visible even when
+    # the race beneath the HUD is bright, and light up by actual output.
+    draw_circle(base,radius,Color(well,0.46 if engaged else 0.32),true,-1.0,true)
+    draw_arc(base,radius-2.0*scale,0.0,TAU,48,Color("#dce8f1",0.26),
+        1.15*scale,true)
+    for side in [-1,1]:
+        var angle := 0.0 if side == 1 else PI
+        var strength := maxf(0.0,steer*float(side)) if engaged else 0.0
+        draw_arc(base,radius-3.0*scale,angle-0.44,angle+0.44,10,
+            Color(accent,0.25),3.0*scale,true)
+        if strength > 0.005:
+            var sweep := 0.07+strength*0.88
+            draw_arc(base,radius-3.0*scale,angle-sweep,angle+sweep,16,
+                Color(accent,0.55+strength*0.45),4.4*scale,true)
+        var x := float(side)*radius*0.62
+        var crease := base+Vector2(x,0.0)
+        var tail := -float(side)*5.5*scale
+        draw_line(crease+Vector2(tail,-4.0*scale),crease,Color(white,0.53),
+            1.6*scale,true)
+        draw_line(crease,crease+Vector2(tail,4.0*scale),Color(white,0.53),
+            1.6*scale,true)
+    var rail := Vector2(radius*0.51,0)
+    draw_line(base-rail,base+rail,Color(white,0.23),1.25*scale,true)
+    if engaged:
+        draw_line(base,joystick_tip,Color(accent,0.78),2.75*scale,true)
+    var knob := joystick_tip if engaged else base
+    var knob_radius := 28.0*scale
+    draw_circle(knob,knob_radius,Color(well,0.90 if engaged else 0.66),true,-1.0,true)
+    draw_circle(knob,knob_radius-4.0*scale,Color(accent,0.15 if engaged else 0.07),
+        true,-1.0,true)
+    draw_arc(knob,knob_radius,0.0,TAU,30,Color(accent,0.96 if engaged else 0.54),
+        2.0*scale,true)
+    draw_arc(knob,knob_radius-5.0*scale,-PI*0.83,-PI*0.35,9,Color(white,0.62),
+        1.25*scale,true)
+    var grip := Vector2(6.5*scale,0.0)
+    draw_line(knob-grip,knob+grip,Color(white,0.92 if engaged else 0.64),1.7*scale,true)
+
+func _draw_precision_boost(center: Vector2, scale: float) -> void:
+    var radius := clampf(size.y*0.11,56.0,89.0)*scale
+    var accent: Color = CONTROL_ACCENT[visual_theme]
+    var white: Color = CONTROL_TEXT[visual_theme]
+    var well: Color = CONTROL_WELL[visual_theme]
+    var ready := boost_percent > 3
+    var tint := white if boost_active else (accent if boost_percent > 12 else Color("#ffb7ab"))
+    var engaged := boost_active or boost_pressed
+    # Fill progress within ten physical sectors. Keep the highest contrast
+    # on the integer charge, state below it, and lightning as a small cue.
+    draw_circle(center,radius,Color(well.lerp(accent,0.25 if boost_active else 0.08),0.92),
+        true,-1.0,true)
+    draw_circle(center,radius-6.0*scale,Color(well,0.93),true,-1.0,true)
+    draw_arc(center,radius-9.0*scale,0.0,TAU,40,Color(white,0.23),1.0*scale,true)
+    var section := TAU/float(CHARGE_SECTORS)
+    var progress := float(boost_percent)/100.0*float(CHARGE_SECTORS)
+    for index in range(CHARGE_SECTORS):
+        var from := DIAL_START+float(index)*section+0.045
+        var to := from+section-0.09
+        var segment_radius := radius-3.0*scale
+        draw_arc(center,segment_radius,from,to,5,Color(accent,0.23),3.3*scale,true)
+        var portion := clampf(progress-float(index),0.0,1.0)
+        if portion > 0.0:
+            draw_arc(center,segment_radius,from,lerpf(from,to,portion),5,tint,
+                4.0*scale if engaged else 3.6*scale,true)
+    var bolt_center := center+Vector2(0,-25.0*scale)
+    var bolt := PackedVector2Array([
+        Vector2(3.1,-7.0),Vector2(-5.3,1),Vector2(-.8,1),
+        Vector2(-2.8,7.0),Vector2(5.5,-1.4),Vector2(1.0,-1.4)])
+    for i in bolt.size():
+        bolt[i] = bolt_center+bolt[i]*scale
+    draw_colored_polygon(bolt,Color(tint,1.0 if engaged else 0.82))
+    _draw_centered_text(center,"%d%%" % boost_percent,10.0*scale,roundi(34.0*scale),white)
+    var title := "TURBO" if boost_active else ("BOOST" if ready else "RECHARGE")
+    _draw_centered_text(center,title,29.0*scale,roundi(14.0*scale),tint)
 
 func _draw_boost(center: Vector2, scale: float) -> void:
     var radius := clampf(size.y*0.11,56.0,89.0)*scale
