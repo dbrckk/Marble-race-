@@ -92,7 +92,7 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
         entry_gaps = _entry_gaps(danger_footprints,first_edge)
     for gap in entry_gaps:
         var midpoint := (gap.x+gap.y)*0.5
-        var half_width := minf(0.69,(gap.y-gap.x)*0.46)
+        var half_width := minf(0.76,(gap.y-gap.x)*0.48)
         _route_arrow(surface,game,floor_z,Vector2(midpoint,entry_z),
             half_width,palette[3],game.selected_track)
     surface.index()
@@ -415,26 +415,42 @@ static func _obstacle_apron(surface: SurfaceTool, game: Node3D,
 
 static func _route_arrow(surface: SurfaceTool, game: Node3D, floor_z: float,
         at: Vector2, width: float, paint: Color, theme: int) -> void:
-    # Compact approach markers, not continuous lanes or a promise beyond the
-    # first collision row. Large solid tips survive motion and small screens.
-    var tip := at+Vector2(0,-0.36)
-    var throat := at+Vector2(0,0.01)
-    var outline_tail := 0.43
-    var fill: Color = GUIDE_FILLS[theme]
-    for side in [-1.0,1.0]:
-        var root := at+Vector2(side*width,outline_tail)
-        var notch := at+Vector2(side*width*0.63,outline_tail+0.13)
-        _ground_quad(surface,game,floor_z,root,tip,throat,notch,MARKING_OUTLINE)
-        _ground_quad(surface,game,floor_z,
-            root.lerp(notch,0.18)-Vector2(0.0,0.035),
-            tip+Vector2(0,0.083),throat+Vector2(0,0.012),
-            notch.lerp(root,0.23)-Vector2(0.0,0.049),paint,0.014)
-        var tail := at+Vector2(side*width*0.72,0.91)
-        var inside := at+Vector2(side*width*0.44,0.76)
-        var dash: float = [0.07,0.15,0.12][theme]
-        var wedge: float = [0.46,0.51,0.42][theme]
-        _ground_quad(surface,game,floor_z,tail,at+Vector2(side*width*0.30,wedge),
-            at+Vector2(side*width*0.11,wedge+dash),inside,fill,0.010)
+    # A filled head reads sooner than a wire-thin chevron in the chase
+    # camera. It marks this gap only, not a continuous guaranteed route.
+    var tip := at+Vector2(0,-0.51)
+    _ground_triangle(surface,game,floor_z,tip,
+        at+Vector2(width,0.27),at+Vector2(-width,0.27),MARKING_OUTLINE)
+    _ground_quad(surface,game,floor_z,
+        at+Vector2(-width*0.47,0.27),at+Vector2(width*0.47,0.27),
+        at+Vector2(width*0.47,0.82),at+Vector2(-width*0.47,0.82),MARKING_OUTLINE)
+    _ground_triangle(surface,game,floor_z,tip+Vector2(0,0.105),
+        at+Vector2(width*0.78,0.199),at+Vector2(-width*0.78,0.199),paint,0.015)
+    _ground_quad(surface,game,floor_z,
+        at+Vector2(-width*0.31,0.199),at+Vector2(width*0.31,0.199),
+        at+Vector2(width*0.31,0.724),at+Vector2(-width*0.31,0.724),
+        GUIDE_FILLS[theme],0.015)
+    var lead := at+Vector2(0,1.015)
+    var cross := Vector2(width*0.67,0)
+    _ground_strip(surface,game,floor_z,lead-cross,lead+cross,0.18,MARKING_OUTLINE)
+    _ground_strip(surface,game,floor_z,lead-cross*0.81,lead+cross*0.81,
+        0.075,GUIDE_FILLS[theme],0.013)
+
+static func _ground_triangle(surface: SurfaceTool, game: Node3D, floor_z: float,
+        a: Vector2, b: Vector2, c: Vector2, tint: Color,
+        lift: float = 0.0) -> void:
+    var offset := Vector3.UP*lift
+    var p := _ground_point(game,floor_z,a)+offset
+    var q := _ground_point(game,floor_z,b)+offset
+    var r := _ground_point(game,floor_z,c)+offset
+    if (r-p).cross(q-p).y < 0.0:
+        var temporary := q
+        q = r
+        r = temporary
+    var normal := (r-p).cross(q-p).normalized()
+    for vertex in [p,q,r]:
+        surface.set_color(tint)
+        surface.set_normal(normal)
+        surface.add_vertex(vertex)
 
 static func _ground_quad(surface: SurfaceTool, game: Node3D, floor_z: float,
         a: Vector2, b: Vector2, c: Vector2, d: Vector2, tint: Color,
