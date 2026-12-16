@@ -4,6 +4,12 @@ extends Node3D
 ## GPU batches. The central lane remains clear for 30 physical racers.
 ## No impulses, speed cheats, animated collision or hidden client authority.
 const ARCHITECTURE = preload("res://scripts/course_architecture.gd")
+const TOOLING = preload("res://shaders/sculpted_tooling.gdshader")
+const TOOLING_GRAIN := [
+    preload("res://assets/textures/oak_albedo.png"),
+    preload("res://assets/textures/glacier_frost.png"),
+    preload("res://assets/textures/forge_brush.png"),
+]
 const BANK_SECTIONS := [2,7,12,15]
 const VAULT_SECTIONS := [4,9,14]
 const GLACIER_RETURN_SECTOR := 1
@@ -53,6 +59,10 @@ var variation := 0
 var banks: Array[StaticBody3D] = []
 var bank_roots: Array[Vector3] = []
 var bank_surfaces: MultiMeshInstance3D
+var bank_tooling: ShaderMaterial
+var bank_stock: StandardMaterial3D
+var rib_tooling: ShaderMaterial
+var rib_stock: StandardMaterial3D
 var apex_inlays: MultiMeshInstance3D
 var vault_posts: MultiMeshInstance3D
 var vault_roofs: MultiMeshInstance3D
@@ -102,6 +112,16 @@ func _material(tint: Color, glow: float = 0.0) -> StandardMaterial3D:
         # remain readable, while retaining the same instanced light geometry.
         result.emission_energy_multiplier = glow*(0.72 if biome == 1 else 1.0)
     return result
+
+func _tooling(tint: Color, part: int) -> ShaderMaterial:
+    var plate := ShaderMaterial.new()
+    plate.shader = TOOLING
+    plate.set_shader_parameter("tint",tint)
+    plate.set_shader_parameter("accent",COLOR_GLOWS[biome])
+    plate.set_shader_parameter("theme",biome)
+    plate.set_shader_parameter("part",part)
+    plate.set_shader_parameter("grain",TOOLING_GRAIN[biome])
+    return plate
 
 func _instanced(label: String, mesh: Mesh, material: Material,
         instances: Array[Transform3D]) -> MultiMeshInstance3D:
@@ -178,8 +198,11 @@ func _banked_racing_apexes() -> void:
         var inlay_basis := Basis(Vector3.RIGHT,-atan(game.track_grade_at(z)))
         inlays.append(Transform3D(inlay_basis,
             Vector3(center_x,game.height_at(z)+BANK_TOP_RISE+0.015,z)))
-    bank_surfaces = _instanced("RideableBankedApex_8",top,
-        _material(COLOR_BODIES[biome].lightened(0.16)),art_transforms)
+    var bank_tint: Color = COLOR_BODIES[biome].lightened(0.16)
+    bank_stock = _material(bank_tint)
+    bank_tooling = _tooling(bank_tint,0)
+    bank_tooling.set_shader_parameter("detail",true)
+    bank_surfaces = _instanced("RideableBankedApex_8",top,bank_stock,art_transforms)
     var lip := BoxMesh.new()
     lip.size = Vector3(BANK_WIDTH-0.3,0.014,0.13)
     apex_inlays = _instanced("ApexCrestInlays_4",lip,
@@ -290,19 +313,19 @@ func _world_passage_vaults() -> void:
     vault_posts = _instanced("NineGatewayPillarPairs",ARCHITECTURE.pier(biome),
         ARCHITECTURE.material(biome),pillars)
     var rib_width := FORGE_RIB_LENGTH if forge else VAULT_HALF_WIDTH+0.29
-    var rib_paint := _material(COLOR_BODIES[biome].lightened(0.27))
-    rib_paint.vertex_color_use_as_albedo = true
-    rib_paint.vertex_color_is_srgb = true
+    var rib_tint: Color = COLOR_BODIES[biome].lightened(0.27)
+    rib_stock = _material(rib_tint)
+    rib_stock.vertex_color_use_as_albedo = true
+    rib_stock.vertex_color_is_srgb = true
+    rib_tooling = _tooling(rib_tint,1)
     vault_roofs = _instanced("NineSculptedGatewayRidges",ARCHITECTURE.vault_rib(biome,rib_width),
-        rib_paint,vault_rib_roots)
+        rib_stock,vault_rib_roots)
     var neon := BoxMesh.new()
     neon.size = Vector3(FORGE_LIGHT_WIDTH if forge else 1.4,0.08,0.74)
     vault_highlights = _instanced("NineGatewayCrestLights",neon,
-        _material(COLOR_GLOWS[biome],1.15),highlights)
+        _tooling(COLOR_GLOWS[biome],2),highlights)
     var bay_width := FORGE_CANOPY_WIDTH if forge else 2.90
-    var canopy_paint := _material(COLOR_BODIES[biome].lightened(0.28 if biome == 1 else 0.12))
-    canopy_paint.vertex_color_use_as_albedo = true
-    canopy_paint.vertex_color_is_srgb = true
+    var canopy_paint := _tooling(COLOR_BODIES[biome].lightened(0.28 if biome == 1 else 0.12),1)
     canopy_panels = _instanced("TwelveOpenSkyCanopyBays",ARCHITECTURE.canopy_bay(biome,bay_width),
         canopy_paint,canopy_roots)
     var line_mesh := BoxMesh.new()
@@ -427,10 +450,12 @@ func set_quality(value: int) -> void:
     # Small glow inlays and gateway accents are optional, not gameplay.
     if is_instance_valid(bank_surfaces):
         bank_surfaces.visible = true
+        bank_surfaces.material_override = bank_tooling if quality > 0 else bank_stock
     if is_instance_valid(vault_posts):
         vault_posts.visible = true
     if is_instance_valid(vault_roofs):
         vault_roofs.visible = true
+        vault_roofs.material_override = rib_tooling if quality > 0 else rib_stock
     if is_instance_valid(apex_inlays):
         apex_inlays.visible = quality >= 1
         if quality >= 1:

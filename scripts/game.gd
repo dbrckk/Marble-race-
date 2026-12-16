@@ -20,6 +20,7 @@ const LACQUER_MICRO = preload("res://assets/textures/lacquer_micro.png")
 const MechanismArt = preload("res://scripts/mechanism_art.gd")
 const CourseDressing = preload("res://scripts/course_dressing.gd")
 const ObstacleFinish = preload("res://scripts/obstacle_finish.gd")
+const MainObstacleArt = preload("res://scripts/main_obstacle_art.gd")
 const OpeningObstacles = preload("res://scripts/opening_obstacles.gd")
 const TrackSurface = preload("res://scripts/track_surface.gd")
 const StartGate = preload("res://scripts/start_gate.gd")
@@ -1443,6 +1444,8 @@ func _terrain_ramp(parent: Node3D, center_z: float, section: int) -> void:
     var ramp := _box(parent,Vector3(lane,height_at(z)+0.12,z),
         size,_lacquer(TRACK_COLORS[selected_track].lightened(0.20)),true,true)
     ramp.name = "RideableCrest_%02d" % section
+    MainObstacleArt.apply(ramp,TRACK_COLORS[selected_track].lightened(0.20),
+        selected_track,MainObstacleArt.Profile.CREST)
     ramp.rotation.x += -0.09 if selected_track == 1 else -0.16
     jump_guides.add_ramp(ramp,size)
 
@@ -1471,6 +1474,7 @@ func _edge_baffles(parent: Node3D, center_z: float, section: int, glacier_return
             "final":section == FINAL_OBSTACLE_SECTION,"body":node,"half_width":size.x*0.5})
         _register_exit_obstacle(node,Vector2(size.x,size.z)*0.5,"EDGE BLOCK")
         if not batched_art:
+            MainObstacleArt.apply(node,material_color,selected_track,MainObstacleArt.Profile.FENDER)
             obstacle_finish.register_block(node.global_transform,size,material_color)
     if not glacier_return and selected_track >= 1 and section % 3 == 0:
         # This diagonal gate reaches further into the lane but leaves a
@@ -1485,6 +1489,7 @@ func _edge_baffles(parent: Node3D, center_z: float, section: int, glacier_return
         gate.name = "Chicane_%02d" % section
         if selected_track == 2:
             _register_exit_obstacle(gate,Vector2(wide.x,wide.z)*0.5,"CHICANE")
+        MainObstacleArt.apply(gate,tint,selected_track,MainObstacleArt.Profile.FENDER)
         obstacle_finish.register_block(gate.global_transform,wide,tint)
 
 func _glacier_return_obstacles(parent: Node3D, center_z: float, section: int) -> void:
@@ -1496,6 +1501,7 @@ func _glacier_return_obstacles(parent: Node3D, center_z: float, section: int) ->
         var block := _box(parent,Vector3(4.82,height_at(center_z)+0.37,center_z),
             size,_lacquer(tint),true,true)
         block.name = "Chicane_%02d" % section
+        MainObstacleArt.apply(block,tint,selected_track,MainObstacleArt.Profile.FENDER)
         obstacle_finish.register_block(block.global_transform,size,tint)
         return
     for flank in [-1.0,1.0]:
@@ -1510,6 +1516,7 @@ func _glacier_return_obstacles(parent: Node3D, center_z: float, section: int) ->
             var block := _box(parent,Vector3(x,height_at(z)+0.40,z),
                 size,_lacquer(tint),true,true)
             block.name = "GlacierShoulderBlock_%02d_%s" % [section,"L" if flank < 0 else "R"]
+            MainObstacleArt.apply(block,tint,selected_track,MainObstacleArt.Profile.FENDER)
             obstacle_finish.register_block(block.global_transform,size,tint)
 
 func _pegs(parent: Node3D, center_z: float, n: int) -> void:
@@ -1609,6 +1616,7 @@ func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
             block.name = "GatePost_%02d_%02d_%02d" % [n,row,i]
             _register_exit_obstacle(block,Vector2(size.x,size.z)*0.5,"GATE POST")
             if not batched_art:
+                MainObstacleArt.apply(block,gate_color,selected_track,MainObstacleArt.Profile.GATE)
                 obstacle_finish.register_block(block.global_transform,size,gate_color)
     _add_spinner(parent, center_z, n)
     # Reduce overlap with the Forge paddle so a marble can roll out from
@@ -1674,6 +1682,7 @@ func _slalom(parent: Node3D, center_z: float, n: int) -> void:
         block.name = "SlalomBlock_%02d_%02d" % [n,i]
         _register_exit_obstacle(block,Vector2(size.x,size.z)*0.5,"SLALOM BLOCK")
         if not batched_art:
+            MainObstacleArt.apply(block,slalom_color,selected_track,MainObstacleArt.Profile.FENDER)
             obstacle_finish.register_block(block.global_transform,size,slalom_color)
     for i in range(3):
         var z = center_z + 2.3 - i * 3.5
