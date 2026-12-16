@@ -52,8 +52,10 @@ func clear() -> void:
 func refresh(racers: Array[RigidBody3D], camera: Camera3D) -> void:
     var frustum := camera.get_frustum()
     var counts := Vector2i.ZERO
-    var lower := [Vector3.INF,Vector3.INF]
-    var upper := [-Vector3.INF,-Vector3.INF]
+    var near_lower := Vector3.INF
+    var near_upper := -Vector3.INF
+    var far_lower := Vector3.INF
+    var far_upper := -Vector3.INF
     for body in racers:
         if not is_instance_valid(body) or not body.is_visible_in_tree():
             continue
@@ -61,7 +63,8 @@ func refresh(racers: Array[RigidBody3D], camera: Camera3D) -> void:
         if rival == null or rival.is_player:
             continue
         var pose := rival.transform
-        if not pose.is_finite() or not rival.global_position.is_finite() or not _sphere_in_view(frustum,rival.global_position):
+        var center := rival.global_position
+        if not pose.is_finite() or not center.is_finite() or not _sphere_in_view(frustum,center):
             continue
         var lod := int(quality == 1 and rival.using_distant_mesh)
         var slot := counts[lod]
@@ -76,20 +79,35 @@ func refresh(racers: Array[RigidBody3D], camera: Camera3D) -> void:
             var accent: Color = Racer.PALETTE[(id*7+5)%Racer.PALETTE.size()]
             pool.set_instance_color(slot,Racer.PALETTE[id%Racer.PALETTE.size()])
             pool.set_instance_custom_data(slot,Color(accent.r,accent.g,accent.b,float(id)))
-        lower[lod] = pose.origin.min(lower[lod])
-        upper[lod] = pose.origin.max(upper[lod])
+        if lod == 0:
+            near_lower = near_lower.min(pose.origin)
+            near_upper = near_upper.max(pose.origin)
+        else:
+            far_lower = far_lower.min(pose.origin)
+            far_upper = far_upper.max(pose.origin)
         counts[lod] += 1
     for lod in pools.size():
         var pool := pools[lod]
         if counts[lod] > 0:
-            var bounds := AABB(lower[lod]-SPHERE_EXTENT,upper[lod]-lower[lod]+SPHERE_EXTENT*2.0)
+            var lower := near_lower if lod == 0 else far_lower
+            var upper := near_upper if lod == 0 else far_upper
+            var bounds := AABB(lower-SPHERE_EXTENT,upper-lower+SPHERE_EXTENT*2.0)
             if pool.custom_aabb != bounds:
                 pool.custom_aabb = bounds
         if pool.visible_instance_count != counts[lod]:
             pool.visible_instance_count = counts[lod]
 
 static func _sphere_in_view(frustum: Array[Plane], center: Vector3) -> bool:
-    for plane in frustum:
-        if plane.distance_to(center) > CULL_MARGIN:
-            return false
-    return true
+    # Camera3D.get_frustum() returns the six planes in fixed order. Keep
+    # their signed-distance margin and short-circuit order unchanged.
+    if frustum.size() != 6:
+        for plane in frustum:
+            if plane.distance_to(center) > CULL_MARGIN:
+                return false
+        return true
+    return not (frustum[0].distance_to(center) > CULL_MARGIN or
+        frustum[1].distance_to(center) > CULL_MARGIN or
+        frustum[2].distance_to(center) > CULL_MARGIN or
+        frustum[3].distance_to(center) > CULL_MARGIN or
+        frustum[4].distance_to(center) > CULL_MARGIN or
+        frustum[5].distance_to(center) > CULL_MARGIN)

@@ -60,6 +60,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Mobile rendering budget:** the 36 original non-colliding showroom wall pieces now share six depth-local GPU instance batches. The same geometry, opaque paint phase by bay and shadow policy remain in every preset. One asset-quality rule applies to all later passes: compare the real chase view and count 3D submissions at the crowded start, shortcut and merge before claiming a render gain. Road materials also skip the original shoulder-hardware calculations on the eight interior planks; the two edge planks and all actual cues keep their original formulas. See [the reproducible native submission benchmark](VIEWPORT_BENCHMARK.md). A viewport or emulator measurement does not establish phone FPS.
 
+- **Mobile frame diagnosis:** the opt-in report keeps the nominal 30 FPS threshold separate from >50 ms stalls, records peaks and sampling gaps, and flags brief or unreached phases. It identifies observed upper-bridge entry for route-matched reruns. This is diagnostic only; it changes no render preset, timing rule or physics.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

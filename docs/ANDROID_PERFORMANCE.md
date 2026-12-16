@@ -20,6 +20,11 @@ render profile. The profile affects rendering only.
   reusing an array. Each of the four item positions tests only
   eligible local/remote human racers, never the AI marbles.
   Dedicated server permissions are checked live on every tick.
+- **Rival glass:** the renderer reuses each opponent's global position
+  and uses typed bounds for the same two visible batches. Frustum plane
+  order, cull margin, colors and native transform updates are unchanged.
+  An isolated moving-pack comparison verifies instance and image parity;
+  its script time is not a measurement of Android frame time.
 - **Race HUD:** one actual standings sort now supplies both the
   player's rank and the top-three leaderboard instead of sorting
   the 30 marbles twice.
@@ -39,7 +44,12 @@ render profile. The profile affects rendering only.
    similar line on both runs. For sustained performance, repeat after 15 minutes
    of play and record the phone model, exact build, battery/thermal conditions,
    and whether the same refresh-rate setting was used. Keep the **FIRST 5s**
-   and **BRIDGE RETURN** rows separate. A missing window is not a pass.
+   and **BRIDGE RETURN** rows separate. Run three clean attempts per
+   preset both cold and warm; save the reports together with the APK link.
+   Compare the same bridge route. **UPPER BRIDGE ENTRY OBSERVED** indicates
+   a confirmed entry, not proof of an entire clean bridge run. A missing or
+   brief window is not a pass; cross the segment again rather than fill it
+   from the overall average.
 
 ### Auto and fixed profiles
 
@@ -55,7 +65,16 @@ comparable measurements. Neither Auto nor the FPS display uploads any data.
 - **P95 ms:** 95th percentile of frame intervals. The live overlay uses its
   latest 120 frames. The report uses the whole phase, rounds up to whole
   milliseconds and displays **250+** for its highest bucket.
-- **>33.3 ms:** share of frames slower than a 30 FPS frame interval.
+- **>33.3 ms:** exact nominal 30 FPS interval budget. The 30 FPS cap
+  can alternate 33,333 and 33,334 μs during a perfectly steady run, so
+  do not call a capped run a failure based on this percentage alone.
+- **>50 ms / MAX:** count and share of longer foreground stalls, and the
+  actual worst interval (before histogram rounding). Compare alongside
+  P95, not only average FPS. The live overlay's **SLOW >50** uses this
+  threshold too. A **BRIEF WINDOW** has fewer than 20 samples
+  and should not be used on its own to accept a release.
+- **SAMPLING GAPS:** intentional sampling boundaries such as a resume.
+  A run with interruptions is not a clean like-for-like comparison.
 - **PHYS / DRAW:** mean of the sampled physics time in milliseconds and render
   draw calls for the phase. A zero value can indicate an unavailable engine
   monitor.

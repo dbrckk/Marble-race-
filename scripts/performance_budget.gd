@@ -6,6 +6,9 @@ const REPORT_PERIOD := 1.0
 const MAX_VALID_FRAME_SECONDS := 0.25
 const PHASE_NAMES := ["START","MID-RACE","FINAL SECTOR"]
 const FRAME_BUCKET_LIMIT_MS := 250
+const FRAME_BUDGET_30_MS := 1000.0/30.0
+const STALL_MS := 50.0
+const MIN_COMPARABLE_FRAMES := 20
 const LAUNCH_SECONDS := 5.0
 const GRID_SECONDS := 1.15
 const FIRST_OBSTACLE_HALF_LENGTH := 4.0
@@ -18,6 +21,8 @@ class PhaseSamples:
     var durations := PackedInt32Array()
     var frames := 0
     var slow_frames := 0
+    var stall_frames := 0
+    var peak_ms := 0.0
     var monitor_samples := 0
     var physics_sum := 0.0
     var draw_sum := 0
@@ -29,7 +34,9 @@ class PhaseSamples:
         var milliseconds := delta*1000.0
         durations[ceili(minf(milliseconds,FRAME_BUCKET_LIMIT_MS))] += 1
         frames += 1
-        slow_frames += int(milliseconds > 1000.0/30.0)
+        slow_frames += int(milliseconds > FRAME_BUDGET_30_MS)
+        stall_frames += int(milliseconds > STALL_MS)
+        peak_ms = maxf(peak_ms,milliseconds)
 
     func add_monitors(physics_ms: float, draw_calls: int) -> void:
         monitor_samples += 1
@@ -47,11 +54,12 @@ class PhaseSamples:
             if seen >= target:
                 p95 = bucket
                 break
-        return "%d frames | P95 %d%s ms | >33.3 ms %.1f%% | PHYS %s | DRAW %s" % [
+        return "%d frames | P95 %d%s ms | >33.3 ms %.1f%% | >50 ms %d/%d (%.1f%%) | MAX %.1f ms | PHYS %s | DRAW %s%s" % [
             frames,p95,"+" if p95 == FRAME_BUCKET_LIMIT_MS else "",
-            100.0*slow_frames/frames,
+            100.0*slow_frames/frames,stall_frames,frames,100.0*stall_frames/frames,peak_ms,
             "%.1f ms" % (physics_sum/monitor_samples) if monitor_samples > 0 else "—",
-            "%.0f" % (float(draw_sum)/monitor_samples) if monitor_samples > 0 else "—"]
+            "%.0f" % (float(draw_sum)/monitor_samples) if monitor_samples > 0 else "—",
+            " | BRIEF WINDOW" if frames < MIN_COMPARABLE_FRAMES else ""]
 
 var frame_ms := PackedFloat32Array()
 var cursor := 0
@@ -66,6 +74,8 @@ var current_focus := Focus.NONE
 var current_course_focus := Focus.NONE
 var quality_mask := 0
 var current_quality := -1
+var current_bridge_overlap := false
+var sampling_gaps := 0
 
 func reset() -> void:
     frame_ms.clear()
@@ -80,9 +90,13 @@ func reset() -> void:
     current_course_focus = Focus.NONE
     quality_mask = 0
     current_quality = -1
-    suspend()
+    current_bridge_overlap = false
+    sampling_gaps = 0
+    previous_frame_us = -1
 
 func suspend() -> void:
+    if previous_frame_us >= 0:
+        sampling_gaps += 1
     previous_frame_us = -1
 
 static func focus_at(race_time: float, z: float, bridge_exit_z: float) -> Focus:
@@ -96,7 +110,7 @@ static func near_first_obstacle(z: float, entry_z: float) -> bool:
     return absf(z-entry_z) <= FIRST_OBSTACLE_HALF_LENGTH
 
 func record_frame(now_us: int, phase: int, focus: Focus = Focus.NONE,
-        course_focus: Focus = Focus.NONE, quality := -1) -> void:
+        course_focus: Focus = Focus.NONE, quality := -1, bridge_overlap := false) -> void:
     if phases.is_empty():
         for i in PHASE_NAMES.size():
             phases.append(PhaseSamples.new())
@@ -118,11 +132,15 @@ func record_frame(now_us: int, phase: int, focus: Focus = Focus.NONE,
             _record_window(current_focus,seconds,monitor_updated)
         if current_course_focus != Focus.NONE:
             _record_window(current_course_focus,seconds,monitor_updated)
+        if current_bridge_overlap and current_focus != Focus.BRIDGE_RETURN and (
+            current_course_focus != Focus.BRIDGE_RETURN):
+            _record_window(Focus.BRIDGE_RETURN,seconds,monitor_updated)
     # Countdown adds to the grid observation, outside official race timing.
     current_phase = -1 if phase < 0 else maxi(current_phase,mini(phase,PHASE_NAMES.size()-1))
     current_focus = focus
     current_course_focus = course_focus
     current_quality = quality
+    current_bridge_overlap = bridge_overlap
 
 func _record_window(focus: Focus, seconds: float, monitor_updated: bool) -> void:
     var window := focus_windows[focus]
@@ -148,6 +166,7 @@ func race_summary(include_forge_jump := false) -> String:
         if i == Focus.FORGE_BRIDGE_JUMP and not include_forge_jump:
             continue
         lines.append("%s | %s" % [FOCUS_NAMES[i],focus_windows[i].summary()])
+    lines.append("SAMPLING GAPS %d | PAUSES ARE EXCLUDED" % sampling_gaps)
     return "\n".join(lines)
 
 static func _physics_ms() -> float:
@@ -157,7 +176,7 @@ static func _draw_calls() -> int:
     return maxi(0,int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 
 static func slow_frame_fraction(values: PackedFloat32Array,
-    threshold_ms: float = 33.333) -> float:
+    threshold_ms: float = FRAME_BUDGET_30_MS) -> float:
     if values.is_empty():
         return 0.0
     var slow := 0
@@ -196,6 +215,7 @@ func tick(delta: float) -> bool:
         "fps": Engine.get_frames_per_second(),
         "p95_ms": percentile_95(frame_ms),
         "slow_pct": slow_frame_fraction(frame_ms)*100.0,
+        "stall_pct": slow_frame_fraction(frame_ms,STALL_MS)*100.0,
         "process_ms": maxf(0.0,Performance.get_monitor(Performance.TIME_PROCESS)*1000.0),
         "physics_ms": _physics_ms(),
         "draw_calls": _draw_calls(),
@@ -206,6 +226,6 @@ func tick(delta: float) -> bool:
 func compact_text() -> String:
     if report.is_empty():
         return "SAMPLING FRAMES..."
-    return "P95 %.1fms   SLOW %.0f%%   PHYS %.1fms   DRAW %d" % [
-        float(report["p95_ms"]),float(report["slow_pct"]),
+    return "P95 %.1fms   SLOW >50 %.0f%%   PHYS %.1fms   DRAW %d" % [
+        float(report["p95_ms"]),float(report["stall_pct"]),
         float(report["physics_ms"]),int(report["draw_calls"])]

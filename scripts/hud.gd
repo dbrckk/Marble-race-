@@ -4279,13 +4279,25 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                 profiles.append(game.QUALITY_NAMES[profile])
         var sampled := " / ".join(profiles) if not profiles.is_empty() else "UNKNOWN"
         var view := get_viewport().get_texture().get_size()
-        performance_text = "%s %s | %dx%d | %s | LAYOUT %d | %s | %s | %d MARBLES\n" % [
+        performance_text = "%s %s | RENDER %dx%d | %s | LAYOUT %d | %s | %s | %d MARBLES\n" % [
             OS.get_name(),OS.get_version(),int(view.x),int(view.y),game.track_title(),
             game.built_variation+1,game.selected_perk,"FINISHED" if finished else "DNF",game.racers.size()]
-        performance_text += "MODE %s | RENDERED %s | CAP %s\n%s" % [
+        performance_text += "MODE %s | RENDERED %s | CAP %s\n" % [
             game.QUALITY_NAMES[game.graphics_setting],sampled,
-            "%d FPS" % game.android_frame_cap() if OS.has_feature("mobile") else "DESKTOP",
-            measurements]
+            "%d FPS" % game.android_frame_cap() if OS.has_feature("mobile") else "DESKTOP"]
+        if OS.has_feature("android"):
+            var handset := OS.get_model_name()
+            var refresh := DisplayServer.screen_get_refresh_rate()
+            performance_text += "PHONE %s | DISPLAY %s\n" % [
+                handset if not handset.is_empty() else "UNKNOWN",
+                "%.1f Hz" % refresh if refresh > 0.0 else "UNKNOWN"]
+        if not game.net.is_active() and is_instance_valid(game.player) and (
+            is_instance_valid(game.shortcut_route)):
+            var crossed_entry: bool = game.shortcut_route.entered.has(game.player.racer_id)
+            performance_text += "ROUTE | %s\n" % (
+                "UPPER BRIDGE ENTRY OBSERVED" if crossed_entry else "NO UPPER ENTRY RECORDED")
+        performance_text += measurements
+        performance_text += "\n>33.3 ms: nominal 30 FPS budget; cap jitter can affect it. >50 ms: longer frame stalls."
         copy_performance.text = "COPY FPS REPORT"
         copy_performance.disabled = false
         compare_performance.visible = not game.net.is_active()

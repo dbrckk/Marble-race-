@@ -2710,7 +2710,10 @@ func _process(delta: float) -> void:
             elif is_instance_valid(shortcut_route) and shortcut_route.in_forge_jump_timing_window(
                     player.global_position):
                 course_focus = PerformanceBudget.Focus.FORGE_BRIDGE_JUMP
-            performance_budget.record_frame(Time.get_ticks_usec(),phase,focus,course_focus,graphics_quality)
+            var bridge_overlap := focus == PerformanceBudget.Focus.LAUNCH and (
+                absf(z-ShortcutRoute.EXIT_Z) <= PerformanceBudget.BRIDGE_RETURN_HALF_LENGTH)
+            performance_budget.record_frame(Time.get_ticks_usec(),phase,focus,course_focus,
+                graphics_quality,bridge_overlap)
     _tick_auto_quality(delta)
     if show_fps:
         performance_budget.current_quality = graphics_quality

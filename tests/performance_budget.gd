@@ -79,6 +79,37 @@ func _run() -> void:
     assert(model.race_summary(true).contains("GAUNTLET BRIDGE JUMP | 1 frames | P95 40 ms"))
     assert(model.focus_windows[Budget.Focus.FORGE_BRIDGE_JUMP].monitor_samples == 1)
 
+    # Fixed 30 FPS has normal timer rounding across the nominal budget.
+    # This trace must show zero serious stalls, not fail a handset audit.
+    model.reset()
+    var now := 0
+    for i in range(61):
+        model.record_frame(now,0,Budget.Focus.LAUNCH,Budget.Focus.NONE,0,true)
+        now += 33334 if i%3 == 2 else 33333
+    assert(model.focus_windows[Budget.Focus.LAUNCH].frames == 60 and
+        model.focus_windows[Budget.Focus.BRIDGE_RETURN].frames == 60,
+        "An overlapping launch and merge sample must serve both windows once")
+    var capped_report: String = model.race_summary()
+    assert(capped_report.contains(">33.3 ms 33.3%") and
+        capped_report.contains(">50 ms 0/60 (0.0%)"),
+        "Nominal-cap jitter is not a long foreground stall")
+    assert(capped_report.contains("NO SAMPLES") and not capped_report.contains("BRIEF WINDOW"))
+    model.reset()
+    model.record_frame(0,0,Budget.Focus.LAUNCH)
+    model.record_frame(50000,0,Budget.Focus.LAUNCH)
+    model.record_frame(100001,0,Budget.Focus.LAUNCH)
+    model.record_frame(550001,0,Budget.Focus.LAUNCH)
+    model.suspend()
+    model.suspend()
+    model.record_frame(10000000,1,Budget.Focus.BRIDGE_RETURN)
+    model.record_frame(10016000,1)
+    var stalls: String = model.race_summary()
+    assert(stalls.contains(">50 ms 2/3 (66.7%) | MAX 450.0 ms") and
+        stalls.contains("BRIEF WINDOW") and stalls.contains("SAMPLING GAPS 1"),
+        "Keep foreground hitches, exact threshold, thin samples and excluded gaps separate")
+    assert(stalls.contains("BRIDGE RETURN ±8 m | 1 frames | P95 16 ms"),
+        "A pause does not contaminate the next sampled window")
+
     var game = load("res://scenes/main.tscn").instantiate()
     root.add_child(game)
     await process_frame
@@ -145,7 +176,7 @@ func _run() -> void:
         game.performance_budget.tick(1.0/60.0)
     game.ui.label_timer = 0.5
     game.ui.update_hud()
-    assert(game.ui.performance_label.text.contains("SLOW") and
+    assert(game.ui.performance_label.text.contains("SLOW >50") and
         game.ui.performance_label.text.contains("P95") and
         game.ui.performance_label.text.contains("PHYS") and
         game.ui.performance_label.text.contains("DRAW"),
