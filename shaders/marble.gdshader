@@ -151,11 +151,26 @@ void fragment() {
     if (visual_quality >= 0.5) {
         softbox_b = pow(max(dot(reflected,normalize(studio_fill)),0.0),42.0);
     }
+    // Long studio strip reflection: a recognizable polished-glass signature.
+    // Compute only on Balanced/Ultra; Economy keeps the original two-light path.
+    float strip_reflection = 0.0;
+    float edge_caustic = 0.0;
+    if (visual_quality >= 0.5) {
+        vec3 strip_axis = normalize(studio_key + vec3(0.17,0.0,-0.09));
+        float longitudinal = dot(reflected,strip_axis);
+        float transverse = dot(reflected,normalize(cross(strip_axis,vec3(0.0,1.0,0.01))));
+        float strip_mask = 1.0-smoothstep(0.055,0.18,abs(transverse));
+        strip_reflection = pow(max(longitudinal,0.0),5.0)*strip_mask;
+        // Narrow edge light without transparency or an extra draw pass.
+        edge_caustic = pow(1.0-facing,6.0)*(0.5+0.5*max(dot(p,vec3(0.0,1.0,0.0)),0.0));
+    }
     vec3 chrome_luster = vec3(0.98,0.94,0.84)*softbox_a*0.33
-                         + vec3(0.78,0.91,1.0)*softbox_b*0.21;
+                         + vec3(0.78,0.91,1.0)*softbox_b*0.21
+                         + vec3(0.94,0.97,1.0)*strip_reflection*0.24;
     float shell = 1.0-facing;
     vec3 optical_core = glass*(1.0-0.18*shell*shell);
-    ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.58)+chrome_luster,vec3(0.0),vec3(1.0));
+    ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.58)+chrome_luster+
+        rim_color*edge_caustic*0.12,vec3(0.0),vec3(1.0));
     float exclusive_roughness = 0.0;
     float coat_strength = 0.91;
     if (skin_radiance > 0.001) {
