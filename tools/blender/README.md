@@ -107,3 +107,19 @@ with mipmaps; no new meshes, lights, shadow maps, or transparency. Economy uses
 the original vertex-painted material, not a cut-down version of the new shader.
 The banked guard sections, bypass guides, and main track collision are separate
 and unchanged.
+
+## Foreground sculpts
+
+```sh
+blender -b -t 4 --python-exit-code 1 --python tools/blender/biome_palisade.py
+python tools/blender/check_palisade_glb.py
+```
+
+The cedar, frost formation and heat exchanger use the existing 36-instance
+foreground batch in Balanced and Ultra. All three are original opaque
+vertex-painted Blender models without textures. The game converts linear
+glTF vertex colors once, preserving the original Godot material and
+per-instance tint. Economy uses the original silhouettes. The source
+and binary validator pin a single indexed surface, a fixed local footprint,
+and the exact bottom height so each model lands on the existing footing.
+The road, elevated bypass and scenery instance transforms are unchanged.

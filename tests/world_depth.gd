@@ -14,6 +14,7 @@ func _run() -> void:
     await process_frame
     stage.career.save_path = "user://qa_world_depth.cfg"
     stage.career.unlocked = 3
+    stage.set_graphics_quality(1)
     stage.set_process(false)
     stage.set_physics_process(false)
     var checked := 0
@@ -75,12 +76,20 @@ func _run() -> void:
             assert(world.depth_ridges.multimesh.instance_count == 12)
             assert(world.near_forms.multimesh.instance_count == 36)
             var foreground: ArrayMesh = world.near_forms.multimesh.mesh
-            assert(foreground == WORLDS.foreground_mesh(biome) and foreground.get_surface_count() == 1)
+            assert(foreground == WORLDS.palisade_mesh(biome) and foreground.get_surface_count() == 1)
+            assert(foreground != WORLDS.foreground_mesh(biome),
+                "Balanced must not silently fall back to the legacy silhouette")
             var painted: Array = foreground.surface_get_arrays(0)
             var vertices: PackedVector3Array = painted[Mesh.ARRAY_VERTEX]
             var colors: PackedColorArray = painted[Mesh.ARRAY_COLOR]
             assert(vertices.size() > 100 and vertices.size() < 1300)
             assert(colors.size() == vertices.size())
+            assert(is_equal_approx(foreground.get_aabb().position.y,[-1.90,-2.60,-2.55][biome]),
+                "The sculpted feet must sit on the same showroom footing")
+            var indice: PackedInt32Array = painted[Mesh.ARRAY_INDEX]
+            assert(indice.size()>0 and indice.size()<=2700)
+            var placements: Array[Transform3D] = []
+            var tints: Array[Color] = []
             var palette: Dictionary = {}
             for tint in colors:
                 palette[tint] = true
@@ -88,6 +97,17 @@ func _run() -> void:
             for vertex in vertices:
                 assert(vertex.is_finite() and Vector2(vertex.x,vertex.z).length() <= [1.15,0.87,0.92][biome]+0.001)
                 assert(absf(vertex.y) <= [1.90,2.60,2.55][biome]+0.001)
+            if DisplayServer.get_name() != "headless":
+                for slot in world.near_forms.multimesh.instance_count:
+                    var pose: Transform3D = world.near_forms.multimesh.get_instance_transform(slot)
+                    placements.append(pose)
+                    tints.append(world.near_forms.multimesh.get_instance_color(slot))
+                    for vertex in vertices:
+                        var p: Vector3 = pose*vertex
+                        assert(absf(p.x-stage.track_center_at(p.z)) >= stage.FINISH_HALF_WIDTH+0.35)
+                        if (p.z > BYPASS.EXIT_Z and p.z < BYPASS.ENTRY_Z and
+                                signf(p.x-stage.track_center_at(p.z)) == route.side):
+                            assert((p.x-route.point_at(p.z).x)*route.side >= BYPASS.WIDTH*0.5+0.35)
             assert(world.near_forms.material_override.vertex_color_use_as_albedo)
             assert(world.near_forms.material_override.vertex_color_is_srgb)
             assert(world.accent_lights.multimesh.instance_count == 36)
@@ -167,6 +187,12 @@ func _run() -> void:
                     assert(not lamp.visible)
                 assert(world.near_forms.visible,
                     "Economy mode must preserve the world silhouette")
+                var expected: ArrayMesh = WORLDS.foreground_mesh(biome) if quality == 0 else foreground
+                assert(world.near_forms.multimesh.mesh == expected)
+                assert(world.near_forms.multimesh.instance_count == 36)
+                for slot in placements.size():
+                    assert(world.near_forms.multimesh.get_instance_transform(slot).is_equal_approx(placements[slot]))
+                    assert(world.near_forms.multimesh.get_instance_color(slot).is_equal_approx(tints[slot]))
                 assert(world.depth_ridges.visible == (quality >= 1))
                 assert(world.signature_landmarks.visible == (quality >= 1))
                 assert(world.course_beacons.visible == (quality >= 1),

@@ -30,6 +30,8 @@ var glow_positions: Array[Vector3] = []
 var visual_quality := 1
 static var _skyline_meshes: Dictionary = {}
 static var _foreground_meshes: Dictionary = {}
+static var _palisade_meshes: Dictionary = {}
+var near_biome := 0
 static var _shoulder_meshes: Dictionary = {}
 static var _beacon_meshes: Dictionary = {}
 var beacon_directions: PackedInt32Array = []
@@ -134,6 +136,7 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
     depth_ridges = _batch("BiomesDepthLandscape_12",far_mesh,
         far_transforms)
 
+    near_biome = theme
     var prop_mesh := foreground_mesh(theme)
     var prop_material := StandardMaterial3D.new()
     prop_material.albedo_color = Color.WHITE
@@ -422,6 +425,40 @@ static func foreground_mesh(theme: int) -> ArrayMesh:
     _foreground_meshes[theme] = mesh
     return mesh
 
+# One baked Blender surface per biome. Re-encode glTF's linear paint to
+# match the existing sRGB procedural vertex material and instance tints.
+static func palisade_mesh(theme: int) -> ArrayMesh:
+    if _palisade_meshes.has(theme):
+        return _palisade_meshes[theme]
+    var asset_path: String = [
+        "res://assets/models/palisade_woodworks.glb",
+        "res://assets/models/palisade_glacier.glb",
+        "res://assets/models/palisade_forge.glb"
+    ][theme]
+    var scene := load(asset_path) as PackedScene
+    if scene == null:
+        return foreground_mesh(theme)
+    var root := scene.instantiate()
+    var instance := root as MeshInstance3D
+    if instance == null:
+        var geometry_nodes := root.find_children("*","MeshInstance3D",true,false)
+        if geometry_nodes.size() == 1:
+            instance = geometry_nodes.front() as MeshInstance3D
+    if instance == null or instance.mesh == null or instance.mesh.get_surface_count() != 1:
+        root.free()
+        return foreground_mesh(theme)
+    var geometry: Array = instance.mesh.surface_get_arrays(0)
+    root.free()
+    var paint: PackedColorArray = geometry[Mesh.ARRAY_COLOR]
+    for i in paint.size():
+        paint[i] = paint[i].linear_to_srgb()
+    geometry[Mesh.ARRAY_COLOR] = paint
+    var result := ArrayMesh.new()
+    result.resource_name = "Palisade_%s" % THEMES[theme].replace(" ","_")
+    result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,geometry)
+    _palisade_meshes[theme] = result
+    return result
+
 # Solid fittings sharing the body surface and vertex paint.
 static func _foreground_box(surface: SurfaceTool, at: Vector3,
         size: Vector3, yaw: float, color: Color) -> void:
@@ -652,6 +689,10 @@ func set_quality(quality: int) -> void:
         depth_ridges.visible = visual_quality >= 1
     if is_instance_valid(near_forms):
         near_forms.visible = true
+        var sculpt := foreground_mesh(near_biome) if visual_quality == 0 else (
+            palisade_mesh(near_biome))
+        if near_forms.multimesh.mesh != sculpt:
+            near_forms.multimesh.mesh = sculpt
     if is_instance_valid(accent_lights):
         accent_lights.visible = visual_quality >= 2
     if is_instance_valid(course_beacons):
