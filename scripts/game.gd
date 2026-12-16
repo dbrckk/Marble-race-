@@ -34,6 +34,8 @@ const RaceDirector = preload("res://scripts/race_director.gd")
 const ShortcutRoute = preload("res://scripts/shortcut_route.gd")
 const Career = preload("res://scripts/career.gd")
 const RaceChallenge = preload("res://scripts/race_challenge.gd")
+const FriendDuelSlot = preload("res://scripts/friend_duel_slot.gd")
+var friend_duel_slot := FriendDuelSlot.new()
 var friend_challenge: Dictionary = {}
 var challenge_return_track := -1
 var challenge_return_variation := 0
@@ -207,6 +209,7 @@ func _ready() -> void:
     evasion_probe.radius = Racer.RADIUS
     career = Career.new()
     career.load_save()
+    friend_duel_slot.load_slot()
     skins = TemporarySkins.new()
     skins.name = "TemporaryCosmeticPass"
     add_child(skins)
@@ -2194,6 +2197,7 @@ func start_friend_challenge(code: String) -> bool:
         return false
     challenge_return_track = selected_track
     challenge_return_variation = race_variation
+    friend_duel_slot.accept(code)
     friend_challenge = target
     selected_track = int(target["track"])
     race_variation = int(target["layout"])
@@ -3113,8 +3117,13 @@ func _end_race() -> void:
             for crossing in checkpoint_splits:
                 splits.append(roundi(crossing*1000.0))
             last_result["duel_splits"] = splits
-            last_result["duel_time_ms"] = roundi(player.finish_time*1000.0) if completed else 0
+            var finish_ms := roundi(player.finish_time*1000.0) if (
+                completed and is_finite(player.finish_time)) else 0
+            last_result["duel_time_ms"] = finish_ms
             last_result["duel_target_ms"] = targets[targets.size()-1]
+            last_result["duel_best_before_ms"] = friend_duel_slot.best_ms
+            last_result["duel_new_best"] = friend_duel_slot.record(finish_ms)
+            last_result["duel_best_ms"] = friend_duel_slot.best_ms
         last_result["ghost_record"] = ghost_record
         last_result["ghost_deltas"] = ghost_deltas
         last_result["clean_passes"] = race_director.clean_pass_count(player.racer_id) if (

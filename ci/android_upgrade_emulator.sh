@@ -62,7 +62,7 @@ wait_for_game() {
 }
 
 save_digests() {
-  adb shell "run-as $pkg sh -c 'sha256sum files/marble_career.cfg files/marble_ghosts.cfg files/marble_settings.cfg'" | tr -d '\r'
+  adb shell "run-as $pkg sh -c 'sha256sum files/marble_career.cfg files/marble_ghosts.cfg files/marble_settings.cfg files/marble_friend_duel.cfg'" | tr -d '\r'
 }
 
 # Keep graphics work low when the Android system runs in software.
@@ -74,8 +74,8 @@ adb install --no-incremental "$base_apk"
 wait_for_game seed "$base_apk"
 adb shell am force-stop "$pkg"
 before="$(save_digests)"
-if (( $(wc -l <<< "$before") != 3 )); then
-  echo "Expected three save-file digests after running the first APK" >&2
+if (( $(wc -l <<< "$before") != 4 )); then
+  echo "Expected four save-file digests after running the first APK" >&2
   exit 1
 fi
 
@@ -86,7 +86,7 @@ actual="$(adb shell dumpsys package "$pkg" | sed -n "s/^[[:space:]]*versionCode=
 
 wait_for_game verify "$updated_apk"
 [[ "$(save_digests)" == "$before" ]] || { echo "Saved files changed on relaunch" >&2; exit 1; }
-echo "ANDROID_UPGRADE_EMULATOR_PASS: the updated game loaded the career, ghost and settings"
+echo "ANDROID_UPGRADE_EMULATOR_PASS: the updated game loaded the career, ghost, duel and settings"
 
 # Check the actual OS foreground activity, not only the GDScript return
 # value. Never select a recipient or hand the synthetic invite to an app.

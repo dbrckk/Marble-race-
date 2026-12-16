@@ -45,6 +45,7 @@ const RACE_CHALLENGE = preload("res://scripts/race_challenge.gd")
 const ANDROID_DUEL_SHARE = preload("res://scripts/android_duel_share.gd")
 var duel_dialog: ConfirmationDialog
 var duel_extra_button: Button
+var duel_forget_button: Button
 var duel_input: LineEdit
 var duel_caption: Label
 var duel_copy_mode := false
@@ -421,9 +422,17 @@ func _build_duel_dialog() -> void:
     duel_dialog.get_cancel_button().text = "CLOSE"
     duel_extra_button = duel_dialog.add_button("PASTE",true,"duel_extra")
     duel_extra_button.custom_minimum_size = Vector2(102,44)
+    duel_forget_button = duel_dialog.add_button("FORGET",false,"duel_forget")
+    duel_forget_button.custom_minimum_size = Vector2(90,44)
     duel_dialog.custom_action.connect(func(action: StringName):
         if action == &"duel_extra":
-            _duel_extra())
+            _duel_extra()
+        elif action == &"duel_forget" and not duel_copy_mode:
+            if game.friend_duel_slot.forget():
+                duel_input.clear()
+                _refresh_duel_preview("")
+            else:
+                duel_caption.text = "Could not remove the last duel. Try again.")
     add_child(duel_dialog)
     var content := _column(10)
     content.custom_minimum_size = Vector2(405,105)
@@ -441,7 +450,7 @@ func _build_duel_dialog() -> void:
     content.add_child(duel_input)
 
 func _open_duel_dialog(copy_mode: bool) -> void:
-    var code: String = game.friend_challenge_code() if copy_mode else ""
+    var code: String = game.friend_challenge_code() if copy_mode else game.friend_duel_slot.code
     if copy_mode and code.is_empty():
         return
     duel_copy_mode = copy_mode
@@ -459,8 +468,13 @@ func _open_duel_dialog(copy_mode: bool) -> void:
         duel_input.select_all()
 
 func _refresh_duel_preview(value: String) -> void:
-    var target := RACE_CHALLENGE.parse(RACE_CHALLENGE.extract_code(value))
+    var code := RACE_CHALLENGE.extract_code(value)
+    var target := RACE_CHALLENGE.parse(code)
+    var last_duel: bool = not duel_copy_mode and not code.is_empty() and code == game.friend_duel_slot.code
+    duel_forget_button.visible = last_duel
     duel_dialog.get_ok_button().disabled = target.is_empty()
+    if not duel_copy_mode:
+        duel_dialog.ok_button_text = "REPLAY DUEL" if last_duel else "RACE THIS DUEL"
     if target.is_empty():
         duel_caption.text = ("Race the same layout and perk. No account or career changes."
             if value.is_empty() else "Code invalid or unsupported. Paste one complete MR1 code or invitation.")
@@ -469,7 +483,9 @@ func _refresh_duel_preview(value: String) -> void:
     duel_caption.text = "%s  /  LAYOUT %d  /  %s\nTIME TO BEAT: %.3fs  •  %s" % [
         game.TRACK_NAMES[int(target["track"])],int(target["layout"])+1,
         str(target["perk"]).to_upper(),float(targets[3])/1000.0,
-        "SEND THIS CODE TO A FRIEND" if duel_copy_mode else "OFFLINE DUEL"]
+        "SEND THIS CODE TO A FRIEND" if duel_copy_mode else ("LAST DUEL" if last_duel else "OFFLINE DUEL")]
+    if last_duel and game.friend_duel_slot.best_ms > 0:
+        duel_caption.text += "  •  YOUR BEST %.3fs" % (float(game.friend_duel_slot.best_ms)/1000.0)
 
 func _duel_invitation(code: String) -> String:
     var target := RACE_CHALLENGE.parse(code)
@@ -3513,6 +3529,27 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             rows.append("CHECKPOINT %d  %+.3fs" % [i+1,float(splits[i]-targets[i])/1000.0])
         if finished:
             rows.append("FINISH  %+.3fs" % (float(elapsed_ms-target_ms)/1000.0))
+            var best_ms := int(status.get("duel_best_ms",0))
+            var before_ms := int(status.get("duel_best_before_ms",0))
+            if best_ms > 0:
+                rows.append("YOUR BEST  %.3fs%s" % [float(best_ms)/1000.0,
+                    "  •  %+.3fs VS PREVIOUS" % (float(elapsed_ms-before_ms)/1000.0) if before_ms > 0 else ""])
+            # Offer one actionable sector, based on segment time rather than
+            # cumulative deficit; a slow early split otherwise dominates the rest.
+            if splits.size() == 3:
+                var actual := splits.duplicate()
+                actual.append(elapsed_ms)
+                var costliest := -1
+                var worst_loss := 0
+                var before_delta := 0
+                for i in actual.size():
+                    var delta := actual[i]-targets[i]
+                    if delta-before_delta > worst_loss:
+                        costliest = i
+                        worst_loss = delta-before_delta
+                    before_delta = delta
+                if costliest >= 0:
+                    rows.append("GAIN TIME IN SECTOR %d  •  %+.3fs" % [costliest+1,float(worst_loss)/1000.0])
         summary.text = "TARGET  %.3fs\n%s\nCareer unchanged." % [float(target_ms)/1000.0,"\n".join(rows)]
         result_photo_finish.hide()
         result_highlight_panel.hide()

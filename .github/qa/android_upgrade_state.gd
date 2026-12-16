@@ -2,6 +2,7 @@ extends Node
 # This autoload is added only to the two APKs built by the emulator workflow.
 const FINISH_TIME := 45.25
 const PERK := "Grip Tape"
+const DUEL_BEST_MS := 46250
 const DUEL = preload("res://scripts/race_challenge.gd")
 const SHARE = preload("res://scripts/android_duel_share.gd")
 
@@ -46,6 +47,10 @@ func _seed(game: Node3D) -> bool:
     game.set_graphics_quality(0)
     game.toggle_fps_overlay()
     game.ui._hand_pressed()
+    game.friend_duel_slot.accept(DUEL.make(0,0,PERK,[10.0,21.0,33.0],FINISH_TIME))
+    if not game.friend_duel_slot.record(DUEL_BEST_MS) or not FileAccess.file_exists(game.friend_duel_slot.path):
+        push_error("Could not save an offline friend duel")
+        return false
     return true
 
 func _verify(game: Node3D) -> bool:
@@ -62,6 +67,10 @@ func _verify(game: Node3D) -> bool:
         return false
     if game.graphics_setting != 0 or not game.show_fps or not game.ui.touch_controls.left_handed:
         push_error("Updated game did not load the video and touch settings")
+        return false
+    if game.friend_duel_slot.code != DUEL.make(0,0,PERK,[10.0,21.0,33.0],FINISH_TIME) or (
+        game.friend_duel_slot.best_ms != DUEL_BEST_MS):
+        push_error("Updated game did not load the last duel and personal time")
         return false
     return true
 
