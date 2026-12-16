@@ -153,3 +153,19 @@ and merge plates receive a shallow shader bevel outside the existing
 lettering, with the original panel dimensions and arrows intact.
 Economy uses the previous mesh and plate finish. No extra light, shadow
 or physics body is added.
+
+## Suspended showroom luminaires
+
+```sh
+blender -b -t 4 --python-exit-code 1 --python tools/blender/biome_luminaire.py
+python tools/blender/check_luminaire_glb.py
+```
+
+The enameled dome, four-cell ice fixture and copper twin fixture each
+ship as a single opaque vertex-painted mesh. All keep the original
+33 m crossbeam and the true lighting anchor. In Balanced and Ultra they
+replace the mesh in the existing eight nodes; their lights, positions,
+shadow modes and camera cutaways remain unchanged. The ceiling shader
+adds recessed panels on the existing roof and aligns their mounting
+details with the actual lamp row. Economy retains the original geometry
+and ceiling appearance.

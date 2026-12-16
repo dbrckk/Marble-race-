@@ -9,6 +9,8 @@ uniform vec4 band_color : source_color;
 uniform float visual_quality = 0.0;
 // Same normalized room phase as the wall panels.
 uniform float ambient_phase = 0.0;
+// Roof-local Z center, station spacing and last actual pendant index.
+uniform vec3 fixture_layout = vec3(87.5,25.0,7.0);
 varying vec3 roof_local;
 
 void vertex() {
@@ -17,6 +19,15 @@ void vertex() {
 
 float stripe(float v, float width, float aa) {
     return 1.0-smoothstep(width,width+aa,abs(v));
+}
+
+float coffer(vec2 p,vec2 size,float r) {
+    vec2 d = abs(p)-size+vec2(r);
+    return length(max(d,vec2(0.0)))+min(max(d.x,d.y),0.0)-r;
+}
+
+float ceiling_fill(float d,float aa) {
+    return 1.0-smoothstep(-aa,aa,d);
 }
 
 void fragment() {
@@ -58,8 +69,8 @@ void fragment() {
     // These are static painted bounces, not shadowed lights or extra geometry.
     // Leave the original opaque surface untouched in Economy.
     if (visual_quality >= 0.5) {
-        float station = clamp(round((87.5-p.y)*0.04),0.0,7.0);
-        float offset = abs(p.y-(87.5-station*25.0));
+        float station = clamp(round((fixture_layout.x-p.y)/fixture_layout.y),0.0,fixture_layout.z);
+        float offset = abs(p.y-(fixture_layout.x-station*fixture_layout.y));
         float eave = smoothstep(13.0,18.3,x);
         float along = 1.0-smoothstep(1.4,11.0,offset);
         float spread = 1.0-smoothstep(1.3,14.2,x);
@@ -83,6 +94,67 @@ void fragment() {
             contact += stripe(x-4.50,0.17,aa_x)*0.15;
             wash = 0.63+0.37*sin(x*1.17-p.y*0.23+phase*2.0);
         }
+        // The large roof stays a single opaque surface. Cut the panel
+        // recesses into its material rather than building shadowing boxes.
+        float panel_z = fract((p.y+2.25)/12.0+0.5)*12.0-6.0;
+        float coverage = mix(0.84,1.0,step(1.5,visual_quality));
+        float aa = max(aa_x,aa_z);
+        if (theme == 0) {
+            // Deep oak coffers and narrow inset brass strips. A broad bevel
+            // catches light on one edge and shades the opposite corner.
+            float lane = round(p.x/6.62);
+            vec2 cell = vec2(p.x-lane*6.62,panel_z);
+            float well = coffer(cell,vec2(2.82,5.51),0.38);
+            float surround = ceiling_fill(well,aa)*coverage;
+            float cavity = ceiling_fill(well+0.28,aa);
+            float inlay = stripe(well+0.23,0.047,aa)*distance_detail;
+            float grain = sin(cell.x*11.3+0.4*sin(cell.y*0.52))*0.5+0.5;
+            float lit_edge = 0.83+0.17*smoothstep(-0.2,0.4,cell.x+cell.y*0.12);
+            vec3 wood = mix(recess_color.rgb,main_color.rgb,cavity*(0.74+grain*0.11*distance_detail));
+            wood *= mix(lit_edge,1.0,cavity);
+            wood = mix(wood,band_color.rgb,inlay*0.66);
+            surface = mix(surface,wood,surround*0.93);
+            float boss = length(vec2(abs(cell.x)-2.55,abs(cell.y)-5.20));
+            surface = mix(surface,band_color.rgb,ceiling_fill(boss-0.108,aa)*distance_detail*0.62);
+        } else if (theme == 1) {
+            // Inset frosted glazing with chamfered ends and structural ribs.
+            vec2 pane = vec2(x-5.8,panel_z);
+            float frame = coffer(pane,vec2(2.13,5.30),0.56);
+            float frame_mask = ceiling_fill(frame,aa)*coverage;
+            float glass = ceiling_fill(frame+0.23,aa);
+            float mullion = max(stripe(pane.x,0.071,aa_x),stripe(pane.y,0.13,aa_z));
+            float facet = smoothstep(-1.6,1.9,pane.x+pane.y*0.27);
+            vec3 frame_rgb = mix(recess_color.rgb,band_color.rgb,0.11);
+            vec3 frost = mix(main_color.rgb,band_color.rgb,0.50+facet*0.43);
+            frost = mix(frost,frame_rgb,mullion*0.91);
+            surface = mix(surface,mix(frame_rgb,frost,glass),frame_mask);
+            reflected += glass*(1.0-mullion)*coverage*(0.044+facet*0.061);
+            float seal = stripe(frame+0.16,0.046,aa)*distance_detail;
+            surface = mix(surface,band_color.rgb,seal*0.50);
+        } else {
+            // Broad extraction trunk, real-looking louver blades and a
+            // bolted copper saddle. Keep louvers broad enough for mobile.
+            float duct_cut = coffer(vec2(p.x,panel_z),vec2(4.28,5.52),0.49);
+            float trunk = ceiling_fill(duct_cut,aa)*coverage;
+            float well = ceiling_fill(duct_cut+0.29,aa);
+            float blade_pos = fract((panel_z+0.26)/0.82+0.5)-0.5;
+            float blades = stripe(blade_pos,0.16,aa_z/0.82)*distance_detail;
+            float split = stripe(p.x,0.09,aa_x);
+            float housing = 0.75+0.20*smoothstep(0.2,3.8,x);
+            vec3 duct = mix(recess_color.rgb*housing,band_color.rgb*0.48,
+                blades*well*(1.0-split)*0.63);
+            surface = mix(surface,duct,trunk);
+            float brace = max(stripe(abs(panel_z)-4.96,0.108,aa_z),
+                stripe(x-4.02,0.083,aa_x))*trunk;
+            surface = mix(surface,band_color.rgb,brace*0.73);
+            float stud = length(vec2(x-3.82,abs(panel_z)-4.95));
+            surface = mix(surface,band_color.rgb,ceiling_fill(stud-0.105,aa)*distance_detail*0.58);
+        }
+        // Tie each room's coffer pattern into its physical mounting rail.
+        float saddle = stripe(offset,0.36,aa_z)*distance_detail;
+        float seat = (1.0-smoothstep(0.61,1.42,x))*saddle;
+        surface = mix(surface,recess_color.rgb,saddle*0.68);
+        surface = mix(surface,band_color.rgb,seat*0.62);
         surface *= 1.0-clamp(contact,0.0,0.44);
         surface = mix(surface,practical,pool*0.34);
         bounced = practical*pool*(0.080+0.020*min(visual_quality,2.0));

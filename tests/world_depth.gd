@@ -4,6 +4,7 @@ extends SceneTree
 ## use bounded, collision-free GPU batches, and obey Android quality modes.
 const WORLDS = preload("res://scripts/track_universes.gd")
 const BYPASS = preload("res://scripts/shortcut_route.gd")
+const STUDIO = preload("res://scripts/showroom_art.gd")
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -175,6 +176,15 @@ func _run() -> void:
                 assert(room_material.get_shader_parameter("road_surface") == null,
                     "The showroom's real timber must not acquire the road's finish")
             assert(stage.workshop_lamps.size() == stage.SHOWROOM_PENDANT_COUNT)
+            assert(stage.hanging_fixtures.get_child_count() == stage.SHOWROOM_PENDANT_COUNT)
+            var roof_stations: Vector3 = ceiling.get_shader_parameter("fixture_layout")
+            assert(roof_stations == Vector3(
+                stage.SHOWROOM_PENDANT_FIRST-stage.SHOWROOM_ROOF_CENTER_Z,
+                stage.SHOWROOM_PENDANT_STEP,stage.SHOWROOM_PENDANT_COUNT-1))
+            var old_fixture: Mesh = STUDIO.kit(biome)["lamp"]
+            var authored_fixture: Mesh = STUDIO.detailed_lamp(biome)
+            assert(authored_fixture != old_fixture and authored_fixture.get_surface_count() == 1)
+            assert(is_equal_approx(authored_fixture.get_aabb().size.x,33.0))
             for i in stage.workshop_lamps.size():
                 var site: OmniLight3D = stage.workshop_lamps[i]
                 assert(is_equal_approx(site.position.z,stage.SHOWROOM_PENDANT_FIRST-
@@ -185,6 +195,15 @@ func _run() -> void:
                 stage.set_graphics_quality(quality)
                 assert(not room_material.get_shader_parameter("has_pendant_projection"))
                 assert(road_material.get_shader_parameter("has_pendant_projection") == (quality > 0))
+                var expected_fixture := old_fixture if quality == 0 else authored_fixture
+                for i in stage.workshop_lamps.size():
+                    var fixture: MeshInstance3D = stage.hanging_fixtures.get_child(i)
+                    var source: OmniLight3D = stage.workshop_lamps[i]
+                    assert(fixture.mesh == expected_fixture and fixture.position == source.position)
+                    assert(fixture.material_override == STUDIO.kit(biome)["paint"])
+                    var off = quality == 1 and biome != 1
+                    assert(fixture.cast_shadow == (GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if off else (
+                        GeometryInstance3D.SHADOW_CASTING_SETTING_ON)))
                 if quality > 0:
                     var diffuser: Texture2D = road_material.get_shader_parameter("pendant_projection")
                     assert(diffuser.resource_path == stage.SHOWROOM_PROJECTION_PATHS[biome])

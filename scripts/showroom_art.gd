@@ -6,6 +6,41 @@ const CASE := [Color("#42342b"), Color("#20364b"), Color("#302a31")]
 const METAL := [Color("#bc824b"), Color("#638ca3"), Color("#99553c")]
 const TRIM := [Color("#f5cb7e"), Color("#b7eef7"), Color("#ffb06a")]
 static var cache := {}
+static var _detailed_lamps: Dictionary = {}
+
+static func detailed_lamp(theme: int) -> ArrayMesh:
+    if _detailed_lamps.has(theme):
+        return _detailed_lamps[theme]
+    var path: String = [
+        "res://assets/models/luminaire_woodworks.glb",
+        "res://assets/models/luminaire_glacier.glb",
+        "res://assets/models/luminaire_forge.glb"
+    ][theme]
+    var scene := load(path) as PackedScene
+    if scene == null:
+        return kit(theme)["lamp"]
+    var asset := scene.instantiate()
+    var model := asset as MeshInstance3D
+    if model == null:
+        var geometry_nodes := asset.find_children("*","MeshInstance3D",true,false)
+        if geometry_nodes.size() == 1:
+            model = geometry_nodes.front() as MeshInstance3D
+    if model == null or model.mesh == null or model.mesh.get_surface_count() != 1:
+        asset.free()
+        return kit(theme)["lamp"]
+    var geometry: Array = model.mesh.surface_get_arrays(0)
+    asset.free()
+    var paint: PackedColorArray = geometry[Mesh.ARRAY_COLOR]
+    # Keep the existing sRGB fixture material. glTF vertex paint is linear.
+    for i in paint.size():
+        paint[i] = paint[i].linear_to_srgb()
+    geometry[Mesh.ARRAY_COLOR] = paint
+    var result := ArrayMesh.new()
+    result.resource_name = "AuthoredSuspension_%d" % theme
+    result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,geometry)
+    _detailed_lamps[theme] = result
+    return result
+
 
 static func _start() -> SurfaceTool:
     var s := SurfaceTool.new()

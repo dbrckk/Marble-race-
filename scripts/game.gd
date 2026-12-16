@@ -15,6 +15,7 @@ const BAKED_DECK_SURFACES := [
     preload("res://assets/textures/forge_deck_baked.png")
 ]
 const SHOWROOM_WALL_SHADER = preload("res://shaders/showroom_wall.gdshader")
+const ShowroomArt = preload("res://scripts/showroom_art.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Visuals = preload("res://scripts/visuals.gd")
 const TrackFX = preload("res://scripts/track_fx.gd")
@@ -95,6 +96,7 @@ const CHECKPOINT_Z := [-46.0,-106.0,-166.0]
 const RACE_TIMEOUT := 155.0
 const TRACK_NAMES := ["WOODWORKS","SWITCHBACK","GAUNTLET"]
 const SHOWROOM_ROOF_HEIGHT := 14.0
+const SHOWROOM_ROOF_CENTER_Z := -80.0
 const SHOWROOM_PENDANT_FIRST := 7.5
 const SHOWROOM_PENDANT_STEP := 25.0
 const SHOWROOM_PENDANT_COUNT := 8
@@ -494,6 +496,12 @@ func _apply_graphics_quality() -> void:
         showroom_wall_material.set_shader_parameter("visual_quality",float(graphics_quality))
     if is_instance_valid(showroom_ceiling_material):
         showroom_ceiling_material.set_shader_parameter("visual_quality",float(graphics_quality))
+    if is_instance_valid(hanging_fixtures):
+        var mesh: ArrayMesh = ShowroomArt.kit(selected_track)["lamp"] if graphics_quality <= 0 else (
+            ShowroomArt.detailed_lamp(selected_track))
+        for fixture: MeshInstance3D in hanging_fixtures.get_children():
+            if fixture.mesh != mesh:
+                fixture.mesh = mesh
     # Existing lights form a directional key and a softer, contrasting
     # bounce so track paint stays legible while silhouettes gain volume.
     var fill := get_node_or_null("CoolFill") as DirectionalLight3D
@@ -2101,7 +2109,7 @@ func _showroom() -> void:
     hanging_fixtures = Node3D.new()
     hanging_fixtures.name = "WorkshopFixtures"
     board.add_child(hanging_fixtures)
-    var kit := preload("res://scripts/showroom_art.gd").kit(selected_track)
+    var kit := ShowroomArt.kit(selected_track)
     for i in range(SHOWROOM_PENDANT_COUNT):
         var z := SHOWROOM_PENDANT_FIRST-float(i)*SHOWROOM_PENDANT_STEP
         for side in [-1.0,1.0]:
@@ -2138,11 +2146,14 @@ func _showroom() -> void:
     showroom_ceiling_material = ceiling
     ceiling.set_shader_parameter("visual_quality",float(graphics_quality))
     ceiling.set_shader_parameter("theme",selected_track)
+    ceiling.set_shader_parameter("fixture_layout",Vector3(
+        SHOWROOM_PENDANT_FIRST-SHOWROOM_ROOF_CENTER_Z,
+        SHOWROOM_PENDANT_STEP,SHOWROOM_PENDANT_COUNT-1))
     ceiling.set_shader_parameter("ambient_phase",showroom_motion_clock/SHOWROOM_MOTION_PERIOD)
     ceiling.set_shader_parameter("main_color",[Color("#3b3830"),Color("#304761"),Color("#352b32")][selected_track])
     ceiling.set_shader_parameter("recess_color",[Color("#252723"),Color("#263749"),Color("#2b232b")][selected_track])
     ceiling.set_shader_parameter("band_color",[Color("#8c684f"),Color("#577f99"),Color("#754b38")][selected_track])
-    var roof := _box(board,Vector3(0,SHOWROOM_ROOF_HEIGHT,-80),
+    var roof := _box(board,Vector3(0,SHOWROOM_ROOF_HEIGHT,SHOWROOM_ROOF_CENTER_Z),
         Vector3(38,SHOWROOM_ROOF_THICKNESS,192),ceiling,false)
     roof.name = "ShowroomRoofBeam"
     showroom_roof = roof.get_child(0) as MeshInstance3D
