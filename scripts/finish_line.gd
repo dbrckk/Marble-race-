@@ -1,6 +1,7 @@
 extends MeshInstance3D
 ## Flush timing apron and two open-wing landmarks share one render surface.
 const Visuals = preload("res://scripts/visuals.gd")
+const VertexArt = preload("res://scripts/peg_art.gd")
 const SIDE_OFFSET := 6.78
 const SIGN_HEIGHT := [3.38,3.54,3.68]
 const SIGN_FONT = preload("res://assets/fonts/Rajdhani-Bold.ttf")
@@ -10,9 +11,12 @@ const PALETTES := [
     [Color("#40323e"),Color("#915141"),Color("#ffae70")]
 ]
 static var _meshes: Dictionary = {}
+static var _showcase: Dictionary = {}
+var _biome := 0
 static var _material: StandardMaterial3D
 
 func setup(biome: int, grade: float) -> void:
+    _biome = biome
     if not _meshes.has(biome):
         _meshes[biome] = _build(biome)
     mesh = _meshes[biome]
@@ -36,7 +40,44 @@ func setup(biome: int, grade: float) -> void:
         sign.modulate = [Color("#fff2da"),Color("#eafaff"),Color("#ffead1")][biome]
         add_child(sign)
 
-static func _build(biome: int) -> ArrayMesh:
+func set_art_quality(quality: int) -> void:
+    if quality <= 0:
+        mesh = _meshes[_biome]
+        return
+    if not _showcase.has(_biome):
+        var shape := _load_showcase(_biome)
+        _showcase[_biome] = _build(_biome,shape) if shape != null else _meshes[_biome]
+    mesh = _showcase[_biome]
+
+static func _load_showcase(biome: int) -> ArrayMesh:
+    var path: String = [
+        "res://assets/models/finish_wing_woodworks.glb",
+        "res://assets/models/finish_wing_glacier.glb",
+        "res://assets/models/finish_wing_forge.glb"
+    ][biome]
+    var scene := load(path) as PackedScene
+    if scene == null:
+        return null
+    var root := scene.instantiate()
+    var model := root as MeshInstance3D
+    if model == null:
+        var geometry_nodes := root.find_children("*","MeshInstance3D",true,false)
+        if geometry_nodes.size() == 1:
+            model = geometry_nodes.front() as MeshInstance3D
+    if model == null or model.mesh == null or model.mesh.get_surface_count() != 1:
+        root.free()
+        return null
+    var data: Array = model.mesh.surface_get_arrays(0)
+    root.free()
+    var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+    for i in colors.size():
+        colors[i] = colors[i].linear_to_srgb()
+    data[Mesh.ARRAY_COLOR] = colors
+    var art := ArrayMesh.new()
+    art.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+    return art
+
+static func _build(biome: int,showcase: ArrayMesh = null) -> ArrayMesh:
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     var palette: Array = PALETTES[biome]
@@ -58,6 +99,14 @@ static func _build(biome: int) -> ArrayMesh:
         for block in range(3):
             var x := float(block-1)*4.12
             _floor_patch(surface,x-1.94,x+1.94,z-0.024,z+0.024,0.057,palette[2])
+    if showcase != null:
+        # Keep the original plinth/checker/timing paint above, and append the
+        # two original Blender towers to that same single opaque surface.
+        VertexArt.stamp(surface,showcase,Transform3D.IDENTITY)
+        surface.index()
+        var detailed := surface.commit()
+        detailed.resource_name = "FinishShowcase_%d" % biome
+        return detailed
     for side in [-1.0,1.0]:
         var x: float = side*SIDE_OFFSET
         var y: float = SIGN_HEIGHT[biome]

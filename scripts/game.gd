@@ -216,6 +216,7 @@ var track_surface: Node3D
 var start_gate: Node3D
 var finish_origin := Vector3.ZERO
 var finish_backdrop_material: ShaderMaterial
+var finish_line_art: MeshInstance3D
 var finish_stage_clock := -1.0
 var finish_camera_seconds := -1.0
 var finish_camera_eye := Vector3.ZERO
@@ -600,6 +601,10 @@ func _apply_graphics_quality() -> void:
         track_surface.set_detail_quality(graphics_quality)
     if is_instance_valid(shortcut_route):
         shortcut_route.set_art_quality(graphics_quality)
+    if is_instance_valid(finish_line_art):
+        finish_line_art.call("set_art_quality",graphics_quality)
+    if is_instance_valid(finish_backdrop_material):
+        finish_backdrop_material.set_shader_parameter("gallery_detail",graphics_quality > 0)
     if is_instance_valid(board):
         var dressing := board.get_node_or_null("ModularBrassAndSilkDressing")
         if is_instance_valid(dressing):
@@ -1993,6 +1998,7 @@ func _make_finish_line() -> void:
     finish.position = finish_origin
     finish.setup(selected_track,grade)
     board.add_child(finish)
+    finish_line_art = finish
 
 func finish_crossing_fraction(previous: Vector3, current: Vector3) -> float:
     if previous.z < FINISH_Z or current.z >= FINISH_Z:

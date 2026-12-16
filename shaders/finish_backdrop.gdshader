@@ -8,6 +8,7 @@ uniform vec4 accent : source_color;
 uniform vec4 arrival_tint : source_color = vec4(1.0,0.76,0.40,1.0);
 uniform float arrival : hint_range(0.0,1.0) = 0.0;
 uniform float reveal : hint_range(0.0,1.0) = 0.0;
+uniform bool gallery_detail = false;
 
 float stamp(float d, float aa) {
     return 1.0-smoothstep(-aa,aa,d);
@@ -80,6 +81,23 @@ void fragment() {
     vec3 painted = mix(surface,accent.rgb,
         clamp(glyph*0.63 + hair*0.39 + badge_line*0.26 + wing*fin*detail*0.11 +
             pins*0.31,0.0,1.0));
+
+    if (gallery_detail) {
+        // Engraving lives behind the actual FINISH signs. Keep the thin
+        // medallion and its frame below the contrast of the racing paint.
+        vec2 q = p*vec2(0.55,1.0);
+        float radius = length(q);
+        float a = atan(q.y,q.x+0.00001);
+        float track = stamp(abs(radius-0.236)-0.011,aa);
+        float open_ring = smoothstep(0.12,0.42,abs(sin(a)));
+        float ridges = smoothstep(0.29,0.60,cos(a*(theme == 1 ? 12.0 : 16.0)));
+        float relief = track*open_ring*(0.39+0.61*ridges)*badge_inner;
+        float core_shade = 1.0-smoothstep(0.0,0.32,radius);
+        vec3 recess = painted*(1.0-badge_inner*core_shade*0.075);
+        painted = mix(recess,accent.rgb,relief*0.36*detail);
+        float wing_frame = stamp(abs(profile(louver,vec2(0.295,0.185),0.065))-0.013,aa);
+        painted = mix(painted,accent.rgb,wing_frame*0.18*detail);
+    }
 
     // Keep the existing authoritative timing and gentle reveal. Ribbon
     // illumination is limited to the wall's two narrow header plates.

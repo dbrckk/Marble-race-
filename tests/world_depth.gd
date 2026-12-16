@@ -198,6 +198,15 @@ func _run() -> void:
             var cap_art := stage.obstacle_finish.get_node("PostCrownInlays") as MultiMeshInstance3D
             var opening: MeshInstance3D = stage.opening_obstacle_art
             var finale: MeshInstance3D = stage.final_obstacle_art
+            var finish := stage.board.get_node("FinishLine") as MeshInstance3D
+            var premium_finish: Mesh = finish.mesh
+            var backdrop := stage.board.get_node("FinishBackdrop") as MeshInstance3D
+            var backdrop_finish := backdrop.material_override as ShaderMaterial
+            var signs: Array[Vector3] = []
+            for label: Label3D in finish.get_children():
+                signs.append(label.position)
+            assert(premium_finish.resource_name.begins_with("FinishShowcase"))
+            assert(signs.size() == 2 and premium_finish.get_surface_count() == 1)
             var opening_gaps: Array = opening.entry_gaps.duplicate()
             var opening_footprints: Array = opening.danger_footprints.duplicate()
             var end_guides: Array = finale.passing_marks.duplicate() if is_instance_valid(finale) else []
@@ -216,6 +225,12 @@ func _run() -> void:
                     assert(opening.mesh.resource_name.begins_with("AuthoredPegModule") == (quality > 0))
                 assert(post_art.multimesh.instance_count == cap_art.multimesh.instance_count)
                 assert(stage.obstacle_finish.visible == (quality > 0))
+                assert(backdrop_finish.get_shader_parameter("gallery_detail") == (quality > 0))
+                assert(finish.mesh == premium_finish if quality > 0 else finish.mesh != premium_finish)
+                assert(finish.mesh.get_faces().slice(0,186) == premium_finish.get_faces().slice(0,186),
+                    "The opening and upgraded finish must share exactly the original timing apron")
+                for i in signs.size():
+                    assert((finish.get_child(i) as Label3D).position == signs[i])
                 if quality > 0:
                     assert(post_art.multimesh.mesh == PEG_ART.piece(biome,0))
                     assert(cap_art.multimesh.mesh == PEG_ART.piece(biome,1))

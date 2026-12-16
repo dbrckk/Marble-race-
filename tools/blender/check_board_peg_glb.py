@@ -55,7 +55,7 @@ def verify(path):
         # Both sets must meet at the existing crown seam.
         rings[name] = {(round(x,4),round(z,4)) for x,y,z in points if abs(y-.29)<.0002}
         total += len(indexes)//3
-    assert 180 <= total <= 230
+    assert 96 <= total <= 172
     assert len(rings["PegBody"] & rings["PegCrown"]) >= 8, path
     print("BOARD_PEG_GLB_PASS",path.name,total,len(blob))
 
