@@ -50,6 +50,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Mid-course architecture:** a roughly 38 m custom Blender silhouette turns the existing hall into a timber mill, an asymmetrical ice crevasse or a foundry hoist tunnel. The same side walls use continuous scenery or cladding within that span, and repeated relief badges give way to the new architecture. Balanced and Ultra use one opaque, non-shadowing architecture draw with no new lights or collision. The Elevated camera cuts it away; Economy uses the previous wall finish and reliefs.
 
+- **Readable timed gates:** three authored two-surface moving heads replace the same shell and detail on the nine timed obstacles in Balanced and Ultra. The lens repeats the existing obstacle signal; a single deck-aligned footprint tracks the closest gate's current physical position within 27 m. The existing timing, alerts and reward rules still come from the race director; no new light, physical body or playable lane indicator. Economy restores the exact former geometry and signals.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

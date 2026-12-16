@@ -6,6 +6,7 @@ extends Node3D
 # All offsets are bounded away from shortcut entry and exit portals.
 const EVENT_Z := [-34.0,-118.0,-154.0]
 const HAZARD_ART = preload("res://scripts/timed_obstacle_art.gd")
+const HAZARD_PRESENTATION = preload("res://scripts/reactive_gate_presentation.gd")
 const VISUALS = preload("res://scripts/visuals.gd")
 const FEEDBACK = preload("res://scripts/race_feedback.gd")
 const LAYOUT_OFFSETS := [[0.0,0.0,0.0],[-4.0,5.0,-4.0],[4.0,-5.0,4.0]]
@@ -59,6 +60,7 @@ var last_award_grade: Dictionary = {}
 var ring_flash_end: Array[float] = []
 var ring_flash_strength: Array[float] = []
 var flash_events := 0
+var hazard_art := HAZARD_PRESENTATION.new()
 
 func setup(owner: Node3D, track: int, layout: int) -> void:
     game = owner
@@ -78,6 +80,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
     glow.emission_energy_multiplier = 0.65
     var dimensions := Vector3(BODY_WIDTH,BODY_HEIGHT,BODY_DEPTH)
     var obstacle_meshes := HAZARD_ART.build(biome,dimensions)
+    hazard_art.setup(self,biome,obstacle_meshes,metal)
     var floor_plate := BoxMesh.new()
     floor_plate.size = Vector3.ONE
     var floor_paint := StandardMaterial3D.new()
@@ -131,6 +134,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
         detail.material_override = metal
         detail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         body.add_child(detail)
+        hazard_art.register(art,detail)
         if biome == 2:
             var socket := MeshInstance3D.new()
             socket.name = "PistonSocket_%02d" % i
@@ -172,7 +176,19 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
         signs.append(notice)
     ring_flash_end.resize(obstacles.size())
     ring_flash_strength.resize(obstacles.size())
+    set_quality(game.graphics_quality)
     reset_round()
+
+func set_quality(quality: int) -> void:
+    hazard_art.set_quality(quality)
+    if quality <= 0:
+        clear_presentation_focus()
+
+func clear_presentation_focus() -> void:
+    hazard_art.hide_stamp()
+    for marker in warning_rings:
+        if is_instance_valid(marker) and not marker.visible:
+            marker.visible = true
 
 func _forge_piston_frame(unit: Mesh, illuminated: bool, shoulder: float) -> Mesh:
     # The deck brackets and shoulder beacon share a surface and phase.
@@ -513,6 +529,12 @@ func animate(elapsed: float) -> void:
     cue_count = mini(cue_count,ring_flash_strength.size())
     if biome == 2:
         cue_count = mini(cue_count,forge_approach_paint.size())
+    var target := -1
+    var best := HAZARD_PRESENTATION.REACH+1.0
+    var pilot_z := INF
+    if hazard_art.enabled and game.race_state == "RACING" and (
+        is_instance_valid(game.player) and not game.player.finished and not game.player.eliminated):
+        pilot_z = game.player.position.z
     for i in range(cue_count):
         # Scene transitions and interrupted Android frames can invalidate a
         # presentation node before its last scheduled animation update.
@@ -534,6 +556,7 @@ func animate(elapsed: float) -> void:
                 ring_flash_end[i]-clock)/PRECISION_FLASH_SECONDS
         var motion: float
         var preparing := false
+        var signal_tint: Color
         if biome == 2:
             preparing = phase > PISTON_PREPARE_PHASE or (phase < 0.10 and extension < 0.15)
             motion = piston_extension(i,clock+0.08)-extension
@@ -544,7 +567,7 @@ func animate(elapsed: float) -> void:
             else:
                 tint = OPEN_COLOR
             var signal_material := warning_rings[i].material_override as StandardMaterial3D
-            var signal_tint := tint.lerp(Color.WHITE,0.50*earned_flash)
+            signal_tint = tint.lerp(Color.WHITE,0.50*earned_flash)
             if signal_material.albedo_color != signal_tint:
                 signal_material.albedo_color = signal_tint
                 signal_material.emission = signal_tint
@@ -562,7 +585,7 @@ func animate(elapsed: float) -> void:
             # At the reversal the gate still occupies its physical lane.
             # Highlight the turning point without suggesting it is open.
             var signal_material := warning_rings[i].material_override as StandardMaterial3D
-            var signal_tint := tint.lerp(MOVING_COLOR,0.65*(1.0-smoothstep(0.02,0.24,absf(motion))))
+            signal_tint = tint.lerp(MOVING_COLOR,0.65*(1.0-smoothstep(0.02,0.24,absf(motion))))
             signal_tint = signal_tint.lerp(Color.WHITE,0.50*earned_flash)
             if signal_material.albedo_color != signal_tint:
                 signal_material.albedo_color = signal_tint
@@ -574,6 +597,33 @@ func animate(elapsed: float) -> void:
             signs[i].text = sign_text
         if signs[i].modulate != tint:
             signs[i].modulate = tint
+        # Paint reads the already evaluated state; it neither forecasts a
+        # "safe lane" nor generates a new race/physics event.
+        if hazard_art.enabled:
+            var strength := 0.62 if biome != 2 else (
+                1.0 if extension > PISTON_BLOCKING_EXTENSION else (
+                0.67 if preparing or extension >= 0.15 else 0.13))
+            hazard_art.apply_signal(i,signal_tint,strength)
+            var distance: float = pilot_z-point.z
+            if distance <= HAZARD_PRESENTATION.REACH and distance >= -HAZARD_PRESENTATION.TAIL and (
+                absf(distance) < best):
+                best = absf(distance)
+                target = i
+                var pose := _forge_deck_frame(point.z,point.x)
+                pose.origin.y += 0.102
+                var stamp_tint: Color = signal_tint if strength >= 0.2 else EVENT_COLORS[biome]
+                hazard_art.set_stamp(i,pose,stamp_tint,strength,
+                    clampf(motion/2.0,-1.0,1.0) if biome != 2 else 0.0)
+    if target < 0:
+        hazard_art.hide_stamp()
+    if hazard_art.enabled and biome < 2:
+        # Keep distant rings as landmarks and the earned precision flash in
+        # place. Only the focused ring gives its floor space to the footprint.
+        for i in range(cue_count):
+            var marker := warning_rings[i]
+            var show_ring := i != target or clock < ring_flash_end[i]
+            if is_instance_valid(marker) and marker.visible != show_ring:
+                marker.visible = show_ring
 
 func reset_round() -> void:
     awarded.clear()

@@ -1,5 +1,6 @@
 extends SceneTree
 const RACER = preload("res://scripts/marble.gd")
+const STUDIO = preload("res://scripts/showroom_art.gd")
 ## AUTO graphics respects setting persistence and hysteresis, without mocks.
 func _initialize() -> void:
     call_deferred("_test")
@@ -110,9 +111,17 @@ func _check_showroom(game: Node3D, mode: GeometryInstance3D.ShadowCastingSetting
         trestles.multimesh.mesh.get_surface_count() == 1 and
         trestles.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
         "Deck supports stay visible, batched and non-shadowing in each profile")
+    assert(game.midcourse_reliefs.size() == 4 and is_instance_valid(game.midcourse_chamber))
+    var kit := STUDIO.kit(game.selected_track)
     for art in game.secondary_showroom_art:
-        assert(game.board.is_ancestor_of(art) and art.visible and art.cast_shadow == mode,
-            "Only live decorative meshes change their casting mode")
+        var replaced: bool = game.midcourse_reliefs.has(art)
+        if replaced:
+            assert((art.mesh == kit["shell"] or art.mesh == kit["emblem"]) and
+                game.midcourse_chamber.owns_relief_at(art.position.z))
+        assert(game.board.is_ancestor_of(art) and art.visible == (
+            not replaced or game.graphics_quality == 0) and art.cast_shadow == mode,
+            "Only the four replaced reliefs may be hidden; shadow budgets stay the same")
+    assert(game.midcourse_chamber.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
     return true
 
 

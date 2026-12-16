@@ -608,6 +608,8 @@ func _apply_graphics_quality() -> void:
         arcade_bumpers.set_quality(graphics_quality)
     if is_instance_valid(course_sculptures):
         course_sculptures.set_quality(graphics_quality)
+    if is_instance_valid(race_director):
+        race_director.set_quality(graphics_quality)
     if is_instance_valid(airtime):
         airtime.set_quality(graphics_quality)
     if is_instance_valid(race_items):
@@ -3608,6 +3610,8 @@ func _end_race() -> void:
     if finish_place > 0 and net.role != "server":
         _burst(player.global_position,true,finish_place)
     race_state = "RESULTS"
+    if is_instance_valid(race_director):
+        race_director.clear_presentation_focus()
     if slipstream != null:
         slipstream.reset_round()
     if is_instance_valid(race_items):
