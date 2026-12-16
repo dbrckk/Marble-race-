@@ -18,6 +18,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Distinct track silhouettes:** sculpted embankments, tiered pines, split ice and basalt replace the roadside primitives; the nearby miniatures match the same color language at longer range. Landmark roofs, ice crowns and furnace pipes sit in their original landmark batches. A color-matched ceiling finish uses the same roof mesh and keeps the overhead cutaway. Layouts, race geometry, lights and collision masks are untouched.
 
+- **Race-facing art:** shaped mechanical posts replace the generic pegs, with ordinary pegs moved to the existing instance batches. The opening still fits its original mesh budget. Each shortcut bridge has its own deck grain and recessed guard finish, leaving precision cues and physics untouched. Taller side pylons frame the same finish stripe, with a matching scenic panel beyond the last platform. The finish remains open down the middle.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

@@ -1150,29 +1150,8 @@ func _cylinder(parent: Node3D, location: Vector3, radius: float, tall: float, co
     hitbox.shape = cylinder
     body.add_child(hitbox)
     _register_exit_obstacle(body,Vector2.ONE*radius,"PEG",true)
-    if batched_art:
-        return body
-    var art = MeshInstance3D.new()
-    var mesh = CylinderMesh.new()
-    mesh.top_radius = radius
-    mesh.bottom_radius = radius
-    mesh.height = tall
-    mesh.radial_segments = 24
-    art.mesh = mesh
-    # Neutral molded bodies; color is reserved for safety rings and cap.
-    # Avoids dozens of equally saturated rainbow poles competing for attention.
-    art.material_override = _mat(Color("#85756a").lerp(color,0.16),0.43,0.08)
-    body.add_child(art)
-    var cap = MeshInstance3D.new()
-    var cap_mesh = SphereMesh.new()
-    cap_mesh.radius = radius * 0.99
-    cap_mesh.height = radius * 0.30
-    cap_mesh.radial_segments = 16
-    cap_mesh.rings = 4
-    cap.mesh = cap_mesh
-    cap.position.y = tall * 0.5
-    cap.material_override = _mat(color.lightened(0.17), 0.19)
-    body.add_child(cap)
+    # End modules bake their art beside the route markings. All other pegs
+    # are drawn by ObstacleFinish in two instance batches for the whole race.
     return body
 
 func _make_course() -> void:
@@ -1208,6 +1187,7 @@ func _make_course() -> void:
     kinetic_time = 0.0
     TrackUniverses.apply_atmosphere(world_environment,primary_light,selected_track)
     obstacle_finish = ObstacleFinish.new()
+    obstacle_finish.biome = selected_track
     obstacle_finish.name = "PremiumObstacleFinishes"
     board.add_child(obstacle_finish)
     track_surface = TrackSurface.new()
@@ -2007,6 +1987,24 @@ func _showroom() -> void:
         Vector3(38,SHOWROOM_ROOF_THICKNESS,192),ceiling,false)
     roof.name = "ShowroomRoofBeam"
     showroom_roof = roof.get_child(0) as MeshInstance3D
+    # Opaque stage graphics behind the end of the runway; no collision
+    # or lighting and no overlap with the actual finish timing corridor.
+    var backwall := MeshInstance3D.new()
+    backwall.name = "FinishBackdrop"
+    var panel := QuadMesh.new()
+    panel.size = Vector2(30.0,12.0)
+    backwall.mesh = panel
+    var silk := ShaderMaterial.new()
+    silk.shader = preload("res://shaders/finish_backdrop.gdshader")
+    silk.set_shader_parameter("theme",selected_track)
+    silk.set_shader_parameter("bezel",[Color("#282821"),Color("#24394e"),Color("#2b2329")][selected_track])
+    silk.set_shader_parameter("panel_color",[Color("#544031"),Color("#345774"),Color("#50353b")][selected_track])
+    silk.set_shader_parameter("accent",[Color("#d49c60"),Color("#81c3dd"),Color("#d68457")][selected_track])
+    backwall.material_override = silk
+    backwall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var back_z := 8.0-(SEGMENTS-0.18)*SEGMENT_LENGTH
+    backwall.position = Vector3(0.0,height_at(back_z)+3.7,back_z)
+    board.add_child(backwall)
 
 func _spawn_racers() -> void:
     marble_detail_refresh = 0.0

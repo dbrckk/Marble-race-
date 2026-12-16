@@ -231,6 +231,12 @@ func _verify() -> void:
             var finish := game.board.get_node("FinishLine") as FinishLine
             assert(is_equal_approx(finish.position.z,game.FINISH_Z))
             assert(finish.mesh.get_surface_count() == 1 and finish.get_child_count() == 2)
+            var scenery := game.board.get_node("FinishBackdrop") as MeshInstance3D
+            assert(scenery.mesh is QuadMesh and scenery.material_override is ShaderMaterial)
+            assert(scenery.position.z < 8.0-(game.SEGMENTS-0.5)*game.SEGMENT_LENGTH)
+            assert(scenery.get_child_count() == 0 and
+                scenery.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+                "The finish backdrop is set dressing beyond the last platform")
             if biome == 0:
                 assert((finish.get_child(0) as Label3D).position.y > 3.0)
                 assert(finish.mesh.get_aabb().end.y > 3.7)

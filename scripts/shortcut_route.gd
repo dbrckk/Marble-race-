@@ -2,6 +2,12 @@ extends Node3D
 ## v1.16: real, collidable alternate race road with two side-rail portals.
 ## Each course has a different exterior branch. Physics and rewards are
 ## evaluated by the offline game or authoritative dedicated server only.
+const BRIDGE_FINISH := preload("res://shaders/bridge_finish.gdshader")
+const BRIDGE_GRAIN := [
+    preload("res://assets/textures/oak_albedo.png"),
+    preload("res://assets/textures/glacier_frost.png"),
+    preload("res://assets/textures/forge_brush.png"),
+]
 const ARCHITECTURE = preload("res://scripts/course_architecture.gd")
 const TrackSurface = preload("res://scripts/track_surface.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
@@ -193,8 +199,8 @@ func setup(owner: Node3D, track: int) -> void:
                 i,"L" if rail_side < 0 else "R"],guard_pos,basis,size,0.9)
             guards.append(guard)
             guard_art.append(guard.transform.scaled_local(size))
-    _batch("BatchedBypassDeck",deck_art,deck_material)
-    _batch("BatchedBypassGuards",guard_art,edge_material)
+    _batch("BatchedBypassDeck",deck_art,_bridge_finish(deck_material.albedo_color,false))
+    _batch("BatchedBypassGuards",guard_art,_bridge_finish(edge_material.albedo_color,true))
     _bridge_structure()
     _launch_ramps(deck_material)
     _bridge_precision_corridor(edge_material)
@@ -270,6 +276,18 @@ func bridge_grade_at(z: float) -> float:
     # Launch geometry must align to the *real elevated deck*, not the lower
     # main-road slope. The twin samples share the physics path generator.
     return point_at(z+0.5).y-point_at(z-0.5).y
+
+func _bridge_finish(color: Color, guard: bool) -> ShaderMaterial:
+    # Main marker inks, contact materials and geometry stay untouched.
+    var finish := ShaderMaterial.new()
+    finish.shader = BRIDGE_FINISH
+    finish.set_shader_parameter("tint",color)
+    finish.set_shader_parameter("casing",[
+        Color("#50392d"),Color("#235069"),Color("#41303a")][course_id])
+    finish.set_shader_parameter("guard",guard)
+    finish.set_shader_parameter("theme",course_id)
+    finish.set_shader_parameter("grain",BRIDGE_GRAIN[course_id])
+    return finish
 
 func _bridge_structure() -> void:
     # Twelve piers and six transverse braces keep two render batches.

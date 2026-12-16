@@ -3,6 +3,7 @@ extends MeshInstance3D
 ## Forge’s final module also paints local openings outside moving sweeps.
 const Racer = preload("res://scripts/marble.gd")
 const Visuals = preload("res://scripts/visuals.gd")
+const ObstacleFinish = preload("res://scripts/obstacle_finish.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const CourseMechanics = preload("res://scripts/course_mechanics.gd")
 const ENTRY_DEPTH := 1.30
@@ -20,8 +21,6 @@ const PALETTES := [
     [Color("#233848"),Color("#38566a"),Color("#ffc66e"),Color("#c4f9ff")],
     [Color("#322933"),Color("#5b3841"),Color("#ffae5e"),Color("#acffda")]
 ]
-const PEG_SIDES := [12,8,10]
-const PEG_SHOULDERS := [0.94,0.73,0.87]
 var entry_gaps: Array[Vector2] = []
 var layout_name := ""
 var entry_z := 0.0
@@ -48,7 +47,7 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
             continue
         if marker.shape is CylinderShape3D:
             var peg := marker.shape as CylinderShape3D
-            _peg(surface,body.transform,peg,palette,game.selected_track)
+            _peg(surface,body.transform,peg,game.selected_track)
             peg_count += 1
         elif marker.shape is BoxShape3D and (body.name.begins_with("AntiEdgeBaffle") or (
                 body.name.begins_with("GatePost") or body.name.begins_with("SlalomBlock"))):
@@ -384,25 +383,12 @@ static func _block(surface: SurfaceTool, pose: Transform3D, size: Vector3, palet
             Vector3(x+width*0.23,y,front*0.20),
             Vector3(x+width,y,front*0.58),palette[2])
 
-static func _peg(surface: SurfaceTool, pose: Transform3D, shape: CylinderShape3D,
-        palette: Array, biome: int) -> void:
-    var shell := CylinderMesh.new()
-    shell.radial_segments = PEG_SIDES[biome]
-    shell.rings = 0
-    shell.top_radius = shape.radius*PEG_SHOULDERS[biome]
-    shell.bottom_radius = shape.radius
-    shell.height = shape.height
-    _mesh_with_paint(surface,shell,pose,palette[0])
-    var collar := CylinderMesh.new()
-    collar.radial_segments = PEG_SIDES[biome]
-    collar.rings = 0
-    collar.top_radius = shell.top_radius
-    collar.bottom_radius = shape.radius*1.02
-    collar.height = 0.16
-    _mesh_with_paint(surface,collar,
-        pose.translated_local(Vector3.UP*(shape.height*0.5-0.06)),palette[2])
-    _mesh_with_paint(surface,collar,pose.translated_local(
-        Vector3.DOWN*(shape.height*0.5-0.12)),palette[1])
+static func _peg(surface: SurfaceTool, pose: Transform3D,
+        shape: CylinderShape3D, biome: int) -> void:
+    var shell := pose * Transform3D(
+        Basis().scaled(Vector3(shape.radius,shape.height,shape.radius)),Vector3.ZERO)
+    ObstacleFinish.append_post(surface,shell,biome,0)
+    ObstacleFinish.append_post(surface,shell,biome,1)
 
 static func _mesh_with_paint(surface: SurfaceTool, source: Mesh,
         pose: Transform3D, paint: Color) -> void:
