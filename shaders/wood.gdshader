@@ -10,12 +10,19 @@ uniform float grain_offset = 0.0;
 // The showroom's original timber remains independent of the selected road.
 uniform int surface_finish = 0;
 uniform float visual_quality = 1.0;
+uniform vec4 grid_row_centers = vec4(0.0);
+uniform float grid_line_center = 0.0;
 varying vec3 local_pos;
 varying flat vec4 deck_code;
+varying vec2 grid_world;
 
 void vertex() {
     local_pos = VERTEX;
     deck_code = INSTANCE_CUSTOM;
+    grid_world = vec2(0.0);
+    if (abs(deck_code.a-0.625) < 0.018 && deck_code.g < 0.024) {
+        grid_world = (MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
+    }
 }
 
 // Width is measured against the actual 1.315m deck panel. Soft derivatives
@@ -23,6 +30,68 @@ void vertex() {
 float seam_ink(float distance, float width, float footprint) {
     return 1.0-smoothstep(width-footprint, width+footprint, distance);
 }
+// Signed rounded/chamfered tile silhouette; no texture or added draw.
+float grid_plate(vec2 p, vec2 r, float cut) {
+    vec2 d = abs(p)-r;
+    return max(max(d.x,d.y),dot(d,vec2(0.707107))+cut);
+}
+
+vec4 starting_grid(vec2 p, float top) {
+    vec3 ivory = vec3(0.84,0.70,0.48);
+    vec3 edge = vec3(0.56,0.34,0.159);
+    vec3 socket = vec3(0.24,0.15,0.09);
+    float cut = 0.036;
+    if (surface_finish == 1) {
+        ivory = vec3(0.67,0.87,0.91);
+        edge = vec3(0.29,0.54,0.64);
+        socket = vec3(0.13,0.23,0.28);
+        cut = 0.064;
+    } else if (surface_finish == 2) {
+        ivory = vec3(0.90,0.63,0.44);
+        edge = vec3(0.58,0.28,0.16);
+        socket = vec3(0.19,0.126,0.15);
+        cut = 0.052;
+    }
+    vec2 fw = clamp(fwidth(p)*0.66,vec2(0.006),vec2(0.139));
+    float aa = max(fw.x,fw.y);
+    // The thin authored racing line is separate from slot paint and
+    // remains inside the initial board, at the existing tower station.
+    if (p.y < 3.2) {
+        vec2 at = vec2(p.x-grid_line_center,p.y-2.25);
+        float rail = 1.0-smoothstep(-aa,aa,grid_plate(at,vec2(5.43,0.21),0.025));
+        float bar = 1.0-smoothstep(0.115-fw.y,0.115+fw.y,abs(at.y));
+        float spacing = surface_finish == 1 ? 0.54 : 0.39;
+        float brick = (at.x+5.46)/spacing + (at.y < 0.0 ? 0.0 : 0.50);
+        float grout = smoothstep(0.055,0.13,abs(fract(brick+0.5)-0.5));
+        float checker = mod(floor(brick),2.0);
+        float joint = max(grout*mix(0.69,1.0,checker),0.50);
+        joint = mix(0.84,joint,1.0-smoothstep(0.043,0.12,fw.x));
+        return vec4(mix(edge,ivory*joint,bar),top*rail);
+    }
+
+    int row = int(clamp(round((12.2-p.y)/1.12),0.0,3.0));
+    float x = p.x-grid_row_centers[row];
+    float lane = round(x/1.36+3.5);
+    // Spawn IDs 24..29 occupy lanes 3,0,5,2,7,4 in the back row.
+    if (lane < 0.0 || lane > 7.0 || (row == 3 && (lane == 1.0 || lane == 6.0))) {
+        return vec4(0.0);
+    }
+    vec2 bay = vec2(x-(lane-3.5)*1.36,p.y-(12.2-float(row)*1.12));
+    float case_dist = grid_plate(bay,vec2(0.503,0.402),cut);
+    float board = 1.0-smoothstep(-aa,aa,case_dist);
+    float hollow = 1.0-smoothstep(-aa,aa,grid_plate(bay,vec2(0.427,0.326),cut));
+    float frame = max(0.0,board-hollow);
+    // Distinct ceramic noses in front of the frozen marbles; short side
+    // shoulders keep each slot legible when the central paint is hidden.
+    float nose = 1.0-smoothstep(-fw.y,fw.y,abs(bay.y+0.356)-0.047);
+    nose *= 1.0-smoothstep(0.35-fw.x,0.46+fw.x,abs(bay.x));
+    float heels = (1.0-smoothstep(0.10,0.22,abs(bay.y-0.27)))*frame;
+    float mark = max(nose,heels*0.56);
+    vec3 plate = mix(socket,edge,frame*0.94);
+    plate = mix(plate,ivory,mark*0.92);
+    return vec4(plate,top*board*(0.58+max(frame,mark)*0.39));
+}
+
 void fragment() {
     vec2 uv = vec2(local_pos.x*0.27+grain_offset, local_pos.z*0.16+grain_offset*0.4);
     if (surface_finish == 1) {
@@ -146,5 +215,16 @@ void fragment() {
         }
         ALBEDO = mix(ALBEDO,face,faded);
         ROUGHNESS = mix(ROUGHNESS,clamp(face_roughness,0.31,0.92),faded);
+    }
+    // Section zero alone carries the real start grid. It remains opaque
+    // and legible in Economy, without extending this work along the course.
+    if (abs(deck_code.a-0.625) < 0.018 && deck_code.g < 0.024 &&
+            abs(local_pos.y) > 0.30) {
+        float crown = smoothstep(0.301,0.323,abs(local_pos.y));
+        vec4 paint = starting_grid(grid_world,crown);
+        ALBEDO = mix(ALBEDO,paint.rgb,paint.a);
+        ROUGHNESS = mix(ROUGHNESS,0.58,paint.a);
+        METALLIC *= 1.0-paint.a;
+        NORMAL_MAP_DEPTH *= 1.0-paint.a*0.75;
     }
 }

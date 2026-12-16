@@ -185,7 +185,15 @@ var overtake_chain_seconds := 0.0
 var last_seen_rank := -1
 var rank_toast_seconds := 0.0
 var toast_remaining := 0.0
+const START_CARD_TINTS := [Color("#efc387"),Color("#a8e7ff"),Color("#ffb491")]
+const START_CARD_TITLES := ["WOODWORKS","SWITCHBACK","GAUNTLET"]
 var countdown_label: Label
+var start_card_title: Label
+var start_card_ticks: Control
+var start_card_style: StyleBoxFlat
+var start_card_count := 0
+var start_card_go := false
+var start_card_ink := Color("#efc387")
 var selected_name := ""
 var select_buttons: Array[Button] = []
 var selected_description: Label
@@ -1664,18 +1672,7 @@ func _build_race_hud() -> void:
         streak.visible = false
         hud_layer.add_child(streak)
         speed_stripes.append(streak)
-    countdown_label = _small_panel_text("",28,Rect2(0.016,0.293,0.155,0.067),
-        HORIZONTAL_ALIGNMENT_CENTER)
-    countdown_label.name = "StartSignal"
-    countdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    countdown_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-    var countdown_panel := countdown_label.get_parent() as PanelContainer
-    countdown_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    var countdown_style := _surface(Color("#191d27"),Color("#b1805a"),10)
-    countdown_style.content_margin_top = 2.0
-    countdown_style.content_margin_bottom = 2.0
-    countdown_panel.add_theme_stylebox_override("panel",countdown_style)
-    countdown_panel.hide()
+    _build_start_card()
     _build_opening_grid()
     # Floating left joystick + independent right-side boost. Full screen touch
     # pointer IDs protect against releases of unrelated fingers.
@@ -1707,6 +1704,74 @@ func _build_race_hud() -> void:
     pause_button.pressed.connect(_toggle_pause)
     hud_layer.add_child(pause_button)
     pause_button_ref = pause_button
+
+func _build_start_card() -> void:
+    # A compact, quiet side instrument. Its numeral and three shutters
+    # communicate the stage without relying on color or covering the pack.
+    var card := Panel.new()
+    card.name = "GridSignalCard"
+    card.anchor_left = 0.016
+    card.anchor_right = 0.218
+    card.anchor_top = 0.282
+    card.anchor_bottom = 0.361
+    card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    start_card_style = _surface(Color("#121c28",0.97),Color("#daa774"),8)
+    start_card_style.border_width_left = 3
+    card.add_theme_stylebox_override("panel",start_card_style)
+    hud_layer.add_child(card)
+
+    start_card_title = _text("",13,Color("#efc387"))
+    start_card_title.name = "GridCircuit"
+    start_card_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+    start_card_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    start_card_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    start_card_title.anchor_right = 0.56
+    start_card_title.offset_left = 12.0
+    start_card_title.offset_top = 8.0
+    start_card_title.add_theme_font_override("font",FONT_HEAVY)
+    card.add_child(start_card_title)
+
+    start_card_ticks = Control.new()
+    start_card_ticks.name = "GridSignalShutters"
+    start_card_ticks.anchor_right = 0.56
+    start_card_ticks.anchor_top = 1.0
+    start_card_ticks.anchor_bottom = 1.0
+    start_card_ticks.offset_left = 12.0
+    start_card_ticks.offset_top = -18.0
+    start_card_ticks.offset_bottom = -8.0
+    start_card_ticks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    start_card_ticks.draw.connect(_draw_start_card_ticks)
+    start_card_ticks.resized.connect(start_card_ticks.queue_redraw)
+    card.add_child(start_card_ticks)
+
+    countdown_label = _text("",32,Color("#fff3e4"))
+    countdown_label.name = "StartSignal"
+    countdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    countdown_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+    countdown_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    countdown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    countdown_label.anchor_left = 0.57
+    countdown_label.anchor_right = 1.0
+    countdown_label.anchor_bottom = 1.0
+    countdown_label.offset_right = -5.0
+    card.add_child(countdown_label)
+    card.hide()
+
+func _draw_start_card_ticks() -> void:
+    var area := start_card_ticks
+    var spacing := 4.0
+    var width := maxf((area.size.x-2.0*spacing)/3.0,1.0)
+    var inactive := Color("#3d4a57")
+    var active := Color("#9cf2cb") if start_card_go else start_card_ink
+    for i in range(3):
+        var x := float(i)*(width+spacing)
+        var rect := Rect2(x,1.0,width,7.0)
+        area.draw_rect(rect,inactive)
+        if i < start_card_count:
+            area.draw_rect(rect,active)
+            area.draw_line(Vector2(x+2,1),Vector2(x+width-2,1),
+                active.lightened(0.35),1.0)
 
 func _build_opening_grid() -> void:
     opening_grid = _panel()
@@ -2565,9 +2630,21 @@ func show_countdown(value: String) -> void:
     if value == "GO!":
         _hide_opening_grid()
         label_timer = 0.12
+    var index: int = clampi(game.selected_track,0,2)
+    start_card_ink = START_CARD_TINTS[index]
+    start_card_go = value == "GO!"
+    start_card_count = 3 if start_card_go else clampi(value.to_int(),0,3)
+    var accent := Color("#9cf2cb") if start_card_go else start_card_ink
+    start_card_title.text = START_CARD_TITLES[index]
+    if game.practice_sector > 0 and not game.net.is_active():
+        start_card_title.text = "SECTOR %d" % (game.practice_sector+1)
+    start_card_title.add_theme_color_override("font_color",start_card_ink)
+    start_card_style.border_color = Color(accent,0.82)
     countdown_label.text = value
+    countdown_label.add_theme_font_size_override("font_size",19 if value == "READY" else 32)
     countdown_label.add_theme_color_override("font_color",
-        Color("#8bf3c5") if value == "GO!" else Color("#ffc481"))
+        Color("#9cf2cb") if start_card_go else Color("#fff3e4"))
+    start_card_ticks.queue_redraw()
     ghost_label.get_parent().hide()
     countdown_label.get_parent().show()
 

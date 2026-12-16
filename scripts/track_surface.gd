@@ -239,9 +239,23 @@ static func _support_box(surface: SurfaceTool, size: Vector3, at: Vector3,
     _rail_quad(surface,upper[0],upper[1],upper[2],upper[3],tint.lightened(0.10))
     _rail_quad(surface,lower[0],lower[3],lower[2],lower[1],tint.darkened(0.22))
 
+func _configure_start_grid(materials: Array) -> void:
+    var stage := get_parent().get_parent() as Node3D
+    # Match the existing eight-column spawn (12.2 - row*1.12).
+    # Offsets come from the same authoritative course centerline as spawning.
+    var offsets := Vector4.ZERO
+    for row in 4:
+        offsets[row] = stage.track_center_at(12.2-float(row)*1.12)
+    for entry in materials:
+        var wood := entry as ShaderMaterial
+        if wood != null:
+            wood.set_shader_parameter("grid_row_centers",offsets)
+            wood.set_shader_parameter("grid_line_center",stage.track_center_at(2.25))
+
 func finish(wood_materials: Array, biome: int, groove_material: Material) -> void:
     var plank_mesh := Visuals.rounded_box(PLANK,0.078)
     var groove_mesh := Visuals.rounded_box(GROOVE,0.00144)
+    _configure_start_grid(wood_materials)
     _build_group(planks,wood_materials,plank_mesh,"OakPlank")
     _batch("ProfiledSafetyRails",_rail_mesh(biome),_rail_material(biome),rails)
     var inlay := groove_material as StandardMaterial3D

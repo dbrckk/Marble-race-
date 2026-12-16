@@ -86,10 +86,12 @@ static func _frame(biome: int) -> ArrayMesh:
     for side in [-1.0,1.0]:
         # All parts remain outside |x|=5.60, including the frame, cap
         # and base. No crossover member to hide the first racing gap.
-        _extrude(surface,[-0.40,0.02, 1.37,0.02, 1.24,0.23, -0.34,0.23],
-            side,0.0,0.80,palette[2])
-        _extrude(surface,[-0.30,0.23, 1.20,0.23, 1.04,0.37, -0.25,0.37],
-            side,0.025,0.71,palette[1].darkened(0.20))
+        var plinth_end: float = [1.32,1.30,1.34][biome]
+        _extrude(surface,[-0.45,0.02, plinth_end,0.02, plinth_end+0.07,0.24,
+            -0.37,0.24],side,0.0,0.94,palette[2])
+        _extrude(surface,[-0.38,0.24, plinth_end-0.09,0.24, plinth_end-0.32,0.44,
+            -0.31,0.44],side,0.08,0.76,palette[0])
+        _inlay(surface,side,Vector2(0.38,0.15),Vector2(1.34,0.077),0.0,0.471,palette[1])
         match biome:
             0:
                 _clockwork_tower(surface,side,palette)
@@ -103,95 +105,101 @@ static func _frame(biome: int) -> ArrayMesh:
     return _frames[biome]
 
 static func _clockwork_tower(surface: SurfaceTool, side: float, ink: Array) -> void:
-    # Shaped timber yoke and narrow brass elbow hold a large timing wheel.
-    _extrude(surface,[-0.23,0.34, 0.47,0.34, 0.40,2.50, 0.18,3.55,
-            0.30,4.35, 0.08,4.46, -0.20,4.02, -0.35,3.24, -0.14,2.45],
-        side,0.0,0.56,ink[0])
-    _extrude(surface,[0.37,0.36, 0.91,0.36, 0.94,1.14, 0.77,2.04,
-            1.04,3.57, 0.83,4.18, 0.64,4.18, 0.74,3.47, 0.50,1.92],
-        side,-0.072,0.49,ink[3])
-    _extrude(surface,[0.53,0.78, 0.66,1.01, 0.53,2.13, 0.42,2.40],
-        side,0.243,0.075,ink[1])
-    _extrude(surface,[-0.24,1.02, 0.65,1.02, 0.64,1.18, -0.22,1.18],
-        side,0.09,0.52,ink[1])
-    _extrude(surface,[-0.31,3.46, 1.19,3.46, 1.09,3.63, -0.27,3.63],
-        side,0.064,0.58,ink[3])
-    var center := Vector2(0.64,4.15)
+    # A clockmaker's principal instrument: one silhouette, with a bright
+    # chapter ring and hands that read through the grid from the chase view.
+    _extrude(surface,[-0.29,0.42, 0.59,0.42, 0.74,2.52, 1.18,3.55,
+            1.15,4.52, 0.58,4.95, -0.22,4.71, -0.44,3.92,
+            -0.31,3.43, -0.12,2.14],side,0.0,0.67,ink[0])
+    _extrude(surface,[0.58,0.43, 1.11,0.43, 1.24,1.36,
+            1.03,2.63, 0.85,3.22],side,-0.064,0.56,ink[2])
+    _inlay(surface,side,Vector2(0.76,1.28),Vector2(1.22,0.092),1.42,0.343,ink[1])
+    _inlay(surface,side,Vector2(0.38,1.17),Vector2(0.74,0.082),1.66,0.344,ink[3])
+    _inlay(surface,side,Vector2(0.24,2.07),Vector2(1.06,0.086),0.0,0.346,ink[1])
+    var center := Vector2(0.46,4.37)
     var gear: Array = []
-    for tooth in range(12):
+    for tooth in range(10):
         for step in range(4):
-            var angle := TAU*(float(tooth)+float(step)*0.25)/12.0
-            var radius := 0.68 if step == 1 or step == 2 else 0.56
+            var angle := TAU*(float(tooth)+float(step)*0.25)/10.0
+            var radius := 0.79 if step == 1 or step == 2 else 0.69
             var pt := center+Vector2.from_angle(angle)*radius
             gear.append_array([pt.x,pt.y])
-    _extrude(surface,gear,side,0.04,0.45,ink[1])
-    _disk(surface,side,center,0.46,0.278,0.060,ink[2],16)
-    _annulus(surface,side,center,0.410,0.387,0.313,ink[1],16)
+    _extrude(surface,gear,side,0.21,0.35,ink[1])
+    _disk(surface,side,center,0.60,0.398,0.03,ink[2],14)
+    _annulus(surface,side,center,0.53,0.486,0.420,ink[1],14)
     for tick in range(8):
         var angle := TAU*float(tick)/8.0
-        var mid := center+Vector2.from_angle(angle)*0.319
-        _inlay(surface,side,mid,Vector2(0.052,0.024),angle,0.315,ink[1])
-    _inlay(surface,side,center+Vector2(0.08,0.09),Vector2(0.26,0.034),
-        0.83,0.316,ink[1])
-    _inlay(surface,side,center+Vector2(-0.02,0.055),Vector2(0.14,0.040),
-        1.92,0.320,ink[1])
-    _disk(surface,side,center,0.050,0.316,0.038,ink[3],8)
+        var mid := center+Vector2.from_angle(angle)*0.411
+        _inlay(surface,side,mid,Vector2(0.081,0.042),angle,0.423,ink[1])
+    _inlay(surface,side,center+Vector2(0.083,0.090),Vector2(0.30,0.060),
+        0.81,0.425,ink[1])
+    _inlay(surface,side,center+Vector2(-0.102,0.081),Vector2(0.25,0.050),
+        2.48,0.427,ink[1])
+    _disk(surface,side,center,0.069,0.429,0.036,ink[1],8)
 
 static func _glacier_tower(surface: SurfaceTool, side: float, ink: Array) -> void:
-    # Asymmetric ice blade with physically separate ribs. The lapped
-    # polygons use distinct depths for the broad, light-catching facets.
-    _extrude(surface,[-0.27,0.35, 0.58,0.35, 0.62,1.80, 0.52,3.10,
-            0.12,4.87, -0.27,4.33, -0.43,3.48, -0.22,2.24],
-        side,0.0,0.66,ink[0])
-    _extrude(surface,[0.48,0.36, 1.12,0.39, 1.39,1.22, 1.54,2.77,
-            1.19,3.49, 0.98,2.88, 0.71,1.90],
-        side,-0.04,0.59,ink[2])
-    _extrude(surface,[0.95,0.53, 1.34,1.25, 1.48,2.70, 1.19,3.49,
-            1.15,2.57],side,0.234,0.11,ink[3])
-    _extrude(surface,[-0.43,3.48, -0.27,4.33, 0.12,4.87, 0.19,3.90,
-            -0.02,3.64],side,0.114,0.52,ink[1])
-    _extrude(surface,[0.14,1.32, 0.43,1.05, 0.48,2.05, 0.39,3.23,
-            0.19,3.90, 0.23,2.59],side,0.307,0.070,ink[3])
-    _extrude(surface,[-0.16,0.57, -0.09,0.54, 0.04,1.05, 0.01,1.82,
-            -0.08,1.70],side,0.332,0.060,ink[1])
-    for step in range(3):
-        var y := 0.51+float(step)*0.19
-        _extrude(surface,[0.36,y, 0.67,y+0.07, 0.58,y+0.13, 0.29,y+0.065],
-            side,0.348,0.058,ink[1])
+    # Asymmetric ice prism clasp: large opaque facets and a dark split
+    # between the blades, rather than a transparent effect around signals.
+    _extrude(surface,[-0.28,0.40, 0.56,0.40, 0.56,1.86, 0.38,2.55,
+            0.57,3.73, 0.03,5.17, -0.40,4.21, -0.44,3.55, -0.24,2.45],
+        side,0.0,0.61,ink[0])
+    _extrude(surface,[0.58,0.43, 1.13,0.50, 1.47,1.68, 1.44,3.63,
+            1.14,4.66, 0.74,3.87, 0.91,2.93, 0.68,1.70],
+        side,-0.06,0.70,ink[2])
+    _face(surface,side,Vector2(-0.40,4.21),Vector2(0.03,5.17),
+        Vector2(0.17,4.22),Vector2(-0.11,3.61),0.31,ink[1])
+    _face(surface,side,Vector2(0.17,4.22),Vector2(0.03,5.17),
+        Vector2(0.57,3.73),Vector2(0.21,3.53),0.312,ink[3])
+    _face(surface,side,Vector2(0.74,3.87),Vector2(1.14,4.66),
+        Vector2(1.30,3.83),Vector2(1.09,2.77),0.296,ink[3])
+    _face(surface,side,Vector2(1.09,2.77),Vector2(1.30,3.83),
+        Vector2(1.47,1.68),Vector2(1.12,0.59),0.298,ink[0])
+    _face(surface,side,Vector2(-0.20,0.67),Vector2(0.44,1.05),
+        Vector2(0.36,2.19),Vector2(-0.13,1.41),0.309,ink[3])
+    _inlay(surface,side,Vector2(0.08,1.44),Vector2(0.62,0.086),1.08,0.313,ink[1])
 
 static func _forge_tower(surface: SurfaceTool, side: float, ink: Array) -> void:
-    # Twinned angular exhausts behind a set of raised copper cooling bars.
-    _extrude(surface,[-0.30,0.37, 0.59,0.37, 0.61,2.60, 0.46,2.86,
-            0.41,4.24, -0.20,4.24, -0.34,3.84, -0.28,2.57],
-        side,0.0,0.60,ink[0])
-    _extrude(surface,[0.56,0.35, 1.18,0.35, 1.26,1.91, 1.12,3.09,
-            1.13,4.53, 0.75,4.53, 0.63,3.17],
-        side,-0.098,0.55,ink[2])
-    _extrude(surface,[0.63,4.39, 1.24,4.39, 1.20,4.67, 0.70,4.67],
-        side,-0.066,0.63,ink[1])
-    _extrude(surface,[-0.31,4.09, 0.52,4.09, 0.47,4.40, -0.26,4.40],
-        side,-0.024,0.69,ink[1])
-    _extrude(surface,[-0.21,4.40, 0.42,4.40, 0.39,4.52, -0.18,4.52],
-        side,-0.027,0.57,ink[2])
-    _extrude(surface,[0.55,0.52, 1.09,0.52, 1.15,1.96, 0.85,2.17, 0.57,1.79],
-        side,0.239,0.16,ink[2])
-    for row in range(5):
-        var y := 0.73+float(row)*0.22
-        _extrude(surface,[0.57,y, 1.08,y+0.04, 1.06,y+0.125, 0.54,y+0.09],
-            side,0.326,0.097,ink[1] if row%2 == 0 else ink[3])
-    _extrude(surface,[-0.27,3.56, 0.47,3.56, 0.43,3.71, -0.21,3.71],
-        side,0.11,0.51,ink[1])
-    _extrude(surface,[-0.23,3.79, 0.40,3.79, 0.35,3.92, -0.16,3.92],
-        side,0.108,0.50,ink[3])
+    # Broad armored duct and straight vertical bronze fins. Lower casing
+    # remains planted, while the chimneys silhouette clear of the track.
+    _extrude(surface,[-0.36,0.41, 0.62,0.41, 0.74,1.65, 0.60,2.46,
+            0.60,3.56, 0.43,4.50, -0.36,4.50, -0.43,3.73, -0.27,2.10],
+        side,0.0,0.72,ink[0])
+    _extrude(surface,[0.56,0.46, 1.18,0.49, 1.32,1.82, 1.12,2.91,
+            1.34,3.50, 1.35,4.94, 0.78,4.94, 0.76,3.60, 0.66,2.44],
+        side,-0.075,0.70,ink[2])
+    _extrude(surface,[0.70,4.85, 1.45,4.85, 1.45,5.11, 0.70,5.11],
+        side,-0.055,0.78,ink[1])
+    _extrude(surface,[-0.42,4.38, 0.51,4.38, 0.47,4.62, -0.39,4.62],
+        side,0.08,0.74,ink[1])
+    _extrude(surface,[-0.26,3.75, 0.43,3.75, 0.43,4.35, -0.26,4.35],
+        side,0.33,0.16,ink[2])
+    for fin in range(5):
+        var x := -0.19+float(fin)*0.135
+        _face(surface,side,Vector2(x,3.81),Vector2(x+0.053,3.87),
+            Vector2(x+0.053,4.30),Vector2(x,4.27),0.416,
+            ink[1] if fin%2 == 0 else ink[3])
+    _inlay(surface,side,Vector2(1.04,3.87),Vector2(1.24,0.105),PI*0.5,0.285,ink[1])
+    _inlay(surface,side,Vector2(0.37,1.51),Vector2(1.05,0.131),1.35,0.365,ink[3])
+    for row in range(3):
+        var y := 0.72+float(row)*0.28
+        _face(surface,side,Vector2(-0.18,y),Vector2(0.28,y+0.036),
+            Vector2(0.32,y+0.12),Vector2(-0.15,y+0.08),0.363,ink[1])
 
 static func _signal_socket(surface: SurfaceTool, side: float, ink: Array) -> void:
-    _extrude(surface,[-0.24,2.25, 0.24,2.25, 0.29,2.42, 0.29,3.27,
-            0.19,3.43, -0.19,3.43, -0.29,3.27, -0.29,2.42],
-        side,0.317,0.079,ink[2])
-    # Rings surround the existing lens volumes; no bezel crosses a lens.
+    # Recessed timing pod frames the six unchanged lenses. Light-colored
+    # perimeter and dark face remain legible on every quality setting.
+    _extrude(surface,[-0.28,2.18, 0.28,2.18, 0.39,2.33, 0.39,3.31,
+            0.28,3.48, -0.29,3.48, -0.39,3.33, -0.39,2.33],
+        side,0.25,0.25,ink[1].darkened(0.12))
+    _extrude(surface,[-0.24,2.23, 0.24,2.23, 0.34,2.38, 0.34,3.28,
+            0.24,3.43, -0.24,3.43, -0.34,3.28, -0.34,2.38],
+        side,0.327,0.104,Color("#211c24"))
     for index in range(3):
-        var center := Vector2(0,3.17-float(index)*0.34)
-        _annulus(surface,side,center,0.167,0.144,0.379,ink[1],8)
+        var center := Vector2(0.0,3.17-float(index)*0.34)
+        _annulus(surface,side,center,0.173,0.142,0.380,ink[1],8)
+    for x in [-0.275,0.275]:
+        _inlay(surface,side,Vector2(x,2.82),Vector2(0.74,0.041),PI*0.5,0.381,ink[3])
+    _inlay(surface,side,Vector2(0.0,3.39),Vector2(0.29,0.029),0.0,0.381,ink[1])
+    _inlay(surface,side,Vector2(0.0,2.27),Vector2(0.29,0.029),0.0,0.381,ink[1])
 
 static func _disk(surface: SurfaceTool, side: float, center: Vector2,
         radius: float, z: float, thickness: float, paint: Color, sides: int) -> void:
