@@ -49,8 +49,26 @@ func _run() -> void:
                     var deck: Vector3 = route.point_at(edge_z)
                     assert((offset-deck.x)*side >= BYPASS.WIDTH*0.5+1.60)
                 assert(WORLDS.bridge_safe_prop_x(route,center.x,z,-side,0.90) == center.x)
-            assert(world.get_child_count() == 8,
-                "The biome, four depth layers and trackside beacons use eight GPU batches")
+            assert(world.get_child_count() == 9,
+                "The familiar eight batches may add only one sculpted landmark")
+            var scenic: MultiMeshInstance3D = world.get_node("SignatureScenery")
+            assert(scenic == world.scenic and scenic.multimesh.instance_count == 1)
+            assert(scenic.get_child_count() == 0 and world.scenic_cleared.size() == 5)
+            assert(world.scenic_side == -float(route.side))
+            var sculpt: ArrayMesh = scenic.multimesh.mesh
+            assert(sculpt.get_surface_count() == 1)
+            var sculpt_data: Array = sculpt.surface_get_arrays(0)
+            assert(sculpt_data[Mesh.ARRAY_INDEX].size() <= 1800*3)
+            assert(sculpt_data[Mesh.ARRAY_COLOR].size() == sculpt_data[Mesh.ARRAY_VERTEX].size())
+            var scenic_origin: Vector3 = world.scenic_pose.origin
+            assert(is_equal_approx(scenic_origin.y,stage.height_at(scenic_origin.z)-WORLDS.SCENIC_SEAT))
+            for vertex: Vector3 in sculpt_data[Mesh.ARRAY_VERTEX]:
+                var spot: Vector3 = world.scenic_pose*vertex
+                assert((spot.x-stage.track_center_at(spot.z))*world.scenic_side >
+                    stage.FINISH_HALF_WIDTH+0.65,"Featured scene must not narrow the main road")
+                assert(absf(spot.x)<16.35 and spot.y<stage.height_at(spot.z)+6.0,
+                    "Featured scene must remain inside the showroom")
+
             var shoulder_layers := ["RollingSideTerrain","SignatureWorldSpires",
                 "WorldAccentForms","BiomesDepthLandscape_12"]
             var shoulder_counts := [36,36,36,12]
@@ -234,6 +252,12 @@ func _run() -> void:
                     post_tints.append(post_art.multimesh.get_instance_color(slot))
             for quality in range(3):
                 stage.set_graphics_quality(quality)
+                assert(scenic.visible == (quality > 0))
+                for batch: MultiMeshInstance3D in world.scenic_cleared:
+                    var count := batch.multimesh.instance_count
+                    var preserved: int = world.scenic_cleared[batch]
+                    assert(preserved < count and preserved >= count-3)
+                    assert(batch.multimesh.visible_instance_count == (preserved if quality > 0 else count))
                 var previous_eye: Vector3 = stage.camera.global_position
                 stage.camera.global_position = Vector3(0,stage.height_at(8.0)+11.0,8.0)
                 stage._update_roof_visibility()
@@ -341,5 +365,6 @@ func _run() -> void:
     DirAccess.remove_absolute(ProjectSettings.globalize_path(
         "user://qa_world_depth.cfg"))
     print("PENDANT_ATMOSPHERE_PASS: 72 anchored beams, same eight lights, cutaway, zero Economy beams")
-    print("WORLD_DEPTH_PASS: nine 3D biomes/layouts, four depth batches plus speed beacons, eight total GPU batches, zero physics and safe quality LOD")
+    print("SCENIC_VIGNETTE_PASS: 9 safe placements, clear side frame with exact Economy counts")
+    print("WORLD_DEPTH_PASS: nine 3D layouts, nine world batches at most, zero physics and safe quality LOD")
     quit(0)

@@ -46,6 +46,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Track hardware:** original Blender plates replace the five accelerator, ice, and vent bodies per circuit in higher quality. Existing route arrows, Glacier collision and Forge rim and flame stay. An already accepted solo accelerator sends a short light sweep through its paired rails, and the new grate follows the existing vent's safe, charging and hot clock. No collision, impulse, timings or Economy geometry change.
 
+- **Mid-course landmarks:** Woodworks has an open mill wheel, Glacier a split frozen waterfall, and Forge a suspended casting station. Each sits opposite the elevated bypass, on the real showroom floor. Four nearby decoration layers and neutral distance signs leave a clear window on that side in Balanced and Ultra; the trestles, rails, warnings and physics remain untouched. Only one new opaque landmark draw is visible; Economy keeps the complete original scenery.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

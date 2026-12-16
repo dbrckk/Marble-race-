@@ -3,6 +3,22 @@ extends Node3D
 ## MultiMesh keeps the Android draw-call budget bounded across 18 track sections.
 const Bridge = preload("res://scripts/shortcut_route.gd")
 const CORNER_FURNITURE = preload("res://shaders/corner_furniture.gdshader")
+const SCENIC_PAINT = preload("res://shaders/sector_paint.gdshader")
+const SCENIC_MODELS := [
+    "res://assets/models/vignettes/vignette_woodworks.glb",
+    "res://assets/models/vignettes/vignette_glacier.glb",
+    "res://assets/models/vignettes/vignette_forge.glb",
+]
+const SCENIC_Z := -71.50
+const SCENIC_X := 11.85
+const SCENIC_CLEAR_SPAN := 10.4
+const SCENIC_SEAT := 3.36
+var scenic: MultiMeshInstance3D
+var scenic_pose := Transform3D.IDENTITY
+var scenic_side := 0.0
+var scenic_cleared: Dictionary = {}
+static var _scenic_meshes: Dictionary = {}
+
 const THEMES := ["WOODLAND WORKSHOP", "GLACIER PASS", "EMBER FORGE"]
 const THEME_FOG := [Color("#333c39"),Color("#142c42"),Color("#39201c")]
 const THEME_SKY := [Color("#202923"),Color("#12283f"),Color("#2f1b1b")]
@@ -54,6 +70,16 @@ static func apply_atmosphere(env: Environment, sun: DirectionalLight3D, track: i
 func setup(track: int, stage: Node3D) -> void:
     var theme := clampi(track,0,2)
     name = "World_%s" % THEMES[theme].replace(" ","_")
+    # Open a calm window away from the raised bypass and the active lane.
+    # No need to reserve or relocate anything if this import is unavailable.
+    var scene := _scenic_mesh(theme)
+    if scene != null:
+        scenic_side = -float(stage.shortcut_route.side)
+        var at := SCENIC_Z+0.38*float(int(stage.built_variation)-1)
+        var seat := Vector3(scenic_side*SCENIC_X,stage.height_at(at)-SCENIC_SEAT,at)
+        # Turn the ice face and the furnace pour toward the chase view.
+        var yaw := 0.21 if theme == 0 else 0.52
+        scenic_pose = Transform3D(Basis(Vector3.UP,-scenic_side*yaw),seat)
     var bank := shoulder_mesh(theme,0)
     var pillar := shoulder_mesh(theme,1)
     var secondary := shoulder_mesh(theme,2)
@@ -91,13 +117,69 @@ func setup(track: int, stage: Node3D) -> void:
             tops.append(Transform3D(
                 Basis(Vector3.UP,float(section)*1.73+side*0.8),
                 Vector3(accent_x,bed_y+0.15,accent_z)))
-    _batch("RollingSideTerrain",bank,bases)
-    _batch("SignatureWorldSpires",pillar,spires)
-    _batch("WorldAccentForms",secondary,tops)
+    _scenic_partition("RollingSideTerrain",bank,bases,stage)
+    _scenic_partition("SignatureWorldSpires",pillar,spires,stage)
+    _scenic_partition("WorldAccentForms",secondary,tops,stage)
     _landscape_depth(theme,stage)
     _signature_landmarks(theme,stage)
     _course_beacons(theme,stage)
+    if scene != null:
+        var pose: Array[Transform3D] = [scenic_pose]
+        scenic = _batch("SignatureScenery",scene,pose)
+        var paint := ShaderMaterial.new()
+        paint.shader = SCENIC_PAINT
+        paint.set_shader_parameter("baked_roughness",[0.57,0.28,0.43][theme])
+        paint.set_shader_parameter("baked_metallic",[0.095,0.14,0.35][theme])
+        scenic.material_override = paint
     set_quality(stage.graphics_quality)
+
+static func _scenic_mesh(theme: int) -> ArrayMesh:
+    if _scenic_meshes.has(theme):
+        return _scenic_meshes[theme] as ArrayMesh
+    if not ResourceLoader.exists(SCENIC_MODELS[theme],"PackedScene"):
+        return null
+    var packed := load(SCENIC_MODELS[theme]) as PackedScene
+    if packed == null:
+        return null
+    var root := packed.instantiate()
+    var model := root as MeshInstance3D
+    if model == null:
+        var children := root.find_children("*","MeshInstance3D",true,false)
+        if children.size() == 1:
+            model = children[0] as MeshInstance3D
+    var sculpt: ArrayMesh
+    if model != null and model.transform == Transform3D.IDENTITY and model.mesh is ArrayMesh:
+        var candidate := model.mesh as ArrayMesh
+        if candidate.get_surface_count() == 1:
+            sculpt = candidate
+    root.free()
+    _scenic_meshes[theme] = sculpt
+    return sculpt
+
+func _scenic_partition(label: String, mesh: Mesh, transforms: Array[Transform3D],
+        stage: Node3D, source_order: Array[int] = [], only_neutral := false) -> MultiMeshInstance3D:
+    # MultiMesh uses prefix visibility: leave slots for the original
+    # scenery, but put the few visual obstructions last in the buffer.
+    var quiet: Array[int] = []
+    var foreground: Array[int] = []
+    for i in transforms.size():
+        var point: Vector3 = transforms[i].origin
+        if scenic_side != 0.0 and absf(point.z-scenic_pose.origin.z) <= SCENIC_CLEAR_SPAN and (
+                signf(point.x-stage.track_center_at(point.z)) == scenic_side) and (
+                not only_neutral or beacon_directions[i] == 0):
+            foreground.append(i)
+        else:
+            quiet.append(i)
+    var visible_count := quiet.size()
+    quiet.append_array(foreground)
+    source_order.append_array(quiet)
+    var ordered: Array[Transform3D] = []
+    for i in quiet:
+        ordered.append(transforms[i])
+    var node := _batch(label,mesh,ordered)
+    if not foreground.is_empty():
+        scenic_cleared[node] = visible_count
+    return node
 
 static func bridge_safe_prop_x(route: Node3D, x: float, z: float, side: float, radius: float) -> float:
     if side != route.side or z-radius > Bridge.ENTRY_Z or z+radius < Bridge.EXIT_Z:
@@ -165,12 +247,13 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
                 Basis(Vector3.UP,float(section)*0.31+side*0.48).scaled(
                     Vector3(0.82+float(section%3)*0.13,vertical,
                         0.80+float((section+variation)%3)*0.072)),place))
-    near_forms = _batch("BiomeSpecificForeground_36",prop_mesh,
-        near_transforms)
+    var original_order: Array[int] = []
+    near_forms = _scenic_partition("BiomeSpecificForeground_36",prop_mesh,
+        near_transforms,stage,original_order)
     near_forms.material_override = prop_material
     for index in range(near_transforms.size()):
         var variation_tint: float = 0.5+0.5*sin(
-            float(index)*2.39996+float(theme)*1.31)
+            float(original_order[index])*2.39996+float(theme)*1.31)
         var shade: Color = [Color("#bfd4b5"),Color("#c1def2"),
             Color("#e2c0a7")][theme]
         near_forms.multimesh.set_instance_color(index,
@@ -672,19 +755,29 @@ func _course_beacons(theme: int, stage: Node3D) -> void:
             var basis := Basis(Vector3.UP,-float(side)*0.20).scaled_local(Vector3(1.0,marker_height,1.0))
             transforms.append(Transform3D(basis,Vector3(x,y+0.48*(marker_height-1.0),z)))
             beacon_directions.append(direction)
-    course_beacons = _batch("TracksideSpeedReferences_36",_beacon_mesh(theme),transforms)
+    var original_order: Array[int] = []
+    # Remove only redundant dash signs in front of the scenery. No sign
+    # bearing a directional cue is allowed to be withheld by the layout.
+    course_beacons = _scenic_partition("TracksideSpeedReferences_36",
+        _beacon_mesh(theme),transforms,stage,original_order,true)
     course_beacons.material_override = paint
     for index in range(transforms.size()):
-        var section_index := index >> 1
+        var source := original_order[index]
+        var section_index := source >> 1
         var brightness := 1.0 if section_index%3 == 0 else 0.87
         course_beacons.multimesh.set_instance_color(index,Color(brightness,brightness,brightness,1.0))
-        var code := (float(beacon_directions[index])+1.0)*0.5
+        var code := (float(beacon_directions[source])+1.0)*0.5
         course_beacons.multimesh.set_instance_custom_data(index,Color(code,0.0,0.0,1.0))
 
 func set_quality(quality: int) -> void:
     visual_quality = clampi(quality,0,2)
     # Physical route and original primary silhouettes stay on all tiers.
     # On a slow Android phone, discard the small distant glints first.
+    if is_instance_valid(scenic):
+        scenic.visible = visual_quality >= 1
+        for batch: MultiMeshInstance3D in scenic_cleared:
+            batch.multimesh.visible_instance_count = (int(scenic_cleared[batch])
+                if scenic.visible else batch.multimesh.instance_count)
     if is_instance_valid(depth_ridges):
         depth_ridges.visible = visual_quality >= 1
     if is_instance_valid(near_forms):
