@@ -2,6 +2,7 @@ extends Node3D
 ## Three lightweight track worlds. Decoration never owns collisions or alters lap physics.
 ## MultiMesh keeps the Android draw-call budget bounded across 18 track sections.
 const Bridge = preload("res://scripts/shortcut_route.gd")
+const CORNER_FURNITURE = preload("res://shaders/corner_furniture.gdshader")
 const THEMES := ["WOODLAND WORKSHOP", "GLACIER PASS", "EMBER FORGE"]
 const THEME_FOG := [Color("#333c39"),Color("#142c42"),Color("#39201c")]
 const THEME_SKY := [Color("#202923"),Color("#12283f"),Color("#2f1b1b")]
@@ -29,6 +30,8 @@ var visual_quality := 1
 static var _skyline_meshes: Dictionary = {}
 static var _foreground_meshes: Dictionary = {}
 static var _shoulder_meshes: Dictionary = {}
+static var _beacon_meshes: Dictionary = {}
+var beacon_directions: PackedInt32Array = []
 
 static func apply_atmosphere(env: Environment, sun: DirectionalLight3D, track: int) -> void:
     if not is_instance_valid(env):
@@ -488,43 +491,97 @@ func _signature_landmarks(theme: int, stage: Node3D) -> void:
     signature_landmarks = _batch("OriginalBiomeLandmarks_12",mesh,instances)
     signature_landmarks.material_override = material
 
-# Low-profile, non-colliding edge references improve speed perception and
-# route readability without obscuring actual gates or marble trajectories.
-# One GPU batch covers both sides of the course; no dynamic lights.
+# Handcrafted wooden/brass, glazed alloy and copper/steel plate walls.
+# Only the rear-facing (camera-facing during descent) card has a glyph.
+static func _beacon_prism(surface: SurfaceTool, profile: PackedVector2Array,
+        near: float, far: float, face: Color, rim: Color, back: Color) -> void:
+    for i in range(1,profile.size()-1):
+        var a := profile[0]
+        var b := profile[i]
+        var c := profile[i+1]
+        _skyline_triangle(surface,Vector3(a.x,a.y,near),Vector3(b.x,b.y,near),Vector3(c.x,c.y,near),face)
+        _skyline_triangle(surface,Vector3(a.x,a.y,far),Vector3(c.x,c.y,far),Vector3(b.x,b.y,far),back)
+    for i in profile.size():
+        var a := profile[i]
+        var b := profile[(i+1)%profile.size()]
+        _skyline_triangle(surface,Vector3(a.x,a.y,near),Vector3(a.x,a.y,far),Vector3(b.x,b.y,far),rim)
+        _skyline_triangle(surface,Vector3(a.x,a.y,near),Vector3(b.x,b.y,far),Vector3(b.x,b.y,near),rim)
+
+static func _beacon_profile(half_width: float, bottom: float, top: float, cut: float) -> PackedVector2Array:
+    var w := half_width
+    return PackedVector2Array([Vector2(-w+cut,bottom),Vector2(-w,bottom+cut),
+        Vector2(-w,top-cut),Vector2(-w+cut,top),Vector2(w-cut,top),Vector2(w,top-cut),
+        Vector2(w,bottom+cut),Vector2(w-cut,bottom)])
+
+static func _beacon_mesh(theme: int) -> ArrayMesh:
+    if _beacon_meshes.has(theme):
+        return _beacon_meshes[theme]
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var rim: Color = [Color("#ac703b"),Color("#70a6be"),Color("#ac6150")][theme]
+    var case: Color = [Color("#482d20"),Color("#223b50"),Color("#372732")][theme]
+    var plate: Color = [Color("#271f22"),Color("#15354b"),Color("#29202a")][theme]
+    var cut: float = [0.07,0.18,0.13][theme]
+    _beacon_prism(surface,_beacon_profile(0.113,-0.48,0.34,0.018),0.052,-0.09,case,rim,case)
+    _beacon_prism(surface,_beacon_profile(0.22,-0.46,-0.33,0.04),0.135,-0.12,rim,case,case)
+    _beacon_prism(surface,_beacon_profile(0.67,-0.010,0.64,cut),0.075,-0.16,rim,case,case)
+    _beacon_prism(surface,_beacon_profile(0.589,0.043,0.57,cut*0.68),0.105,0.075,
+        Color(plate,0.5),case,case)
+    # Workshop's capped brass stem, Glacier's twin footings, Forge's
+    # asymmetric yellow warning stripes retain distinct silhouettes.
+    if theme == 0:
+        _beacon_prism(surface,_beacon_profile(0.42,0.636,0.73,0.025),0.065,-0.12,rim,case,case)
+    elif theme == 1:
+        _beacon_prism(surface,_beacon_profile(0.32,-0.34,-0.21,0.052),0.11,-0.10,rim,case,case)
+    else:
+        _beacon_prism(surface,_beacon_profile(0.29,-0.17,-0.04,0.045),0.135,-0.10,
+            Color("#d79353"),case,case)
+    var mesh := surface.commit()
+    _beacon_meshes[theme] = mesh
+    return mesh
+
+static func beacon_direction(stage: Node3D, z: float) -> int:
+    # Main-edge cues are neutral where another actual gate or shortcut
+    # decision owns the player's attention, including the full branch.
+    if z > -4.0 or z <= float(stage.FINISH_Z)+8.0 or (
+        z <= Bridge.ENTRY_Z+8.0 and z >= Bridge.EXIT_Z-8.0):
+        return 0
+    for gate_z in stage.CHECKPOINT_Z:
+        if absf(z-float(gate_z)) <= 8.0:
+            return 0
+    var nearer: float = stage.track_center_at(z-3.0)-stage.track_center_at(z+2.0)
+    var ahead: float = stage.track_center_at(z-15.0)-stage.track_center_at(z-4.0)
+    if absf(ahead) < 0.18 or (absf(nearer) >= 0.12 and signf(nearer) != signf(ahead)):
+        return 0
+    return int(signf(ahead))
+
+# One old GPU batch still covers both edges; neutral stations also provide
+# a stable distance cadence. No light, collision, physics or track paint.
 func _course_beacons(theme: int, stage: Node3D) -> void:
-    var mesh := BoxMesh.new()
-    mesh.size = Vector3(0.20,0.42,0.55)
-    var paint := StandardMaterial3D.new()
-    paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    paint.albedo_color = [Color("#e6cf92"),Color("#a4ecff"),
-        Color("#ffb274")][theme]
-    paint.emission_enabled = true
-    paint.emission = paint.albedo_color
-    paint.emission_energy_multiplier = 0.36
-    # Beacons alternate in brightness to create a stable optical rhythm
-    # as the camera advances, without animation or extra lights.
-    paint.vertex_color_use_as_albedo = true
+    var paint := ShaderMaterial.new()
+    paint.shader = CORNER_FURNITURE
+    paint.set_shader_parameter("ink",[Color("#ffe4aa"),Color("#c4efff"),Color("#ffd2ad")][theme])
     var transforms: Array[Transform3D] = []
+    beacon_directions.clear()
     for section in range(SEGMENTS):
         var z: float = 8.0-float(section)*LEN-3.0
-        var y: float = stage.height_at(z)+0.32
+        var y: float = stage.height_at(z)+0.48
+        var direction := beacon_direction(stage,z)
         for side in [-1.0,1.0]:
             var x: float = stage.track_center_at(z)+side*9.4
-            # Keep low-profile markers clear of the actual shortcut rails.
-            x = bridge_safe_prop_x(stage.shortcut_route,x,z,side,0.30)
-            # Taller every third marker establishes a clear distance
-            # cadence without a separate mesh or per-frame updates.
-            var marker_height: float = 1.45 if section % 3 == 0 else 1.0
-            var marker_basis := Basis().scaled(Vector3(1.0,marker_height,1.0))
-            transforms.append(Transform3D(marker_basis,Vector3(x,
-                y+0.21*(marker_height-1.0),z)))
-    course_beacons = _batch("TracksideSpeedReferences_36",mesh,transforms)
+            x = bridge_safe_prop_x(stage.shortcut_route,x,z,side,0.72)
+            var marker_height: float = 1.12 if section%3 == 0 else 1.0
+            var basis := Basis(Vector3.UP,-float(side)*0.20).scaled_local(Vector3(1.0,marker_height,1.0))
+            transforms.append(Transform3D(basis,Vector3(x,y+0.48*(marker_height-1.0),z)))
+            beacon_directions.append(direction)
+    course_beacons = _batch("TracksideSpeedReferences_36",_beacon_mesh(theme),transforms)
     course_beacons.material_override = paint
     for index in range(transforms.size()):
-        var section_index: int = index / 2
-        var strength: float = 1.0 if section_index % 3 == 0 else 0.66
-        course_beacons.multimesh.set_instance_color(index,Color(
-            strength,strength,strength,1.0))
+        var section_index := index >> 1
+        var brightness := 1.0 if section_index%3 == 0 else 0.87
+        course_beacons.multimesh.set_instance_color(index,Color(brightness,brightness,brightness,1.0))
+        var code := (float(beacon_directions[index])+1.0)*0.5
+        course_beacons.multimesh.set_instance_custom_data(index,Color(code,0.0,0.0,1.0))
 
 func set_quality(quality: int) -> void:
     visual_quality = clampi(quality,0,2)
@@ -546,6 +603,7 @@ func _batch(label: String, mesh: Mesh, transforms: Array[Transform3D]) -> MultiM
     instances.transform_format = MultiMesh.TRANSFORM_3D
     instances.use_colors = label == "BiomeSpecificForeground_36" or (
         label == "TracksideSpeedReferences_36")
+    instances.use_custom_data = label == "TracksideSpeedReferences_36"
     instances.mesh = mesh
     instances.instance_count = transforms.size()
     for i in range(transforms.size()):

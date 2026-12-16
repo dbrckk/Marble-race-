@@ -3015,11 +3015,13 @@ func _update_camera(delta: float, force := false) -> void:
             focus.x = lerpf(focus.x,reading_x,weight*0.65)
             focus.z = lerpf(focus.z,minf(focus.z,FINISH_Z),finish_weight*weight*0.56)
             target_fov = minf(RaceFeedback.FOV_MAX,target_fov+weight*(1.25 if has_pair else 0.45))
-    # Beyond the normal chase, anticipate the actual bend and crest. A
-    # jump, a precision/merge guide or the podium approach owns framing
-    # instead. Restrict it to the free main route, not a second bridge aim.
-    if live_chase and graphics_quality > 0 and jump_preview.is_empty() and (
-            airborne_weight < 0.30 and racer_z > final_straight_z+13.0 and racer_z < -9.0) and (
+    # Keep both the marble and the next corner in frame. Main-course
+    # anticipation gives way to authored hazard, jump, bridge and finish cues.
+    var turn_level := 0.0
+    var alongside: bool = race_moments != null and race_moments.side_by_side_active
+    if live_chase and graphics_quality > 0 and not force and not alongside and (
+            jump_preview.is_empty() and airborne_weight < 0.30 and (
+            racer_z > final_straight_z+13.0 and racer_z < -9.0)) and (
             race_moments == null or not race_moments.evasion_target.is_finite()):
         var corridor := smoothstep(0.0,5.0,-9.0-racer_z) * (
             smoothstep(0.0,7.0,racer_z-final_straight_z-13.0))
@@ -3027,14 +3029,19 @@ func _update_camera(delta: float, force := false) -> void:
             corridor *= maxf(smoothstep(3.0,10.0,racer_z-ShortcutRoute.ENTRY_Z),
                 smoothstep(7.0,15.0,ShortcutRoute.EXIT_Z-racer_z))
         var grounded := 1.0-smoothstep(0.0,0.30,airborne_weight)
-        var reveal := Vector3.ZERO
         if corridor > 0.0:
-            reveal = _course_reading_preview(racer_z,forward_speed,float(pose["risk"]))*corridor*grounded
-        # The existing chase and focus damping absorb these small offsets.
-        desired.y += reveal.y
-        focus.z -= reveal.z
-        focus.x += reveal.x
-        target_fov = minf(RaceFeedback.FOV_MAX,target_fov+reveal.y*0.49)
+            var reveal := _course_reading_preview(
+                racer_z,forward_speed,float(pose["risk"]))*corridor*grounded
+            # At the outside rail, keep the marble in the normal chase
+            # region instead of panning fully onto the next apex.
+            var lane_offset := absf(player.global_position.x-track_center_at(racer_z))
+            var safe_pan := 1.0-0.76*smoothstep(2.85,5.65,lane_offset)
+            desired.y += reveal.y
+            focus.x += reveal.x*safe_pan
+            focus.z -= reveal.z
+            # Lifting reveals the shoulders; don't compound this with an
+            # extra wide lens pulse that would shrink their markings.
+            turn_level = clampf(reveal.z*0.52,0.0,0.70)
     # Match the camera to the real 3D grade without per-frame raycasts.
     focus = RaceFeedback.terrain_safe_focus(focus,height_at(focus.z))
     desired = RaceFeedback.terrain_safe_camera(desired,height_at(desired.z))
@@ -3101,6 +3108,9 @@ func _update_camera(delta: float, force := false) -> void:
     # than the local proxy rigidbody, which may have no useful velocity.
     var target_bank: float = RaceFeedback.camera_roll(
         velocity.x,-velocity.z,curve_delta,cam_mode)
+    # A calmer horizon during quick successive bends makes direction
+    # changes readable. Bank easing below also smooths this restraint.
+    target_bank *= 1.0-turn_level*0.68
     # Smooth steering-induced banking to prevent one-frame twitching when
     # lateral velocity flips on mobile. Keep alternate views level.
     var previous_bank: float = float(camera.get_meta("smoothed_bank",0.0))
@@ -3125,26 +3135,29 @@ func _update_camera(delta: float, force := false) -> void:
     _update_roof_visibility()
 
 func _course_reading_preview(z: float, forward_speed: float, hazard_weight: float) -> Vector3:
-    var pace := smoothstep(9.0,23.0,forward_speed)
+    var pace := smoothstep(8.5,23.0,forward_speed)
     if pace <= 0.0:
         return Vector3.ZERO
-    # Three samples already describe the real convex crest and curved
-    # tangent well at these speeds. No collider probes or draws.
-    var reach := lerpf(14.0,23.0,pace)
+    # Look roughly a second ahead at race speed. Middle deviation from
+    # the chord separates a real bend from an angled but straight segment.
+    var reach := lerpf(15.0,25.0,pace)
     var middle := z-reach*0.5
     var far := z-reach
     var now_x := track_center_at(z)
     var middle_x := track_center_at(middle)
     var far_x := track_center_at(far)
-    var center_curve := far_x-2.0*middle_x+now_x
+    var turn_departure := middle_x-0.5*(now_x+far_x)
     var grade_delta := height_at(middle)-0.5*(height_at(z)+height_at(far))
-    var crest := smoothstep(0.06,0.31,maxf(0.0,grade_delta))
-    var winding := smoothstep(0.10,0.72,absf(center_curve))
-    var restraint := (1.0-0.58*clampf(hazard_weight,0.0,1.0)) * pace
-    var importance := maxf(crest,winding*0.72) * restraint
-    var drift := (far_x-now_x)*0.45+center_curve*0.32
-    return Vector3(clampf(drift,-1.15,1.15)*importance,
-        (crest*1.23+winding*0.47)*restraint,2.7*importance)
+    var crest := smoothstep(0.055,0.29,maxf(0.0,grade_delta))
+    var winding := smoothstep(0.075,0.42,absf(turn_departure))
+    var restraint := (1.0-0.68*clampf(hazard_weight,0.0,1.0))*pace
+    # Use the middle of the visible turn, not the far end of an S-bend
+    # (where the track may have already swung in the other direction).
+    var drift := (middle_x-now_x)*0.63+turn_departure*0.54
+    var emphasis := maxf(crest*0.70,winding)
+    return Vector3(clampf(drift,-1.30,1.30)*emphasis*restraint,
+        minf(1.05,crest*0.91+winding*0.72)*restraint,
+        (crest*0.85+winding*1.35)*restraint)
 
 func _update_roof_visibility() -> void:
     if not is_instance_valid(showroom_roof):
