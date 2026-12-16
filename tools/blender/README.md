@@ -304,3 +304,17 @@ pickup distance, effect authority and the Economy asset are unchanged.
 ```sh
 blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_pickup.py -- assets/models
 ```
+
+## Glacier and forge station machines
+
+Six original Blender assemblies replace the existing paired trackside
+station props on Glacier Switchback and Gauntlet Forge. The three
+placements per world and their original mounting and clearances are
+preserved. One opaque surface per machine, no collision, extra draw
+or shadow pass. The glacier instruments and foundry furnaces receive
+restrained material lighting, without adding light sources. Economy
+continues to hide course dressing and keeps the original resources.
+
+```sh
+blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_station.py -- assets/models
+```

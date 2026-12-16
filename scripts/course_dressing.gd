@@ -4,6 +4,15 @@ extends Node3D
 
 const FLAG_SHADER = preload("res://shaders/race_flag.gdshader")
 const TrackWorld = preload("res://scripts/track_universes.gd")
+const MACHINE_FINISH = preload("res://shaders/station_fabrication.gdshader")
+const STATION_PATHS := [
+    ["res://assets/models/station_glacier_0.glb","res://assets/models/station_glacier_1.glb",
+     "res://assets/models/station_glacier_2.glb"],
+    ["res://assets/models/station_forge_0.glb","res://assets/models/station_forge_1.glb",
+     "res://assets/models/station_forge_2.glb"]
+]
+static var _sculpted_stations: Dictionary = {}
+static var _sculpted_materials: Dictionary = {}
 const STATION_Z := [-22.0,-118.0,-154.0]
 const STATION_LIFT := [[1.27,1.18,1.38],[1.36,1.40,1.23]]
 const STATION_NAMES := [
@@ -13,6 +22,8 @@ const STATION_NAMES := [
 const STATION_RADIUS := 1.95
 static var _station_assets: Dictionary = {}
 var station_batches: Array[MultiMeshInstance3D] = []
+var station_roots: Array[Transform3D] = []
+var _station_finish: StandardMaterial3D
 const SLOPE := 0.085
 const SEGMENTS := 18
 const LEN := 12.0
@@ -44,6 +55,7 @@ func _ready() -> void:
     _batch_static_boxes()
     if theme > 0:
         _biome_stations(stage)
+        set_station_quality(stage.graphics_quality)
 
 func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
@@ -203,6 +215,7 @@ func _biome_stations(stage: Node3D) -> void:
     metal.vertex_color_is_srgb = true
     metal.roughness = 0.39 if theme == 1 else 0.52
     metal.metallic = 0.20 if theme == 1 else 0.40
+    _station_finish = metal
     for station in range(STATION_Z.size()):
         var z: float = STATION_Z[station]
         var instance := MultiMesh.new()
@@ -218,8 +231,9 @@ func _biome_stations(stage: Node3D) -> void:
             # Stretch only the height from each ground anchor. All the upper
             # silhouettes clear the verge in chase view without widening.
             facing = facing.scaled_local(Vector3(1,STATION_LIFT[theme-1][station],1))
-            instance.set_instance_transform(flank,Transform3D(
-                facing,Vector3(x,_height(z)-3.36,z)))
+            var pose := Transform3D(facing,Vector3(x,_height(z)-3.36,z))
+            station_roots.append(pose)
+            instance.set_instance_transform(flank,pose)
         var art := MultiMeshInstance3D.new()
         art.name = STATION_NAMES[theme-1][station]
         art.multimesh = instance
@@ -227,6 +241,49 @@ func _biome_stations(stage: Node3D) -> void:
         art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         add_child(art)
         station_batches.append(art)
+
+func set_station_quality(quality: int) -> void:
+    for station in station_batches.size():
+        var batch: MultiMeshInstance3D = station_batches[station]
+        var mesh: ArrayMesh = _authored_station(theme,station) if quality > 0 else null
+        var authored := mesh != null
+        if not authored:
+            mesh = station_mesh(theme,station)
+        if batch.multimesh.mesh == mesh:
+            continue
+        batch.multimesh.mesh = mesh
+        batch.material_override = _machine_finish(theme,station) if authored else _station_finish
+
+static func _machine_finish(biome: int, station: int) -> ShaderMaterial:
+    var key := biome*10+station
+    if not _sculpted_materials.has(key):
+        var paint := ShaderMaterial.new()
+        paint.shader = MACHINE_FINISH
+        paint.set_shader_parameter("accent",Color("#9fe8ff") if biome == 1 else Color("#ffb47b"))
+        paint.set_shader_parameter("furnace",biome == 2)
+        paint.set_shader_parameter("station",station)
+        _sculpted_materials[key] = paint
+    return _sculpted_materials[key]
+
+static func _authored_station(biome: int, station: int) -> ArrayMesh:
+    var key := biome*10+station
+    if _sculpted_stations.has(key):
+        return _sculpted_stations[key]
+    var scene := load(STATION_PATHS[biome-1][station]) as PackedScene
+    if scene == null:
+        return null
+    var shell := scene.instantiate()
+    var model := shell as MeshInstance3D
+    if model == null:
+        var models := shell.find_children("*","MeshInstance3D",true,false)
+        if models.size() == 1:
+            model = models.front() as MeshInstance3D
+    var art: ArrayMesh
+    if model != null and model.mesh is ArrayMesh and model.mesh.get_surface_count() == 1:
+        art = model.mesh
+    shell.free()
+    _sculpted_stations[key] = art
+    return art
 
 static func station_mesh(biome: int, station: int) -> ArrayMesh:
     var key := biome*10+station

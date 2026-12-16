@@ -608,9 +608,10 @@ func _apply_graphics_quality() -> void:
     if is_instance_valid(finish_backdrop_material):
         finish_backdrop_material.set_shader_parameter("gallery_detail",graphics_quality > 0)
     if is_instance_valid(board):
-        var dressing := board.get_node_or_null("ModularBrassAndSilkDressing")
+        var dressing := board.get_node_or_null("ModularBrassAndSilkDressing") as CourseDressing
         if is_instance_valid(dressing):
             dressing.visible = graphics_quality > 0
+            dressing.set_station_quality(graphics_quality)
         var floor_details := board.get_node_or_null("StudioTrackGuides")
         if is_instance_valid(floor_details):
             floor_details.set_quality(graphics_quality)
