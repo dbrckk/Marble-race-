@@ -104,3 +104,21 @@ The Android on-device overlay supplies that evidence.
 
 CI runs `tests/performance_budget.gd` plus existing course, full 120-second
 AI navigation, real server network, rare item and Android APK signing tests.
+
+### Release receipt (record per player-facing candidate)
+
+Use a physical device; do not fill this from an emulator or desktop GPU. Keep
+the raw reports in the release evidence, not in the Android package.
+
+| Build + device + Android version | Profile / thermal condition | Layout & route | First 5s N / P95 / >50ms | Bridge return N / P95 / >50ms | Max / gaps | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| Exact commit + APK identity | Economy, cold or after 15 min | Same layout, perk, camera and route | Fill from report | Fill from report | Fill from report | Pass / fail / rerun |
+
+For the low-end release gate, require three comparable runs in Economy, cold
+and after 15 minutes; each of the two intended windows must reach at least
+20 samples, have no gaps, a reported P95 at most 34 ms, and at most 1% of
+intervals above 50 ms. Use the actual count and N for the 1% comparison (the
+display percentage can be rounded). Compare Balanced on the same route as a
+diagnostic; a failed warm Balanced measurement is not a reason to degrade a
+passing Economy profile. An unreached bridge, paused app or mismatched route
+is a rerun, not a pass. Log whether the upper bridge was actually taken.

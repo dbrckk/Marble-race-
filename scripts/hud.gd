@@ -200,6 +200,68 @@ var driving_cue_backgrounds: Dictionary[Label,Panel] = {}
 # live hazard state. Avoid repeatedly shaping the same text on Android.
 var driving_cue_measure_cache: Dictionary[Label,String] = {}
 var locator_sample_time := 0.0
+var race_ui_fr := TranslationServer.get_locale().begins_with("fr")
+var cue_phrase_matcher: RegEx
+var translated_cues: Dictionary[String,String] = {}
+var urgent_driving_style: StyleBoxFlat
+var ordinary_driving_style: StyleBoxFlat
+var driving_focused := false
+
+# Translate the HUD's authored cue vocabulary, not arbitrary names or
+# authoritative identifiers. Longer phrases are matched as units.
+const RACE_CUE_FR := {
+    "DODGE! GO LEFT":"ÉVITE À GAUCHE", "DODGE! GO RIGHT":"ÉVITE À DROITE",
+    "DODGE! CHECK GAP":"ÉVITE LE BRAS", "DODGE! AIM CENTER":"VISE LE CENTRE !",
+    "THEN AIM CENTER":"PUIS AU CENTRE", "AIM CENTER":"VISE LE CENTRE",
+    "MERGE RIGHT NOW":"REVIENS À DROITE !", "MERGE LEFT NOW":"REVIENS À GAUCHE !",
+    "STEER GENTLY":"GUIDE EN DOUCEUR", "SAVE BOOST":"GARDE LE TURBO",
+    "HOLD LINE":"GARDE TA LIGNE", "LINE CLEAR":"VOIE LIBRE",
+    "ENTRY TRAFFIC":"PASSAGE ENCOMBRÉ", "MINT GAP":"PASSAGE LIBRE",
+    "AFTER SHUTTER":"APRÈS LA HERSE", "AFTER MERGE":"APRÈS LA JONCTION",
+    "AFTER BRIDGE":"APRÈS LE PONT", "AFTER ICE":"APRÈS LA GLACE",
+    "ON ICE":"SUR GLACE", "ICE SHUTTER":"HERSE", "FORGE PISTON":"PISTON",
+    "BRIDGE TRAFFIC":"BILLES SUR LE PONT", "BRIDGE PACK":"GROUPE SUR LE PONT",
+    "BRIDGE LEFT":"PONT À GAUCHE", "BRIDGE RIGHT":"PONT À DROITE",
+    "GAP LEFT":"PASSAGE À GAUCHE", "GAP RIGHT":"PASSAGE À DROITE",
+    "GRIP CENTER":"ADHÉRENCE AU CENTRE", "KEEP LEFT":"RESTE À GAUCHE",
+    "KEEP RIGHT":"RESTE À DROITE", "SWEEP ARM":"BRAS MOBILE",
+    "INSTANT TURBO DIAMOND":"DIAMANT TURBO", "MAIN TRAFFIC":"VOIE PRINCIPALE OCCUPÉE",
+    "LEFT":"GAUCHE", "RIGHT":"DROITE", "CENTER":"CENTRE", "AHEAD":"DEVANT",
+    "CHARGING":"EN CHARGE", "LIVE":"ACTIF", "NOW":"MAINTENANT",
+    "OPEN":"LIBRE", "BLOCKED":"BARRÉ", "DODGE":"ÉVITE", "DODGE!":"ÉVITE !",
+    "GRIP":"ADHÉRENCE", "SHUTTER":"HERSE", "ICE":"GLACE", "VENT":"BOUCHE",
+    "GATE":"PORTE", "RARE":"RARE", "HOLD":"TIENS", "BOOST":"TURBO", "EDGE":"BORD"
+}
+
+func _race_words(en: String, fr: String) -> String:
+    return fr if race_ui_fr else en
+
+func _localize_live_cue(text: String) -> String:
+    if not race_ui_fr or text.is_empty():
+        return text
+    if translated_cues.has(text):
+        return translated_cues[text]
+    if cue_phrase_matcher == null:
+        cue_phrase_matcher = RegEx.new()
+        var phrases := RACE_CUE_FR.keys()
+        phrases.sort_custom(func(a: String, b: String) -> bool: return a.length() > b.length())
+        cue_phrase_matcher.compile("(?<![A-Z])(?:"+ "|".join(PackedStringArray(phrases))+")(?![A-Z])")
+    var chunks := PackedStringArray()
+    var cursor := 0
+    for hit: RegExMatch in cue_phrase_matcher.search_all(text):
+        chunks.append(text.substr(cursor,hit.get_start()-cursor))
+        chunks.append(RACE_CUE_FR[hit.get_string()])
+        cursor = hit.get_end()
+    var translated := text
+    if not chunks.is_empty():
+        chunks.append(text.substr(cursor))
+        translated = "".join(chunks)
+    # Dynamic forecast distances can generate unbounded keys. Keep only a
+    # modest working set so held prompts do not repeatedly tokenize.
+    if translated_cues.size() >= 96:
+        translated_cues.clear()
+    translated_cues[text] = translated
+    return translated
 var bridge_approach_active := false
 var woodworks_guide_label: Label
 var woodworks_guide_seen := false
@@ -291,6 +353,8 @@ var performance_report_dialog: Control
 var performance_report_input: TextEdit
 var sensitivity_index := 1
 var left_handed := false
+var reduced_motion := false
+var reduced_motion_button: Button
 const SENSITIVITIES := [0.70,1.0,1.35]
 
 func attach_game(owner_game: Node3D) -> void:
@@ -437,10 +501,11 @@ func _build_menu() -> void:
     menu_world_flavor.autowrap_mode = TextServer.AUTOWRAP_OFF
     menu_world_flavor.mouse_filter = Control.MOUSE_FILTER_IGNORE
     tag_row.add_child(menu_world_flavor)
-    col.add_child(_text("3 worlds  ·  9 layouts  ·  Master the shortcuts",18,DIM))
+    col.add_child(_text(_race_words("3 worlds  ·  9 layouts  ·  Master the shortcuts",
+        "3 univers  ·  9 tracés  ·  Maîtrise les raccourcis"),18,DIM))
     var start_row := HBoxContainer.new()
     start_row.add_theme_constant_override("separation",8)
-    menu_quick_race = _action("RACE NOW",ORANGE,Color("#2a1b13"))
+    menu_quick_race = _action(_race_words("RACE NOW","COURIR"),ORANGE,Color("#2a1b13"))
     menu_quick_race.name = "QuickRaceFromMenu"
     menu_quick_race.custom_minimum_size.y = 64
     menu_quick_race.add_theme_font_size_override("font_size",25)
@@ -453,13 +518,13 @@ func _build_menu() -> void:
     menu_quick_race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     menu_quick_race.pressed.connect(_quick_solo_race)
     start_row.add_child(menu_quick_race)
-    menu_race_button = _action("SETUP",Color("#414955"))
+    menu_race_button = _action(_race_words("SETUP","RÉGLAGES"),Color("#414955"))
     menu_race_button.name = "SelectedCircuitRace"
     menu_race_button.custom_minimum_size.y = 64
     menu_race_button.add_theme_font_size_override("font_size",17)
     menu_race_button.pressed.connect(show_perks)
     start_row.add_child(menu_race_button)
-    var duel := _action("DUEL CODE",Color("#375d63"))
+    var duel := _action(_race_words("DUEL CODE","CODE DUEL"),Color("#375d63"))
     duel.name = "OpenFriendDuel"
     duel.add_theme_font_size_override("font_size",17)
     duel.pressed.connect(_open_duel_dialog.bind(false))
@@ -468,7 +533,7 @@ func _build_menu() -> void:
     menu_quick_race_info = _text("",16,DIM)
     menu_quick_race_info.name = "QuickRaceCircuitAndPerk"
     col.add_child(menu_quick_race_info)
-    var wifi := _action("INTERNET MULTIPLAYER  →",Color("#375d63"))
+    var wifi := _action(_race_words("INTERNET MULTIPLAYER  →","MULTIJOUEUR EN LIGNE  →"),Color("#375d63"))
     wifi.name = "WifiMultiplayer"
     wifi.custom_minimum_size.y = 47
     wifi.add_theme_font_size_override("font_size",20)
@@ -497,6 +562,20 @@ func _build_menu() -> void:
     haptics.pressed.connect(func():
         haptics.text = "VIBRATION: ON" if game.audio.toggle_haptics() else "VIBRATION: OFF")
     feedback_row.add_child(haptics)
+    reduced_motion_button = _action(_motion_preference_text(),Color("#292e39"))
+    reduced_motion_button.name = "ReducedMotionPreference"
+    reduced_motion_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    reduced_motion_button.custom_minimum_size.y = 42
+    reduced_motion_button.add_theme_font_size_override("font_size",17)
+    reduced_motion_button.tooltip_text = _race_words(
+        "Reduce camera tilt, shake and zoom effects",
+        "Réduit les secousses, l’inclinaison et les effets de zoom")
+    reduced_motion_button.accessibility_name = reduced_motion_button.text
+    reduced_motion_button.pressed.connect(func():
+        reduced_motion = not reduced_motion
+        _refresh_motion_preference()
+        _save_controls_config())
+    feedback_row.add_child(reduced_motion_button)
     col.add_child(feedback_row)
     _build_track_picker()
     var options := GridContainer.new()
@@ -1059,8 +1138,10 @@ func _refresh_career_menu() -> void:
         button.add_theme_stylebox_override("focus",keyboard_focus)
     if is_instance_valid(menu_quick_race):
         _refresh_menu_identity()
-        menu_quick_race.text = "FIRST RACE" if game.career.starts == 0 else "RACE NOW"
-        menu_quick_race_info.text = "%s  •  LAYOUT %d/3  •  %s" % [
+        menu_quick_race.text = _race_words("FIRST RACE","PREMIÈRE COURSE") if (
+            game.career.starts == 0) else _race_words("RACE NOW","COURIR")
+        menu_quick_race_info.text = _race_words("%s  •  LAYOUT %d/3  •  %s",
+            "%s  •  TRACÉ %d/3  •  %s") % [
             game.track_title(),game.race_variation+1,_quick_perk().to_upper()]
     career_label.text = "RACES %d   WINS %d   FINISHES %d" % [
         game.career.starts,game.career.victories,game.career.finishes]
@@ -1699,9 +1780,9 @@ func _build_race_hud() -> void:
     # This leaves the centre of the race open, with no new touch target.
     race_console_frame = _race_console_panel(Rect2(0.016,0.025,0.203,0.174),"RaceConsoleFrame")
     race_course_frame = _race_console_panel(Rect2(0.335,0.020,0.330,0.128),"RaceCourseFrame")
-    _make_console_caption("RACE TIME",Rect2(0.028,0.032,0.179,0.026))
+    _make_console_caption(_race_words("RACE TIME","CHRONO"),Rect2(0.028,0.032,0.179,0.026))
     _make_console_caption("POSITION",Rect2(0.024,0.115,0.074,0.024))
-    _make_console_caption("SPEED",Rect2(0.103,0.115,0.107,0.024))
+    _make_console_caption(_race_words("SPEED","VITESSE"),Rect2(0.103,0.115,0.107,0.024))
     race_console_badge = TextureRect.new()
     race_console_badge.name = "CircuitBadge"
     race_console_badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1804,7 +1885,12 @@ func _build_race_hud() -> void:
     var danger_style := _surface(Color("#2b1b24",0.94),
         Color("#ff9a75",0.86),8)
     danger_style.border_width_left = 4
-    timed_gate_backdrop.add_theme_stylebox_override("panel",danger_style)
+    ordinary_driving_style = danger_style
+    urgent_driving_style = danger_style.duplicate() as StyleBoxFlat
+    urgent_driving_style.bg_color = Color("#291921",0.98)
+    urgent_driving_style.border_color = Color("#ffdeae")
+    urgent_driving_style.border_width_left = 7
+    timed_gate_backdrop.add_theme_stylebox_override("panel",ordinary_driving_style)
     timed_gate_backdrop.hide()
     hud_layer.add_child(timed_gate_backdrop)
     timed_gate_label = _text("",19,Color("#f6d49b"))
@@ -1936,7 +2022,7 @@ func _build_race_hud() -> void:
     boost_label.anchor_top = 0.625
     boost_label.anchor_bottom = 0.666
     hud_layer.add_child(boost_label)
-    var cam_button = _action("CAMERA", Color("#353944"))
+    var cam_button = _action(_race_words("CAMERA","CAMÉRA"), Color("#353944"))
     cam_button.anchor_left = 0.790
     cam_button.anchor_right = 0.900
     cam_button.anchor_top = 0.525
@@ -2065,7 +2151,8 @@ func _draw_opening_grid() -> void:
 
 func _show_opening_grid() -> void:
     var art: MeshInstance3D = game.opening_obstacle_art
-    remaining_label.text = "%s  •  LAYOUT %d / 3" % [game.track_title(),game.built_variation+1]
+    remaining_label.text = _race_words("%s  •  LAYOUT %d / 3","%s  •  TRACÉ %d / 3") % [
+        game.track_title(),game.built_variation+1]
     if not is_instance_valid(art) or art.entry_gaps.is_empty():
         return
     opening_grid_gaps = art.entry_gaps
@@ -2085,15 +2172,29 @@ func _hide_opening_grid() -> void:
 
 func _refresh_menu_controls_hint() -> void:
     if is_instance_valid(menu_controls_hint):
-        menu_controls_hint.text = ("Right thumb: steer   /   Left thumb: boost" if left_handed else
-            "Left thumb: steer   /   Right thumb: boost")
+        menu_controls_hint.text = (_race_words("Right thumb: steer   /   Left thumb: boost",
+            "Pouce droit : diriger   /   Pouce gauche : turbo") if left_handed else
+            _race_words("Left thumb: steer   /   Right thumb: boost",
+                "Pouce gauche : diriger   /   Pouce droit : turbo"))
+
+func _motion_preference_text() -> String:
+    if reduced_motion:
+        return _race_words("CAMERA: CALM","CAMÉRA : STABLE")
+    return _race_words("CAMERA: DYNAMIC","CAMÉRA : DYNAMIQUE")
+
+func _refresh_motion_preference() -> void:
+    if is_instance_valid(reduced_motion_button):
+        reduced_motion_button.text = _motion_preference_text()
+        reduced_motion_button.accessibility_name = reduced_motion_button.text
 
 func _load_controls_config() -> void:
     var settings := ConfigFile.new()
     if settings.load("user://marble_settings.cfg") == OK:
         sensitivity_index = clampi(int(settings.get_value("controls","sensitivity",1)),0,2)
         left_handed = bool(settings.get_value("controls","left_handed",false))
+        reduced_motion = bool(settings.get_value("controls","reduced_motion",false))
         woodworks_guide_seen = bool(settings.get_value("controls","woodworks_guide_seen",false))
+    _refresh_motion_preference()
     touch_controls.sensitivity = SENSITIVITIES[sensitivity_index]
     touch_controls.left_handed = left_handed
     sensitivity_button.text = "STEERING: " + ["SOFT","NORMAL","SHARP"][sensitivity_index]
@@ -2105,6 +2206,7 @@ func _save_controls_config() -> void:
     settings.load("user://marble_settings.cfg")
     settings.set_value("controls","sensitivity",sensitivity_index)
     settings.set_value("controls","left_handed",left_handed)
+    settings.set_value("controls","reduced_motion",reduced_motion)
     settings.set_value("controls","woodworks_guide_seen",woodworks_guide_seen)
     settings.save("user://marble_settings.cfg")
 
@@ -2470,7 +2572,7 @@ func _build_results() -> void:
     var race_actions := HBoxContainer.new()
     race_actions.add_theme_constant_override("separation", 10)
     col.add_child(race_actions)
-    var replay = _action("RETRY SAME LAYOUT", ORANGE, Color("#251b0d"))
+    var replay = _action(_race_words("RETRY SAME LAYOUT","REJOUER CE TRACÉ"), ORANGE, Color("#251b0d"))
     replay.name = "Replay"
     replay.pressed.connect(func(): game.retry_current_layout())
     replay.add_theme_font_size_override("font_size",18)
@@ -2482,7 +2584,7 @@ func _build_results() -> void:
     next_layout_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     next_layout_button.pressed.connect(func(): game.restart_race())
     race_actions.add_child(next_layout_button)
-    duel_share_button = _action("CHALLENGE A FRIEND",Color("#375d63"))
+    duel_share_button = _action(_race_words("CHALLENGE A FRIEND","DÉFIER UN AMI"),Color("#375d63"))
     duel_share_button.name = "ShareFriendDuel"
     duel_share_button.add_theme_font_size_override("font_size",18)
     duel_share_button.pressed.connect(_open_duel_dialog.bind(true))
@@ -3000,8 +3102,10 @@ func show_countdown(value: String) -> void:
         start_card_title.text = "SECTOR %d" % (game.practice_sector+1)
     start_card_title.add_theme_color_override("font_color",start_card_ink)
     start_card_style.border_color = Color(accent,0.82)
-    countdown_label.text = value
-    countdown_label.add_theme_font_size_override("font_size",19 if value == "READY" else 32)
+    countdown_label.text = (_race_words("GO!","PARTEZ !") if value == "GO!" else (
+        _race_words("READY","PRÊT") if value == "READY" else value))
+    countdown_label.add_theme_font_size_override("font_size",19 if value == "READY" else (
+        22 if race_ui_fr and value == "GO!" else 32))
     countdown_label.add_theme_color_override("font_color",
         Color("#9cf2cb") if start_card_go else Color("#fff3e4"))
     start_card_ticks.queue_redraw()
@@ -3102,6 +3206,16 @@ func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool
         prompt = "ROLL THROUGH THE DIAMOND TO ACTIVATE IT"
     elif route_mode == "fork":
         prompt = "AMBER ARROWS LEAD TO THE BRIDGE"
+    if race_ui_fr:
+        prompt = {
+            "DRAG LEFT OR RIGHT TO STEER":"GLISSE POUR DIRIGER",
+            "A / D OR DRAG TO STEER":"A / D OU GLISSE POUR DIRIGER",
+            "FOLLOW THE MINT CHEVRONS THROUGH THE GAP":"SUIS LES CHEVRONS VERTS",
+            "HOLD BOOST WITH YOUR OTHER THUMB":"MAINTIENS LE TURBO AVEC L’AUTRE POUCE",
+            "HOLD SPACE OR BOOST TO ACCELERATE":"MAINTIENS ESPACE OU TURBO",
+            "ROLL THROUGH THE DIAMOND TO ACTIVATE IT":"ROULE SUR LE DIAMANT POUR L’ACTIVER",
+            "AMBER ARROWS LEAD TO THE BRIDGE":"LES FLÈCHES ORANGE MÈNENT AU PONT"
+        }.get(prompt,prompt)
     if woodworks_guide_label.text != prompt:
         woodworks_guide_label.text = prompt
     panel.visible = not urgent and not prompt.is_empty()
@@ -3160,7 +3274,7 @@ func update_hud() -> void:
         speed_label.self_modulate = Color("#ffe3a8")
     elif ice_impact:
         speed_label.self_modulate = Color("#ffb2b9")
-    var stripe_visible := speed_stripe_opacity >= 0.01
+    var stripe_visible := not reduced_motion and speed_stripe_opacity >= 0.01
     speed_streak_shape = move_toward(speed_streak_shape,1.0 if turbo else 0.0,
         clampf(elapsed,0.0,0.10)*(7.0 if turbo else 4.0)) if stripe_visible else 0.0
     if stripe_visible and is_instance_valid(speed_streak_material):
@@ -3212,9 +3326,10 @@ func update_hud() -> void:
     last_seen_rank = place
     place_label.text = "#%d / %d" % [place,game.MARBLE_COUNT]
     if game.race_state != "COUNTDOWN":
-        remaining_label.text = "%s  •  %d FINISHED" % [game.track_title(),game.racer_finish_order.size()]
+        remaining_label.text = _race_words("%s  •  %d FINISHED","%s  •  %d ARRIVÉES") % [game.track_title(),game.racer_finish_order.size()]
         if finished:
-            remaining_label.text = "AWAITING RESULTS" if game.net.is_client() else "FINISHED"
+            remaining_label.text = _race_words("AWAITING RESULTS","RÉSULTATS EN COURS") if (
+                game.net.is_client()) else _race_words("FINISHED","ARRIVÉE")
         elif not game.friend_challenge.is_empty():
             var targets: PackedInt32Array = game.friend_challenge["targets"]
             remaining_label.text = "FRIEND DUEL  •  TARGET %.3fs" % (float(targets[3])/1000.0)
@@ -3246,13 +3361,15 @@ func update_hud() -> void:
     var duel: RefCounted = game.race_moments
     duel_label.visible = rival_marker.visible
     if duel_label.visible:
-        var side: String = ["LEFT","","RIGHT"][duel.closest_rival_side+1]
+        var side: String = (_race_words("LEFT","GAUCHE") if duel.closest_rival_side < 0 else (
+            _race_words("RIGHT","DROITE") if duel.closest_rival_side > 0 else ""))
         var gap_text := ("  •  "+side) if not side.is_empty() else ""
         if not duel.side_by_side_active:
             gap_text += "  •  %.1fm" % duel.closest_rival_gap
         duel_label.text = "%s  %s%s" % [
-            "SIDE BY SIDE" if duel.side_by_side_active else (
-                "CHASE" if duel.closest_rival_ahead else "DEFEND"),
+            _race_words("SIDE BY SIDE","CÔTE À CÔTE") if duel.side_by_side_active else (
+                _race_words("CHASE","RATTRAPE") if duel.closest_rival_ahead else (
+                    _race_words("DEFEND","DÉFENDS"))),
             duel.closest_rival_name.left(16),gap_text]
         duel_label.add_theme_color_override("font_color",
             Color("#fbdaa4") if duel.side_by_side_active else (
@@ -3687,14 +3804,26 @@ func update_hud() -> void:
     _update_woodworks_guide(str(route_hint.get("mode","")),
         rare_item_label.visible and int(next_item.get("index",-1)) == 0,
         final_danger_active or is_finite(urgent_gate_eta))
-    var table = "TOP RACERS\n"
+    var table = _race_words("TOP RACERS\n","EN TÊTE\n")
     for i in range(min(3,ranking.size())):
         var r = ranking[i]
-        table += "%02d  %s%s\n" % [i+1, r.display_name, " ★" if r.is_player else ""]
+        var display: String = "TOI" if race_ui_fr and r.is_player and not game.net.is_active() else r.display_name
+        table += "%02d  %s%s\n" % [i+1, display, " ★" if r.is_player else ""]
     if place > 3:
-        table += "%02d  YOU ★" % place
+        table += _race_words("%02d  YOU ★","%02d  TOI ★") % place
     leaderboard.text = table.trim_suffix("\n")
+    # A real imminent interception gets the strongest contrast. Keep the
+    # authored route and rival visibility rules, including bridge handoffs.
+    var focus_warning := still_racing and timed_gate_backdrop.visible and (
+        final_danger_active or is_finite(urgent_gate_eta) or
+        minf(return_eta,minf(exit_eta,minf(piston_contact_eta,vent_eta))) <= 0.65)
+    if focus_warning != driving_focused:
+        driving_focused = focus_warning
+        timed_gate_backdrop.add_theme_stylebox_override("panel",
+            urgent_driving_style if focus_warning else ordinary_driving_style)
     for cue: Label in driving_cue_backgrounds:
+        if race_ui_fr and cue.visible:
+            cue.text = _localize_live_cue(cue.text)
         _refresh_driving_cue_background(cue)
     if practice_entry_pending or not practice_landmarks.is_empty() or practice_passage_bounds != Vector2.ZERO:
         _update_practice_sector(forward_speed)

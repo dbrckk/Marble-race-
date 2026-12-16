@@ -62,6 +62,25 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Mobile frame diagnosis:** the opt-in report keeps the nominal 30 FPS threshold separate from >50 ms stalls, records peaks and sampling gaps, and flags brief or unreached phases. It identifies observed upper-bridge entry for route-matched reruns. This is diagnostic only; it changes no render preset, timing rule or physics.
 
+## First release-polish tranche
+
+- Android's French locale now carries the direct Woodworks entry, initial
+  driving guidance, live driving vocabulary and main replay/share actions.
+  English remains the fallback. This does not claim complete localization
+  of the lobby, career, settings or course notes.
+- Imminent physical hazards have a brighter asymmetric outline for contrast
+  without relying only on red. The rival marker, route cues,
+  gameplay forecast, sound state and steering remain unchanged.
+- The menu's optional calm camera is saved independently of sound and
+  vibration. It locks chase zoom, removes camera roll and shake, skips the
+  showroom/countdown camera sweeps and the finish dolly, and hides decorative
+  screen streaks. It does not mute warnings or modify another camera choice,
+  race outcomes, input, physics or replay eligibility.
+- Alternating scenic bays give the track more depth without adding meshes,
+  draw calls, textures or lights. Dark stretches lower exterior contrast so
+  the road and obstacle paint draw the eye. Economy retains the same image
+  in the controlled wall comparison. Device frame pacing is still unmeasured.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |
@@ -70,7 +89,7 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 | Traffic | Same three seeds and layout per biome; compare safe passes, forced rail contact, jams and time to recover. No forced pass when both corridors are blocked. |
 | Three visual moments | Review the Woodworks bridge, recovery after the Glacier ice and the Forge piston opening at game camera distance. Compare Economy and Balanced with the existing instancing and warning priority. No decorative occlusion or visual-only false opening. |
 | Sharing | Copy and open a real code between two independent installations; compare layout, perk and split targets. Try a typo, tie, replay and DNF. Confirm an exhibition never updates career or ghosts. |
-| Android performance | Existing on-device reports: at least 95% of rendered intervals at or below 33.3ms during the 30-marble start and bridge return in Economy on the Redmi 13C, cold and after 15 min. Record device/OS and untouched comparison build. |
+| Android performance | Existing on-device reports: Economy on a Redmi 13C or equivalent: P95 ≤ 34 ms and at most 1% of frames above 50 ms during the 30-marble start and bridge return, cold and after 15 min. Take three clean, comparable runs. Missing or brief windows and sampling gaps cannot pass. Record device/OS and exact build. The nominal 33.3 ms cutoff alone is not a failure at a 30 FPS cap. |
 | Distribution | Match package and signer and use a strictly increasing versionCode. Archive the career export externally, upgrade without uninstalling, check career, layouts, medals and controls, and compare the build identity. A green debug APK is not a Play-signed AAB. |
 
 No test on the owner's smartphone is required for preparing or building this candidate. The hardware, signer and first-observation gates remain open until documented with the exact revision.

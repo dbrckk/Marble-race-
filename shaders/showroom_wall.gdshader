@@ -16,6 +16,7 @@ uniform float ambient_phase = 0.0;
 uniform vec3 chamber_frame = vec3(0.0);
 varying vec3 wall_position;
 varying flat vec3 bay_origin;
+varying flat float scenery_focus;
 
 float round_box(vec2 p, vec2 half_size, float r) {
     vec2 d = abs(p)-half_size+vec2(r);
@@ -31,6 +32,23 @@ void vertex() {
     // In a MultiMesh the instance translation must travel from vertex to
     // fragment; the holder/model transform is common to the entire batch.
     bay_origin = MODEL_MATRIX[3].xyz;
+    scenery_focus = 1.0;
+    if (visual_quality >= 0.5) {
+        // Art-directed shot sequence. Keep one backdrop quieter when the race
+        // turns toward a hero view on the other flank. The chamber remains its
+        // own continuous room, and the finish wall is a separate material.
+        float lead_side = (theme == 1 ? -1.0 : 1.0) * sign(bay_origin.x);
+        scenery_focus = 0.38;
+        if (bay_origin.z > -22.0) {
+            scenery_focus = lead_side > 0.0 ? 1.0 : 0.34;
+        } else if (bay_origin.z > -47.0) {
+            scenery_focus = 0.24;
+        } else if (bay_origin.z < -97.0 && bay_origin.z > -135.0) {
+            scenery_focus = lead_side < 0.0 ? 1.0 : 0.34;
+        } else if (bay_origin.z < -164.0) {
+            scenery_focus = 0.19;
+        }
+    }
 }
 
 void fragment() {
@@ -179,16 +197,27 @@ void fragment() {
         plate_uv.x = plate_uv.x*0.9+0.05+0.038*sin(bay_origin.z*0.17);
         vec2 plate_dx = dFdx(plate_uv);
         vec2 plate_dy = dFdy(plate_uv);
-        if (window_mask > 0.001 && room < 0.995) {
+        // On transition bays, leave a readable dark silhouette instead of
+        // showing the panorama in every module. The backdrop has no race cues.
+        float scenic_glaze = smoothstep(0.30,1.0,scenery_focus);
+        if (window_mask > 0.001 && room < 0.995 && scenic_glaze > 0.0) {
             vec3 landscape = textureGrad(courtyard_view,plate_uv,plate_dx,plate_dy).rgb;
             // Color through glazing, not a practical light. Framing ribs,
             // safety paint and other materials stay intact.
             float glaze = theme == 1 ? 0.86 : 0.92;
-            surface = mix(surface,landscape,window_mask*glaze);
+            surface = mix(surface,landscape,window_mask*glaze*scenic_glaze);
             airlight = mix(airlight,airlight*0.38,window_mask);
             led = mix(led,led*0.40,window_mask);
-            transmitted = landscape*window_mask*0.31;
+            transmitted = landscape*window_mask*0.31*scenic_glaze;
         }
+    }
+    if (visual_quality >= 0.5) {
+        // The soft shoulder of the picture frame stays in both lit and
+        // closed bays; keep the lower cladding and rail overlap untouched.
+        float recess = window_mask * (1.0-scenery_focus);
+        surface = mix(surface,case_color.rgb*0.69,recess*0.81);
+        led *= 0.25+0.75*scenery_focus;
+        airlight *= scenery_focus;
     }
     if (visual_quality >= 0.5 && chamber_frame.y > chamber_frame.x) {
         vec2 gallery_uv = vec2((z-chamber_frame.x)/max(1.0,chamber_frame.y-chamber_frame.x),

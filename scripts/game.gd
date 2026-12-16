@@ -3079,6 +3079,7 @@ func _update_camera(delta: float, force := false) -> void:
         camera.set_meta("lens_speed",NAN)
         camera.set_meta("speed_lens",0.0)
         return
+    var calm_motion: bool = ui.reduced_motion
     if _update_finish_camera(delta):
         return
     # Use the centerline ahead so the racer can see approaching turns.
@@ -3154,17 +3155,18 @@ func _update_camera(delta: float, force := false) -> void:
         previous_lens = 0.0
     var lens_target := 0.0
     var live_chase: bool = cam_mode == 0 and race_state == "RACING" and not player.finished and not player.eliminated
-    if live_chase and not force and absf(racer_z-camera_previous_racer_z) <= 1.5+30.0*minf(delta,0.12):
+    if not calm_motion and live_chase and not force and (
+            absf(racer_z-camera_previous_racer_z) <= 1.5+30.0*minf(delta,0.12)):
         var draft: float = slipstream.strength if slipstream != null and not net.is_active() else 0.0
         lens_target = RaceFeedback.speed_lens_target(forward_speed,previous_speed,delta,
             draft,float(pose["pace"]),float(pose["risk"]),airborne_weight)
     var lens := lerpf(previous_lens,lens_target,
         RaceFeedback.smooth_factor(delta,14.0 if lens_target > previous_lens else 5.0)) if (
-            live_chase and not force) else 0.0
+            not calm_motion and live_chase and not force) else 0.0
     camera.set_meta("lens_speed",forward_speed if live_chase else NAN)
     camera.set_meta("speed_lens",lens)
     target_fov = minf(RaceFeedback.FOV_MAX,target_fov+lens)
-    if cam_mode == 0 and race_state == "RACING" and not player.finished and (
+    if not calm_motion and cam_mode == 0 and race_state == "RACING" and not player.finished and (
             not player.eliminated and is_instance_valid(race_items)):
         target_fov = minf(RaceFeedback.FOV_MAX,target_fov+RaceFeedback.pickup_lens_surge(
             race_items.active_speed_item(),race_items.activation_remaining,
@@ -3240,7 +3242,7 @@ func _update_camera(delta: float, force := false) -> void:
             turn_level = clampf(reveal.z*0.52,0.0,0.70)
     # Establish the three arenas during the existing solo countdown.
     # Return to normal chase before the gate opens; no second timer.
-    if graphics_quality > 0 and race_state == "COUNTDOWN" and cam_mode == 0 and (
+    if not calm_motion and graphics_quality > 0 and race_state == "COUNTDOWN" and cam_mode == 0 and (
             not net.is_active()):
         var reveal := smoothstep(1.38,3.30,countdown)
         var grid_eye: Vector3 = [
@@ -3296,10 +3298,16 @@ func _update_camera(delta: float, force := false) -> void:
         camera_impact_axis = Vector3.ZERO
         camera.set_meta("speed_lens",0.0)
         target_fov = maxf(RaceFeedback.FOV_MIN,target_fov-lens)
-    camera_shake *= exp(-clampf(delta,0.0,0.12)*9.5)
-    var oscillation := Vector3(sin(world_time*52.0),cos(world_time*47.0),0.0)*0.45
-    var recoil := camera_impact_axis*0.70
-    var jitter := (oscillation+recoil).limit_length(1.0)*camera_shake if cam_mode == 0 else Vector3.ZERO
+    var jitter := Vector3.ZERO
+    if calm_motion:
+        camera_shake = 0.0
+        camera_impact_axis = Vector3.ZERO
+    else:
+        camera_shake *= exp(-clampf(delta,0.0,0.12)*9.5)
+        if cam_mode == 0:
+            var oscillation := Vector3(sin(world_time*52.0),cos(world_time*47.0),0.0)*0.45
+            var recoil := camera_impact_axis*0.70
+            jitter = (oscillation+recoil).limit_length(1.0)*camera_shake
     camera.global_position += jitter
     camera.set_meta("previous_jitter",jitter)
     # look_at() requires a distinct target. Guard pathological camera
@@ -3327,7 +3335,9 @@ func _update_camera(delta: float, force := false) -> void:
         previous_bank = 0.0
     var bank: float = lerpf(previous_bank,target_bank,
         RaceFeedback.smooth_factor(delta,9.0))
-    if force or snap_camera or cam_mode != 0 or not is_finite(bank):
+    if calm_motion:
+        bank = 0.0
+    elif force or snap_camera or cam_mode != 0 or not is_finite(bank):
         bank = target_bank
     camera.set_meta("smoothed_bank",bank)
     camera.rotate_object_local(Vector3.FORWARD,bank)
@@ -3339,7 +3349,8 @@ func _update_camera(delta: float, force := false) -> void:
     var fov_rate: float = 8.5 if target_fov > previous_fov else 3.8
     var smoothed_fov: float = target_fov if snap_camera else lerpf(
         previous_fov,target_fov,RaceFeedback.smooth_factor(delta,fov_rate))
-    camera.fov = clampf(smoothed_fov,63.0,78.0)
+    # Fixed chase lens retains the driving view without speed/impact zoom.
+    camera.fov = 69.0 if calm_motion and cam_mode == 0 else clampf(smoothed_fov,63.0,78.0)
     camera.set_meta("smoothed_fov",camera.fov)
     _update_roof_visibility()
 
@@ -3414,7 +3425,7 @@ func _position_intro_camera(force: bool, delta := 0.0) -> void:
             eye = Vector3(-10.2,8.0,18.0)
             focus = Vector3(-4.15,0.5,-8.0)
             lens = 57.0
-    if graphics_quality > 0:
+    if graphics_quality > 0 and not ui.reduced_motion:
         menu_intro_clock = fposmod(menu_intro_clock+clampf(delta,0.0,0.1),16.0)
         var phase := TAU*menu_intro_clock/16.0
         var slide := sin(phase)
@@ -3574,7 +3585,7 @@ func _trigger_finish_stage(finish_place: int) -> void:
 func _begin_finish_camera() -> void:
     # Triggered only by the genuine local crossing. No recap wait, score
     # change, artificial motion, takeover of alternate views or GPU pass.
-    if cam_mode != 0 or graphics_quality <= 0 or not is_instance_valid(camera) or (
+    if ui.reduced_motion or cam_mode != 0 or graphics_quality <= 0 or not is_instance_valid(camera) or (
             not is_instance_valid(player) or not player.finished or not player.global_position.is_finite()):
         return
     var at := player.global_position
@@ -3598,7 +3609,7 @@ func _begin_finish_camera() -> void:
 func _update_finish_camera(delta: float) -> bool:
     if finish_camera_seconds < 0.0:
         return false
-    if cam_mode != 0 or graphics_quality <= 0 or race_state not in ["RACING","RESULTS"] or (
+    if ui.reduced_motion or cam_mode != 0 or graphics_quality <= 0 or race_state not in ["RACING","RESULTS"] or (
             not player.finished or player.eliminated):
         finish_camera_seconds = -1.0
         return false

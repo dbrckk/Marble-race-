@@ -56,10 +56,10 @@ et la même expiration**, jamais un nouveau tirage ou six heures supplémentaire
 L'app garde une transaction non confirmée pour réessayer la vérification
 sans initier un deuxième achat.
 
-## Contenu V1
+## Contenu de la version et option de monétisation
 
-- Trois univers à relief et neuf variantes de courses, 40 billes, physique et commandes Android, championnat et multijoueur.
-- Jeu freemium entièrement jouable sans publicité ni achat.
+- Trois univers à relief et neuf variantes de courses, 30 billes, physique et commandes Android, championnat et multijoueur.
+- Le jeu de base est jouable sans publicité ni achat. La monétisation ci-dessous est optionnelle et bloquée sans le pipeline natif configuré et validé.
 - **10 skins temporaires exclusifs** : Nebula Sovereign, Solar Phoenix, Void Emperor, Aurora Prism, Glacial Crown, Dragonfire Relic, Celestial Lotus, Quantum Mirage, Obsidian Eclipse et Royal Stardust.
 - Une publicité **récompensée volontaire**, déclenchée uniquement depuis la boutique, donne **un skin au hasard pour 4 h** une fois la récompense Google Mobile Ads réellement émise.
 - Un achat intégré **consommable**, référence `random_skin_6h`, au **prix cible de 2 € en France**, donne **un skin au hasard pour 6 h** après validation sécurisée.
