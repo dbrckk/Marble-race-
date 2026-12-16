@@ -7,6 +7,8 @@ uniform vec4 main_color : source_color;
 uniform vec4 recess_color : source_color;
 uniform vec4 band_color : source_color;
 uniform float visual_quality = 0.0;
+// Same normalized room phase as the wall panels.
+uniform float ambient_phase = 0.0;
 varying vec3 roof_local;
 
 void vertex() {
@@ -64,21 +66,27 @@ void fragment() {
         float pool = spread*along;
         float contact = beam*0.11+eave*0.32;
         vec3 practical = mix(band_color.rgb,vec3(0.42,0.22,0.075),0.42);
+        float phase = ambient_phase*TAU+p.y*0.051;
+        float drift = sin(phase)*0.42;
+        float wash = 0.69+0.29*sin(p.x*0.55+p.y*0.21+drift);
         if (theme == 1) {
             // Skylight spill resolves as two broad cyan washes, not neon.
             pool = along*(1.0-smoothstep(0.40,6.6,abs(x-5.8)));
             practical = mix(band_color.rgb,vec3(0.16,0.39,0.56),0.52);
             contact += stripe(abs(x-5.8)-2.15,0.18,aa_x)*0.14;
+            wash = 0.61+0.39*sin(x*0.92+p.y*0.34+phase);
         } else if (theme == 2) {
             // Heat stains are caught under the central duct. The outer
             // shoulder stays dark and frames the moving silver marbles.
             pool = along*(1.0-smoothstep(1.6,8.4,x));
             practical = mix(band_color.rgb,vec3(0.54,0.17,0.047),0.50);
             contact += stripe(x-4.50,0.17,aa_x)*0.15;
+            wash = 0.63+0.37*sin(x*1.17-p.y*0.23+phase*2.0);
         }
         surface *= 1.0-clamp(contact,0.0,0.44);
         surface = mix(surface,practical,pool*0.34);
         bounced = practical*pool*(0.080+0.020*min(visual_quality,2.0));
+        bounced += practical*pool*wash*(1.0-beam)*0.073;
     }
     ALBEDO = surface;
     EMISSION = band_color.rgb*reflected+bounced;

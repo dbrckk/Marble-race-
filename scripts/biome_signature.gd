@@ -7,6 +7,7 @@ const WORLD = preload("res://scripts/track_universes.gd")
 const HERO_HEIGHTS := [4.6,5.8,5.0]
 static var hero_meshes: Dictionary = {}
 static var windmill_blade_mesh: ArrayMesh
+static var kinetic_detail_meshes: Dictionary = {}
 const CORE_NAMES := ["TimberWindmills","GlacierCrystalSpires","ForgeChimneys"]
 const DETAIL_NAMES := ["CopperWindmillBlades","FacetedIceBranches","HotForgeRings"]
 const THEME_NAMES := ["WOODLAND MILL","FROST CRYSTALS","EMBER FURNACE"]
@@ -59,26 +60,10 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
     accent.emission = COLORS[biome]
     accent.emission_energy_multiplier = [0.14,0.64,1.04][biome]
     var core_mesh := hero_mesh(biome)
-    var detail_mesh: Mesh
-    if biome == 0:
-        detail_mesh = windmill_blade()
-        accent.albedo_color = Color.WHITE
-        accent.vertex_color_use_as_albedo = true
-        accent.vertex_color_is_srgb = true
-    elif biome == 1:
-        var shard := CylinderMesh.new()
-        shard.top_radius = 0.0
-        shard.bottom_radius = 0.36
-        shard.height = 2.9
-        shard.radial_segments = 5
-        detail_mesh = shard
-    else:
-        var collar := TorusMesh.new()
-        collar.inner_radius = 0.64
-        collar.outer_radius = 0.83
-        collar.rings = 14
-        collar.ring_segments = 7
-        detail_mesh = collar
+    var detail_mesh := kinetic_detail_mesh(biome)
+    accent.albedo_color = Color.WHITE
+    accent.vertex_color_use_as_albedo = true
+    accent.vertex_color_is_srgb = true
     var core_at: Array[Transform3D] = []
     var detail_at: Array[Transform3D] = []
     var h: float = HERO_HEIGHTS[biome]
@@ -303,15 +288,55 @@ static func windmill_blade() -> ArrayMesh:
         return windmill_blade_mesh
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-    _append_box(surface,Vector3(0.16,3.4,0.20),Basis(),Vector3.ZERO,Color("#785335"))
+    _append_box(surface,Vector3(0.15,3.40,0.19),Basis(),Vector3.ZERO,Color("#583b2b"))
     for side in [-1.0,1.0]:
-        _append_box(surface,Vector3(0.50,1.18,0.18),Basis(),
-            Vector3(0,float(side)*1.08,0),Color("#d6b57d"))
-        for brace in range(3):
-            _append_box(surface,Vector3(0.52,0.065,0.20),Basis(),
-                Vector3(0,float(side)*(0.58+float(brace)*0.47),0),Color("#9a6942"))
+        # Pitched copper sails with edge caps, dark spar and a pale tip.
+        var hand := float(side)
+        var pitch := Basis(Vector3.UP,hand*0.32)*Basis(Vector3.FORWARD,0.22)
+        _append_box(surface,Vector3(0.52,1.13,0.15),pitch,
+            Vector3(hand*0.19,hand*1.04,0.01),Color("#d7a163"))
+        _append_box(surface,Vector3(0.06,1.10,0.19),pitch,
+            Vector3(hand*0.43,hand*0.99,-0.01),Color("#744a32"))
+        _append_box(surface,Vector3(0.54,0.12,0.19),pitch,
+            Vector3(hand*0.30,hand*1.53,0.01),Color("#fae2ad"))
+        _append_box(surface,Vector3(0.48,0.085,0.17),pitch,
+            Vector3(hand*0.17,hand*0.84,0.042),Color("#b87b4a"))
     windmill_blade_mesh = surface.commit()
     return windmill_blade_mesh
+
+static func kinetic_detail_mesh(theme: int) -> ArrayMesh:
+    if theme == 0:
+        return windmill_blade()
+    if kinetic_detail_meshes.has(theme):
+        return kinetic_detail_meshes[theme]
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    if theme == 1:
+        # A mineral blade and its contrasting violet sheath turn as a
+        # single faceted silhouette. No translucent/glass material pass.
+        var drill := Basis(Vector3.UP,0.30)
+        _append_taper(surface,0.0,0.35,1.71,0.54,5,Color("#c1f3fc"),Vector3.ZERO,drill)
+        _append_taper(surface,0.35,0.17,0.96,-0.78,5,Color("#609ebf"),Vector3.ZERO,drill)
+        _append_box(surface,Vector3(0.10,0.77,0.08),Basis(Vector3.FORWARD,-0.14),
+            Vector3(0.10,-0.12,0.28),Color("#e2f9fd"))
+    else:
+        # Fewer ring polygons leave room for asymmetrical copper pickup
+        # blocks. The marked ends let the player actually see counterspin.
+        var torus := TorusMesh.new()
+        torus.inner_radius = 0.64
+        torus.outer_radius = 0.82
+        torus.rings = 12
+        torus.ring_segments = 5
+        _append_tinted(surface,torus,Transform3D.IDENTITY,Color("#9c5137"))
+        _append_box(surface,Vector3(0.20,0.20,0.33),Basis(),
+            Vector3(0.73,0.0,0.0),Color("#d9814c"))
+        _append_box(surface,Vector3(0.14,0.125,0.23),Basis(),
+            Vector3(-0.74,0.0,-0.03),Color("#6c4a49"))
+        _append_box(surface,Vector3(0.16,0.065,0.24),Basis(),
+            Vector3(0.72,0.12,0.0),Color("#ffce88"))
+    var mesh := surface.commit()
+    kinetic_detail_meshes[theme] = mesh
+    return mesh
 
 static func _append_taper(surface: SurfaceTool, top: float, bottom: float,
         height: float, y: float, sides: int, tint: Color,
@@ -366,34 +391,48 @@ func _process(delta: float) -> void:
     # most once per frame, averaging the original 20Hz budget.
     motion_accumulator = fposmod(motion_accumulator,MOTION_STEP)
     motion_frame_count += 1
+    if is_instance_valid(motes) and motes.visible:
+        var air := motes.material_override as ShaderMaterial
+        if air != null:
+            air.set_shader_parameter("ambient_seconds",motion_clock)
     if biome == 0:
-        # The two blades on each of 12 windmills rotate as a paired rotor.
+        # Each pair remains phase-locked; a tiny drive variation reads
+        # like load instead of making different sails slip past the hub.
         for i in range(detail_origins.size()):
-            # Continue from the exact authored starting pose, rather than
-            # snapping the paired rotor to a different phase on frame one.
-            var rotor := floori(float(i)*0.5)
-            var rate := 1.48+0.12*float(posmod(rotor,5))
-            var basis := Basis(Vector3.FORWARD,motion_clock*rate)*detail_bases[i]
+            var rotor := i >> 1
+            var rate := 0.90+0.07*float(posmod(rotor,5))
+            var sweep := fposmod(motion_clock*rate,TAU)+0.09*sin(motion_clock*1.12)
+            var basis := Basis(Vector3.FORWARD,sweep)*detail_bases[i]
             details.multimesh.set_instance_transform(i,
                 Transform3D(basis,detail_origins[i]))
     elif biome == 1:
-        # Crystal branches breathe at different phases, like icy refraction.
+        # Glacial fins precess slowly, revealing their facets rather
+        # than inflating. Never shift the foundations toward the road.
         for i in range(detail_origins.size()):
-            var glow: float = 0.92+0.09*sin(motion_clock*1.6+float(i)*0.41)
-            details.multimesh.set_instance_transform(i,
-                Transform3D(detail_bases[i].scaled(Vector3(glow,glow,glow)),
-                    detail_origins[i]))
+            var sign_dir := -1.0 if i%2 == 0 else 1.0
+            var turn := fposmod(motion_clock*(0.39+0.07*float(i%3)),TAU)*sign_dir
+            var bend := (sin(motion_clock*0.81+float(i%3)*0.5)-sin(float(i%3)*0.5))*0.065
+            var basis := Basis(Vector3.FORWARD,bend)*detail_bases[i]*Basis(Vector3.UP,turn)
+            details.multimesh.set_instance_transform(i,Transform3D(basis,detail_origins[i]))
     else:
-        # Forge collars lift and settle with staggered furnace pressure.
+        # Two rings on a stack counter-rotate. A slow induction cycle
+        # tilts and lifts only these visual collars, not the furnace.
         for i in range(detail_origins.size()):
-            var bob: float = 0.17*sin(motion_clock*2.5+float(i / 2)*0.73)
+            var station := i >> 1
+            var phase := float(posmod(station,6))*0.64
+            var upper := i%2 == 1
+            var load_cycle := sin(motion_clock*1.42+phase)-sin(phase)
+            var spin := fposmod(motion_clock*(0.62 if upper else 0.80),TAU)
+            var ring_basis := Basis(Vector3.UP,spin if upper else -spin)*(
+                Basis(Vector3.FORWARD,load_cycle*(0.085 if upper else -0.060))*detail_bases[i])
+            var lift := load_cycle*(0.090 if upper else -0.060)
             details.multimesh.set_instance_transform(i,
-                Transform3D(detail_bases[i],
-                    detail_origins[i]+Vector3(0.0,bob,0.0)))
+                Transform3D(ring_basis,detail_origins[i]+Vector3(0.0,lift,0.0)))
     if is_instance_valid(detail_material):
-        detail_material.emission_energy_multiplier = (
-            [0.14,0.64,1.04][biome] * (
-                0.87+0.13*sin(motion_clock*1.9) if biome > 0 else 1.0))
+        # Keep highlights quiet: no flashing, brightness stays close to
+        # the authored source and the visible motion is geometric.
+        detail_material.emission_energy_multiplier = [0.14,0.64,1.04][biome]*(
+            0.97+0.03*cos(motion_clock*0.89) if biome > 0 else 1.0)
 
 func _batch(label: String, geometry: Mesh, shader: Material,
     poses: Array[Transform3D], colors: Array[Color] = []) -> MultiMeshInstance3D:

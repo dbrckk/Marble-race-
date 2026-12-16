@@ -172,6 +172,11 @@ var showroom_wall_material: ShaderMaterial
 var showroom_ceiling_material: ShaderMaterial
 var hanging_fixtures: Node3D
 var secondary_showroom_art: Array[MeshInstance3D] = []
+# Animate only the two existing materials, independent of physics and lamps.
+const SHOWROOM_MOTION_PERIOD := 32.0
+const SHOWROOM_MOTION_STEP := 0.05
+var showroom_motion_clock := 0.0
+var showroom_motion_accumulator := 0.0
 var lamp_refresh := 0.0
 var kinetic_time := 0.0
 var obstacle_finish: Node3D
@@ -443,6 +448,20 @@ func _update_showroom_lamps(view_z: float) -> void:
             # every light in its existing slot and fade it before culling.
             var fixture: float = [1.0,0.82,0.92][i%3]
             lamp.light_energy = intensity*float(fixture)*(1.0-smoothstep(reach-12.0,reach,distance))
+
+func _advance_showroom_motion(delta: float) -> void:
+    if graphics_quality == 0:
+        return
+    showroom_motion_clock = fposmod(showroom_motion_clock+delta,SHOWROOM_MOTION_PERIOD)
+    showroom_motion_accumulator += delta
+    if showroom_motion_accumulator < SHOWROOM_MOTION_STEP:
+        return
+    showroom_motion_accumulator = fposmod(showroom_motion_accumulator,SHOWROOM_MOTION_STEP)
+    var phase := showroom_motion_clock/SHOWROOM_MOTION_PERIOD
+    if is_instance_valid(showroom_wall_material):
+        showroom_wall_material.set_shader_parameter("ambient_phase",phase)
+    if is_instance_valid(showroom_ceiling_material):
+        showroom_ceiling_material.set_shader_parameter("ambient_phase",phase)
 
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
@@ -1996,6 +2015,7 @@ func _showroom() -> void:
     wall.shader = SHOWROOM_WALL_SHADER
     showroom_wall_material = wall
     wall.set_shader_parameter("theme",selected_track)
+    wall.set_shader_parameter("ambient_phase",showroom_motion_clock/SHOWROOM_MOTION_PERIOD)
     wall.set_shader_parameter("case_color",[Color("#40342a"),Color("#223448"),Color("#30262b")][selected_track])
     wall.set_shader_parameter("inset_color",[Color("#614230"),Color("#245779"),Color("#4e3a37")][selected_track])
     wall.set_shader_parameter("trim_color",[Color("#a47c51"),Color("#6599b4"),Color("#936051")][selected_track])
@@ -2057,6 +2077,7 @@ func _showroom() -> void:
     showroom_ceiling_material = ceiling
     ceiling.set_shader_parameter("visual_quality",float(graphics_quality))
     ceiling.set_shader_parameter("theme",selected_track)
+    ceiling.set_shader_parameter("ambient_phase",showroom_motion_clock/SHOWROOM_MOTION_PERIOD)
     ceiling.set_shader_parameter("main_color",[Color("#3b3830"),Color("#304761"),Color("#352b32")][selected_track])
     ceiling.set_shader_parameter("recess_color",[Color("#252723"),Color("#263749"),Color("#2b232b")][selected_track])
     ceiling.set_shader_parameter("band_color",[Color("#8c684f"),Color("#577f99"),Color("#754b38")][selected_track])
@@ -2504,6 +2525,7 @@ func _process(delta: float) -> void:
     if show_fps:
         performance_budget.current_quality = graphics_quality
     _update_finish_stage(delta)
+    _advance_showroom_motion(delta)
     world_time += delta
     var replica_speed := -1.0
     var replica_velocity := Vector3.ZERO

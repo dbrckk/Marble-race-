@@ -9,6 +9,8 @@ uniform vec4 inset_color : source_color;
 uniform vec4 trim_color : source_color;
 uniform vec4 glow_color : source_color;
 uniform float visual_quality = 1.0;
+// Normalized periodic phase, advanced only with the live showroom.
+uniform float ambient_phase = 0.0;
 varying vec3 wall_position;
 
 float round_box(vec2 p, vec2 half_size, float r) {
@@ -29,6 +31,14 @@ void fragment() {
     float aa = max(0.018,min(0.48,max(fwidth(p.x),fwidth(p.y))*0.72));
     float detail = (1.0-smoothstep(0.10,0.43,aa))*step(0.5,visual_quality);
     float led = 0.0;
+    float airlight = 0.0;
+    float phase = 0.0;
+    if (visual_quality >= 0.5) {
+        // Start adjacent wall bays at different points without another
+        // varying, material instance, draw, or texture lookup.
+        phase = ambient_phase*TAU+MODEL_MATRIX[3].z*0.093+
+            MODEL_MATRIX[3].x*0.12;
+    }
     vec3 surface = case_color.rgb * (0.77+smoothstep(-6.0,8.0,p.y)*0.27);
     if (theme == 0) {
         // Timber hall: a three-pane amber clerestory set over wood panelling.
@@ -54,6 +64,15 @@ void fragment() {
             // Diagonal leadwork fades smoothly before it aliases at distance.
             float lead = fill(abs(abs(window.x)-abs(window.y)*0.78-2.7)-0.044,aa);
             surface = mix(surface,trim_color.rgb,glazed*lead*detail*0.45);
+            // Soft, diagonal leaf shadows crossing the clerestory and
+            // fading into the lower timber; never reaching track surfaces.
+            float drift = sin(phase)*0.82;
+            float leaf = sin(window.x*0.98+window.y*0.77+drift)+
+                sin(window.x*1.78-window.y*0.43-phase)*0.40;
+            float pane = glazed*(1.0-muntin)*smoothstep(-2.2,-0.45,window.y);
+            float spill = inner*smoothstep(-3.9,-1.35,window.y)*
+                (1.0-smoothstep(-2.35,-1.15,window.y))*(1.0-rail);
+            airlight = smoothstep(-0.15,0.96,leaf)*(pane*0.098+spill*0.068);
         }
         led = glazed*(1.0-muntin)*0.043;
     } else if (theme == 1) {
@@ -75,6 +94,13 @@ void fragment() {
         if (visual_quality >= 0.5) {
             float frost = fill(abs(abs(q.x)-abs(q.y+1.20)*0.36-1.6)-0.042,aa);
             ice = mix(ice,glow_color.rgb,frost*detail*0.15);
+            // Two slow refraction waves cross, but remain bounded by the
+            // frozen aperture and resolve as broad bands from the road.
+            float ribbon_a = sin(q.x*0.83+q.y*0.59+phase);
+            float ribbon_b = sin(-q.x*0.48+q.y*0.91-phase*2.0);
+            float caustic = smoothstep(0.35,1.52,ribbon_a+ribbon_b);
+            airlight = inner*caustic*(0.050+face_a*0.041+face_b*0.029)*
+                smoothstep(-5.6,-2.5,q.y);
         }
         surface = mix(surface,ice,inner);
         surface = mix(surface,glow_color.rgb,inner*ridge*0.29);
@@ -99,6 +125,13 @@ void fragment() {
         if (visual_quality >= 0.5) {
             float join = fill(abs(fract(q.y*0.95+0.5)-0.5)/0.95-0.036,aa);
             surface = mix(surface,case_color.rgb,grille*flute*join*detail*0.64);
+            // Heat lifts through the radiator behind the ribs. Stagger
+            // each broad plume, without blinking like the race signals.
+            float belly = sin(q.x*0.76+phase)*0.58;
+            float rising = sin(q.y*1.06-phase*2.0+belly);
+            float convection = smoothstep(-0.12,0.91,rising);
+            airlight = convection*grille*(1.0-flute)*
+                smoothstep(-2.6,0.95,q.y)*0.109;
         }
         led = hot*0.12+pipes*0.035;
     }
@@ -114,7 +147,8 @@ void fragment() {
         surface = mix(surface,surface*1.12+glow_color.rgb*0.026,lightwell);
     }
     ALBEDO = surface;
-    EMISSION = glow_color.rgb * led;
+    // Reflected color is a dim broad tint, not a practical light source.
+    EMISSION = glow_color.rgb * (led+airlight);
     ROUGHNESS = theme == 2 ? 0.69 : (theme == 1 ? 0.65 : 0.82);
     SPECULAR = 0.26;
 }
