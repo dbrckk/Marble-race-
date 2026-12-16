@@ -14,6 +14,8 @@ uniform float visual_quality : hint_range(0.0,2.0) = 1.0;
 uniform float skin_radiance : hint_range(0.0,1.0) = 0.0;
 uniform float skin_signature = 0.0;
 uniform bool instanced_rivals = false;
+// Opt-in only on the local racer's live glass, not a menu preview material.
+uniform bool race_hero = false;
 varying vec3 marble_local;
 varying flat vec3 rival_base;
 varying flat vec3 rival_accent;
@@ -53,31 +55,80 @@ void fragment() {
         stripes = 0.3+mod(rival_id,7.0)*0.29;
     }
     vec3 p = normalize(marble_local);
-    // Use whole angular harmonics: fractional winding counts split the
-    // pattern at the atan seam. Blend adjacent harmonics for variation.
     float radial = length(p.xz);
     float theta = 0.0;
     if (radial > 0.0001) {
         theta = atan(p.z,p.x);
     }
+    // Premium skins retain the exact delivered cabinet pattern. Only
+    // regular earned player styles and nearby rivals get the race glaze.
+    bool race_glaze = visual_quality >= 0.5 &&
+        (instanced_rivals || (race_hero && skin_radiance <= 0.001));
     float polar_fade = smoothstep(0.0,0.24,radial);
-    float winding = 3.0 + stripes*1.2;
-    float low_winding = floor(winding);
-    float wave = mix(sin(theta*low_winding+seed),
-        sin(theta*(low_winding+1.0)+seed),fract(winding));
     float swirl = p.y * (10.0 + stripes * 2.0);
-    swirl += wave * 1.6 * polar_fade;
-    swirl += sin(p.x * 16.0 + p.z * 12.0 + seed*4.2) * 0.43;
-    float main_phase = swirl*1.85 + seed*3.2;
-    float vein_phase = swirl*3.2 + sin(theta*7.0 + p.y*9.0)*0.55*polar_fade + seed*2.3;
-    float layer = smoothstep(-0.18,0.58,sin(main_phase))*0.79;
-    float milk = pow(smoothstep(0.38,0.92,sin(vein_phase)),2.1);
-    // Unresolved bands converge to their cycle averages instead of flickering.
-    layer = mix(layer,0.34355,smoothstep(1.1,4.2,fwidth(main_phase)));
-    milk = mix(milk,0.23893,smoothstep(0.85,3.8,fwidth(vein_phase)));
-    // Core seems to float just under a polished shell.
-    vec3 glass = mix(paint_base,paint_accent,layer);
-    glass = mix(glass,paint_vein,milk*0.71);
+    float layer = 0.0;
+    float ceramic_edge = 0.0;
+    vec3 glass = paint_base;
+    if (race_glaze) {
+        // Kiln-painted bands use a skewed unit-sphere plane. No angular
+        // seam, no pinched poles, broad markings before high-frequency grain.
+        float angle = seed*0.43 + 0.51;
+        vec2 turn = vec2(cos(angle),sin(angle));
+        vec2 xz = vec2(dot(p.xz,turn),dot(p.xz,vec2(-turn.y,turn.x)));
+        float latitude = 0.54*xz.x + 0.73*p.y + 0.40*xz.y;
+        float bent = latitude + 0.25*xz.x*xz.y + 0.13*(p.y*p.y-0.39);
+        float coverage = clamp(fwidth(bent)*0.63,0.016,0.17);
+        if (race_hero) {
+            // One thick glass ribbon and two bright enameled borders identify
+            // the local racer at rolling scale regardless of the worn skin.
+            float band = abs(bent+0.07);
+            layer = 1.0-smoothstep(0.34-coverage,0.34+coverage,band);
+            ceramic_edge = 1.0-smoothstep(0.036,0.036+coverage,
+                abs(band-0.40));
+            float glaze_seam = 1.0-smoothstep(0.012,0.012+coverage,abs(bent+0.22));
+            vec3 slip = mix(paint_base*0.57,paint_accent,0.72);
+            glass = mix(paint_base,slip,layer*0.94);
+            glass = mix(glass,paint_vein,ceramic_edge*0.94);
+            glass = mix(glass,mix(paint_base,paint_vein,0.40),glaze_seam*layer*0.52);
+            // Deeper colored metal oxide on the two ends of the ribbon.
+            glass *= 0.87+0.13*smoothstep(-0.54,0.34,bent);
+        } else {
+            // Rivals alternate between a single dipped band, a swept pair
+            // and a large dyed cap. Same color/ID instance data and buffers.
+            float family = mod(rival_id,3.0);
+            float band = abs(bent);
+            if (family < 0.5) {
+                layer = 1.0-smoothstep(0.31-coverage,0.31+coverage,band);
+                ceramic_edge = 1.0-smoothstep(0.020,0.020+coverage,abs(band-0.38));
+            } else if (family < 1.5) {
+                layer = 1.0-smoothstep(0.19-coverage,0.19+coverage,
+                    min(abs(bent-0.37),abs(bent+0.31)));
+            } else {
+                layer = smoothstep(0.10-coverage,0.10+coverage,bent);
+                ceramic_edge = 1.0-smoothstep(0.014,0.014+coverage,abs(bent-0.10));
+            }
+            glass = mix(paint_base,paint_accent,layer*0.71);
+            glass = mix(glass,paint_vein,ceramic_edge*0.30);
+            glass = mix(glass,vec3(dot(glass,vec3(0.20,0.70,0.10))),0.08);
+        }
+    } else {
+        // Original glass for Economy and for materials outside the live race.
+        float winding = 3.0 + stripes*1.2;
+        float low_winding = floor(winding);
+        float wave = mix(sin(theta*low_winding+seed),
+            sin(theta*(low_winding+1.0)+seed),fract(winding));
+        swirl += wave * 1.6 * polar_fade;
+        swirl += sin(p.x * 16.0 + p.z * 12.0 + seed*4.2) * 0.43;
+        float main_phase = swirl*1.85 + seed*3.2;
+        float vein_phase = swirl*3.2 + sin(theta*7.0 + p.y*9.0)*0.55*polar_fade + seed*2.3;
+        layer = smoothstep(-0.18,0.58,sin(main_phase))*0.79;
+        float milk = pow(smoothstep(0.38,0.92,sin(vein_phase)),2.1);
+        // Unresolved bands converge to their cycle averages.
+        layer = mix(layer,0.34355,smoothstep(1.1,4.2,fwidth(main_phase)));
+        milk = mix(milk,0.23893,smoothstep(0.85,3.8,fwidth(vein_phase)));
+        glass = mix(paint_base,paint_accent,layer);
+        glass = mix(glass,paint_vein,milk*0.71);
+    }
     // Ten premium waveforms, retaining mobile GL compatibility: no
     // transparency sorting, secondary texture, geometry pass or extra mesh.
     // Default and opponent marbles have no premium skin. Skip its animated
@@ -127,13 +178,14 @@ void fragment() {
         float highlight = mix(0.169765,pow(max(0.0,aurora),5.0),resolved*polar_fade);
         stardust = highlight;
         glass = mix(glass,paint_vein,
-            stardust*skin_radiance*0.52);
+            stardust*skin_radiance*(race_glaze ? 0.34 : 0.52));
     }
-    float inner_glow = 0.84+0.13*sin(swirl*0.37 + theta*2.0)*polar_fade;
+    float inner_glow = race_glaze ? 0.94 :
+        (0.84+0.13*sin(swirl*0.37 + theta*2.0)*polar_fade);
     glass *= inner_glow;
     // Economy uses the smooth glass layers without subpixel micrograin.
     // The branch is uniform for the whole draw, so derivatives stay valid.
-    if (visual_quality >= 0.5) {
+    if (visual_quality >= 0.5 && !instanced_rivals) {
         vec3 grain = p*(68.0+visual_quality*14.0)+seed*7.0;
         float grain_coverage = 1.0-smoothstep(0.50,1.45,length(fwidth(grain)));
         if (grain_coverage > 0.0) {
@@ -188,10 +240,15 @@ void fragment() {
         float edge = shell*shell;
         rim_color = mix(rim_color,paint_base,0.26*(1.0-edge));
     }
-    ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.58)+chrome_luster+
+    bool pack_glaze = race_glaze && instanced_rivals;
+    if (pack_glaze) {
+        chrome_luster *= 0.78;
+    }
+    float rim_weight = pack_glaze ? 0.43 : 0.58;
+    ALBEDO = clamp(mix(optical_core,rim_color,fresnel*rim_weight)+chrome_luster+
         rim_color*edge_caustic*0.085,vec3(0.0),vec3(1.0));
     float exclusive_roughness = 0.0;
-    float coat_strength = 0.91;
+    float coat_strength = race_glaze && instanced_rivals ? 0.78 : 0.91;
     if (skin_radiance > 0.001) {
         // Obsidian/void are satin dark glass, ice/quantum sharper crystal.
         exclusive_roughness = (skin_signature == 2.0 || skin_signature == 8.0) ? 0.10 :
@@ -204,11 +261,16 @@ void fragment() {
             coat_strength = 0.98;
         }
     }
-    ROUGHNESS = clamp(mix(instanced_rivals ? 0.12 : 0.145,0.056,boost_strength) + layer*0.028+exclusive_roughness,0.05,0.30);
+    float base_roughness = race_glaze ? (instanced_rivals ? 0.18 : 0.125) :
+        (instanced_rivals ? 0.12 : 0.145);
+    ROUGHNESS = clamp(mix(base_roughness,0.056,boost_strength) + layer*0.028+exclusive_roughness,0.05,0.30);
     METALLIC = 0.03;
-    SPECULAR = instanced_rivals ? 0.96 : 0.82;
+    SPECULAR = instanced_rivals ? (pack_glaze ? 0.70 : 0.96) : 0.82;
     CLEARCOAT = coat_strength;
-    RIM = 0.23 + boost_strength*0.18;
+    RIM = (pack_glaze ? 0.16 : 0.23) + boost_strength*0.18;
     RIM_TINT = 0.26;
     EMISSION = glass*(0.022+boost_strength*0.09+skin_radiance*(0.21+stardust*0.34));
+    if (race_glaze && race_hero) {
+        EMISSION += paint_vein*ceramic_edge*0.055;
+    }
 }

@@ -59,7 +59,10 @@ var skin_preview: Control
 var skin_preview_title: Label
 var skin_preview_index := 0
 var skin_last_active := -2
-var skin_catalogue_labels: Array[Label] = []
+var skin_catalogue_cards: Array[Button] = []
+var skin_catalogue_tags: Array[Label] = []
+var skin_preview_state: Label
+var skin_preview_frame: PanelContainer
 var menu_layer: Control
 var skin_shop_layer: Control
 var skin_shop_status: Label
@@ -980,17 +983,31 @@ func _build_skin_shop() -> void:
         "Every draw: 10% per skin. A reroll may repeat a skin. New unlock replaces the previous skin and time. Cosmetic only.",16,DIM)
     rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     list.add_child(rules)
+    var exhibition := HBoxContainer.new()
+    exhibition.add_theme_constant_override("separation",12)
+    list.add_child(exhibition)
+    skin_preview_frame = PanelContainer.new()
+    skin_preview_frame.name = "SkinDisplayCase"
+    skin_preview_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    exhibition.add_child(skin_preview_frame)
+    var stand := _column(5)
+    stand.custom_minimum_size.x = 262
+    skin_preview_frame.add_child(stand)
+    var spotlight := _text("LIVE DISPLAY  /  MATERIAL LAB",15,Color("#bfdbeb"))
+    spotlight.autowrap_mode = TextServer.AUTOWRAP_OFF
+    spotlight.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    stand.add_child(spotlight)
     skin_preview = SKIN_SHOWROOM.new()
     skin_preview.name = "LiveSkinPreview"
-    list.add_child(skin_preview)
+    stand.add_child(skin_preview)
     var navigation := HBoxContainer.new()
-    navigation.add_theme_constant_override("separation",8)
-    list.add_child(navigation)
+    navigation.add_theme_constant_override("separation",6)
+    stand.add_child(navigation)
     var previous := _action("‹",Color("#343b47"))
     previous.custom_minimum_size = Vector2(48,46)
     previous.pressed.connect(func(): _select_skin_preview(skin_preview_index-1))
     navigation.add_child(previous)
-    skin_preview_title = _text("",19,TEXT)
+    skin_preview_title = _text("",17,TEXT)
     skin_preview_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     skin_preview_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     skin_preview_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -999,24 +1016,67 @@ func _build_skin_shop() -> void:
     next.custom_minimum_size = Vector2(48,46)
     next.pressed.connect(func(): _select_skin_preview(skin_preview_index+1))
     navigation.add_child(next)
-    list.add_child(_text("PREVIEW ONLY — browse freely; selection never equips or unlocks a skin.",15,DIM))
+    skin_preview_state = _text("",15,DIM)
+    skin_preview_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    stand.add_child(skin_preview_state)
+    var preview_note := _text("PREVIEW ONLY  /  BROWSE FREELY",14,DIM)
+    preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    stand.add_child(preview_note)
+
+    var grid := GridContainer.new()
+    grid.name = "SkinCatalogueCards"
+    grid.columns = 2
+    grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+    grid.add_theme_constant_override("h_separation",7)
+    grid.add_theme_constant_override("v_separation",7)
+    exhibition.add_child(grid)
     for index in range(PREMIUM_COLLECTION.SKINS.size()):
         var definition: Dictionary = PREMIUM_COLLECTION.SKINS[index]
-        var skin_label := _text("%02d  ✦  %s   |   %s  |  10%% chance" % [
-            index+1,str(definition["name"]),str(definition["fx"]).to_upper()],
-            17,Color(str(definition["accent"])))
-        skin_label.name = "ExclusiveSkin_%02d" % index
         var entry := _action("",Color("#233143"))
         entry.name = "PreviewSkin_%02d" % index
-        entry.custom_minimum_size.y = 42
+        entry.custom_minimum_size.y = 49
+        entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         entry.pressed.connect(_select_skin_preview.bind(index))
+        grid.add_child(entry)
+
+        var inner := HBoxContainer.new()
+        inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        inner.add_theme_constant_override("separation",5)
+        entry.add_child(inner)
+        inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        inner.offset_left = 9
+        inner.offset_right = -9
+        var number := _text("%02d" % (index+1),17,Color(str(definition["accent"])))
+        number.autowrap_mode = TextServer.AUTOWRAP_OFF
+        number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        inner.add_child(number)
+        var specs := _column(0)
+        specs.alignment = BoxContainer.ALIGNMENT_CENTER
+        specs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        specs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        inner.add_child(specs)
+        var skin_label := _text(str(definition["name"]),19,TEXT)
+        skin_label.name = "ExclusiveSkin_%02d" % index
+        skin_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+        skin_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
         skin_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        skin_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-        skin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        skin_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        entry.add_child(skin_label)
-        list.add_child(entry)
-        skin_catalogue_labels.append(skin_label)
+        specs.add_child(skin_label)
+        var finish := _text("%s  /  10%%" % str(definition["fx"]).to_upper(),13,DIM)
+        finish.autowrap_mode = TextServer.AUTOWRAP_OFF
+        finish.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+        finish.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        specs.add_child(finish)
+        var status := _text("",13,DIM)
+        status.autowrap_mode = TextServer.AUTOWRAP_OFF
+        status.custom_minimum_size.x = 42
+        status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+        status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        inner.add_child(status)
+        skin_catalogue_cards.append(entry)
+        skin_catalogue_tags.append(status)
     var purchase_rules := _text(
         "WATCH A VOLUNTARY REWARDED AD → random skin for 4 hours.\n" +
         "ONE-TIME CONSUMABLE PURCHASE, target price €2 → random skin for " +
@@ -1069,9 +1129,42 @@ func _select_skin_preview(index: int) -> void:
         return
     skin_preview.select_skin(skin_preview_index)
     var definition: Dictionary = PREMIUM_COLLECTION.SKINS[skin_preview_index]
-    skin_preview_title.text = "%02d / 10  •  %s\n%s  •  10%% chance" % [
-        skin_preview_index+1,definition["name"],str(definition["fx"]).to_upper()]
+    skin_preview_title.text = "%02d / 10\n%s" % [
+        skin_preview_index+1,definition["name"]]
     skin_preview_title.add_theme_color_override("font_color",Color(str(definition["accent"])))
+    _paint_skin_catalogue()
+
+func _paint_skin_catalogue() -> void:
+    var current: int = game.skins.active_id() if is_instance_valid(game.skins) else -1
+    for i in range(skin_catalogue_cards.size()):
+        var accent := Color(str(PREMIUM_COLLECTION.SKINS[i]["accent"]))
+        var selected := i == skin_preview_index
+        var active := i == current
+        var base := Color("#172431").lerp(accent,0.12 if selected or active else 0.02)
+        var rim := accent if selected or active else Color("#38526b")
+        var entry := skin_catalogue_cards[i]
+        for state in ["normal","hover","pressed"]:
+            var fill := base.lightened(0.10) if state == "hover" else base
+            var card := _surface(fill,rim,9)
+            card.border_width_left = 3 if selected or active else 1
+            card.border_width_bottom = 2
+            entry.add_theme_stylebox_override(state,card)
+        var focus := _surface(Color.TRANSPARENT,Color("#f5fbff"),9)
+        focus.set_border_width_all(2)
+        entry.add_theme_stylebox_override("focus",focus)
+        skin_catalogue_tags[i].text = "ACTIVE" if active else ("VIEWING" if selected else "LOCKED")
+        skin_catalogue_tags[i].add_theme_color_override("font_color",accent if selected or active else DIM)
+        entry.tooltip_text = "%s · %s · 10%% chance" % [
+            PREMIUM_COLLECTION.SKINS[i]["name"],skin_catalogue_tags[i].text]
+    var shown := Color(str(PREMIUM_COLLECTION.SKINS[skin_preview_index]["accent"]))
+    var frame_style := _surface(Color("#152230"),shown.darkened(0.31),12)
+    frame_style.border_width_top = 3
+    frame_style.content_margin_top = 8
+    frame_style.content_margin_bottom = 10
+    skin_preview_frame.add_theme_stylebox_override("panel",frame_style)
+    skin_preview_state.text = ("ACTIVE SKIN" if skin_preview_index == current
+        else "LOCKED  /  PREVIEW ONLY")
+    skin_preview_state.add_theme_color_override("font_color",shown)
 
 func refresh_skin_shop() -> void:
     if not is_instance_valid(skin_shop_status) or not is_instance_valid(game.skins):
@@ -1081,11 +1174,8 @@ func refresh_skin_shop() -> void:
         skin_last_active = index
         if index >= 0:
             _select_skin_preview(index)
-        for i in range(skin_catalogue_labels.size()):
-            var definition: Dictionary = PREMIUM_COLLECTION.SKINS[i]
-            skin_catalogue_labels[i].text = "%02d  ✦  %s  |  %s  |  %s" % [
-                i+1,definition["name"],str(definition["fx"]).to_upper(),
-                "ACTIVE • 10%" if i == index else "10% chance"]
+        else:
+            _paint_skin_catalogue()
     skin_shop_status.text = (
         "%s  •  %s remaining" % [
             str(PREMIUM_COLLECTION.SKINS[index]["name"]),

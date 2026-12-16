@@ -167,6 +167,7 @@ func setup(index: int, player: bool, base_position: Vector3, chosen_perk: String
         mesh.mesh = get_sphere(true,1)
         glass_material = ShaderMaterial.new()
         glass_material.shader = SHADER
+        glass_material.set_shader_parameter("race_hero",true)
         glass_material.set_shader_parameter("base_color",Color("#f29b48"))
         glass_material.set_shader_parameter("accent_color",Color("#542b1d"))
         glass_material.set_shader_parameter("vein_color",Color(0.98,0.94,0.82) if (

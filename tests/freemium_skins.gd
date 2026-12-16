@@ -176,7 +176,7 @@ func _run() -> void:
     assert(game.player.glass_material.get_shader_parameter("skin_radiance") == 1.0)
     assert(showroom.selected_index == manager.active_id(),
         "A confirmed reward reveals its real identity, not a random preview")
-    assert(game.ui.skin_catalogue_labels[manager.active_id()].text.contains("ACTIVE"))
+    assert(game.ui.skin_catalogue_tags[manager.active_id()].text == "ACTIVE")
     assert(int(game.player.glass_material.get_shader_parameter("skin_signature")) ==
         manager.active_id())
     assert(game.trail.color_ramp is Gradient,
