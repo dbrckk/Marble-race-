@@ -80,7 +80,12 @@ func _verify_duel_sharesheet(game: Node3D) -> void:
     var preview_ok: bool = not hud.duel_dialog.get_ok_button().disabled and (
         hud.duel_caption.text.contains("45.250"))
     hud.duel_dialog.hide()
-    _finish("duel-share",preview_ok and SHARE.open_chooser(message))
+    if not preview_ok:
+        push_error("DUEL_SHARE_QA: invitation preview rejected")
+    elif not SHARE.open_chooser(message):
+        push_error("DUEL_SHARE_QA: Android chooser could not be constructed")
+        preview_ok = false
+    _finish("duel-share",preview_ok)
 
 func _finish(phase: String, passed: bool) -> void:
     var proof := FileAccess.open("user://android-upgrade-%s.txt" % phase,FileAccess.WRITE)

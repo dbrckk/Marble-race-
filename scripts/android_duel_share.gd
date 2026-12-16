@@ -22,7 +22,8 @@ static func open_chooser(message: String) -> bool:
     intent.setAction("android.intent.action.SEND")
     intent.setType("text/plain")
     intent.putExtra("android.intent.extra.TEXT",message)
-    var chooser: Variant = intent_class.createChooser(intent,null)
+    # Godot 4.5 JNI marshals CharSequence as String, not Variant NIL.
+    var chooser: Variant = intent_class.createChooser(intent,"Share race challenge")
     if chooser == null:
         return false
     activity.startActivity(chooser)

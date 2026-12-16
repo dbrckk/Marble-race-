@@ -94,6 +94,7 @@ share_deadline=$((SECONDS + 60))
 while (( SECONDS < share_deadline )); do
   share_proof="$(adb shell "run-as $pkg cat files/android-upgrade-duel-share.txt" 2>/dev/null | tr -d '\r' || true)"
   if [[ "$share_proof" == fail ]]; then
+    adb logcat -d -s godot:V AndroidRuntime:E | grep -Ei 'DUEL_SHARE_QA|android_duel_share\.gd|createChooser|script error' | tail -24 || true
     echo "The game could not open the duel sharesheet" >&2
     exit 1
   fi
