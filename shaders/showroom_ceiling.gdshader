@@ -6,6 +6,7 @@ uniform int theme = 0;
 uniform vec4 main_color : source_color;
 uniform vec4 recess_color : source_color;
 uniform vec4 band_color : source_color;
+uniform float visual_quality = 0.0;
 varying vec3 roof_local;
 
 void vertex() {
@@ -50,8 +51,37 @@ void fragment() {
         surface = mix(surface,band_color.rgb,max(pipe*0.64,collar*0.35));
         reflected = pipe*0.027;
     }
+    vec3 bounced = vec3(0.0);
+    // Matches the eight existing pendants: local Z is world Z + 80.
+    // These are static painted bounces, not shadowed lights or extra geometry.
+    // Leave the original opaque surface untouched in Economy.
+    if (visual_quality >= 0.5) {
+        float station = clamp(round((87.5-p.y)*0.04),0.0,7.0);
+        float offset = abs(p.y-(87.5-station*25.0));
+        float eave = smoothstep(13.0,18.3,x);
+        float along = 1.0-smoothstep(1.4,11.0,offset);
+        float spread = 1.0-smoothstep(1.3,14.2,x);
+        float pool = spread*along;
+        float contact = beam*0.11+eave*0.32;
+        vec3 practical = mix(band_color.rgb,vec3(0.42,0.22,0.075),0.42);
+        if (theme == 1) {
+            // Skylight spill resolves as two broad cyan washes, not neon.
+            pool = along*(1.0-smoothstep(0.40,6.6,abs(x-5.8)));
+            practical = mix(band_color.rgb,vec3(0.16,0.39,0.56),0.52);
+            contact += stripe(abs(x-5.8)-2.15,0.18,aa_x)*0.14;
+        } else if (theme == 2) {
+            // Heat stains are caught under the central duct. The outer
+            // shoulder stays dark and frames the moving silver marbles.
+            pool = along*(1.0-smoothstep(1.6,8.4,x));
+            practical = mix(band_color.rgb,vec3(0.54,0.17,0.047),0.50);
+            contact += stripe(x-4.50,0.17,aa_x)*0.15;
+        }
+        surface *= 1.0-clamp(contact,0.0,0.44);
+        surface = mix(surface,practical,pool*0.34);
+        bounced = practical*pool*(0.080+0.020*min(visual_quality,2.0));
+    }
     ALBEDO = surface;
-    EMISSION = band_color.rgb*reflected;
+    EMISSION = band_color.rgb*reflected+bounced;
     ROUGHNESS = 0.81;
     SPECULAR = 0.20;
 }

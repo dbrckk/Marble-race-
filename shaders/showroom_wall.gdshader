@@ -102,6 +102,17 @@ void fragment() {
         }
         led = hot*0.12+pipes*0.035;
     }
+    if (visual_quality >= 0.5) {
+        // Use the existing architecture as a lightwell: broad baked contact
+        // shadows anchor the cladding at its seams and foot, not the road.
+        float seam = smoothstep(4.44,6.05,abs(p.x));
+        float upper = smoothstep(6.6,9.5,p.y);
+        float plinth = 1.0-smoothstep(-9.5,-5.7,p.y);
+        float lightwell = (1.0-smoothstep(1.4,5.5,abs(p.x)))*
+            (1.0-smoothstep(0.0,5.3,abs(p.y-2.0)));
+        surface *= 1.0-max(0.20*seam,max(0.20*upper,0.31*plinth));
+        surface = mix(surface,surface*1.12+glow_color.rgb*0.026,lightwell);
+    }
     ALBEDO = surface;
     EMISSION = glow_color.rgb * led;
     ROUGHNESS = theme == 2 ? 0.69 : (theme == 1 ? 0.65 : 0.82);

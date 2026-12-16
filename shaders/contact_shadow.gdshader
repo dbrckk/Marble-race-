@@ -2,23 +2,34 @@ shader_type spatial;
 render_mode blend_mix, unshaded, cull_disabled, depth_draw_never;
 
 uniform vec4 tint : source_color = vec4(0.13,0.08,0.06,1.0);
-varying vec3 contact;
+uniform vec3 key_direction = vec3(0.34,-0.87,-0.36);
+varying flat vec4 contact;
+varying flat vec2 light_axis;
+varying vec2 plane;
 
 void vertex() {
-    contact = vec3(INSTANCE_CUSTOM.r,INSTANCE_CUSTOM.g,INSTANCE_CUSTOM.a);
+    contact = INSTANCE_CUSTOM;
+    plane = VERTEX.xy/0.75;
+    // Evaluate the source on the actual bank/deck's tangent frame, so the
+    // penumbra follows the same key even when the quad tilts with the road.
+    vec2 axis = vec2(dot(key_direction,normalize(MODEL_MATRIX[0].xyz)),
+        dot(key_direction,normalize(MODEL_MATRIX[1].xyz)));
+    light_axis = length(axis) > 0.005 ? normalize(axis) : vec2(0.0,1.0);
 }
 
 void fragment() {
-    vec2 p = UV*2.0-1.0;
-    float radius_sq = dot(p,p);
-    float aa = max(fwidth(radius_sq)*0.65,0.003);
-    // Airborne marbles retain a broad halo, not a crisp black dot glued
-    // directly underneath the sphere. The near-contact lobe is filtered
-    // at its growing pixel footprint and uses the same pooled geometry.
-    float halo = 1.0-smoothstep(0.07,0.99,radius_sq);
-    halo *= halo;
-    float core = 1.0-smoothstep(0.018,0.185+aa,radius_sq);
-    float depth = mix(0.24,0.31,contact.g);
+    float gap = contact.b;
+    vec2 across = vec2(-light_axis.y,light_axis.x);
+    float shape_x = dot(plane,light_axis)-mix(0.058,0.27,gap);
+    float shape_y = dot(plane,across);
+    float umbra = dot(plane,plane);
+    vec2 stretched = vec2(shape_x*mix(1.37,1.02,gap),shape_y*mix(1.72,1.35,gap));
+    float lobe = dot(stretched,stretched);
+    float aa = max(fwidth(umbra)*0.66,0.004);
+    float core = 1.0-smoothstep(0.02,0.16+aa,umbra);
+    float penumbra = 1.0-smoothstep(0.06,0.93,lobe);
+    float boundary = 1.0-smoothstep(0.68,0.99,umbra);
+    float opacity = mix(0.24,0.29,contact.g);
     ALBEDO = tint.rgb;
-    ALPHA = contact.b*(halo*depth+core*contact.r*0.24);
+    ALPHA = contact.a*boundary*(penumbra*penumbra*opacity+core*contact.r*0.29);
 }

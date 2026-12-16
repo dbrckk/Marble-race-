@@ -16,6 +16,10 @@ func set_update_rate(hertz: int) -> void:
     shadow_interval = 1.0 / float(maxi(1,hertz))
     shadow_elapsed = shadow_interval
 
+func set_key_direction(direction: Vector3) -> void:
+    if is_instance_valid(ink) and direction.is_finite() and direction.length_squared() > 0.01:
+        ink.set_shader_parameter("key_direction",direction.normalized())
+
 func _ready() -> void:
     var quad := QuadMesh.new()
     quad.size = Vector2(1.50,1.50)
@@ -85,7 +89,7 @@ func _write_contact(slot: int, pose: Transform3D, p: Vector3, local: bool) -> vo
     var alpha := 1.0-smoothstep(0.0,2.8,gap)
     var contact := 1.0-smoothstep(0.025,0.62,gap)
     pool.set_instance_transform(slot,pose)
-    pool.set_instance_custom_data(slot,Color(contact,float(local),0.0,alpha))
+    pool.set_instance_custom_data(slot,Color(contact,float(local),clampf(gap/2.8,0.0,1.0),alpha))
 
 # CPU-side pose is shared by the renderer and headless geometry regression.
 # The dummy rendering backend does not guarantee MultiMesh transform readback.
@@ -109,7 +113,7 @@ static func shadow_pose(stage: Node3D, bridge: Node3D, p: Vector3) -> Transform3
                     normal.z*(p.z-deck.global_position.z))/normal.y
                 road_normal = normal
     var gap := maxf(0.0,p.y-road_height-0.39)
-    if gap >= 2.8:
+    if gap >= 2.8 or p.y < road_height+0.12:
         return Transform3D(Basis.IDENTITY,Vector3.INF)
     var radius := clampf(1.0 + gap*0.14,0.8,1.55)
     # A high marble must not look glued to the board. The soft disc

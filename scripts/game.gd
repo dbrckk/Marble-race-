@@ -169,6 +169,7 @@ var rival_render: Node3D
 var workshop_lamps: Array[OmniLight3D] = []
 var showroom_roof: MeshInstance3D
 var showroom_wall_material: ShaderMaterial
+var showroom_ceiling_material: ShaderMaterial
 var hanging_fixtures: Node3D
 var secondary_showroom_art: Array[MeshInstance3D] = []
 var lamp_refresh := 0.0
@@ -430,19 +431,25 @@ func _update_showroom_lamps(view_z: float) -> void:
     # Fade each of the existing lamps before its culling edge. No extra
     # active lights, shadow maps or per-frame light animation in Economy.
     var reach: float = [0.0,29.0,42.0][graphics_quality]
-    var intensity: float = [0.58,0.65,0.72][selected_track]
-    for lamp in workshop_lamps:
+    var intensity: float = [0.71,0.64,0.79][selected_track]
+    for i in workshop_lamps.size():
+        var lamp := workshop_lamps[i]
         if not is_instance_valid(lamp) or not lamp.is_inside_tree():
             continue
         var distance := absf(lamp.global_position.z-view_z)
         lamp.visible = reach > 0.0 and distance < reach
         if lamp.visible:
-            lamp.light_energy = intensity*(1.0-smoothstep(reach-12.0,reach,distance))
+            # Alternating long/short practical pools, stable in time. Keep
+            # every light in its existing slot and fade it before culling.
+            var fixture: float = [1.0,0.82,0.92][i%3]
+            lamp.light_energy = intensity*float(fixture)*(1.0-smoothstep(reach-12.0,reach,distance))
 
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
     if is_instance_valid(showroom_wall_material):
         showroom_wall_material.set_shader_parameter("visual_quality",float(graphics_quality))
+    if is_instance_valid(showroom_ceiling_material):
+        showroom_ceiling_material.set_shader_parameter("visual_quality",float(graphics_quality))
     # Existing lights form a directional key and a softer, contrasting
     # bounce so track paint stays legible while silhouettes gain volume.
     var fill := get_node_or_null("CoolFill") as DirectionalLight3D
@@ -451,8 +458,8 @@ func _apply_graphics_quality() -> void:
         fill.rotation_degrees = [
             Vector3(-26.0,142.0,0.0),Vector3(-39.0,208.0,0.0),Vector3(-27.0,126.0,0.0)
         ][selected_track]
-        fill.light_energy = [0.39,0.37,0.36][selected_track]
-        fill.light_energy *= 0.92 if graphics_quality == 0 else 1.0
+        fill.light_energy = [0.39,0.37,0.36][selected_track]*0.92 if (
+            graphics_quality == 0) else [0.34,0.40,0.33][selected_track]
     for key in render_materials:
         if str(key).begins_with("lacquer_"):
             _configure_lacquer(render_materials[key] as ShaderMaterial)
@@ -467,7 +474,8 @@ func _apply_graphics_quality() -> void:
             Vector3(-55.0,18.0,-5.0),
             Vector3(-43.0,-48.0,-10.0)
         ][selected_track]
-        primary_light.light_energy = [1.11,1.02,1.10][selected_track]
+        primary_light.light_energy = [1.11,1.02,1.10][selected_track] if (
+            graphics_quality == 0) else [1.17,0.99,1.15][selected_track]
         primary_light.shadow_enabled = graphics_quality > 0
         if balanced:
             primary_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -488,7 +496,7 @@ func _apply_graphics_quality() -> void:
         # track contrast, including when fog and glow are disabled.
         world_environment.ambient_light_color = [Color("#dadccc"),Color("#d6e5f4"),Color("#d5d9eb")][selected_track]
         world_environment.ambient_light_energy = ([0.42,0.43,0.42] if graphics_quality == 0 else (
-            [0.34,0.38,0.34]))[selected_track]
+            [0.31,0.37,0.32]))[selected_track]
         world_environment.fog_light_color = [Color("#30352c"),Color("#263b4c"),Color("#392b31")][selected_track]
         world_environment.background_color = [Color("#191d19"),Color("#151f2c"),Color("#21191f")][selected_track]
         world_environment.glow_enabled = graphics_quality > 0
@@ -515,6 +523,8 @@ func _apply_graphics_quality() -> void:
     if is_instance_valid(contact_shadows):
         contact_shadows.visible = graphics_quality > 0
         contact_shadows.set_update_rate(60 if graphics_quality == 2 else 30)
+        if is_instance_valid(primary_light):
+            contact_shadows.set_key_direction(-primary_light.global_basis.z)
     if is_instance_valid(obstacle_finish):
         obstacle_finish.visible = graphics_quality > 0
     if is_instance_valid(arcade_bumpers):
@@ -2044,6 +2054,8 @@ func _showroom() -> void:
     # another prop, material pass, shadow silhouette or light.
     var ceiling := ShaderMaterial.new()
     ceiling.shader = preload("res://shaders/showroom_ceiling.gdshader")
+    showroom_ceiling_material = ceiling
+    ceiling.set_shader_parameter("visual_quality",float(graphics_quality))
     ceiling.set_shader_parameter("theme",selected_track)
     ceiling.set_shader_parameter("main_color",[Color("#3b3830"),Color("#304761"),Color("#352b32")][selected_track])
     ceiling.set_shader_parameter("recess_color",[Color("#252723"),Color("#263749"),Color("#2b232b")][selected_track])
