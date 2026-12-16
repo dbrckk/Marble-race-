@@ -324,6 +324,21 @@ func _run() -> void:
         stage.ui.hazard_label.text.contains("s"),
         "Time-to-impact hazard hint must be visible before a gate")
     stage.return_to_menu()
+    stage.set_graphics_quality(0)
+    stage._update_camera(0.1,true)
+    var still_menu: Vector3 = stage.camera.global_position
+    stage._update_camera(0.1,false)
+    assert(stage.camera.global_position.is_equal_approx(still_menu),
+        "Economy must not drift the menu camera")
+    assert(stage.camera.fov >= 54.0 and stage.camera.fov <= 57.0)
+    stage.set_graphics_quality(1)
+    stage._update_camera(0.1,true)
+    var orbit_start: Vector3 = stage.camera.global_position
+    for i in range(10):
+        stage._update_camera(0.1,false)
+    var orbit_delta: float = stage.camera.global_position.distance_to(orbit_start)
+    assert(orbit_delta > 0.02 and orbit_delta < 0.85,
+        "An idle menu move must remain gentle and confined to the showroom")
     ground.free()
     wall.free()
     peg.free()

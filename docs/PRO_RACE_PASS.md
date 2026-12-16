@@ -26,6 +26,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Light and depth:** per-biome key and bounce colors, existing pendants that dim before being culled, and an anchored contact shadow that softens in the air. Twelve sculpted trestle assemblies replace 24 standalone support boxes with one shadow-free instance batch. Road batch count, collisions and race rules are unchanged. Economy has no active pendant lights or dynamic contact shadows.
 
+- **Showroom-to-grid presentation:** circuit-specific menu identities keep one-tap race, setup and duel access native. A composed right-hand camera frames the actual starting grid, with subtle menu-only movement outside Economy. Woodworks clock faces, Glacier ice fins and Forge exhaust housings share the original start-gate surfaces, preserving all six signal lenses, countdown timing and open approach.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

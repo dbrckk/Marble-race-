@@ -135,6 +135,7 @@ var steer_target := 0.0
 var selected_perk := ""
 var cam_mode := 0
 var world_time := 0.0
+var menu_intro_clock := 0.0
 var finish_announced := false
 var camera_shake := 0.0
 var camera_impact_axis := Vector3.ZERO
@@ -2798,11 +2799,9 @@ func _update_camera(delta: float, force := false) -> void:
         camera_previous_racer_z = NAN
         camera.set_meta("previous_jitter",Vector3.ZERO)
         camera.set_meta("smoothed_bank",0.0)
-        camera.set_meta("smoothed_fov",64.0)
         camera.set_meta("lens_speed",NAN)
         camera.set_meta("speed_lens",0.0)
-        camera.fov = 64.0
-        _position_intro_camera(force)
+        _position_intro_camera(force,delta)
         _update_roof_visibility()
         return
     # A corrupt physics sample during Android resume must not reach the
@@ -3054,11 +3053,27 @@ func _update_roof_visibility() -> void:
         showroom_roof.cast_shadow = roof_mode
 
 
-func _position_intro_camera(force: bool) -> void:
-    var target = Vector3(6.5, 12.6, 22.0)
-    var focus = Vector3(0, 0, -9)
-    camera.global_position = target if force else camera.global_position.lerp(target, 0.035)
-    camera.look_at(focus, Vector3.UP)
+func _position_intro_camera(force: bool, delta := 0.0) -> void:
+    # Stage the starting grid to the right of the launch card. Camera only:
+    # the 30 frozen preview marbles, active layout and play timing are unchanged.
+    var biome := selected_track
+    var eye: Vector3 = [
+        Vector3(-4.2,6.35,22.0),Vector3(-3.9,6.75,22.4),Vector3(-4.45,6.15,22.2)
+    ][biome]
+    var focus: Vector3 = [
+        Vector3(-5.65,1.85,-7.0),Vector3(-5.25,2.00,-8.1),Vector3(-5.75,1.80,-6.8)
+    ][biome]
+    if graphics_quality > 0:
+        menu_intro_clock = fposmod(menu_intro_clock+clampf(delta,0.0,0.1),16.0)
+        var phase := TAU*menu_intro_clock/16.0
+        eye += Vector3(sin(phase)*0.54,cos(phase)*0.21,sin(phase)*0.33)
+        focus.x += sin(phase)*0.15
+    var blend := 1.0 if force else RaceFeedback.smooth_factor(delta,5.2)
+    camera.global_position = camera.global_position.lerp(eye,blend)
+    camera.look_at(focus,Vector3.UP)
+    var lens: float = [56.0,55.0,56.5][biome]
+    camera.fov = lerpf(camera.fov,lens,blend)
+    camera.set_meta("smoothed_fov",camera.fov)
 
 static func _finisher_precedes(a: RigidBody3D, b: RigidBody3D) -> bool:
     return a.racer_id < b.racer_id if a.finish_time == b.finish_time else a.finish_time < b.finish_time

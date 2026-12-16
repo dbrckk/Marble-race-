@@ -23,8 +23,15 @@ func _run() -> void:
     var options: GridContainer = game.ui.menu_layer.get_node("MenuOptions")
     var skins: Button = options.get_node("ExclusiveTemporarySkins")
     var backup: Button = options.get_node("SaveRestore")
+    var bounds: Rect2 = game.ui.menu_layer.get_global_rect()
+    var launch: Rect2 = game.ui.menu_quick_race.get_global_rect()
+    assert(bounds.encloses(launch) and launch.size.y >= 64.0)
+    assert(game.ui.menu_quick_race.icon != null)
+    assert(game.ui.menu_world_flavor.autowrap_mode == TextServer.AUTOWRAP_OFF,
+        "Track flavor must never squeeze the launch card into letter-by-letter wrapping")
+
     for button: Button in options.get_children():
-        assert(button.get_global_rect().size.y >= 51.0)
+        assert(button.get_global_rect().size.y >= 51.0 and bounds.encloses(button.get_global_rect()))
         assert(not button.get_global_rect().intersects(picker.get_global_rect()),
             "Circuit picker must not intercept any menu option")
     for button: Button in [skins,backup]:

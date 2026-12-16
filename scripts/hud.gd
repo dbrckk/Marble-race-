@@ -190,6 +190,13 @@ var track_buttons: Array[Button] = []
 var menu_race_button: Button
 var menu_quick_race: Button
 var menu_quick_race_info: Label
+var menu_brand: PanelContainer
+var menu_world_tag: Label
+var menu_world_flavor: Label
+const MENU_WORLD_ACCENTS := [Color("#ffcc83"),Color("#98e9ff"),Color("#ffa478")]
+const MENU_WORLD_BACKS := [Color("#352423"),Color("#132d40"),Color("#392228")]
+const MENU_WORLD_FLAVORS := ["TIMBER WORKSHOP","GLACIER PASS","EMBER FORGE"]
+
 var menu_controls_hint: Label
 var career_label: Label
 var mastery_label: Label
@@ -316,7 +323,7 @@ func _build_menu() -> void:
     menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     root.add_child(menu_layer)
     var dark = ColorRect.new()
-    dark.color = Color("#07101b",0.45)
+    dark.color = Color("#07101b",0.33)
     dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
     menu_layer.add_child(dark)
@@ -324,24 +331,58 @@ func _build_menu() -> void:
     panel.anchor_left = 0.032
     panel.anchor_top = 0.115
     panel.anchor_right = 0.45
-    panel.anchor_bottom = 0.89
+    panel.anchor_bottom = 0.735
     menu_layer.add_child(panel)
     var col = _column(9)
     panel.add_child(col)
-    col.add_child(_text("LOST TRACKS  /  30-MARBLE RACING",15,ORANGE))
-    var title = _text("MARBLE\nRACE", 63, Color.WHITE)
-    title.add_theme_color_override("font_shadow_color", Color(0,0,0,0.65))
-    col.add_child(title)
-    col.add_child(_text("3 worlds. 9 layouts. Race, master shortcuts and beat your best time.",18,DIM))
-    var space = Control.new()
-    space.custom_minimum_size = Vector2(0,6)
-    col.add_child(space)
+    # Screen-printed, circuit-tinted identity plate. The world preview
+    # outside this panel remains live; nothing here steals gestures.
+    menu_brand = PanelContainer.new()
+    menu_brand.name = "CircuitIdentityPlate"
+    menu_brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    col.add_child(menu_brand)
+    var brand_column := _column(2)
+    brand_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    menu_brand.add_child(brand_column)
+    var edition := _text("LOST TRACKS  /  30-MARBLE RACING",16,ORANGE)
+    edition.name = "MarbleRaceEdition"
+    edition.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    brand_column.add_child(edition)
+    var title := _text("MARBLE RACE",58,Color("#fff6e8"))
+    title.name = "MarbleRaceWordmark"
+    title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    title.add_theme_color_override("font_shadow_color",Color("#080b15",0.9))
+    title.add_theme_constant_override("shadow_offset_x",2)
+    title.add_theme_constant_override("shadow_offset_y",3)
+    brand_column.add_child(title)
+    var tag_row := HBoxContainer.new()
+    tag_row.add_theme_constant_override("separation",8)
+    tag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    brand_column.add_child(tag_row)
+    menu_world_tag = _text("",18)
+    menu_world_tag.name = "MenuCircuitIdentity"
+    menu_world_tag.autowrap_mode = TextServer.AUTOWRAP_OFF
+    menu_world_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    menu_world_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    tag_row.add_child(menu_world_tag)
+    menu_world_flavor = _text("",16,Color("#dbe8f6"))
+    menu_world_flavor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    menu_world_flavor.autowrap_mode = TextServer.AUTOWRAP_OFF
+    menu_world_flavor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    tag_row.add_child(menu_world_flavor)
+    col.add_child(_text("3 worlds  ·  9 layouts  ·  Master the shortcuts",18,DIM))
     var start_row := HBoxContainer.new()
     start_row.add_theme_constant_override("separation",8)
     menu_quick_race = _action("RACE NOW",ORANGE,Color("#2a1b13"))
     menu_quick_race.name = "QuickRaceFromMenu"
     menu_quick_race.custom_minimum_size.y = 64
-    menu_quick_race.add_theme_font_size_override("font_size",19)
+    menu_quick_race.add_theme_font_size_override("font_size",25)
+    menu_quick_race.add_theme_constant_override("h_separation",10)
+    menu_quick_race.add_theme_constant_override("icon_max_width",23)
+    var launch_icon := Image.new()
+    if launch_icon.load_svg_from_string(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 23 23"><path fill="#20191e" d="M7 3l13 8.5L7 20zM2 5h3v13H2z"/></svg>') == OK:
+        menu_quick_race.icon = ImageTexture.create_from_image(launch_icon)
     menu_quick_race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     menu_quick_race.pressed.connect(_quick_solo_race)
     start_row.add_child(menu_quick_race)
@@ -393,11 +434,11 @@ func _build_menu() -> void:
     _build_track_picker()
     var options := GridContainer.new()
     options.name = "MenuOptions"
-    options.columns = 2
+    options.columns = 3
     options.anchor_left = 0.475
     options.anchor_right = 0.972
-    options.anchor_top = 0.608
-    options.anchor_bottom = 0.885
+    options.anchor_top = 0.825
+    options.anchor_bottom = 0.982
     options.add_theme_constant_override("h_separation",10)
     options.add_theme_constant_override("v_separation",8)
     menu_layer.add_child(options)
@@ -429,6 +470,35 @@ func _build_menu() -> void:
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.size_flags_vertical = Control.SIZE_EXPAND_FILL
         options.add_child(button)
+
+func _refresh_menu_identity() -> void:
+    var track := clampi(int(game.selected_track),0,MENU_WORLD_ACCENTS.size()-1)
+    var accent: Color = MENU_WORLD_ACCENTS[track]
+    var back: Color = MENU_WORLD_BACKS[track]
+    var plate := _surface(back,accent.darkened(0.35),12)
+    plate.border_width_left = 5
+    plate.content_margin_left = 15
+    plate.content_margin_right = 13
+    plate.content_margin_top = 8
+    plate.content_margin_bottom = 9
+    menu_brand.add_theme_stylebox_override("panel",plate)
+    menu_world_tag.text = "%02d  /  %s" % [track+1,game.TRACK_NAMES[track]]
+    menu_world_tag.add_theme_color_override("font_color",accent)
+    menu_world_flavor.text = MENU_WORLD_FLAVORS[track]
+    var variants: Array[Color] = [accent,accent.lightened(0.16),accent.darkened(0.15)]
+    var states := ["normal","hover","pressed"]
+    for i in range(states.size()):
+        var face := _surface(variants[i],variants[i].lightened(0.25),11)
+        face.content_margin_left = 11
+        face.content_margin_right = 11
+        face.border_width_bottom = 4 if i != 2 else 1
+        face.border_width_top = 1 if i != 2 else 4
+        face.shadow_color = Color("#17101a",0.44)
+        face.shadow_size = 3 if i != 2 else 0
+        menu_quick_race.add_theme_stylebox_override(states[i],face)
+    var focus := _surface(Color.TRANSPARENT,Color("#fffdf4"),11)
+    focus.set_border_width_all(3)
+    menu_quick_race.add_theme_stylebox_override("focus",focus)
 
 func _build_duel_dialog() -> void:
     duel_dialog = ConfirmationDialog.new()
@@ -691,7 +761,7 @@ func _confirm_restore_backup() -> void:
 func _build_track_picker() -> void:
     var panel := _panel()
     panel.name = "CircuitPicker"
-    panel.anchor_left = 0.475
+    panel.anchor_left = 0.611
     panel.anchor_right = 0.972
     panel.anchor_top = 0.13
     panel.anchor_bottom = 0.535
@@ -738,6 +808,7 @@ func _refresh_career_menu() -> void:
             _surface(Color("#655039") if i == game.selected_track else Color("#29323b"),
             ORANGE if i == game.selected_track else Color(1,1,1,0.09),8))
     if is_instance_valid(menu_quick_race):
+        _refresh_menu_identity()
         menu_quick_race.text = "FIRST RACE" if game.career.starts == 0 else "RACE NOW"
         menu_quick_race_info.text = "%s  •  LAYOUT %d/3  •  %s" % [
             game.track_title(),game.race_variation+1,_quick_perk().to_upper()]
