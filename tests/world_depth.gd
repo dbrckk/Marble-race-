@@ -7,6 +7,7 @@ const BYPASS = preload("res://scripts/shortcut_route.gd")
 const STUDIO = preload("res://scripts/showroom_art.gd")
 const ROOMS = preload("res://scripts/marble_reflections.gd")
 const TURBO_ART = preload("res://scripts/boost_halo_art.gd")
+const PEG_ART = preload("res://scripts/peg_art.gd")
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -193,8 +194,34 @@ func _run() -> void:
                     float(i)*stage.SHOWROOM_PENDANT_STEP))
                 assert(is_equal_approx(site.position.y,stage.height_at(site.position.z)+10.5))
                 assert(is_zero_approx(site.position.x) and not site.shadow_enabled)
+            var post_art := stage.obstacle_finish.get_node("PostTooling") as MultiMeshInstance3D
+            var cap_art := stage.obstacle_finish.get_node("PostCrownInlays") as MultiMeshInstance3D
+            var opening: MeshInstance3D = stage.opening_obstacle_art
+            var finale: MeshInstance3D = stage.final_obstacle_art
+            var opening_gaps: Array = opening.entry_gaps.duplicate()
+            var opening_footprints: Array = opening.danger_footprints.duplicate()
+            var end_guides: Array = finale.passing_marks.duplicate() if is_instance_valid(finale) else []
+            var post_poses: Array[Transform3D] = []
+            var post_tints: Array[Color] = []
+            if DisplayServer.get_name() != "headless":
+                for slot in post_art.multimesh.instance_count:
+                    post_poses.append(post_art.multimesh.get_instance_transform(slot))
+                    post_tints.append(post_art.multimesh.get_instance_color(slot))
             for quality in range(3):
                 stage.set_graphics_quality(quality)
+                assert(opening.entry_gaps == opening_gaps and opening.danger_footprints == opening_footprints)
+                if is_instance_valid(finale):
+                    assert(finale.passing_marks == end_guides)
+                if opening.peg_count > 0:
+                    assert(opening.mesh.resource_name.begins_with("AuthoredPegModule") == (quality > 0))
+                assert(post_art.multimesh.instance_count == cap_art.multimesh.instance_count)
+                assert(stage.obstacle_finish.visible == (quality > 0))
+                if quality > 0:
+                    assert(post_art.multimesh.mesh == PEG_ART.piece(biome,0))
+                    assert(cap_art.multimesh.mesh == PEG_ART.piece(biome,1))
+                for slot in post_poses.size():
+                    assert(post_art.multimesh.get_instance_transform(slot).is_equal_approx(post_poses[slot]))
+                    assert(post_art.multimesh.get_instance_color(slot).is_equal_approx(post_tints[slot]))
                 assert(not room_material.get_shader_parameter("has_pendant_projection"))
                 assert(road_material.get_shader_parameter("has_pendant_projection") == (quality > 0))
                 var halo: MeshInstance3D = stage.player.boost_ring

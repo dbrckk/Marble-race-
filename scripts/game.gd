@@ -583,6 +583,11 @@ func _apply_graphics_quality() -> void:
             contact_shadows.set_key_direction(-primary_light.global_basis.z)
     if is_instance_valid(obstacle_finish):
         obstacle_finish.visible = graphics_quality > 0
+        obstacle_finish.set_post_quality(graphics_quality)
+    if is_instance_valid(opening_obstacle_art):
+        opening_obstacle_art.call("set_post_quality",graphics_quality)
+    if is_instance_valid(final_obstacle_art) and final_obstacle_art.has_method("set_post_quality"):
+        final_obstacle_art.call("set_post_quality",graphics_quality)
     if is_instance_valid(arcade_bumpers):
         arcade_bumpers.set_quality(graphics_quality)
     if is_instance_valid(course_sculptures):

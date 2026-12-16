@@ -2,6 +2,7 @@ extends Node3D
 ## Instanced toy obstacle detail for 100+ bumpers. All artwork is collision-free.
 ## Four batches rather than hundreds of extra MeshInstance3D draw calls.
 # Per-world tooling and paint: turned timber, machined ice and cast iron.
+const PegArt = preload("res://scripts/peg_art.gd")
 const POST_SIDES := [10,8,9]
 const POST_PHASE := [0.0,PI/8.0,PI/10.0]
 const POST_PAINT := [
@@ -15,6 +16,8 @@ var posts: Array[Dictionary] = []
 var blocks: Array[Dictionary] = []
 var post_count := 0
 var block_count := 0
+var _post_bodies: MultiMesh
+var _post_caps: MultiMesh
 
 func register_post(location: Vector3, radius: float, height: float, pigment: Color) -> void:
     posts.append({"pos":location, "radius":radius, "height":height, "color":pigment})
@@ -46,6 +49,8 @@ func _make_batch(name_text: String, geometry: Mesh, count: int, metallic: float,
     return batch
 
 func rebuild() -> void:
+    _post_bodies = null
+    _post_caps = null
     for child in get_children():
         child.queue_free()
     post_count = posts.size()
@@ -58,6 +63,8 @@ func rebuild() -> void:
 func _build_post_details() -> void:
     var bodies := _make_batch("PostTooling",post_asset(biome,0),post_count,0.12,0.56)
     var caps := _make_batch("PostCrownInlays",post_asset(biome,1),post_count,0.34,0.32)
+    _post_bodies = bodies
+    _post_caps = caps
     for i in range(post_count):
         var item: Dictionary = posts[i]
         var pos: Vector3 = item["pos"]
@@ -69,6 +76,25 @@ func _build_post_details() -> void:
         bodies.set_instance_color(i,Color.WHITE.lerp(tint,0.08))
         caps.set_instance_transform(i,pose)
         caps.set_instance_color(i,Color.WHITE.lerp(tint,0.20))
+
+func set_post_quality(quality: int) -> void:
+    if _post_bodies == null or _post_caps == null:
+        return
+    var shell := post_asset(biome,0)
+    var crown := post_asset(biome,1)
+    if quality > 0:
+        var detailed_shell := PegArt.piece(biome,0)
+        var detailed_crown := PegArt.piece(biome,1)
+        if detailed_shell != null and detailed_crown != null:
+            if _post_bodies.mesh != detailed_shell:
+                detailed_shell.surface_set_material(0,shell.surface_get_material(0))
+                detailed_crown.surface_set_material(0,crown.surface_get_material(0))
+                _post_bodies.mesh = detailed_shell
+                _post_caps.mesh = detailed_crown
+            return
+    if _post_bodies.mesh != shell:
+        _post_bodies.mesh = shell
+        _post_caps.mesh = crown
 
 static func post_asset(variant: int, piece: int) -> ArrayMesh:
     var key := variant*2+piece

@@ -4,6 +4,7 @@ extends MeshInstance3D
 const Racer = preload("res://scripts/marble.gd")
 const Visuals = preload("res://scripts/visuals.gd")
 const ObstacleFinish = preload("res://scripts/obstacle_finish.gd")
+const PegArt = preload("res://scripts/peg_art.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const CourseMechanics = preload("res://scripts/course_mechanics.gd")
 const ENTRY_DEPTH := 1.30
@@ -34,9 +35,17 @@ var danger_footprints: Array[Rect2] = []
 var spinner_radius := 0.0
 var baffle_footprints: Array[Rect2] = []
 var spinner_center := Vector2.ZERO
+var _legacy_shell: ArrayMesh
+var _detailed_shell: ArrayMesh
+var _stamp_game: Node3D
+var _stamp_floor_z := 0.0
+var _peg_stamps: Array[Dictionary] = []
+var _passing_widths: Array[float] = []
 
 func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, layout: int) -> void:
     layout_name = LAYOUT_NAMES[layout]
+    _stamp_game = game
+    _stamp_floor_z = floor_z
     var palette: Array = PALETTES[game.selected_track]
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -64,6 +73,7 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
         if body.name.begins_with("AntiEdgeBaffle"):
             baffle_footprints.append(footprint)
         first_edge = maxf(first_edge,footprint.end.y)
+        _peg_stamps.append({"pose":body.transform,"shape":marker.shape,"footprint":footprint})
         _obstacle_apron(surface,game,floor_z,footprint,palette[2])
 
     var spinner := section.get_node_or_null("KineticPaddle_%02d" % section_index) as AnimatableBody3D
@@ -97,6 +107,7 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
             half_width,palette[3],game.selected_track)
     surface.index()
     mesh = surface.commit()
+    _legacy_shell = mesh as ArrayMesh
     var material := StandardMaterial3D.new()
     material.vertex_color_use_as_albedo = true
     material.vertex_color_is_srgb = true
@@ -106,6 +117,52 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
     material.emission_energy_multiplier = 0.24
     material_override = material
     cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func set_post_quality(quality: int) -> void:
+    if _legacy_shell == null or peg_count == 0:
+        return
+    if quality <= 0:
+        mesh = _legacy_shell
+        return
+    if _detailed_shell == null:
+        _detailed_shell = _bake_detailed_pegs()
+    if _detailed_shell != null:
+        mesh = _detailed_shell
+
+func _bake_detailed_pegs() -> ArrayMesh:
+    var game := _stamp_game
+    var biome: int = game.selected_track
+    var shell := PegArt.piece(biome,0)
+    var cap := PegArt.piece(biome,1)
+    if shell == null or cap == null:
+        return _legacy_shell
+    var colors: Array = PALETTES[biome]
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for recipe in _peg_stamps:
+        var pose: Transform3D = recipe["pose"]
+        var shape: Shape3D = recipe["shape"]
+        if shape is CylinderShape3D:
+            var size := Vector3(shape.radius,shape.height,shape.radius)
+            var stamp := pose.scaled_local(size)
+            PegArt.stamp(surface,shell,stamp)
+            PegArt.stamp(surface,cap,stamp)
+        else:
+            _block(surface,pose,(shape as BoxShape3D).size,colors)
+        _obstacle_apron(surface,game,_stamp_floor_z,recipe["footprint"],colors[2])
+    if spinner_radius > 0.0:
+        _sweep_arcs(surface,game,_stamp_floor_z,spinner_center,spinner_radius,colors[2])
+    for i in passing_marks.size():
+        _route_arrow(surface,game,_stamp_floor_z,passing_marks[i],
+            _passing_widths[i],FORGE_PASS_INK,biome)
+    for gap in entry_gaps:
+        var midpoint := (gap.x+gap.y)*0.5
+        var half_width := minf(0.76,(gap.y-gap.x)*0.48)
+        _route_arrow(surface,game,_stamp_floor_z,Vector2(midpoint,entry_z),half_width,colors[3],biome)
+    surface.index()
+    var baked := surface.commit()
+    baked.resource_name = "AuthoredPegModule_%d" % biome
+    return baked
 
 func _forge_passing_marks(surface: SurfaceTool, section: Node3D, game: Node3D,
         floor_z: float, section_index: int) -> void:
@@ -159,6 +216,7 @@ func _forge_passing_marks(surface: SurfaceTool, section: Node3D, game: Node3D,
             var half_width := minf(0.60,minf(best_x-best.x,best.y-best_x)*0.93)
             _route_arrow(surface,game,floor_z,mark,half_width,FORGE_PASS_INK,2)
             passing_marks.append(mark)
+            _passing_widths.append(half_width)
 
 func passing_mark_ahead(game: Node3D, at: Vector3, velocity: Vector3) -> Vector3:
     if not at.is_finite() or not velocity.is_finite():
