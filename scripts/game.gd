@@ -185,6 +185,12 @@ var start_gate: Node3D
 var finish_origin := Vector3.ZERO
 var finish_backdrop_material: ShaderMaterial
 var finish_stage_clock := -1.0
+var finish_camera_seconds := -1.0
+var finish_camera_eye := Vector3.ZERO
+var finish_camera_focus := Vector3.ZERO
+var finish_camera_lens := 66.0
+var finish_camera_target_eye := Vector3.ZERO
+var finish_camera_target_focus := Vector3.ZERO
 const FINISH_STAGE_LENGTH := 1.45
 var track_physics_material: PhysicsMaterial
 var primary_light: DirectionalLight3D
@@ -2843,6 +2849,8 @@ func _update_camera(delta: float, force := false) -> void:
         camera.set_meta("lens_speed",NAN)
         camera.set_meta("speed_lens",0.0)
         return
+    if _update_finish_camera(delta):
+        return
     # Use the centerline ahead so the racer can see approaching turns.
     # Pure math; multiplayer does not need camera replication.
     var racer_z := player.global_position.z
@@ -3175,6 +3183,8 @@ func remaining() -> int:
     return result
 
 func cycle_camera() -> void:
+    # A deliberate view change always takes precedence over the photo move.
+    finish_camera_seconds = -1.0
     cam_mode = (cam_mode + 1) % 3
 
 func change_steer(value: float) -> void:
@@ -3265,6 +3275,10 @@ func _burst(where: Vector3, finale: bool, place := 0) -> void:
 
 func _reset_finish_stage() -> void:
     finish_stage_clock = -1.0
+    finish_camera_seconds = -1.0
+    _clear_finish_ribbons()
+
+func _clear_finish_ribbons() -> void:
     if is_instance_valid(finish_backdrop_material):
         finish_backdrop_material.set_shader_parameter("arrival",0.0)
         finish_backdrop_material.set_shader_parameter("reveal",0.0)
@@ -3280,6 +3294,55 @@ func _trigger_finish_stage(finish_place: int) -> void:
             palette = Color("#b5eadc")
     finish_backdrop_material.set_shader_parameter("arrival_tint",palette)
     finish_stage_clock = 0.0
+    _begin_finish_camera()
+
+func _begin_finish_camera() -> void:
+    # Triggered only by the genuine local crossing. No recap wait, score
+    # change, artificial motion, takeover of alternate views or GPU pass.
+    if cam_mode != 0 or graphics_quality <= 0 or not is_instance_valid(camera) or (
+            not is_instance_valid(player) or not player.finished or not player.global_position.is_finite()):
+        return
+    var at := player.global_position
+    var eye := camera.global_position
+    # A teleported/developer race pose is not a continuous camera move.
+    if not eye.is_finite() or eye.distance_squared_to(at) > 24.0*24.0 or (
+            not camera_lookahead.is_finite()):
+        return
+    finish_camera_eye = eye
+    finish_camera_focus = camera_lookahead
+    finish_camera_lens = camera.fov
+    var local_x := at.x-finish_origin.x
+    var side := -1.0 if local_x >= 0.0 else 1.0
+    var dolly := Vector3(at.x+side*2.7,at.y+3.20,FINISH_Z+6.9)
+    dolly.x = finish_origin.x+clampf(dolly.x-finish_origin.x,-5.7,5.7)
+    finish_camera_target_eye = RaceFeedback.terrain_safe_camera(dolly,height_at(dolly.z))
+    finish_camera_target_focus = Vector3(lerpf(at.x,finish_origin.x,0.28),
+        finish_origin.y+1.02,FINISH_Z-2.20)
+    finish_camera_seconds = 0.0
+
+func _update_finish_camera(delta: float) -> bool:
+    if finish_camera_seconds < 0.0:
+        return false
+    if cam_mode != 0 or graphics_quality <= 0 or race_state not in ["RACING","RESULTS"] or (
+            not player.finished or player.eliminated):
+        finish_camera_seconds = -1.0
+        return false
+    finish_camera_seconds = minf(1.34,finish_camera_seconds+minf(delta,0.12))
+    var progress := smoothstep(0.0,1.34,finish_camera_seconds)
+    var eye := finish_camera_eye.lerp(finish_camera_target_eye,progress)
+    camera.global_position = RaceFeedback.terrain_safe_camera(eye,height_at(eye.z))
+    camera_lookahead = finish_camera_focus.lerp(finish_camera_target_focus,progress)
+    if camera.global_position.distance_squared_to(camera_lookahead) > 0.0001:
+        camera.look_at(camera_lookahead,Vector3.UP)
+    camera.fov = lerpf(finish_camera_lens,63.0,progress)
+    camera.set_meta("previous_jitter",Vector3.ZERO)
+    camera.set_meta("smoothed_bank",0.0)
+    camera.set_meta("smoothed_fov",camera.fov)
+    camera.set_meta("speed_lens",0.0)
+    camera_shake = 0.0
+    camera_previous_racer_z = player.global_position.z
+    _update_roof_visibility()
+    return true
 
 func _update_finish_stage(delta: float) -> void:
     if finish_stage_clock < 0.0 or not is_instance_valid(finish_backdrop_material):
@@ -3294,7 +3357,8 @@ func _update_finish_stage(delta: float) -> void:
     finish_backdrop_material.set_shader_parameter("arrival",amplitude)
     finish_backdrop_material.set_shader_parameter("reveal",smoothstep(0.0,0.58,progress))
     if progress >= 1.0:
-        _reset_finish_stage()
+        finish_stage_clock = -1.0
+        _clear_finish_ribbons()
 
 func _end_race() -> void:
     if race_state == "RESULTS":

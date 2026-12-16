@@ -95,6 +95,10 @@ var result_highlight_panel: PanelContainer
 var result_reveal: Tween
 var online_rematch_label: Label
 var result_focus: VBoxContainer
+var result_podium: HBoxContainer
+var result_podium_cards: Array[PanelContainer] = []
+var result_podium_ranks: Array[Label] = []
+var result_podium_names: Array[Label] = []
 var result_next_title: Label
 var result_next_hint: Label
 var result_map_shortcut: Button
@@ -1958,6 +1962,8 @@ func _build_results() -> void:
     result_photo_finish = _text("",21,Color("#f6e8b6"))
     result_photo_finish.name = "PhotoFinishResult"
     result_photo_finish.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    result_photo_finish.autowrap_mode = TextServer.AUTOWRAP_OFF
+    result_photo_finish.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
     result_photo_finish.hide()
     col.add_child(result_photo_finish)
     # A compact, one-line award strip shows only earned achievements.
@@ -1981,6 +1987,36 @@ func _build_results() -> void:
     result_rec_analysis = PanelContainer.new()
     result_rec_analysis.name = "RaceNextActionCard"
     result_rec_analysis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_podium = HBoxContainer.new()
+    result_podium.name = "FinishedRacePodium"
+    result_podium.add_theme_constant_override("separation",7)
+    result_podium.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_podium.hide()
+    result_focus.add_child(result_podium)
+    for i in 3:
+        var place_card := PanelContainer.new()
+        place_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        place_card.size_flags_vertical = Control.SIZE_SHRINK_END
+        place_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        result_podium.add_child(place_card)
+        result_podium_cards.append(place_card)
+        var caption := _column(0)
+        caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        place_card.add_child(caption)
+        var rank_label := _text("",16)
+        rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        rank_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+        rank_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+        rank_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        caption.add_child(rank_label)
+        result_podium_ranks.append(rank_label)
+        var name_label := _text("",19)
+        name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+        name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+        name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        caption.add_child(name_label)
+        result_podium_names.append(name_label)
     result_focus.add_child(result_rec_analysis)
     var focus_column := _column(7)
     result_rec_analysis.add_child(focus_column)
@@ -3595,6 +3631,31 @@ func _set_result_details(open: bool) -> void:
     result_focus.visible = not open
     result_details_button.text = "BACK TO RECAP" if open else "RACE DETAILS"
 
+func _show_result_podium(finishers: Array, show_podium: bool, photo: bool) -> void:
+    result_podium.visible = show_podium and not finishers.is_empty()
+    if not result_podium.visible:
+        return
+    var colors := [Color("#ffcf76"),Color("#bed4ea"),Color("#e6a98a")]
+    result_podium.move_child(result_podium_cards[0],1 if finishers.size() == 3 else 0)
+    var result_format := "%s  /  %.3fs" if photo else "%s  /  %.2fs"
+    for i in result_podium_cards.size():
+        var tile := result_podium_cards[i]
+        tile.visible = i < finishers.size()
+        if not tile.visible:
+            continue
+        var entrant: Object = finishers[i]
+        var self_result: bool = entrant == game.player
+        var ink: Color = colors[i]
+        var plate := _surface(Color("#152436").lerp(ink,0.20 if self_result else 0.06),
+            ink if self_result else ink.darkened(0.52),8)
+        plate.border_width_top = 3
+        plate.content_margin_top = 9 if i == 0 else 4
+        plate.content_margin_bottom = 8 if i == 0 else 5
+        tile.add_theme_stylebox_override("panel",plate)
+        result_podium_ranks[i].add_theme_color_override("font_color",ink)
+        result_podium_ranks[i].text = result_format % [["1ST","2ND","3RD"][i],entrant.finish_time]
+        result_podium_names[i].text = "YOU" if self_result else str(entrant.display_name).replace("\n"," ")
+
 func _skin_result_ticket(tone: Color, mark: String) -> void:
     var surface := _surface(Color("#101e2b").lerp(tone,0.10),tone.darkened(0.35),13)
     surface.border_width_left = 4
@@ -3614,8 +3675,8 @@ func _skin_result_ticket(tone: Color, mark: String) -> void:
     result_header.add_theme_color_override("font_color",tone)
     var next := _surface(Color("#121e2c").lerp(tone,0.08),tone.darkened(0.50),12)
     next.border_width_top = 2
-    next.content_margin_top = 13
-    next.content_margin_bottom = 13
+    next.content_margin_top = 9 if result_podium.visible else 13
+    next.content_margin_bottom = next.content_margin_top
     result_rec_analysis.add_theme_stylebox_override("panel",next)
     result_next_title.add_theme_color_override("font_color",tone.lightened(0.14))
 
@@ -3643,12 +3704,15 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                 margin,"AHEAD OF" if gap > 0.0 else "BEHIND",name]
     var leaders := ""
     var finisher_count := 0
+    var podium_finishers := []
     var row := "%02d  %s  %.3fs\n" if photo else "%02d  %s  %.2fs\n"
     for marble in ranking:
         if not is_instance_valid(marble) or not marble.finished or (
             not is_finite(marble.finish_time) or marble.finish_time <= 0.0):
             continue
         finisher_count += 1
+        if finisher_count <= 3:
+            podium_finishers.append(marble)
         leaders += row % [finisher_count,marble.display_name,marble.finish_time]
         if finisher_count == 5:
             break
@@ -3682,6 +3746,9 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         compare_performance.visible = not game.net.is_active()
         compare_performance.text = "TEST BALANCED" if game.graphics_setting == 0 else "TEST ECONOMY"
     var duel: bool = not game.friend_challenge.is_empty()
+    # The diagnostic footer already uses the spare vertical room.
+    _show_result_podium(podium_finishers,finished and not duel and not game.net.is_active()
+        and not performance_actions.visible,photo)
     var award := "DNF"
     if finished:
         award = "VICTORY" if place == 1 else ("PODIUM" if place <= 3 else "FINISHED")
