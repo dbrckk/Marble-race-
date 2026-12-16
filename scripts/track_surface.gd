@@ -29,6 +29,12 @@ const RAIL_COLORS := [
     [Color("#302629"), Color("#534347"), Color("#271c22"), Color("#9b4f3a"),
      Color("#61515a"), Color("#342a31"), Color("#ab654c"), Color("#d58a65")]
 ]
+const SUPPORT_PAINT := [
+    [Color("#48362b"),Color("#c79b61"),Color("#926949")],
+    [Color("#314b62"),Color("#a1d6e5"),Color("#608da6")],
+    [Color("#352e37"),Color("#bc8661"),Color("#7a5656")]
+]
+static var _support_meshes: Dictionary = {}
 static var _rail_meshes: Dictionary = {}
 static var _rail_materials: Dictionary = {}
 
@@ -128,6 +134,94 @@ static func _rail_material(biome: int) -> StandardMaterial3D:
         finish.metallic = [0.12,0.10,0.42][biome]
         _rail_materials[biome] = finish
     return _rail_materials[biome]
+
+# One shadow-free draw replaces the paired generic pedestal meshes. This
+# batch belongs beside (not inside) the ten closed-budget road/rail batches.
+static func install_supports(stage: Node3D, board: Node3D) -> void:
+    var biome := clampi(int(stage.selected_track),0,2)
+    var assembly := MultiMesh.new()
+    assembly.transform_format = MultiMesh.TRANSFORM_3D
+    assembly.mesh = support_mesh(biome)
+    assembly.instance_count = 12
+    for station in range(assembly.instance_count):
+        var z := 5.0-float(station)*17.0
+        # The footing remains vertical while the bearing joins the true deck.
+        var location := Vector3(stage.track_center_at(z),stage.height_at(z),z)
+        assembly.set_instance_transform(station,Transform3D(Basis.IDENTITY,location))
+    var art := MultiMeshInstance3D.new()
+    art.name = "DeckTrestles_Instanced"
+    art.multimesh = assembly
+    art.material_override = _rail_material(biome)
+    art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    board.add_child(art)
+
+static func support_mesh(biome: int) -> ArrayMesh:
+    if _support_meshes.has(biome):
+        return _support_meshes[biome]
+    var palette: Array = SUPPORT_PAINT[biome]
+    var art := SurfaceTool.new()
+    art.begin(Mesh.PRIMITIVE_TRIANGLES)
+    # Visible below the guard from bends and side cameras; both outer
+    # bearing shoes stay just below the track's physical upper surface.
+    _support_box(art,Vector3(12.96,0.44,0.83),Vector3(0,-0.69,0),palette[0])
+    _support_box(art,Vector3(12.54,0.10,0.93),Vector3(0,-0.89,0),palette[1])
+    for side in [-1.0,1.0]:
+        var leg := Vector3(side*5.48,-1.98,0.0)
+        var foot := Vector3(side*5.62,-3.34,0.0)
+        _support_box(art,Vector3(1.06,0.43,0.85),foot,palette[0])
+        _support_box(art,Vector3(0.94,0.34,0.76),Vector3(side*6.11,-0.69,0),palette[2])
+        _support_box(art,Vector3(0.59,0.14,0.80),Vector3(side*6.14,-0.52,0),palette[1])
+        match biome:
+            0:
+                # Wooden trestle: half-lap knee, iron shoes, and end grain strip.
+                _support_box(art,Vector3(0.50,2.52,0.55),leg,palette[2])
+                _support_beam(art,leg+Vector3(0,-0.43,0),
+                    Vector3(side*3.79,-0.87,0),0.28,0.48,palette[2])
+                _support_box(art,Vector3(0.59,0.25,0.63),
+                    leg+Vector3(0,-0.86,0),palette[0])
+            1:
+                # Split, cold-anodized legs and a wide steel root plate.
+                _support_beam(art,foot,Vector3(side*5.04,-0.77,-0.22),
+                    0.30,0.30,palette[2])
+                _support_beam(art,foot,Vector3(side*5.91,-0.77,0.26),
+                    0.30,0.30,palette[1])
+                _support_box(art,Vector3(0.82,0.21,0.72),
+                    foot+Vector3(0,0.44,0),palette[0])
+            _:
+                # Black steel column, copper cap, and riveted cross-bracing.
+                _support_box(art,Vector3(0.48,2.54,0.51),leg,palette[0])
+                _support_beam(art,Vector3(side*5.42,-3.01,side*0.16),
+                    Vector3(-side*0.88,-0.89,side*0.16),
+                    0.22,0.24,palette[2])
+                _support_box(art,Vector3(0.60,0.27,0.64),
+                    leg+Vector3(0,0.88,0),palette[1])
+    art.index()
+    var assembly := art.commit()
+    _support_meshes[biome] = assembly
+    return assembly
+
+static func _support_beam(surface: SurfaceTool, start: Vector3, finish_at: Vector3,
+        width: float, depth: float, tint: Color) -> void:
+    var length := start.distance_to(finish_at)
+    var vertical := (finish_at-start)/length
+    var horizontal := vertical.cross(Vector3.BACK).normalized()
+    var transverse := horizontal.cross(vertical).normalized()
+    _support_box(surface,Vector3(width,length,depth),(start+finish_at)*0.5,tint,
+        Basis(horizontal,vertical,transverse))
+
+static func _support_box(surface: SurfaceTool, size: Vector3, at: Vector3,
+        tint: Color, frame := Basis.IDENTITY) -> void:
+    var x := frame.x*size.x*0.5
+    var y := frame.y*size.y*0.5
+    var z := frame.z*size.z*0.5
+    var lower := [at-x-y-z,at+x-y-z,at+x-y+z,at-x-y+z]
+    var upper := [at-x+y-z,at+x+y-z,at+x+y+z,at-x+y+z]
+    for i in range(4):
+        var next := (i+1)%4
+        _rail_quad(surface,lower[i],lower[next],upper[next],upper[i],
+            tint.darkened(0.08 if i%2 == 0 else 0.17))
+    _rail_quad(surface,upper[0],upper[1],upper[2],upper[3],tint.lightened(0.10))
+    _rail_quad(surface,lower[0],lower[3],lower[2],lower[1],tint.darkened(0.22))
 
 func finish(wood_materials: Array, biome: int, groove_material: Material) -> void:
     var plank_mesh := Visuals.rounded_box(PLANK,0.078)

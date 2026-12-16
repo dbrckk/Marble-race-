@@ -7,6 +7,8 @@ const RACE_CAPACITY := 30
 var racers: Array[RigidBody3D] = []
 var pool: MultiMesh
 var shadows: MultiMeshInstance3D
+var ink: ShaderMaterial
+var player_slot := -1
 var shadow_interval := 1.0 / 30.0
 var shadow_elapsed := 0.0
 
@@ -17,9 +19,9 @@ func set_update_rate(hertz: int) -> void:
 func _ready() -> void:
     var quad := QuadMesh.new()
     quad.size = Vector2(1.50,1.50)
-    var material := ShaderMaterial.new()
-    material.shader = SHADOW_SHADER
-    quad.material = material
+    ink = ShaderMaterial.new()
+    ink.shader = SHADOW_SHADER
+    quad.material = ink
     pool = MultiMesh.new()
     pool.transform_format = MultiMesh.TRANSFORM_3D
     # Per-marble alpha fades the ground contact as a marble takes flight.
@@ -37,10 +39,14 @@ func _ready() -> void:
 func bind_racers(current: Array[RigidBody3D]) -> void:
     racers = current.duplicate()
     shadow_elapsed = 0.0
+    var stage := get_parent() as Node3D
+    ink.set_shader_parameter("tint",[
+        Color("#251a19"),Color("#132638"),Color("#2b141b")][stage.selected_track])
     update_shadows()
 
 func clear_racers() -> void:
     racers.clear()
+    player_slot = -1
     pool.visible_instance_count = 0
 
 func update_shadows() -> void:
@@ -48,6 +54,7 @@ func update_shadows() -> void:
         return
     var stage := get_parent() as Node3D
     var count := 0
+    player_slot = -1
     var bridge: Node3D = stage.shortcut_route
     for marble in racers:
         if count >= RACE_CAPACITY:
@@ -60,13 +67,25 @@ func update_shadows() -> void:
         var pose := shadow_pose(stage,bridge,p)
         if not pose.origin.is_finite():
             continue
-        var gap := maxf(0.0,p.y-pose.origin.y+0.065-0.39)
-        var alpha := 1.0-smoothstep(0.0,2.8,gap)
-        pool.set_instance_transform(count,pose)
-        pool.set_instance_custom_data(count,Color(1.0,1.0,1.0,alpha))
+        var local: bool = marble == stage.player
+        _write_contact(count,pose,p,local)
+        if local:
+            player_slot = count
         count += 1
     if pool.visible_instance_count != count:
         pool.visible_instance_count = count
+
+func _write_contact(slot: int, pose: Transform3D, p: Vector3, local: bool) -> void:
+    if not pose.origin.is_finite():
+        # Keep the last finite transform; hidden instances are repacked
+        # on the next batch sample instead of uploading an infinite matrix.
+        pool.set_instance_custom_data(slot,Color(0.0,0.0,0.0,0.0))
+        return
+    var gap := maxf(0.0,p.y-pose.origin.y+0.065-0.39)
+    var alpha := 1.0-smoothstep(0.0,2.8,gap)
+    var contact := 1.0-smoothstep(0.025,0.62,gap)
+    pool.set_instance_transform(slot,pose)
+    pool.set_instance_custom_data(slot,Color(contact,float(local),0.0,alpha))
 
 # CPU-side pose is shared by the renderer and headless geometry regression.
 # The dummy rendering backend does not guarantee MultiMesh transform readback.
@@ -116,3 +135,10 @@ func _process(delta: float) -> void:
     if shadow_elapsed >= shadow_interval:
         shadow_elapsed = fmod(shadow_elapsed,shadow_interval)
         update_shadows()
+    elif player_slot >= 0:
+        # Keep the local marble grounded at display cadence: only one
+        # slot refreshes between the existing pack-wide 30 Hz updates.
+        var marble: Node3D = stage.player
+        if is_instance_valid(marble) and not marble.eliminated and marble.is_visible_in_tree():
+            var p := marble.global_position
+            _write_contact(player_slot,shadow_pose(stage,stage.shortcut_route,p),p,true)

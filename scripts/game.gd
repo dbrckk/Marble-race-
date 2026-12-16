@@ -414,22 +414,38 @@ func suspend_frame_sampling() -> void:
     performance_budget.suspend()
     _reset_auto_quality_sampling()
 
+func _update_showroom_lamps(view_z: float) -> void:
+    # Fade each of the existing lamps before its culling edge. No extra
+    # active lights, shadow maps or per-frame light animation in Economy.
+    var reach: float = [0.0,29.0,42.0][graphics_quality]
+    var intensity: float = [0.58,0.65,0.72][selected_track]
+    for lamp in workshop_lamps:
+        if not is_instance_valid(lamp) or not lamp.is_inside_tree():
+            continue
+        var distance := absf(lamp.global_position.z-view_z)
+        lamp.visible = reach > 0.0 and distance < reach
+        if lamp.visible:
+            lamp.light_energy = intensity*(1.0-smoothstep(reach-12.0,reach,distance))
+
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
-    # Reuse existing light and material instances across track and quality
-    # changes. No additional light, shadow map, or render pass.
+    # Existing lights form a directional key and a softer, contrasting
+    # bounce so track paint stays legible while silhouettes gain volume.
     var fill := get_node_or_null("CoolFill") as DirectionalLight3D
     if is_instance_valid(fill):
-        fill.light_color = [Color("#cee6ce"),Color("#c5eaff"),Color("#bdc6e5")][selected_track]
-        fill.light_energy = [0.34,0.42,0.38][selected_track]
-        fill.light_energy *= 0.88 if graphics_quality == 0 else 1.0
+        fill.light_color = [Color("#bfdcbb"),Color("#accdf9"),Color("#acbad8")][selected_track]
+        fill.rotation_degrees = [
+            Vector3(-26.0,142.0,0.0),Vector3(-39.0,208.0,0.0),Vector3(-27.0,126.0,0.0)
+        ][selected_track]
+        fill.light_energy = [0.39,0.37,0.36][selected_track]
+        fill.light_energy *= 0.92 if graphics_quality == 0 else 1.0
     for key in render_materials:
         if str(key).begins_with("lacquer_"):
             _configure_lacquer(render_materials[key] as ShaderMaterial)
         elif str(key).begins_with("wood_") or str(key).begins_with("road_"):
             (render_materials[key] as ShaderMaterial).set_shader_parameter("visual_quality",float(graphics_quality))
     if is_instance_valid(primary_light):
-        primary_light.light_color = [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][selected_track]
+        primary_light.light_color = [Color("#ffdfb4"),Color("#ebf7ff"),Color("#ffcca4")][selected_track]
         # Each biome gets its own physically consistent studio key direction.
         # Rotate the existing light only: no extra shadow map or draw pass.
         primary_light.rotation_degrees = [
@@ -437,7 +453,7 @@ func _apply_graphics_quality() -> void:
             Vector3(-55.0,18.0,-5.0),
             Vector3(-43.0,-48.0,-10.0)
         ][selected_track]
-        primary_light.light_energy = [1.13,1.10,1.15][selected_track]
+        primary_light.light_energy = [1.11,1.02,1.10][selected_track]
         primary_light.shadow_enabled = graphics_quality > 0
         if balanced:
             primary_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -456,8 +472,9 @@ func _apply_graphics_quality() -> void:
     if world_environment != null:
         # Distinct key/fill palettes keep depth while preserving readable
         # track contrast, including when fog and glow are disabled.
-        world_environment.ambient_light_color = [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][selected_track]
-        world_environment.ambient_light_energy = [0.46,0.49,0.47][selected_track]
+        world_environment.ambient_light_color = [Color("#dadccc"),Color("#d6e5f4"),Color("#d5d9eb")][selected_track]
+        world_environment.ambient_light_energy = ([0.42,0.43,0.42] if graphics_quality == 0 else (
+            [0.34,0.38,0.34]))[selected_track]
         world_environment.fog_light_color = [Color("#30352c"),Color("#263b4c"),Color("#392b31")][selected_track]
         world_environment.background_color = [Color("#191d19"),Color("#151f2c"),Color("#21191f")][selected_track]
         world_environment.glow_enabled = graphics_quality > 0
@@ -529,6 +546,7 @@ func _apply_graphics_quality() -> void:
         if is_instance_valid(marble):
             marble.set_render_quality(graphics_quality)
     rival_render.set_quality(graphics_quality)
+    _update_showroom_lamps(player.global_position.z if is_instance_valid(player) and race_state != "MENU" else -3.0)
 
 func set_track(index: int) -> bool:
     if index < 0 or index >= TRACK_NAMES.size() or not career.is_unlocked(index):
@@ -1937,14 +1955,7 @@ func _secondary_showroom_box(location: Vector3, dimensions: Vector3,
     secondary_showroom_art.append(holder.get_child(0) as MeshInstance3D)
 
 func _decorations() -> void:
-    # Cleaner studio: keep real structural supports, omit the bright unrelated
-    # carton towers that previously obscured obstacles in the distance.
-    for k in range(12):
-        var z = 5.0 - k * 17.0
-        for side in [-1,1]:
-            var x = side * 5.0
-            _secondary_showroom_box(Vector3(x+track_center_at(z),height_at(z)-2.6,z),
-                Vector3(0.6,4.4,0.65),_mat(Color("#79523b")))
+    TrackSurface.install_supports(self,board)
 
 func _showroom() -> void:
     # Each world uses a distinct studio set. Reuse the wall geometry and
@@ -1986,8 +1997,9 @@ func _showroom() -> void:
         var lamp=OmniLight3D.new()
         lamp.name="PendantLight_%02d" % i
         lamp.position=Vector3(0,height_at(z)+10.5,z)
-        lamp.light_color=Color("#ffe3b4")
-        lamp.light_energy=0.22
+        lamp.light_color = [Color("#ffe0a6"),Color("#b9e8ff"),Color("#ffae76")][selected_track]
+        lamp.light_energy = 0.0
+        lamp.visible = false
         lamp.omni_range=19
         lamp.shadow_enabled=false
         board.add_child(lamp)
@@ -2455,10 +2467,7 @@ func _process(delta: float) -> void:
     if lamp_refresh <= 0.0:
         lamp_refresh = 0.25
         var view_z := player.global_position.z if is_instance_valid(player) and race_state != "MENU" else -3.0
-        for lamp in workshop_lamps:
-            if is_instance_valid(lamp) and lamp.is_inside_tree():
-                var illumination_range := 0.0 if graphics_quality == 0 else (42.0 if graphics_quality == 2 else 29.0)
-                lamp.visible = absf(lamp.global_position.z - view_z) < illumination_range
+        _update_showroom_lamps(view_z)
     if race_state == "COUNTDOWN":
         countdown -= delta
         if countdown > 0.0:

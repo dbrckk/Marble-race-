@@ -24,6 +24,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Mechanical hardware and pickups:** machined rotor caps, bracing, warning inlays and weighted hammer pivots are integrated into the existing obstacle art. The six pickup effects use faceted jewel medallions with high-contrast glyphs, staying within the original single-surface mesh budget. The main branch's premium marble, speed-responsive wake and landing effects are reconciled with the draft art, with no change to physical obstacle motion or item pickup rules.
 
+- **Light and depth:** per-biome key and bounce colors, existing pendants that dim before being culled, and an anchored contact shadow that softens in the air. Twelve sculpted trestle assemblies replace 24 standalone support boxes with one shadow-free instance batch. Road batch count, collisions and race rules are unchanged. Economy has no active pendant lights or dynamic contact shadows.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

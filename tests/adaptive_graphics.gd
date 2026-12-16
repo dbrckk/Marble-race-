@@ -102,7 +102,14 @@ func _check_showroom(game: Node3D, mode: GeometryInstance3D.ShadowCastingSetting
     var roof: MeshInstance3D = game.board.get_node("ShowroomRoofBeam").get_child(0)
     assert(roof.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
         "The room's large shadow still defines the track lighting")
-    assert(game.secondary_showroom_art.size() == 64+game.SEGMENTS+2*ceili(game.SEGMENTS/2.0))
+    # The 24 standalone pillars were replaced by one shadow-free batch.
+    assert(game.secondary_showroom_art.size() == 40+game.SEGMENTS+2*ceili(game.SEGMENTS/2.0))
+    var trestles := game.board.get_node("DeckTrestles_Instanced") as MultiMeshInstance3D
+    assert(trestles != null and trestles.is_visible_in_tree() and
+        trestles.get_child_count() == 0 and trestles.multimesh.instance_count == 12 and
+        trestles.multimesh.mesh.get_surface_count() == 1 and
+        trestles.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+        "Deck supports stay visible, batched and non-shadowing in each profile")
     for art in game.secondary_showroom_art:
         assert(game.board.is_ancestor_of(art) and art.visible and art.cast_shadow == mode,
             "Only live decorative meshes change their casting mode")

@@ -152,8 +152,19 @@ func _run() -> void:
                 assert(is_equal_approx(float(room_material.get_shader_parameter("visual_quality")),float(quality)))
                 assert(int(lacquer.get_shader_parameter("surface_style")) == biome)
                 assert(is_equal_approx(float(lacquer.get_shader_parameter("visual_quality")),float(quality)))
-                assert(stage.primary_light.light_color == [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][biome])
-                assert(stage.world_environment.ambient_light_color == [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][biome])
+                assert(stage.primary_light.light_color == [Color("#ffdfb4"),Color("#ebf7ff"),Color("#ffcca4")][biome])
+                assert(stage.world_environment.ambient_light_color == [Color("#dadccc"),Color("#d6e5f4"),Color("#d5d9eb")][biome])
+                var lamp: OmniLight3D = stage.workshop_lamps[0]
+                var view_z := lamp.global_position.z
+                stage._update_showroom_lamps(view_z)
+                assert(lamp.visible == (quality > 0) and not lamp.shadow_enabled)
+                if quality > 0:
+                    var full := lamp.light_energy
+                    stage._update_showroom_lamps(view_z+[0.0,24.0,37.0][quality])
+                    assert(lamp.visible and lamp.light_energy > 0.0 and lamp.light_energy < full,
+                        "The existing pendant should dim before the culling edge")
+                    stage._update_showroom_lamps(view_z+45.0)
+                    assert(not lamp.visible)
                 assert(world.near_forms.visible,
                     "Economy mode must preserve the world silhouette")
                 assert(world.depth_ridges.visible == (quality >= 1))
