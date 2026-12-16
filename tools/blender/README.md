@@ -40,3 +40,20 @@ The six exports contain only positions, normals and baked vertex colors.
 Each has one opaque primitive and stays inside its preexisting one-metre
 normalized envelope. The bypass deck and all collision remain independent
 of these render-only surfaces.
+
+## Moving hammers and paddles
+
+The Blender shells replace only the meshes already parented to the rotating
+and swinging obstacle bodies. Limits are one opaque primitive, fewer than
+480 triangles per shell, and a normalized unit envelope on all axes. Godot
+bakes the original collision dimensions and correct normal scale into each
+shared render mesh. The top warning inlays, timing and physical shapes stay
+in the game code.
+
+```sh
+for theme in woodworks glacier forge; do
+  blender --background --python-exit-code 1 \
+    --python "tools/blender/machine_${theme}.py"
+done
+python tools/blender/check_machine_glb.py
+```

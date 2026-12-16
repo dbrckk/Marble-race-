@@ -164,13 +164,21 @@ static func _hammer_mark(surface: SurfaceTool, game: Node3D, floor_z: float,
         surface.set_normal(Vector3.UP)
         surface.add_vertex(Vector3(point.x,maxf(plane_y,game.height_at(point.y))+lift,point.y))
 
-# Bake the moving metalwork once per mechanism and material. Local
-# transforms stay attached to the original authoritative moving body.
-const MACHINE_ALLOYS := [
-    [Color("#745043"),Color("#c48f58"),Color("#f0d093"),Color("#372a28")],
-    [Color("#3c6476"),Color("#689aae"),Color("#a8e8ec"),Color("#2a455c")],
-    [Color("#665157"),Color("#956a60"),Color("#eeae74"),Color("#382d38")]
+# Blender shells only replace the existing skins of the moving bodies.
+# Exact dimensions come from the original mesh at assembly, independent
+# of the parts' one-metre normalized authoring size.
+const MACHINE_PADDLES := [
+    preload("res://assets/models/machine_woodworks_paddle.glb"),
+    preload("res://assets/models/machine_glacier_paddle.glb"),
+    preload("res://assets/models/machine_forge_paddle.glb")
 ]
+const MACHINE_HAMMERS := [
+    preload("res://assets/models/machine_woodworks_hammer.glb"),
+    preload("res://assets/models/machine_glacier_hammer.glb"),
+    preload("res://assets/models/machine_forge_hammer.glb")
+]
+const BAKED_MACHINE_PAINT = preload("res://shaders/sector_paint.gdshader")
+static var _unit_shells: Dictionary = {}
 static var _shells: Dictionary = {}
 static var _case_finishes: Dictionary = {}
 
@@ -182,110 +190,50 @@ static func _machine_theme(section: Node3D) -> int:
     var selected: Variant = stage.get("selected_track")
     return clampi(int(selected),0,2) if selected is int else 0
 
-static func _case_finish(biome: int) -> StandardMaterial3D:
+static func _case_finish(biome: int) -> ShaderMaterial:
     if not _case_finishes.has(biome):
-        var m := StandardMaterial3D.new()
-        m.vertex_color_use_as_albedo = true
-        m.vertex_color_is_srgb = true
-        m.roughness = [0.46,0.42,0.49][biome]
-        m.metallic = [0.24,0.29,0.39][biome]
-        _case_finishes[biome] = m
+        var paint := ShaderMaterial.new()
+        paint.shader = BAKED_MACHINE_PAINT
+        paint.set_shader_parameter("baked_roughness",[0.53,0.44,0.48][biome])
+        paint.set_shader_parameter("baked_metallic",[0.17,0.20,0.27][biome])
+        _case_finishes[biome] = paint
     return _case_finishes[biome]
 
-static func _shell_face(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,
-        outward: Vector3, paint: Color) -> void:
-    # Front faces are clockwise (Godot); keep the normals consistent
-    # when mirroring the left and right shell caps.
-    if (c-a).cross(b-a).dot(outward) < 0.0:
-        var swap := b
-        b = c
-        c = swap
-    var normal := (c-a).cross(b-a).normalized()
-    for point in [a,b,c]:
-        surface.set_color(paint)
-        surface.set_normal(normal)
-        surface.add_vertex(point)
-
-static func _shell_section(x: float, y_radius: float, z_radius: float) -> PackedVector3Array:
-    var bevel_y := y_radius*0.22
-    var bevel_z := z_radius*0.25
-    return PackedVector3Array([
-        Vector3(x,y_radius,-z_radius+bevel_z),Vector3(x,y_radius,z_radius-bevel_z),
-        Vector3(x,y_radius-bevel_y,z_radius),Vector3(x,-y_radius+bevel_y,z_radius),
-        Vector3(x,-y_radius,z_radius-bevel_z),Vector3(x,-y_radius,-z_radius+bevel_z),
-        Vector3(x,-y_radius+bevel_y,-z_radius),Vector3(x,y_radius-bevel_y,-z_radius)
-    ])
+static func _unit_shell(biome: int, hammer: bool) -> ArrayMesh:
+    var key := biome*2+int(hammer)
+    if _unit_shells.has(key):
+        return _unit_shells[key]
+    var scene: PackedScene = MACHINE_HAMMERS[biome] if hammer else MACHINE_PADDLES[biome]
+    var asset := scene.instantiate()
+    var instance := asset as MeshInstance3D
+    if instance == null:
+        instance = asset.find_child("MachineShell",true,false) as MeshInstance3D
+    assert(instance != null and instance.mesh.get_surface_count() == 1)
+    var mesh := instance.mesh as ArrayMesh
+    asset.free()
+    _unit_shells[key] = mesh
+    return mesh
 
 static func machine_shell(size: Vector3, biome: int, hammer: bool) -> ArrayMesh:
     var key := "%s %d %s" % [str(size),biome,str(hammer)]
     if _shells.has(key):
         return _shells[key]
-    var palette: Array = MACHINE_ALLOYS[biome]
-    var s := SurfaceTool.new()
-    s.begin(Mesh.PRIMITIVE_TRIANGLES)
-    var half := size*0.5
-    # One opaque surface. A chamfered metal casing has six cross-sections
-    # with a machined lip at each end. The longest dimension, collision
-    # shoulders and top stay aligned to the actual BoxShape.
-    var stations := [-1.0,-0.90,-0.78,0.78,0.90,1.0] if not hammer else (
-        [-1.0,-0.88,-0.66,0.66,0.88,1.0])
-    var ends := [0.91,1.0,0.98,0.98,1.0,0.91]
-    var sides := [0.88,1.0,0.98,0.98,1.0,0.88]
-    var sections: Array[PackedVector3Array] = []
-    for i in stations.size():
-        sections.append(_shell_section(float(stations[i])*half.x,
-            half.y*float(ends[i]),half.z*float(sides[i])))
-    var inks := [2,1,0,3,3,3,0,1]
-    var normals := [Vector3.UP,Vector3(0,1,1),Vector3.BACK,Vector3(0,-1,1),
-        Vector3.DOWN,Vector3(0,-1,-1),Vector3.FORWARD,Vector3(0,1,-1)]
-    for slice in range(sections.size()-1):
-        for face in range(8):
-            var next := (face+1)%8
-            var a: Vector3 = sections[slice][face]
-            var b: Vector3 = sections[slice][next]
-            var c: Vector3 = sections[slice+1][next]
-            var d: Vector3 = sections[slice+1][face]
-            var color: Color = palette[inks[face]]
-            if slice == 0 or slice == 4:
-                color = palette[1 if face%2 == 0 else 2]
-            elif slice == 1 or slice == 3:
-                color = palette[3 if face == 2 or face == 6 else 1]
-            _shell_face(s,a,b,c,normals[face],color)
-            _shell_face(s,a,c,d,normals[face],color)
-    # Baked inset channels here are plain casing details, not timing
-    # or hazard cues. They sit above the flat face but within its bevel.
-    for side in [-1.0,1.0]:
-        var z: float = side*(half.z*0.98+0.001)
-        var face_out := Vector3(0,0,side)
-        for wing in [-1.0,1.0]:
-            var begin: float = wing*half.x*(0.14 if hammer else 0.16)
-            var stop: float = wing*half.x*(0.58 if hammer else 0.68)
-            var top := half.y*0.42
-            var low := half.y*0.08
-            var ink: Color = (palette[1] as Color).darkened(0.35)
-            var a := Vector3(begin,low,z)
-            var b := Vector3(stop,low,z)
-            var c := Vector3(stop-wing*half.x*0.075,top,z)
-            var d := Vector3(begin+wing*half.x*0.045,top,z)
-            _shell_face(s,a,b,c,face_out,ink)
-            _shell_face(s,a,c,d,face_out,ink)
-        var x: float = side*half.x*(0.43 if hammer else 0.50)
-        var y := half.y*0.98+0.001
-        var span := half.x*0.028
-        var inset := half.z*0.51
-        _shell_face(s,Vector3(x-span,y,-inset),Vector3(x+span,y,-inset),
-            Vector3(x+span,y,inset),Vector3.UP,palette[1])
-        _shell_face(s,Vector3(x-span,y,-inset),Vector3(x+span,y,inset),
-            Vector3(x-span,y,inset),Vector3.UP,palette[1])
-    for end in [0,5]:
-        var ring := sections[end]
-        var direction := Vector3.LEFT if end == 0 else Vector3.RIGHT
-        for i in range(1,ring.size()-1):
-            _shell_face(s,ring[0],ring[i],ring[i+1],direction,palette[3])
-    s.index()
-    var result := s.commit()
-    _shells[key] = result
-    return result
+    var unit := _unit_shell(biome,hammer)
+    var geometry: Array = unit.surface_get_arrays(0)
+    var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
+    var normals: PackedVector3Array = geometry[Mesh.ARRAY_NORMAL]
+    # Bake the correct size and inverse-transpose normals once per body
+    # shape. No local node scale changes that would move the top inlays,
+    # hitbox, bearings or original rotation hinge.
+    for i in vertices.size():
+        vertices[i] *= size
+        normals[i] = (normals[i]/size).normalized()
+    geometry[Mesh.ARRAY_VERTEX] = vertices
+    geometry[Mesh.ARRAY_NORMAL] = normals
+    var shell := ArrayMesh.new()
+    shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,geometry)
+    _shells[key] = shell
+    return shell
 
 static func _replace_machine_shell(art: MeshInstance3D, biome: int, hammer: bool) -> void:
     if not is_instance_valid(art) or not is_instance_valid(art.mesh):
