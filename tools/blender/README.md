@@ -248,3 +248,20 @@ blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_vault_column.p
 The Blender generator checks its exported geometry and attributes. Godot's
 `sculpted_passages.gd` integration check covers the nine route variants,
 the Glacier bridge return, exact Economy fallback and original draw budget.
+
+## Starting towers and deck signals
+
+The gate has three original Blender designs: Woodworks clockwork, Glacier
+Switchback crystal and Gauntlet Forge industrial timing stations. Each pair
+is one opaque indexed mesh (1,048–1,592 triangles), outside the existing
+5.60 m side limit. Its apertures retain the six original countdown lamps.
+Economy keeps the legacy tower mesh and deck stripe.
+
+```sh
+blender -b -t 2 --python-exit-code 1 --python tools/blender/biome_start_tower.py -- assets/models
+python3 tools/blender/check_start_tower_glb.py
+```
+
+The upgraded road stripe mirrors the existing countdown through six inset
+tiles in the original plank material. The tiles do not drive marble release or
+timing, and only the original gameplay transition can send the GO state.

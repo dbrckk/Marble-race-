@@ -47,6 +47,16 @@ func _check_start_gate(game: Node3D, opening_layout: int) -> Mesh:
     var mesh := towers.mesh
     assert(gate.get_child_count() == 2 and mesh.get_surface_count() == 1)
     assert(lamps.multimesh.instance_count == 6 and lamps.multimesh.use_colors)
+    var expected_quality: int = game.graphics_quality
+    if expected_quality > 0:
+        assert(towers.material_override is ShaderMaterial,
+            "Balanced and Ultra must actually load their authored towers")
+        assert(mesh.get_faces().size() <= 1600*3 and mesh.get_aabb().end.y <= 5.401)
+        gate.set_art_quality(0)
+        assert(towers.mesh != mesh and towers.material_override is StandardMaterial3D,
+            "Economy must still render the original towers")
+        gate.set_art_quality(expected_quality)
+        assert(towers.mesh == mesh)
     assert(towers.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and
         lamps.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
     for vertex in mesh.get_faces():
@@ -67,22 +77,37 @@ func _check_start_gate(game: Node3D, opening_layout: int) -> Mesh:
     assert(hud.opening_grid_lanes.mouse_filter == Control.MOUSE_FILTER_IGNORE and
         not hud.course_progress.visible and not hud.race_radar.visible)
     assert(gate.signal_stage == -1)
+    assert(_start_deck_stage(game,-1))
     for count in [3,2,1]:
         game.countdown = float(count)
         game._process(1.0/60.0)
         assert(gate.signal_stage == count and signal_label.text == str(count))
+        assert(_start_deck_stage(game,count))
         assert(game.player.freeze and game.race_state == "COUNTDOWN")
         assert(hud.opening_grid.is_visible_in_tree() and not hud.hazard_label.visible)
     game.countdown = 0.01
     game._process(1.0/60.0)
     assert(gate.signal_stage == 0 and signal_label.text == "GO!")
+    assert(_start_deck_stage(game,0))
     assert(not game.player.freeze and game.race_state == "RACING")
     assert(not hud.opening_grid.visible and hud.race_radar.visible and hud.course_progress.visible)
     assert(hud.remaining_label.text == "%s  •  0 FINISHED" % game.track_title())
     game.race_time = 1.0
     game._process(1.0/60.0)
     assert(gate.signal_stage == -1 and not signal_label.is_visible_in_tree())
+    assert(_start_deck_stage(game,-1))
     return mesh
+
+func _start_deck_stage(game: Node3D, expected: int) -> bool:
+    var count := 0
+    for plank: MultiMeshInstance3D in game.track_surface.batches:
+        if not String(plank.name).begins_with("OakPlank"):
+            continue
+        var mat := plank.material_override as ShaderMaterial
+        if mat == null or int(mat.get_shader_parameter("grid_signal_stage")) != expected:
+            return false
+        count += 1
+    return count > 0
 
 func _check_opening_obstacles(game: Node3D, layout: int) -> bool:
     var section := game.board.get_node("Course_01") as Node3D
@@ -218,6 +243,7 @@ func _verify() -> void:
     game.career.unlocked = 3
     game.set_process(false)
     game.set_physics_process(false)
+    game.set_graphics_quality(1)
     var profiles: Array[Mesh] = []
     var gates_by_biome: Array[Mesh] = []
     var finishes_by_biome: Array[Mesh] = []
@@ -262,7 +288,7 @@ func _verify() -> void:
             game.return_to_menu()
             await process_frame
     print("RAIL_PROFILE_PASS: 9 layouts, 30 racers, all guards match physics, one rail batch")
-    print("START_GATE_PASS: 9 built layouts, collider-derived preview, open sightline, countdown and clean launch")
+    print("START_GATE_PASS: 9 built layouts, collider-derived preview, open sightline, synchronized deck, countdown and clean launch")
     print("OPENING_ART_PASS: 9 layouts, one mesh, clear first gaps, full paddle sweep, Economy")
     print("FORGE_FINISH_VIEW_PASS: three sets of collider-checked slalom marks, pack occlusion, tall signs and chase framing")
     game.queue_free()

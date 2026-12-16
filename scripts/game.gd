@@ -601,6 +601,8 @@ func _apply_graphics_quality() -> void:
         track_surface.set_detail_quality(graphics_quality)
     if is_instance_valid(shortcut_route):
         shortcut_route.set_art_quality(graphics_quality)
+    if is_instance_valid(start_gate):
+        start_gate.set_art_quality(graphics_quality)
     if is_instance_valid(finish_line_art):
         finish_line_art.call("set_art_quality",graphics_quality)
     if is_instance_valid(finish_backdrop_material):
@@ -1984,6 +1986,8 @@ func _make_start_gate() -> void:
     start_gate.name = "StartGate"
     start_gate.position = Vector3(track_center_at(z),height_at(z),z)
     start_gate.setup(selected_track)
+    start_gate.display_stage_changed.connect(track_surface.set_start_signal)
+    start_gate.set_art_quality(graphics_quality)
     board.add_child(start_gate)
 
 func _make_finish_line() -> void:

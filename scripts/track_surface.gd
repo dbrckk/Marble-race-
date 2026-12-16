@@ -48,6 +48,7 @@ var rails: Array[Transform3D] = []
 var grooves: Array[Transform3D] = []
 var batches: Array[MultiMeshInstance3D] = []
 var original_mesh_count := 0
+var _grid_materials: Array[ShaderMaterial] = []
 
 func _basis(grade: float) -> Basis:
     return Basis(Vector3.RIGHT,-atan(grade))
@@ -272,11 +273,20 @@ func _configure_start_grid(materials: Array) -> void:
     var offsets := Vector4.ZERO
     for row in 4:
         offsets[row] = stage.track_center_at(12.2-float(row)*1.12)
+    _grid_materials.clear()
     for entry in materials:
         var wood := entry as ShaderMaterial
-        if wood != null:
+        if wood != null and not _grid_materials.has(wood):
+            _grid_materials.append(wood)
+            wood.set_shader_parameter("grid_signal_stage",-1)
             wood.set_shader_parameter("grid_row_centers",offsets)
             wood.set_shader_parameter("grid_line_center",stage.track_center_at(2.25))
+
+func set_start_signal(stage: int) -> void:
+    # Called only by the existing countdown edge, never per frame. Materials
+    # are reused by the next race, so _configure_start_grid resets them.
+    for wood in _grid_materials:
+        wood.set_shader_parameter("grid_signal_stage",stage)
 
 func finish(wood_materials: Array, biome: int, groove_material: Material) -> void:
     var plank_mesh := Visuals.rounded_box(PLANK,0.078)

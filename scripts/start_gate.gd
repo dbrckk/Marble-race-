@@ -1,6 +1,14 @@
 extends Node3D
 ## Two open-sided starting towers with baked trim and six instanced lamps.
 ## The signal follows the existing countdown and has no authority over it.
+signal display_stage_changed(stage: int)
+
+const TowerPaint = preload("res://shaders/sector_paint.gdshader")
+const TOWER_ASSETS := [
+    "res://assets/models/start_tower_woodworks.glb",
+    "res://assets/models/start_tower_glacier.glb",
+    "res://assets/models/start_tower_forge.glb"
+]
 const Visuals = preload("res://scripts/visuals.gd")
 const TRACK_Z := 2.25
 const TOWER_X := 6.1
@@ -13,14 +21,19 @@ const SHELLS := [
     [Color("#67525a"),Color("#d78c65"),Color("#30232e"),Color("#9b4b37")]
 ]
 static var _frames: Dictionary = {}
+static var _sculpted: Dictionary = {}
+static var _tower_paints: Dictionary = {}
 static var _lamp_mesh: Mesh
 static var _frame_material: StandardMaterial3D
 static var _lamp_material: StandardMaterial3D
 
 var lamps: MultiMesh
 var signal_stage := -2
+var _biome := 0
+var towers: MeshInstance3D
 
 func setup(biome: int) -> void:
+    _biome = biome
     if _frame_material == null:
         _frame_material = _colored_material()
         _frame_material.roughness = 0.46
@@ -34,7 +47,7 @@ func setup(biome: int) -> void:
         lens.bottom_radius = 0.138
         lens.top_radius = 0.115
         _lamp_mesh = lens
-    var towers := MeshInstance3D.new()
+    towers = MeshInstance3D.new()
     towers.name = "StartTowers"
     towers.mesh = _frame(biome)
     towers.material_override = _frame_material
@@ -70,6 +83,43 @@ func set_signal(stage: int) -> void:
         elif i%3 < stage:
             color = READY
         lamps.set_instance_color(i,color)
+    display_stage_changed.emit(stage)
+
+func set_art_quality(quality: int) -> void:
+    if quality <= 0:
+        towers.mesh = _frame(_biome)
+        towers.material_override = _frame_material
+        return
+    var art := _authored_frame(_biome)
+    if art == null:
+        return
+    towers.mesh = art
+    if not _tower_paints.has(_biome):
+        var paint := ShaderMaterial.new()
+        paint.shader = TowerPaint
+        paint.set_shader_parameter("baked_roughness",[0.57,0.44,0.46][_biome])
+        paint.set_shader_parameter("baked_metallic",[0.14,0.08,0.24][_biome])
+        _tower_paints[_biome] = paint
+    towers.material_override = _tower_paints[_biome]
+
+static func _authored_frame(biome: int) -> ArrayMesh:
+    if _sculpted.has(biome):
+        return _sculpted[biome]
+    var scene := load(TOWER_ASSETS[biome]) as PackedScene
+    if scene == null:
+        return null
+    var asset := scene.instantiate()
+    var model := asset as MeshInstance3D
+    if model == null:
+        var candidates := asset.find_children("*","MeshInstance3D",true,false)
+        if candidates.size() == 1:
+            model = candidates.front() as MeshInstance3D
+    var art: ArrayMesh
+    if model != null and model.mesh is ArrayMesh and model.mesh.get_surface_count() == 1:
+        art = model.mesh
+    asset.free()
+    _sculpted[biome] = art
+    return art
 
 static func _colored_material() -> StandardMaterial3D:
     var material := StandardMaterial3D.new()

@@ -22,6 +22,7 @@ uniform int surface_finish = 0;
 uniform float visual_quality = 1.0;
 uniform vec4 grid_row_centers = vec4(0.0);
 uniform float grid_line_center = 0.0;
+uniform int grid_signal_stage = -1;
 varying vec3 local_pos;
 varying flat vec4 deck_code;
 varying vec2 deck_world;
@@ -77,7 +78,23 @@ vec4 starting_grid(vec2 p, float top) {
         float checker = mod(floor(brick),2.0);
         float joint = max(grout*mix(0.69,1.0,checker),0.50);
         joint = mix(0.84,joint,1.0-smoothstep(0.043,0.12,fw.x));
-        return vec4(mix(edge,ivory*joint,bar),top*rail);
+        vec3 stripe = mix(edge,ivory*joint,bar);
+        // Keep the permanent start stripe legible. Six inset lamps count
+        // down in mirrored pairs; GO unifies them. No geometry or light pass.
+        if (visual_quality >= 0.5) {
+            float station = abs(at.x);
+            float slot = floor(station/1.76);
+            vec2 tile = vec2(mod(station,1.76)-0.88,at.y);
+            float trim = 1.0-smoothstep(-aa,aa,grid_plate(tile,vec2(0.66,0.181),0.024));
+            float lens = 1.0-smoothstep(-aa,aa,grid_plate(tile,vec2(0.58,0.150),0.034));
+            float lit = grid_signal_stage == 0 ? 1.0 :
+                step(slot+1.0,float(grid_signal_stage));
+            vec3 core = grid_signal_stage == 0 ? vec3(0.42,0.99,0.72) : vec3(1.0,0.67,0.29);
+            float bevel = 0.83+0.17*smoothstep(-0.15,0.13,tile.y);
+            stripe = mix(stripe,edge*0.68,trim*0.81);
+            stripe = mix(stripe,mix(socket*1.35,core*bevel,lit),lens*0.88);
+        }
+        return vec4(stripe,top*rail);
     }
 
     int row = int(clamp(round((12.2-p.y)/1.12),0.0,3.0));
@@ -99,6 +116,15 @@ vec4 starting_grid(vec2 p, float top) {
     float heels = (1.0-smoothstep(0.10,0.22,abs(bay.y-0.27)))*frame;
     float mark = max(nose,heels*0.56);
     vec3 plate = mix(socket,edge,frame*0.94);
+    if (visual_quality >= 0.5) {
+        float keyed = seam_ink(abs(abs(bay.x)-0.467),0.016,fw.x)*frame
+            *(1.0-smoothstep(0.24,0.34,abs(bay.y)));
+        float release_strip = seam_ink(abs(bay.y-0.18),0.024,fw.y)
+            *(1.0-smoothstep(0.19,0.32,abs(bay.x)))*hollow;
+        vec3 pit_metal = surface_finish == 1 ? vec3(0.27,0.46,0.53) :
+            (surface_finish == 2 ? vec3(0.47,0.26,0.144) : vec3(0.37,0.26,0.145));
+        plate = mix(plate,pit_metal,keyed*0.89+release_strip*0.48);
+    }
     plate = mix(plate,ivory,mark*0.92);
     return vec4(plate,top*board*(0.58+max(frame,mark)*0.39));
 }
@@ -304,6 +330,18 @@ void fragment() {
         vec4 paint = starting_grid(deck_world,crown);
         ALBEDO = mix(ALBEDO,paint.rgb,paint.a);
         bounced_light *= 1.0-paint.a;
+        if (visual_quality >= 0.5 && grid_signal_stage >= 0 && deck_world.y < 3.2) {
+            // The finish area and danger markings cannot receive this glow.
+            // Emission is restricted to the same start stripe's inset lenses.
+            float from_center = abs(deck_world.x-grid_line_center);
+            float slot = floor(from_center/1.76);
+            float tile = abs(mod(from_center,1.76)-0.88);
+            float light_mask = (1.0-smoothstep(0.51,0.61,tile))*
+                (1.0-smoothstep(0.09,0.15,abs(deck_world.y-2.25)));
+            float lit = grid_signal_stage == 0 ? 1.0 :
+                step(slot+1.0,float(grid_signal_stage));
+            bounced_light += paint.rgb*(0.39*paint.a*light_mask*lit);
+        }
         ROUGHNESS = mix(ROUGHNESS,0.58,paint.a);
         METALLIC *= 1.0-paint.a;
         NORMAL_MAP_DEPTH *= 1.0-paint.a*0.75;

@@ -2,6 +2,7 @@ extends SceneTree
 ## Three *physical* elevated alternate roads, not purely visual bridges.
 ## Confirms GPU batches, grade continuity, actual floor contacts, and 30 racers.
 const Bypass = preload("res://scripts/shortcut_route.gd")
+const Architecture = preload("res://scripts/course_architecture.gd")
 
 func _initialize() -> void:
     call_deferred("_check")
@@ -35,8 +36,16 @@ func _check() -> void:
         assert(trusses.multimesh.instance_count == 6)
         assert(columns.multimesh.mesh is ArrayMesh and columns.multimesh.mesh.get_surface_count() == 1)
         assert(trusses.multimesh.mesh is ArrayMesh and trusses.multimesh.mesh.get_surface_count() == 1)
-        assert(columns.multimesh.mesh == game.course_sculptures.vault_posts.multimesh.mesh,
-            "Bridge and trackside piers share the same profile resource for their biome")
+        var trackside: MultiMeshInstance3D = game.course_sculptures.vault_posts
+        var bridge_pier: ArrayMesh = Architecture.pier(biome)
+        var authored_pier: ArrayMesh = Architecture.vault_column(biome)
+        for tier in [0,1,2]:
+            game.set_graphics_quality(tier)
+            assert(columns.multimesh.mesh == bridge_pier,
+                "The elevated bridge must retain its authored supports in every tier")
+            assert(trackside.multimesh.mesh == (bridge_pier if tier == 0 else authored_pier),
+                "Only Economy shares the bridge model with the main-course vault")
+        game.set_graphics_quality(1)
         assert(columns.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
         assert(trusses.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
         assert(road.guards.size() >= 20,
