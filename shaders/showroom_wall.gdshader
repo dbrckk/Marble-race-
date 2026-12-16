@@ -12,6 +12,8 @@ uniform sampler2D courtyard_view : source_color, filter_linear_mipmap, repeat_di
 uniform float visual_quality = 1.0;
 // Normalized periodic phase, advanced only with the live showroom.
 uniform float ambient_phase = 0.0;
+// Far lip, near lip and relative floor datum. Equal lips disable this set.
+uniform vec3 chamber_frame = vec3(0.0);
 varying vec3 wall_position;
 
 float round_box(vec2 p, vec2 half_size, float r) {
@@ -30,6 +32,13 @@ void vertex() {
 void fragment() {
     vec2 p = vec2(wall_position.z,wall_position.y);
     float aa = max(0.018,min(0.48,max(fwidth(p.x),fwidth(p.y))*0.72));
+    float z = MODEL_MATRIX[3].z+p.x;
+    float h = MODEL_MATRIX[3].y+p.y-chamber_frame.z;
+    float room = 0.0;
+    if (visual_quality >= 0.5 && chamber_frame.y > chamber_frame.x) {
+        room = smoothstep(chamber_frame.x,chamber_frame.x+4.4,z)*
+            (1.0-smoothstep(chamber_frame.y-4.4,chamber_frame.y,z));
+    }
     float detail = (1.0-smoothstep(0.10,0.43,aa))*step(0.5,visual_quality);
     float led = 0.0;
     float airlight = 0.0;
@@ -166,7 +175,7 @@ void fragment() {
         plate_uv.x = plate_uv.x*0.9+0.05+0.038*sin(MODEL_MATRIX[3].z*0.17);
         vec2 plate_dx = dFdx(plate_uv);
         vec2 plate_dy = dFdy(plate_uv);
-        if (window_mask > 0.001) {
+        if (window_mask > 0.001 && room < 0.995) {
             vec3 landscape = textureGrad(courtyard_view,plate_uv,plate_dx,plate_dy).rgb;
             // Color through glazing, not a practical light. Framing ribs,
             // safety paint and other materials stay intact.
@@ -175,6 +184,62 @@ void fragment() {
             airlight = mix(airlight,airlight*0.38,window_mask);
             led = mix(led,led*0.40,window_mask);
             transmitted = landscape*window_mask*0.31;
+        }
+    }
+    if (visual_quality >= 0.5 && chamber_frame.y > chamber_frame.x) {
+        vec2 gallery_uv = vec2((z-chamber_frame.x)/max(1.0,chamber_frame.y-chamber_frame.x),
+            0.81-h*0.075);
+        if (MODEL_MATRIX[3].x >= 0.0) {
+            gallery_uv.x = 1.0-gallery_uv.x;
+        }
+        vec2 gallery_dx = dFdx(gallery_uv);
+        vec2 gallery_dy = dFdy(gallery_uv);
+        if (room > 0.001) {
+            // The silhouette belongs to the architecture mesh. The back plane
+            // now reads as a single room, not repeated 12 m illustrated plaques.
+            float plinth = 1.0-smoothstep(-1.0,1.9,h);
+            float falloff = smoothstep(5.4,13.7,h);
+            vec3 chamber = case_color.rgb;
+            vec3 pocket = vec3(0.0);
+            if (theme == 0) {
+                // A continuous view out from the timber mill gallery.
+                float opening = smoothstep(0.9,1.6,h)*(1.0-smoothstep(8.7,10.4,h));
+                vec3 forest = textureGrad(courtyard_view,gallery_uv,gallery_dx,gallery_dy).rgb;
+                float slat = fill(abs(fract(z/2.1)-0.5)*2.1-0.037,aa)*detail;
+                vec3 oak = mix(case_color.rgb,inset_color.rgb,0.42+0.29*plinth);
+                oak *= 1.0-slat*0.16;
+                vec3 outdoors = mix(inset_color.rgb*0.62,forest*0.77,0.87);
+                chamber = mix(oak,outdoors,opening);
+                pocket = forest*opening*0.14;
+            } else if (theme == 1) {
+                // Large interlocking planes are painted behind the true ice ribs.
+                float strata = h+sin((z+68.0)*0.18)*1.45+z*0.087;
+                float shard_edge = abs(fract((z+h*0.68)/14.4+0.5)-0.5)*14.4;
+                float shard = 1.0-smoothstep(0.45,3.8,shard_edge);
+                float shelf = fill(strata+2.25,aa);
+                float snow = smoothstep(-5.0,4.0,strata);
+                vec3 dark = mix(case_color.rgb,inset_color.rgb,snow*0.63+0.14);
+                chamber = mix(dark,glow_color.rgb,0.16+0.16*snow+shard*0.22);
+                chamber = mix(chamber,case_color.rgb*0.48,max(shelf*0.59,falloff*0.34));
+                pocket = glow_color.rgb*(0.016+shard*0.038)*snow;
+            } else {
+                // The hoist crosses a dark furnace well. Only a low ember seam
+                // remains bright, away from the roadside race signals.
+                float brick = (h+0.62)/1.07;
+                float mortar = fill(abs(fract(brick+0.5)-0.5)*1.07-0.035,aa)*detail;
+                float bond = fract((z+mod(floor(brick+0.5),2.0)*1.05)/2.10);
+                mortar = max(mortar,fill(abs(bond-0.5)*2.1-0.032,aa)*detail);
+                float coal = smoothstep(-3.4,-1.7,h)*(1.0-smoothstep(-1.3,-0.27,h));
+                float heat = coal*(0.49+0.29*sin(z*0.66)+0.20*sin(z*1.1));
+                chamber = mix(case_color.rgb*0.56,inset_color.rgb,0.43+0.31*plinth);
+                chamber *= 1.0-mortar*0.29-falloff*0.19;
+                chamber = mix(chamber,trim_color.rgb,coal*0.45);
+                pocket = glow_color.rgb*heat*0.115;
+            }
+            surface = mix(surface,chamber,room);
+            led *= 1.0-room;
+            airlight *= 1.0-room;
+            transmitted = mix(transmitted,pocket,room);
         }
     }
     ALBEDO = surface;

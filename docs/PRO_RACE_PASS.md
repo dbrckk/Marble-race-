@@ -48,6 +48,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Mid-course landmarks:** Woodworks has an open mill wheel, Glacier a split frozen waterfall, and Forge a suspended casting station. Each sits opposite the elevated bypass, on the real showroom floor. Four nearby decoration layers and neutral distance signs leave a clear window on that side in Balanced and Ultra; the trestles, rails, warnings and physics remain untouched. Only one new opaque landmark draw is visible; Economy keeps the complete original scenery.
 
+- **Mid-course architecture:** a roughly 38 m custom Blender silhouette turns the existing hall into a timber mill, an asymmetrical ice crevasse or a foundry hoist tunnel. The same side walls use continuous scenery or cladding within that span, and repeated relief badges give way to the new architecture. Balanced and Ultra use one opaque, non-shadowing architecture draw with no new lights or collision. The Elevated camera cuts it away; Economy uses the previous wall finish and reliefs.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

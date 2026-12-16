@@ -69,6 +69,26 @@ func _run() -> void:
                 assert(absf(spot.x)<16.35 and spot.y<stage.height_at(spot.z)+6.0,
                     "Featured scene must remain inside the showroom")
 
+            var chamber: MeshInstance3D = stage.board.get_node("MidcourseChamber")
+            assert(chamber.mesh.get_surface_count() == 1 and chamber.get_child_count() == 0)
+            assert(chamber.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+            assert(stage.midcourse_reliefs.size() == 4)
+            assert(Vector2(chamber.position.x,chamber.position.z) == Vector2(0,-71))
+            var room_data: Array = chamber.mesh.surface_get_arrays(0)
+            var room_vertices: PackedVector3Array = room_data[Mesh.ARRAY_VERTEX]
+            var room_faces: PackedInt32Array = room_data[Mesh.ARRAY_INDEX]
+            assert(room_data[Mesh.ARRAY_COLOR].size() == room_vertices.size())
+            assert(room_faces.size() >= 3*240 and room_faces.size() <= 3*4800)
+            var room_bounds := chamber.mesh.get_aabb()
+            assert(room_bounds.size.z > 28.0 and room_bounds.size.x > 25.0)
+            for vertex: Vector3 in room_vertices:
+                var spot: Vector3 = chamber.position+vertex
+                assert(vertex.is_finite() and absf(spot.x) < 16.35 and spot.z >= -91.0 and spot.z <= -51.0)
+                assert(spot.y < 13.55,"Architecture must fit beneath the original roof")
+                if absf(spot.x-stage.track_center_at(spot.z)) < stage.FINISH_HALF_WIDTH+0.65:
+                    assert(spot.y > stage.height_at(spot.z)+5.6,"Keep the full central sightline open")
+                if absf(spot.x-route.point_at(spot.z).x) < BYPASS.WIDTH*0.5+0.42:
+                    assert(spot.y > route.point_at(spot.z).y+3.1,"Keep the lifted bypass open")
             var shoulder_layers := ["RollingSideTerrain","SignatureWorldSpires",
                 "WorldAccentForms","BiomesDepthLandscape_12"]
             var shoulder_counts := [36,36,36,12]
@@ -262,9 +282,14 @@ func _run() -> void:
                 stage.camera.global_position = Vector3(0,stage.height_at(8.0)+11.0,8.0)
                 stage._update_roof_visibility()
                 assert(not haze.visible and not stage.hanging_fixtures.visible)
+                assert(not chamber.visible,"Cut away architecture with the elevated camera")
+                for relief in stage.midcourse_reliefs:
+                    assert(relief.visible == (quality == 0))
                 stage.camera.global_position = Vector3(0,stage.height_at(8.0)+5.0,8.0)
                 stage._update_roof_visibility()
                 assert(haze.visible == (quality > 0) and stage.hanging_fixtures.visible)
+                assert(chamber.visible == (quality > 0))
+                assert(stage.showroom_wall_material.get_shader_parameter("chamber_frame").x == -91.0)
                 if quality > 0:
                     assert(float(haze.paint.get_shader_parameter("range_far")) <= 85.0)
                 stage.camera.global_position = previous_eye
@@ -365,6 +390,7 @@ func _run() -> void:
     DirAccess.remove_absolute(ProjectSettings.globalize_path(
         "user://qa_world_depth.cfg"))
     print("PENDANT_ATMOSPHERE_PASS: 72 anchored beams, same eight lights, cutaway, zero Economy beams")
+    print("MIDCOURSE_CHAMBER_PASS: nine layouts, one static colored mesh, safe vertical and quality cutaways")
     print("SCENIC_VIGNETTE_PASS: 9 safe placements, clear side frame with exact Economy counts")
     print("WORLD_DEPTH_PASS: nine 3D layouts, nine world batches at most, zero physics and safe quality LOD")
     quit(0)

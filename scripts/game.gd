@@ -201,6 +201,9 @@ var showroom_ceiling_material: ShaderMaterial
 var hanging_fixtures: Node3D
 var pendant_atmosphere: PendantAtmosphere
 var secondary_showroom_art: Array[MeshInstance3D] = []
+const ShowroomChamber = preload("res://scripts/showroom_chamber.gd")
+var midcourse_chamber: ShowroomChamber
+var midcourse_reliefs: Array[MeshInstance3D] = []
 # Animate only the two existing materials, independent of physics and lamps.
 const SHOWROOM_MOTION_PERIOD := 32.0
 const SHOWROOM_MOTION_STEP := 0.05
@@ -554,6 +557,10 @@ func _apply_graphics_quality() -> void:
         balanced and selected_track != 1) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     for art in secondary_showroom_art:
         art.cast_shadow = secondary_shadows
+    if is_instance_valid(midcourse_chamber):
+        midcourse_chamber.set_quality(graphics_quality)
+        for relief in midcourse_reliefs:
+            relief.visible = graphics_quality <= 0
     if is_instance_valid(camera):
         camera.far = [85.0,115.0,155.0][graphics_quality]
     if world_environment != null:
@@ -1329,6 +1336,8 @@ func _make_course() -> void:
     woodworks_return_obstacles.clear()
     workshop_lamps.clear()
     secondary_showroom_art.clear()
+    midcourse_chamber = null
+    midcourse_reliefs.clear()
     opening_obstacle_art = null
     first_obstacle_entry_z = INF
     board = Node3D.new()
@@ -2105,6 +2114,15 @@ func _showroom() -> void:
     var wall := ShaderMaterial.new()
     wall.shader = SHOWROOM_WALL_SHADER
     showroom_wall_material = wall
+    var chamber := ShowroomChamber.new()
+    var chamber_y := height_at(ShowroomChamber.ANCHOR_Z)
+    if chamber.install(selected_track,chamber_y):
+        midcourse_chamber = chamber
+        board.add_child(chamber)
+        wall.set_shader_parameter("chamber_frame",Vector3(
+            ShowroomChamber.SPAN.x,ShowroomChamber.SPAN.y,chamber_y))
+    else:
+        chamber.free()
     wall.set_shader_parameter("theme",selected_track)
     wall.set_shader_parameter("courtyard_view",[
         preload("res://assets/textures/opening/opening_woodworks.png"),
@@ -2149,6 +2167,8 @@ func _showroom() -> void:
                 relief.position = Vector3(side*(16.16 if part == "shell" else 15.75),height_at(z)+4.45,z)
                 board.add_child(relief)
                 secondary_showroom_art.append(relief)
+                if is_instance_valid(midcourse_chamber) and ShowroomChamber.owns_relief_at(z):
+                    midcourse_reliefs.append(relief)
         var lamp=OmniLight3D.new()
         lamp.name="PendantLight_%02d" % i
         lamp.position=Vector3(0,height_at(z)+10.5,z)
@@ -3322,6 +3342,9 @@ func _update_roof_visibility() -> void:
             hanging_fixtures.visible = below_lamps
         if is_instance_valid(pendant_atmosphere) and pendant_atmosphere.below_lamps != below_lamps:
             pendant_atmosphere.set_ceiling_cutaway(below_lamps)
+    if is_instance_valid(midcourse_chamber):
+        var eye := camera.global_position
+        midcourse_chamber.update_cutaway(eye.y-height_at(eye.z))
     # Cut away the ceiling for elevated viewpoints while keeping its
     # cast shadow. Use the actual eye so the transition is safe as well.
     var underside := showroom_roof.global_position.y-SHOWROOM_ROOF_THICKNESS*0.5
