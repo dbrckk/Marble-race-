@@ -16,6 +16,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Showroom props and hero marble:** the old shelf blocks and floating bulbs are replaced by relief insignias (gear, snowflake, anvil) and rail-spanning lamp housings. The three reusable meshes per biome keep the same count of opaque prop instances and add no lights or colliders. High camera angles hide the cross-track fixtures before they can obscure the race. The player's glass uses a shaped studio highlight and a slightly softer specular response; rival shading, mesh detail, skins and collision are unchanged.
 
+- **Distinct track silhouettes:** sculpted embankments, tiered pines, split ice and basalt replace the roadside primitives; the nearby miniatures match the same color language at longer range. Landmark roofs, ice crowns and furnace pipes sit in their original landmark batches. A color-matched ceiling finish uses the same roof mesh and keeps the overhead cutaway. Layouts, race geometry, lights and collision masks are untouched.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

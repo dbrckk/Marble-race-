@@ -28,6 +28,7 @@ var glow_positions: Array[Vector3] = []
 var visual_quality := 1
 static var _skyline_meshes: Dictionary = {}
 static var _foreground_meshes: Dictionary = {}
+static var _shoulder_meshes: Dictionary = {}
 
 static func apply_atmosphere(env: Environment, sun: DirectionalLight3D, track: int) -> void:
     if not is_instance_valid(env):
@@ -47,34 +48,9 @@ static func apply_atmosphere(env: Environment, sun: DirectionalLight3D, track: i
 func setup(track: int, stage: Node3D) -> void:
     var theme := clampi(track,0,2)
     name = "World_%s" % THEMES[theme].replace(" ","_")
-    var base := StandardMaterial3D.new()
-    base.albedo_color = [Color("#315544"),Color("#6098b4"),Color("#272d35")][theme]
-    base.roughness = 0.75
-    var accent := StandardMaterial3D.new()
-    accent.albedo_color = [Color("#81b68b"),Color("#9de9fb"),Color("#f18d4b")][theme]
-    accent.roughness = [0.64,0.26,0.43][theme]
-    accent.metallic = [0.0,0.08,0.58][theme]
-    accent.emission_enabled = theme > 0
-    accent.emission = accent.albedo_color
-    accent.emission_energy_multiplier = 0.55 if theme > 0 else 0.0
-    var slope_mesh := SphereMesh.new()
-    slope_mesh.radius = 1.0
-    slope_mesh.height = 2.0
-    slope_mesh.radial_segments = 12
-    slope_mesh.rings = 6
-    slope_mesh.material = base
-    var pillar_mesh := CylinderMesh.new()
-    pillar_mesh.top_radius = 0.0 if theme < 2 else 0.38
-    pillar_mesh.bottom_radius = 0.82
-    pillar_mesh.height = 3.8
-    pillar_mesh.radial_segments = 5 if theme == 1 else (7 if theme == 2 else 9)
-    pillar_mesh.material = accent
-    var secondary := CylinderMesh.new()
-    secondary.top_radius = 0.0 if theme != 2 else 0.32
-    secondary.bottom_radius = 0.45
-    secondary.height = 2.2
-    secondary.radial_segments = 5 if theme == 1 else 7
-    secondary.material = base if theme == 0 else accent
+    var bank := shoulder_mesh(theme,0)
+    var pillar := shoulder_mesh(theme,1)
+    var secondary := shoulder_mesh(theme,2)
     var bases: Array[Transform3D] = []
     var spires: Array[Transform3D] = []
     var tops: Array[Transform3D] = []
@@ -84,33 +60,33 @@ func setup(track: int, stage: Node3D) -> void:
             var jitter := sin(float(section)*2.83+side)*1.4
             var x: float = float(side)*(11.0 + float(section%3)*0.65) + stage.track_center_at(z)
             var floor_y: float = stage.height_at(z)
-            var bank_basis := Basis().scaled(Vector3(3.7,1.6+0.3*(section%3),4.3))
-            # The entire terrain footprint must clear the elevated road,
-            # not only its center point. The largest horizontal radius is 4.3m.
+            var yaw := cos(float(section)*2.77+side)*0.20
+            var bank_basis := Basis(Vector3.UP,yaw).scaled(Vector3(
+                3.7,1.6+0.3*(section%3),4.3))
+            # The sculpted silhouettes are authored within a unit footprint
+            # and scaled by at most 4.3m; keep the entire footprint off deck.
             var bank_x := bridge_safe_prop_x(stage.shortcut_route,x,z,side,4.3)
-            bases.append(Transform3D(bank_basis,Vector3(bank_x,floor_y-1.7,z)))
+            var bed_y := floor_y-1.7
+            bases.append(Transform3D(bank_basis,Vector3(bank_x,bed_y,z)))
             var high := 0.78+float(section%4)*0.11
-            var spire_z := z-2.0
-            var spire_x := bridge_safe_prop_x(stage.shortcut_route,x+side*0.5+jitter,
-                spire_z,side,pillar_mesh.bottom_radius*high)
-            var spire_floor: float = stage.height_at(spire_z)
+            # Root the tall piece into the bank's own bed rather than the
+            # independent course height: it stays planted as the road dips.
+            var spire_z := z-0.83
+            var spire_x := bridge_safe_prop_x(stage.shortcut_route,
+                bank_x+clampf(jitter*0.55,-0.75,0.75),spire_z,side,high)
             spires.append(Transform3D(
-                Basis(Vector3.UP,float(section)*0.4).scaled(Vector3(high,high,high)),
-                Vector3(spire_x,spire_floor+0.25+1.9*high,spire_z)))
-            if theme == 0:
-                # Evergreen canopy above short trunk, preserving the race sightline.
-                tops.append(Transform3D(Basis().scaled(Vector3(0.55,1.0,0.55)),
-                    Vector3(spire_x,spire_floor+0.3,spire_z)))
-            elif theme == 1:
-                var crystal_z := z+2.8
-                var crystal_x := bridge_safe_prop_x(stage.shortcut_route,x+side*2.0,crystal_z,side,0.25)
-                tops.append(Transform3D(Basis(Vector3.UP,1.0).scaled(Vector3(0.53,0.8,0.53)),
-                    Vector3(crystal_x,stage.height_at(crystal_z)+0.9,crystal_z)))
-            else:
-                tops.append(Transform3D(Basis().scaled(Vector3(0.8,0.42,0.8)),
-                    Vector3(spire_x,spire_floor+4.1,spire_z)))
-    _batch("RollingSideTerrain",slope_mesh,bases)
-    _batch("SignatureWorldSpires",pillar_mesh,spires)
+                Basis(Vector3.UP,float(section)*0.87+side*0.8).scaled(
+                    Vector3(high,high*1.12,high)),
+                Vector3(spire_x,bed_y+0.18,spire_z)))
+            # The smaller cluster roots into the near-facing slope.
+            var accent_z := z+1.36+sin(float(section)*1.37+side)*0.41
+            var accent_x := bridge_safe_prop_x(stage.shortcut_route,
+                bank_x-side*(1.15+cos(float(section)*1.7)*0.27),accent_z,side,0.84)
+            tops.append(Transform3D(
+                Basis(Vector3.UP,float(section)*1.73+side*0.8),
+                Vector3(accent_x,bed_y+0.15,accent_z)))
+    _batch("RollingSideTerrain",bank,bases)
+    _batch("SignatureWorldSpires",pillar,spires)
     _batch("WorldAccentForms",secondary,tops)
     _landscape_depth(theme,stage)
     _signature_landmarks(theme,stage)
@@ -133,30 +109,7 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
     # camera parallax, 36 biome-specific props create a middle distance and
     # 36 tiny lit accents outline the world without realtime light sources.
     # Every position remains 5m+ outside the furthest bypass guard rail.
-    var far_color := StandardMaterial3D.new()
-    far_color.albedo_color = [
-        Color("#244333"),Color("#426e82"),Color("#302e36")][theme]
-    far_color.roughness = [0.96,0.44,0.78][theme]
-    far_color.metallic = [0.0,0.12,0.24][theme]
-    var far_mesh: Mesh
-    if theme == 1:
-        var ice_peak := CylinderMesh.new()
-        ice_peak.top_radius = 0.0
-        ice_peak.bottom_radius = 1.0
-        ice_peak.height = 2.0
-        ice_peak.radial_segments = 5
-        far_mesh = ice_peak
-    elif theme == 2:
-        var forge_tower := BoxMesh.new()
-        forge_tower.size = Vector3.ONE
-        far_mesh = forge_tower
-    else:
-        var hills := SphereMesh.new()
-        hills.radius = 1.0
-        hills.height = 2.0
-        hills.radial_segments = 12
-        hills.rings = 6
-        far_mesh = hills
+    var far_mesh := shoulder_mesh(theme,3)
     var far_transforms: Array[Transform3D] = []
     var variation: int = posmod(int(stage.built_variation),3)
     for section in RIDGE_STATIONS:
@@ -176,7 +129,6 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
                 location))
     depth_ridges = _batch("BiomesDepthLandscape_12",far_mesh,
         far_transforms)
-    depth_ridges.material_override = far_color
 
     var prop_mesh := foreground_mesh(theme)
     var prop_material := StandardMaterial3D.new()
@@ -278,6 +230,117 @@ static func _skyline_profile(surface: SurfaceTool, rings: PackedVector2Array,
             var paint := Color(color.r*shade,color.g*shade,color.b*shade)
             _skyline_triangle(surface,a,b,c,paint)
             _skyline_triangle(surface,a,c,d,paint)
+
+# Hand-painted miniature geology on the immediate shoulder and the backdrop.
+# Each asset is closed, opaque and built once; each layer is one instanced
+# surface and uses neither texture samples, extra lights nor shadow passes.
+static func shoulder_mesh(theme: int, layer: int) -> ArrayMesh:
+    var key := theme*4+layer
+    if _shoulder_meshes.has(key):
+        return _shoulder_meshes[key]
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    match layer:
+        0,3:
+            # One layered rocky island per section, overlapping the tree or shard
+            # at its base. The smaller background version shares its color language.
+            var palettes := [
+                ["303126","514336","66604b","4c6245","8f9b68"],
+                ["213f59","376683","598fb0","79b3cf","c6e8ed"],
+                ["241f27","463039","713f38","4d3e45","80584b"]]
+            var palette: Array = palettes[theme]
+            var ridge := 0.82 if layer == 0 else 0.98
+            _skyline_profile(surface,PackedVector2Array([
+                Vector2(0,-0.79),Vector2(0.65,-0.79),Vector2(0.93,-0.27),
+                Vector2(0.88,0.09),Vector2(0.55,ridge*0.69),
+                Vector2(0,ridge)]),PackedColorArray([
+                    Color("#"+palette[0]),Color("#"+palette[1]),
+                    Color("#"+palette[2]),Color("#"+palette[3]),
+                    Color("#"+palette[4])]),7,Vector3.ZERO,Vector2(0.06,0.02),0.38)
+            if theme != 0:
+                # The outer strata are sharper, with a second lean along the bank.
+                var shelf_paint := PackedColorArray([
+                    Color("#"+palette[1]),Color("#"+palette[2]),Color("#"+palette[4])])
+                _skyline_profile(surface,PackedVector2Array([
+                    Vector2(0,-0.43),Vector2(0.30,-0.43),
+                    Vector2(0.42,0.16),Vector2(0,0.68)]),shelf_paint,5,
+                    Vector3(-0.49,0.03,0.05),Vector2(-0.06,0.14),0.20)
+        1:
+            match theme:
+                0:
+                    # Auburn trunk and distinct, overlapping boughs, with
+                    # mossy underside and young growth catching the key light.
+                    _skyline_profile(surface,PackedVector2Array([
+                        Vector2(0,0),Vector2(0.23,0),Vector2(0.12,2.52),
+                        Vector2(0,2.52)]),PackedColorArray([
+                        Color("#43352d"),Color("#866145"),Color("#5c452f")]),6)
+                    for tier in range(3):
+                        var base := 0.92+float(tier)*0.67
+                        var width := 0.93-float(tier)*0.19
+                        _skyline_profile(surface,PackedVector2Array([
+                            Vector2(0,base),Vector2(width,base),
+                            Vector2(width*0.75,base+0.36),
+                            Vector2(0,base+1.32)]),PackedColorArray([
+                                Color("#2d4938"),Color("#54764d"),
+                                Color("#749457").lightened(float(tier)*0.06)]),7,
+                                Vector3.ZERO,Vector2(0.018,-0.013),float(tier)*0.41)
+                1:
+                    # Tall fractured wedge and a smaller opalescent offshoot.
+                    _skyline_profile(surface,PackedVector2Array([
+                        Vector2(0,0),Vector2(0.48,0),Vector2(0.56,0.8),
+                        Vector2(0.47,2.42),Vector2(0.30,2.97),
+                        Vector2(0,3.8)]),PackedColorArray([
+                            Color("#304e6c"),Color("#396584"),Color("#639ab8"),
+                            Color("#98d0e3"),Color("#cfedf4")]),6,
+                        Vector3.ZERO,Vector2(0.14,-0.03),0.4)
+                    _skyline_profile(surface,PackedVector2Array([
+                        Vector2(0,-0.03),Vector2(0.29,-0.03),Vector2(0.29,1.14),
+                        Vector2(0,2.35)]),PackedColorArray([
+                        Color("#305574"),Color("#467d9a"),Color("#ace5ef")]),5,
+                        Vector3(-0.40,0,0.21),Vector2(-0.07,0.07),0.2)
+                _:
+                    # Broken, dark hexagonal basalt with mineral seams breaking
+                    # through the top. Dense amber is eye-readable but not emissive.
+                    for stack in range(3):
+                        var angle := float(stack)*TAU/3.0
+                        var rise: float = [3.65,2.56,1.83][stack]
+                        var width: float = [0.46,0.30,0.26][stack]
+                        var offset := Vector3.ZERO if stack == 0 else Vector3(
+                            cos(angle)*0.49,0,sin(angle)*0.49)
+                        _skyline_profile(surface,PackedVector2Array([
+                            Vector2(0,0),Vector2(width,0),Vector2(width,0.52),
+                            Vector2(width*0.87,rise*0.77),Vector2(width*0.85,rise*0.82),
+                            Vector2(width*0.73,rise*0.90),Vector2(width*0.47,rise),
+                            Vector2(0,rise)]),PackedColorArray([
+                            Color("#261e24"),Color("#44313a"),Color("#54414a"),
+                            Color("#a75a3b"),Color("#62433c"),Color("#bd744f"),
+                            Color("#774635")]),6,offset,
+                            Vector2(0.04,-0.03),angle+0.22)
+        _:
+            var colors := [
+                [Color("#463f2e"),Color("#696e49"),Color("#a3a774")],
+                [Color("#285779"),Color("#65a6bc"),Color("#aee7ee")],
+                [Color("#422832"),Color("#743c32"),Color("#ec9252")]]
+            var accents: Array = colors[theme]
+            # Three small ground details share the same batch and one footprint:
+            # green boulders, split ice fans or hot slag shards.
+            for chunk in range(3):
+                var angle := float(chunk)*TAU/3.0
+                var rise: float = [0.82,1.22,0.63][chunk]
+                var offset := Vector3(cos(angle)*0.37,0,sin(angle)*0.37)
+                _skyline_profile(surface,PackedVector2Array([
+                    Vector2(0,0),Vector2(0.33,0),Vector2(0.29,rise*0.58),
+                    Vector2(0,rise)]),PackedColorArray(accents),5,offset,
+                    Vector2(cos(angle),sin(angle))*(0.02 if theme == 0 else 0.18),angle)
+    var mesh := surface.commit()
+    var paint := StandardMaterial3D.new()
+    paint.vertex_color_use_as_albedo = true
+    paint.vertex_color_is_srgb = true
+    paint.roughness = [0.91,0.47,0.81][theme]
+    paint.metallic = 0.08 if theme == 1 else 0.0
+    mesh.surface_set_material(0,paint)
+    _shoulder_meshes[key] = mesh
+    return mesh
 
 static func skyline_mesh(theme: int) -> ArrayMesh:
     if _skyline_meshes.has(theme):

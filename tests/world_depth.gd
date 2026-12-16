@@ -38,6 +38,40 @@ func _run() -> void:
                 assert(WORLDS.bridge_safe_prop_x(route,center.x,z,-side,0.90) == center.x)
             assert(world.get_child_count() == 8,
                 "The biome, four depth layers and trackside beacons use eight GPU batches")
+            var shoulder_layers := ["RollingSideTerrain","SignatureWorldSpires",
+                "WorldAccentForms","BiomesDepthLandscape_12"]
+            var shoulder_counts := [36,36,36,12]
+            var shoulder_radii := [1.0,1.0,0.84,1.0]
+            var shoulder_height := [1.0,3.8,1.23,1.0]
+            var shoulder_vertices := [228,648,180,228]
+            for layer in range(4):
+                var node: MultiMeshInstance3D = world.get_node(shoulder_layers[layer])
+                assert(node.multimesh.instance_count == shoulder_counts[layer])
+                var asset: ArrayMesh = node.multimesh.mesh
+                assert(asset == WORLDS.shoulder_mesh(biome,layer) and asset.get_surface_count() == 1)
+                var material: StandardMaterial3D = asset.surface_get_material(0)
+                assert(material.vertex_color_use_as_albedo and material.vertex_color_is_srgb)
+                assert(not material.emission_enabled)
+                var geometry := asset.surface_get_arrays(0)
+                var points: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
+                var paint: PackedColorArray = geometry[Mesh.ARRAY_COLOR]
+                assert(points.size() > 0 and points.size() <= shoulder_vertices[layer])
+                assert(points.size() == paint.size())
+                for point in points:
+                    assert(point.is_finite())
+                    assert(Vector2(point.x,point.z).length() <= shoulder_radii[layer]+0.001)
+                    assert(absf(point.y) <= shoulder_height[layer]+0.001)
+                # Godot headless does not retain instance transforms.
+                if DisplayServer.get_name() != "headless":
+                    for k in range(node.multimesh.instance_count):
+                        var place: Transform3D = node.multimesh.get_instance_transform(k)
+                        for point in points:
+                            var p: Vector3 = place*point
+                            assert(absf(p.x-stage.track_center_at(p.z)) >= stage.FINISH_HALF_WIDTH+0.35,
+                                "Roadside meshes may not obscure the race lane")
+                            if (p.z > BYPASS.EXIT_Z and p.z < BYPASS.ENTRY_Z and
+                                signf(p.x-stage.track_center_at(p.z)) == route.side):
+                                assert((p.x-route.point_at(p.z).x)*route.side >= BYPASS.WIDTH*0.5+0.35)
             assert(world.depth_ridges.multimesh.instance_count == 12)
             assert(world.near_forms.multimesh.instance_count == 36)
             var foreground: ArrayMesh = world.near_forms.multimesh.mesh
@@ -101,6 +135,11 @@ func _run() -> void:
             assert(road_material != room_material)
             assert(int(road_material.get_shader_parameter("surface_finish")) == biome)
             assert(int(room_material.get_shader_parameter("surface_finish")) == 0)
+            var ceiling: ShaderMaterial = stage.showroom_roof.material_override
+            assert(ceiling.shader.resource_path.ends_with("showroom_ceiling.gdshader"),
+                "Ceiling details must use the existing roof surface")
+            assert(ceiling.get_shader_parameter("main_color") ==
+                [Color("#3b3830"),Color("#304761"),Color("#352b32")][biome])
             if biome > 0:
                 var tile: Texture2D = road_material.get_shader_parameter("road_surface")
                 assert(is_instance_valid(tile) and tile.get_size() == Vector2(256,256))

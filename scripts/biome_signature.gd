@@ -204,12 +204,13 @@ static func hero_mesh(theme: int) -> ArrayMesh:
             # Warm timber, carved stone foot, copper roof and braced walls.
             _append_taper(surface,0.92,0.92,0.30,-h*0.5+0.15,10,Color("#8d8270"))
             _append_taper(surface,0.55,0.73,h-0.65,-0.175,10,Color("#b28a58"))
-            _append_taper(surface,0.10,0.86,0.65,h*0.5-0.325,10,Color("#795746"))
-            # Copper eaves, stone footing lip and warm roof cap.
-            _append_taper(surface,0.84,0.91,0.12,h*0.5-0.66,10,Color("#bc8758"))
+            # Copper-clad cap with a broad lip and tiered lantern silhouette.
+            _append_taper(surface,0.55,0.95,0.35,1.79,10,Color("#6e4935"))
+            _append_taper(surface,0.34,0.55,0.25,2.09,10,Color("#9a5d40"))
+            _append_taper(surface,0.83,0.96,0.11,1.65,10,Color("#d79d61"))
+            _append_taper(surface,0.15,0.34,0.16,2.29,8,Color("#b98054"))
+            _append_taper(surface,0.04,0.14,0.15,2.43,8,Color("#dfad75"))
             _append_taper(surface,0.77,0.88,0.10,-h*0.5+0.34,10,Color("#b5a48b"))
-            _append_taper(surface,0.39,0.39,0.22,1.93,10,Color("#c79e64"))
-            _append_taper(surface,0.045,0.14,0.18,h*0.5+0.045,8,Color("#d1a26e"))
             for y in [-1.76,-0.72,0.68,1.50]:
                 var radius := lerpf(0.76,0.60,clampf((float(y)+1.76)/3.26,0.0,1.0))
                 _append_taper(surface,radius,radius,0.11,y,10,Color("#60452e"))
@@ -228,9 +229,19 @@ static func hero_mesh(theme: int) -> ArrayMesh:
                     spin*Vector3(0,-1.34,0.71),Color("#6b4931"))
         1:
             # Two-tone crystalline facets with a darker mineral foot.
-            _append_taper(surface,0.84,1.02,0.55,-h*0.5+0.275,6,Color("#406f8b"))
-            _append_taper(surface,0.69,0.84,3.35,-0.675,6,Color("#73c3dc"))
-            _append_taper(surface,0.0,0.69,1.90,h*0.5-0.95,6,Color("#c4f4ff"))
+            # A dark mineral bed and split glacial crown with distinct planes.
+            _append_taper(surface,0.88,1.16,0.55,-h*0.5+0.275,6,Color("#355771"))
+            _append_taper(surface,0.70,0.87,2.84,-0.91,6,Color("#609ebd"),
+                Vector3.ZERO,Basis(Vector3.UP,0.23))
+            var crown_direction := Basis(Vector3(0.33,0,0.94).normalized(),0.20)
+            _append_taper(surface,0.0,0.71,2.52,1.70,6,Color("#b4effb"),
+                Vector3(-0.15,0,0.02),crown_direction*Basis(Vector3.UP,0.23))
+            # Diagonal undercut and a quieter secondary shard: a frozen
+            # arrowhead rather than an evenly stacked crystal column.
+            _append_taper(surface,0.0,0.37,2.73,0.68,5,Color("#74c9e6"),
+                Vector3(0.57,0,-0.06),Basis(Vector3.FORWARD,0.29))
+            _append_taper(surface,0.0,0.34,1.76,0.21,5,Color("#437c9f"),
+                Vector3(-0.64,0,0.24),Basis(Vector3.FORWARD,-0.29))
             for facet in range(3):
                 var angle := float(facet)*TAU/3.0+0.35
                 var spin := Basis(Vector3.UP,angle)
@@ -255,6 +266,18 @@ static func hero_mesh(theme: int) -> ArrayMesh:
             # Recessed-looking dark throat and polished upper collar.
             _append_taper(surface,0.65,0.65,0.04,2.38,12,Color("#24262c"))
             _append_taper(surface,0.86,0.87,0.08,2.30,12,Color("#bb8355"))
+            # Two external circulating pipes flank the shell. Thick
+            # elbow flanges keep the outline readable behind safety rails.
+            for side in [-1.0,1.0]:
+                var x := float(side)*1.01
+                _append_taper(surface,0.16,0.19,2.52,-0.54,8,Color("#9e6248"),
+                    Vector3(x,0,0))
+                _append_taper(surface,0.25,0.23,0.16,-1.80,8,Color("#51535f"),
+                    Vector3(x,0,0))
+                _append_taper(surface,0.22,0.24,0.15,0.68,8,Color("#d6a86d"),
+                    Vector3(x,0,0))
+                _append_taper(surface,0.14,0.16,0.42,0.76,8,Color("#ad805c"),
+                    Vector3(x*0.84,0,0),Basis(Vector3.FORWARD,float(side)*PI*0.5))
             for band in range(3):
                 var y := -1.65+float(band)*1.12
                 var radius := 0.85-float(band)*0.065

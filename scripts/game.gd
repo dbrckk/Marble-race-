@@ -1996,9 +1996,15 @@ func _showroom() -> void:
         fixture.position = lamp.position
         hanging_fixtures.add_child(fixture)
         secondary_showroom_art.append(fixture)
-    # Deep charcoal overhead beam frames the miniature track without glare.
+    # Recessed ceiling panels give the track a vanishing point without
+    # another prop, material pass, shadow silhouette or light.
+    var ceiling := ShaderMaterial.new()
+    ceiling.shader = preload("res://shaders/showroom_ceiling.gdshader")
+    ceiling.set_shader_parameter("main_color",[Color("#3b3830"),Color("#304761"),Color("#352b32")][selected_track])
+    ceiling.set_shader_parameter("recess_color",[Color("#252723"),Color("#263749"),Color("#2b232b")][selected_track])
+    ceiling.set_shader_parameter("band_color",[Color("#8c684f"),Color("#577f99"),Color("#754b38")][selected_track])
     var roof := _box(board,Vector3(0,SHOWROOM_ROOF_HEIGHT,-80),
-        Vector3(38,SHOWROOM_ROOF_THICKNESS,192),_mat(Color("#343339")),false)
+        Vector3(38,SHOWROOM_ROOF_THICKNESS,192),ceiling,false)
     roof.name = "ShowroomRoofBeam"
     showroom_roof = roof.get_child(0) as MeshInstance3D
 
