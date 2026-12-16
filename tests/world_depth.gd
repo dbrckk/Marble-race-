@@ -6,6 +6,7 @@ const WORLDS = preload("res://scripts/track_universes.gd")
 const BYPASS = preload("res://scripts/shortcut_route.gd")
 const STUDIO = preload("res://scripts/showroom_art.gd")
 const ROOMS = preload("res://scripts/marble_reflections.gd")
+const TURBO_ART = preload("res://scripts/boost_halo_art.gd")
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -196,6 +197,14 @@ func _run() -> void:
                 stage.set_graphics_quality(quality)
                 assert(not room_material.get_shader_parameter("has_pendant_projection"))
                 assert(road_material.get_shader_parameter("has_pendant_projection") == (quality > 0))
+                var halo: MeshInstance3D = stage.player.boost_ring
+                assert(not halo.visible and halo.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+                assert(halo.get_child_count() == 0)
+                if quality == 0:
+                    assert(halo.mesh is TorusMesh and halo.material_override is StandardMaterial3D)
+                else:
+                    assert(halo.mesh == TURBO_ART.sculpt(biome) and halo.mesh.get_surface_count() == 1)
+                    assert(halo.material_override.shader == TURBO_ART.PAINT)
                 var glass: ShaderMaterial = stage.player.glass_material
                 assert(glass.get_shader_parameter("has_room_reflection") == (quality > 0))
                 if quality > 0:

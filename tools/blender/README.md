@@ -184,3 +184,17 @@ for the offline player and the visible garage above Economy. Looser
 pearl highlights, sharper crystals and a tinted metallic sheen use the
 same shader. The reflected scene stays fixed when the marble rolls.
 Opponents and online inputs keep their original material behavior.
+
+## Turbo halos
+
+```sh
+blender -b -t 4 --python-exit-code 1 --python tools/blender/biome_boost_halo.py
+python tools/blender/check_boost_halo_glb.py
+```
+
+The timber turbine, glacial shards and copper ribbons fit in the
+existing TurboHalo node. Their center stays open. Godot animates the
+single depth-tested material from the actual boost state; there are no
+new lights, particles, mesh nodes or collision shapes. The four existing
+peripheral speed streaks keep their bounds and opacity cap. Economy
+and online races retain the old outline and screen behavior.

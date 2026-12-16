@@ -6,6 +6,7 @@ render_mode unshaded;
 uniform float flow_phase = 0.0;
 uniform float flow_pace : hint_range(0.0,1.0) = 0.0;
 uniform float boost_shape : hint_range(0.0,1.0) = 0.0;
+uniform int boost_room = -1;
 
 void fragment() {
     float x = mix(UV.x,1.0-UV.x,step(0.5,SCREEN_UV.x));
@@ -23,5 +24,21 @@ void fragment() {
     float packet = smoothstep(0.03,0.29,phase)*(1.0-smoothstep(0.49,0.91,phase));
     float flow = mix(0.63,mix(0.59,1.0,packet),flow_pace);
     vec3 shine = mix(COLOR.rgb,vec3(1.0,0.91,0.75),spine*boost_shape*0.32);
-    COLOR = vec4(shine,COLOR.a*max(max(spine,spill),echo)*envelope*flow);
+    float trace = max(max(spine,spill),echo);
+    if (boost_room >= 0 && boost_shape > 0.001) {
+        // Split the existing edge streak into two faint, tapered filaments.
+        // Opacity stays bounded by the original HUD timing and viewport area.
+        float gap = mix(0.25,0.11,sweep);
+        float thread_at = (boost_room == 1 ? -1.0 : 1.0)*gap;
+        float fiber = 1.0-smoothstep(0.021,0.021+aa,abs(x-center-thread_at));
+        float ember = 1.0-smoothstep(0.013,0.013+aa,abs(x-center+thread_at*0.64));
+        float head = smoothstep(0.03,0.24,phase)*(1.0-smoothstep(0.39,0.70,phase));
+        float split = max(trace*0.76,max(fiber*(0.39+0.31*head),ember*0.26));
+        float edge = smoothstep(0.0,0.14,x)*(1.0-smoothstep(0.84,1.0,x));
+        trace = mix(trace,split*edge,boost_shape*0.82);
+        vec3 foam = boost_room == 1 ? vec3(0.73,0.91,1.0) :
+            (boost_room == 2 ? vec3(1.0,0.65,0.34) : vec3(1.0,0.87,0.50));
+        shine = mix(shine,foam,boost_shape*(0.39+fiber*0.22));
+    }
+    COLOR = vec4(shine,COLOR.a*trace*envelope*flow);
 }

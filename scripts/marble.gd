@@ -4,6 +4,7 @@ signal crossed_finish(racer)
 signal fell_off(racer)
 
 const SHADER = preload("res://shaders/marble.gdshader")
+const TurboArt = preload("res://scripts/boost_halo_art.gd")
 const AIPath = preload("res://scripts/ai_race_strategy.gd")
 static var mesh_cache: Dictionary = {}
 static var default_physics: PhysicsMaterial
@@ -34,6 +35,25 @@ func set_render_quality(quality: int) -> void:
         mesh.mesh = get_sphere(is_player,render_quality)
         if is_instance_valid(glass_material):
             glass_material.set_shader_parameter("visual_quality",float(render_quality))
+    _configure_boost_ring()
+
+func _configure_boost_ring() -> void:
+    if not is_instance_valid(boost_ring):
+        return
+    var network = course_owner.get("net") if is_instance_valid(course_owner) else null
+    var detailed: ArrayMesh
+    if render_quality > 0 and is_instance_valid(network) and not network.is_active():
+        detailed = TurboArt.sculpt(clampi(int(course_owner.selected_track),0,2))
+    if detailed == null:
+        boost_ring.mesh = _legacy_halo_mesh
+        boost_ring.material_override = _legacy_halo_material
+        return
+    if _halo_finish == null:
+        _halo_finish = ShaderMaterial.new()
+        _halo_finish.shader = TurboArt.PAINT
+    boost_ring.mesh = detailed
+    boost_ring.material_override = _halo_finish
+    _halo_finish.set_shader_parameter("charge",boost_glow)
 
 func update_render_detail(projected_diameter: float, keep_detail: bool) -> void:
     if is_player or render_quality != 1:
@@ -85,6 +105,9 @@ var recovery_count := 0
 var progress_anchor_z := 0.0
 var progress_stall_seconds := 0.0
 var boost_ring: MeshInstance3D
+var _legacy_halo_mesh: TorusMesh
+var _legacy_halo_material: StandardMaterial3D
+var _halo_finish: ShaderMaterial
 var glass_material: ShaderMaterial
 var boost_glow := 0.0
 var ai_lane_goal := 0.0
@@ -188,6 +211,7 @@ func setup(index: int, player: bool, base_position: Vector3, chosen_perk: String
         halo.rings = 28
         halo.ring_segments = 7
         boost_ring.mesh = halo
+        _legacy_halo_mesh = halo
         boost_ring.rotation.x = 0.15
         var ring_material = StandardMaterial3D.new()
         ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -197,6 +221,7 @@ func setup(index: int, player: bool, base_position: Vector3, chosen_perk: String
         ring_material.emission = Color("#6ff1f9")
         ring_material.emission_energy_multiplier = 1.9
         boost_ring.material_override = ring_material
+        _legacy_halo_material = ring_material
         boost_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         boost_ring.visible = false
         add_child(boost_ring)
@@ -258,13 +283,20 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
             boost_ring.visible = boost_glow > 0.02
             # Counter the rigid body's rolling basis so the energy band
             # stays level with travel instead of tumbling with the glass.
+            var authored := boost_ring.material_override is ShaderMaterial
             var halo_scale := 0.92+0.11*sin(elapsed*12.0)
             var halo_basis := Basis(Vector3.UP,elapsed*7.0)*Basis(Vector3.RIGHT,0.15)
+            if authored:
+                halo_scale = 0.95+0.05*boost_glow
+                halo_basis = Basis(Vector3.UP,elapsed*4.8)*Basis(Vector3.RIGHT,0.18)
             boost_ring.global_transform = Transform3D(halo_basis.scaled(Vector3.ONE*halo_scale),global_position)
             var halo_material := boost_ring.material_override as StandardMaterial3D
             if halo_material != null:
                 halo_material.albedo_color = Color(0.49,0.93,1.0,0.65*boost_glow)
                 halo_material.emission_energy_multiplier = 1.9*boost_glow
+            elif authored:
+                _halo_finish.set_shader_parameter("charge",boost_glow)
+                _halo_finish.set_shader_parameter("flow_phase",fposmod(elapsed*1.1,1.0))
     # Downhill assistance counteracts stalls without prescribing a trajectory.
     var drive_force := 12.5
     if perk == "Aerodynamic":

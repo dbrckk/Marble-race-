@@ -2811,6 +2811,8 @@ func update_hud() -> void:
         speed_streak_material.set_shader_parameter("flow_phase",speed_streak_phase)
         speed_streak_material.set_shader_parameter("flow_pace",pace)
         speed_streak_material.set_shader_parameter("boost_shape",speed_streak_shape)
+        var local_room: int = -1 if game.net.is_active() else int(game.selected_track)
+        speed_streak_material.set_shader_parameter("boost_room",local_room)
     var stripe_color := Color(speed_tint,speed_stripe_opacity)
     for line in speed_stripes:
         if line.visible != stripe_visible:
