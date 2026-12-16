@@ -58,6 +58,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Visual duel invitations:** the existing result share sheet opens a 9:16 preview displaying the exact validated MR1 code, course, layout, perk, target and actual sector durations. The player can explicitly save a 1080 × 1920 PNG to Pictures / Marble Race; copy and native text sharing are unchanged. Only a completed offline result with valid splits can open the card. Saving writes an image, not a result, and never opens a recipient picker. The isolated API 30 upgrade harness writes, reopens and removes its own synthetic MediaStore PNG before proving the existing Android chooser and untouched saves. The portrait carries a high-contrast QR that encodes exactly the same MR1 text locally. It contains no URL; a scanner returns copyable text. The printed token and text invitation remain available.
 
+- **Mobile rendering budget:** the 36 original non-colliding showroom wall pieces now share six depth-local GPU instance batches. The same geometry, opaque paint phase by bay and shadow policy remain in every preset. One asset-quality rule applies to all later passes: compare the real chase view and count 3D submissions at the crowded start, shortcut and merge before claiming a render gain. Road materials also skip the original shoulder-hardware calculations on the eight interior planks; the two edge planks and all actual cues keep their original formulas. See [the reproducible native submission benchmark](VIEWPORT_BENCHMARK.md). A viewport or emulator measurement does not establish phone FPS.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |
@@ -66,7 +68,7 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 | Traffic | Same three seeds and layout per biome; compare safe passes, forced rail contact, jams and time to recover. No forced pass when both corridors are blocked. |
 | Three visual moments | Review the Woodworks bridge, recovery after the Glacier ice and the Forge piston opening at game camera distance. Compare Economy and Balanced with the existing instancing and warning priority. No decorative occlusion or visual-only false opening. |
 | Sharing | Copy and open a real code between two independent installations; compare layout, perk and split targets. Try a typo, tie, replay and DNF. Confirm an exhibition never updates career or ghosts. |
-| Android performance | Existing on-device reports: at least 95% of rendered intervals at or below 33.3ms during the 30-marble start and bridge return in Economy on the reference handset, including after 15 min. Record device/OS and untouched comparison build. |
+| Android performance | Existing on-device reports: at least 95% of rendered intervals at or below 33.3ms during the 30-marble start and bridge return in Economy on the Redmi 13C, cold and after 15 min. Record device/OS and untouched comparison build. |
 | Distribution | Match package and signer and use a strictly increasing versionCode. Archive the career export externally, upgrade without uninstalling, check career, layouts, medals and controls, and compare the build identity. A green debug APK is not a Play-signed AAB. |
 
 No test on the owner's smartphone is required for preparing or building this candidate. The hardware, signer and first-observation gates remain open until documented with the exact revision.

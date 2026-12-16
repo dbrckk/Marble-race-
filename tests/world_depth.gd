@@ -3,6 +3,7 @@ extends SceneTree
 ## silhouettes and ambient accents stay off the physical road and bypass,
 ## use bounded, collision-free GPU batches, and obey Android quality modes.
 const WORLDS = preload("res://scripts/track_universes.gd")
+const STUDIO_WALLS := preload("res://scripts/showroom_wall_batches.gd")
 const BYPASS = preload("res://scripts/shortcut_route.gd")
 const STUDIO = preload("res://scripts/showroom_art.gd")
 const ROOMS = preload("res://scripts/marble_reflections.gd")
@@ -33,6 +34,24 @@ func _run() -> void:
                 WORLDS.THEMES[biome].replace(" ","_"))
             var world: Node3D = stage.board.get_node(name) as Node3D
             var route: Node3D = stage.shortcut_route
+            var wall_root: Node3D = stage.board.get_node("ShowroomWallBatches")
+            assert(wall_root.get_child_count() == 6)
+            assert(wall_root.find_children("*","CollisionObject3D",true,false).is_empty())
+            for bucket in range(wall_root.get_child_count()):
+                var cluster := wall_root.get_child(bucket) as MultiMeshInstance3D
+                assert(cluster != null and cluster.multimesh.instance_count == 6)
+                assert(cluster.multimesh.mesh == STUDIO_WALLS.mesh_for(stage.SEGMENT_LENGTH))
+                assert(cluster.material_override == stage.showroom_wall_material and
+                    cluster.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+                if DisplayServer.get_name() != "headless":
+                    for slot in range(6):
+                        var module: int = bucket*3+slot/2
+                        var at := cluster.multimesh.get_instance_transform(slot)
+                        var z: float = 8.0-float(module)*stage.SEGMENT_LENGTH
+                        var expected := Vector3(-17.0 if slot%2 == 0 else 17.0,
+                            stage.height_at(z)+4.5,z)
+                        assert(at.origin.is_equal_approx(expected) and at.basis.is_equal_approx(Basis.IDENTITY))
+
             var arches: MultiMeshInstance3D = route.get_node("BypassPrecisionPortalArches")
             var arch_vertices: PackedVector3Array = arches.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
             for z in BYPASS.BRIDGE_POST_Z:
@@ -416,5 +435,6 @@ func _run() -> void:
     print("MIDCOURSE_CHAMBER_PASS: nine layouts, one static colored mesh, safe vertical and quality cutaways")
     print("SCENIC_VIGNETTE_PASS: 9 safe placements, clear side frame with exact Economy counts")
     print("ROAD_EDGE_INLAY_PASS: nine layouts, seamless atlases, real deck and protected fork and merge")
+    print("SHOWROOM_WALL_BATCH_PASS: 36 original pieces in six shadowed batches, no bodies")
     print("WORLD_DEPTH_PASS: nine 3D layouts, nine world batches at most, zero physics and safe quality LOD")
     quit(0)

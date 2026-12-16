@@ -15,6 +15,7 @@ uniform float ambient_phase = 0.0;
 // Far lip, near lip and relative floor datum. Equal lips disable this set.
 uniform vec3 chamber_frame = vec3(0.0);
 varying vec3 wall_position;
+varying flat vec3 bay_origin;
 
 float round_box(vec2 p, vec2 half_size, float r) {
     vec2 d = abs(p)-half_size+vec2(r);
@@ -27,13 +28,16 @@ float fill(float sdf, float aa) {
 
 void vertex() {
     wall_position = VERTEX;
+    // In a MultiMesh the instance translation must travel from vertex to
+    // fragment; the holder/model transform is common to the entire batch.
+    bay_origin = MODEL_MATRIX[3].xyz;
 }
 
 void fragment() {
     vec2 p = vec2(wall_position.z,wall_position.y);
     float aa = max(0.018,min(0.48,max(fwidth(p.x),fwidth(p.y))*0.72));
-    float z = MODEL_MATRIX[3].z+p.x;
-    float h = MODEL_MATRIX[3].y+p.y-chamber_frame.z;
+    float z = bay_origin.z+p.x;
+    float h = bay_origin.y+p.y-chamber_frame.z;
     float room = 0.0;
     if (visual_quality >= 0.5 && chamber_frame.y > chamber_frame.x) {
         room = smoothstep(chamber_frame.x,chamber_frame.x+4.4,z)*
@@ -47,8 +51,8 @@ void fragment() {
     if (visual_quality >= 0.5) {
         // Start adjacent wall bays at different points without another
         // varying, material instance, draw, or texture lookup.
-        phase = ambient_phase*TAU+MODEL_MATRIX[3].z*0.093+
-            MODEL_MATRIX[3].x*0.12;
+        phase = ambient_phase*TAU+bay_origin.z*0.093+
+            bay_origin.x*0.12;
     }
     vec3 surface = case_color.rgb * (0.77+smoothstep(-6.0,8.0,p.y)*0.27);
     if (theme == 0) {
@@ -171,8 +175,8 @@ void fragment() {
         vec2 span = theme == 0 ? vec2(9.24,-5.04) :
             (theme == 1 ? vec2(10.4,-12.5) : vec2(8.9,-4.58));
         vec2 plate_uv = (p-origin) / span+vec2(0.5);
-        plate_uv.x = mix(plate_uv.x,1.0-plate_uv.x,step(0.0,MODEL_MATRIX[3].x));
-        plate_uv.x = plate_uv.x*0.9+0.05+0.038*sin(MODEL_MATRIX[3].z*0.17);
+        plate_uv.x = mix(plate_uv.x,1.0-plate_uv.x,step(0.0,bay_origin.x));
+        plate_uv.x = plate_uv.x*0.9+0.05+0.038*sin(bay_origin.z*0.17);
         vec2 plate_dx = dFdx(plate_uv);
         vec2 plate_dy = dFdy(plate_uv);
         if (window_mask > 0.001 && room < 0.995) {
@@ -189,7 +193,7 @@ void fragment() {
     if (visual_quality >= 0.5 && chamber_frame.y > chamber_frame.x) {
         vec2 gallery_uv = vec2((z-chamber_frame.x)/max(1.0,chamber_frame.y-chamber_frame.x),
             0.81-h*0.075);
-        if (MODEL_MATRIX[3].x >= 0.0) {
+        if (bay_origin.x >= 0.0) {
             gallery_uv.x = 1.0-gallery_uv.x;
         }
         vec2 gallery_dx = dFdx(gallery_uv);

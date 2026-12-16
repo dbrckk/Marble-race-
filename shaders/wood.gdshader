@@ -252,7 +252,9 @@ void fragment() {
         float aa_z = clamp(footprint_z,0.012,0.26);
         float clarity = 1.0-smoothstep(0.057,0.27,footprint_x+footprint_z*0.44);
         float lane = deck_code.r;
-        float border = step(0.93,abs(lane*2.0-1.0));
+        // Instance-flat lane: the eight inner planks have no shoulder
+        // hardware, so a whole primitive can skip this material work.
+        bool outer_band = abs(lane*2.0-1.0) >= 0.93;
         float outside = local_pos.x*(lane < 0.5 ? -1.0 : 1.0);
         float station = deck_code.g;
         float stagger = deck_code.b;
@@ -263,49 +265,59 @@ void fragment() {
             (1.0-smoothstep(0.44,0.59,ax))*clarity;
         float cut_edge = smoothstep(0.46,0.65,ax);
         float lips = smoothstep(4.98,5.98,az);
-        float interrupted = 1.0-smoothstep(0.19,0.25,
-            abs(fract((local_pos.z+station)*0.57+stagger)-0.5));
+
         vec3 face = ALBEDO;
         float face_roughness = ROUGHNESS;
         if (surface_finish == 0) {
             // Routed wooden edges, staggered end grain and short brass
             // mortises on the two outermost planks. Clear inner wheel paths.
-            float lacquer = seam_ink(abs(outside-0.46),0.122,aa_x)*border;
-            float brass = seam_ink(abs(outside-0.45),0.042,aa_x) *
-                (0.50+interrupted*0.50)*border*clarity;
-            float shoulders = smoothstep(0.31,0.54,outside)*border;
+            float shoulders = 0.0;
+            if (outer_band) {
+                shoulders = smoothstep(0.31,0.54,outside);
+            }
             face *= 1.0-cut_edge*0.20-seam*0.33-lips*0.09-shoulders*0.19
                 +stagger*0.05;
-            face = mix(face,vec3(0.12,0.062,0.036),lacquer*0.77);
-            face = mix(face,vec3(0.60,0.36,0.146),brass*0.87);
-            face_roughness -= 0.11*brass;
+            if (outer_band) {
+                float interrupted = 1.0-smoothstep(0.19,0.25,
+                    abs(fract((local_pos.z+station)*0.57+stagger)-0.5));
+                float lacquer = seam_ink(abs(outside-0.46),0.122,aa_x);
+                float brass = seam_ink(abs(outside-0.45),0.042,aa_x) *
+                    (0.50+interrupted*0.50)*clarity;
+                face = mix(face,vec3(0.12,0.062,0.036),lacquer*0.77);
+                face = mix(face,vec3(0.60,0.36,0.146),brass*0.87);
+                face_roughness -= 0.11*brass;
+            }
         } else if (surface_finish == 1) {
             // Satin-blue dry plates. Silvery edges are deliberately not
             // emissive like the distinct darker slick slab and its cues.
-            float enamel = seam_ink(abs(outside-0.465),0.118,aa_x)*border;
-            float flange = seam_ink(abs(outside-0.50),0.035,aa_x)*border*clarity;
-            float cross_join = seam_ink(abs(local_pos.z-(stagger*1.9-0.64)),0.052,aa_z) *
-                smoothstep(0.21,0.43,outside)*border*clarity;
             face = mix(face,vec3(0.34,0.47,0.49),0.22+stagger*0.032);
             face *= 1.0-cut_edge*0.13-seam*0.25-lips*0.12;
-            face = mix(face,vec3(0.08,0.18,0.23),enamel*0.84);
-            face = mix(face,vec3(0.54,0.71,0.75),max(flange,cross_join)*0.72);
+            if (outer_band) {
+                float enamel = seam_ink(abs(outside-0.465),0.118,aa_x);
+                float flange = seam_ink(abs(outside-0.50),0.035,aa_x)*clarity;
+                float cross_join = seam_ink(abs(local_pos.z-(stagger*1.9-0.64)),0.052,aa_z) *
+                    smoothstep(0.21,0.43,outside)*clarity;
+                face = mix(face,vec3(0.08,0.18,0.23),enamel*0.84);
+                face = mix(face,vec3(0.54,0.71,0.75),max(flange,cross_join)*0.72);
+            }
             face_roughness = max(face_roughness,0.43+0.10*cut_edge);
         } else {
             // Darker machined plate with inset copper shoulder sockets.
-            float spine = seam_ink(abs(outside-0.45),0.111,aa_x)*border;
-            float sockets = seam_ink(abs(outside-0.46),0.049,aa_x) *
-                seam_ink(abs(fract(local_pos.z*0.46+stagger)-0.5),
-                    0.077,aa_z*0.46)*border*clarity;
             float joint = seam_ink(abs(local_pos.z-join_z-0.08),0.059,aa_z) *
                 (1.0-smoothstep(0.42,0.59,ax))*clarity;
             face *= 0.96-seam*0.24-joint*0.11-cut_edge*0.22-lips*0.11
                 +stagger*0.13;
-            face = mix(face,vec3(0.30,0.154,0.098),spine*0.80);
-            face = mix(face,vec3(0.65,0.37,0.20),sockets*0.81);
-            face_roughness -= sockets*0.11;
+            if (outer_band) {
+                float spine = seam_ink(abs(outside-0.45),0.111,aa_x);
+                float sockets = seam_ink(abs(outside-0.46),0.049,aa_x) *
+                    seam_ink(abs(fract(local_pos.z*0.46+stagger)-0.5),
+                        0.077,aa_z*0.46)*clarity;
+                face = mix(face,vec3(0.30,0.154,0.098),spine*0.80);
+                face = mix(face,vec3(0.65,0.37,0.20),sockets*0.81);
+                face_roughness -= sockets*0.11;
+            }
         }
-        if (use_bake) {
+        if (outer_band && use_bake) {
             // Fixed hardware marks, not an arrow or a suggested route.
             // These stamped heads belong outside the steering corridor.
             float position_in_repeat = (fract(local_pos.z*0.47+stagger)-0.5)*2.12;
@@ -314,7 +326,7 @@ void fragment() {
             float radius = length(stamp_at*vec2(1.0,0.81));
             float disk = 1.0-smoothstep(0.065-stamp_width,0.065+stamp_width,radius);
             float bezel = 1.0-smoothstep(0.093-stamp_width,0.093+stamp_width,radius);
-            float pin = border*clarity*max(0.0,1.0-stamp_width*4.4);
+            float pin = clarity*max(0.0,1.0-stamp_width*4.4);
             vec3 plate = surface_finish == 0 ? vec3(0.46,0.24,0.103) :
                 (surface_finish == 1 ? vec3(0.43,0.59,0.65) : vec3(0.46,0.25,0.158));
             face = mix(face,face*0.59,bezel*pin*0.84);
@@ -357,7 +369,7 @@ void fragment() {
         ROUGHNESS = mix(ROUGHNESS,clamp(face_roughness,0.31,0.92),faded);
     }
     vec3 bounced_light = inlay_bounce;
-    if (visual_quality >= 0.5 && has_pendant_projection) {
+    if (visual_quality >= 0.5 && has_pendant_projection && abs(deck_code.a-0.625) < 0.018) {
         // Anchor to the actual fixture row, not each board's UV. The same
         // eight physical lamps remain shadowless; this is one optional read
         // on the already lit planks, with softly filtered distant edges.
@@ -372,8 +384,7 @@ void fragment() {
         vec2 gobo_dy = dFdy(stamp_uv);
         float attenuation = (1.0-smoothstep(29.0,56.0,-VERTEX.z))*
             smoothstep(0.275,0.322,abs(local_pos.y));
-        if (abs(deck_code.a-0.625) < 0.018 && attenuation > 0.001 &&
-                all(lessThan(abs(stamp_uv-vec2(0.5)),vec2(0.5)))) {
+        if (attenuation > 0.001 && all(lessThan(abs(stamp_uv-vec2(0.5)),vec2(0.5)))) {
             float irradiance = textureGrad(pendant_projection,stamp_uv,gobo_dx,gobo_dy).r;
             irradiance *= attenuation * mix(0.88,1.0,step(1.5,visual_quality));
             // Warm or cool bounce only adds light. No dark bands, specular

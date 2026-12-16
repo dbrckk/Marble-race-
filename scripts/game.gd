@@ -210,6 +210,7 @@ var hanging_fixtures: Node3D
 var pendant_atmosphere: PendantAtmosphere
 var secondary_showroom_art: Array[MeshInstance3D] = []
 const ShowroomChamber = preload("res://scripts/showroom_chamber.gd")
+const ShowroomWallBatches = preload("res://scripts/showroom_wall_batches.gd")
 var midcourse_chamber: ShowroomChamber
 var midcourse_reliefs: Array[MeshInstance3D] = []
 # Animate only the two existing materials, independent of physics and lamps.
@@ -2182,11 +2183,10 @@ func _showroom() -> void:
             Vector3(35.0,0.75,SEGMENT_LENGTH+0.12),footing,true)
         for side in [-1.0,1.0]:
             var base_x = side * 17.0
-            _box(board,Vector3(base_x,height_at(z)+4.5,z),
-                Vector3(1.3,19.0,SEGMENT_LENGTH+0.05),wall,false)
             if i%2==0:
                 _secondary_showroom_box(Vector3(base_x-side*0.73,height_at(z)+0.5,z),
                     Vector3(0.2,0.28,SEGMENT_LENGTH-0.6),sill_material)
+    ShowroomWallBatches.install(board,self,wall)
     hanging_fixtures = Node3D.new()
     hanging_fixtures.name = "WorkshopFixtures"
     board.add_child(hanging_fixtures)

@@ -22,7 +22,7 @@ render profile. The profile affects rendering only.
   Dedicated server permissions are checked live on every tick.
 - **Race HUD:** one actual standings sort now supplies both the
   player's rank and the top-three leaderboard instead of sorting
-  the 40 marbles twice.
+  the 30 marbles twice.
 
 ## Measure on a real Android device
 
@@ -80,7 +80,7 @@ The feature is opt-in and copies to the clipboard on request.
 
 **Important:** Automated headless regression establishes that the
 optimization rejects irrelevant geometry and preserves core behaviors.
-It does **not** measure the actual GPU or frame rate of a Redmi 15 5G.
+It does **not** measure the actual GPU or frame rate of a Redmi 13C.
 The Android on-device overlay supplies that evidence.
 
 CI runs `tests/performance_budget.gd` plus existing course, full 120-second
