@@ -167,6 +167,7 @@ var contact_shadows: Node3D
 var rival_render: Node3D
 var workshop_lamps: Array[OmniLight3D] = []
 var showroom_roof: MeshInstance3D
+var showroom_wall_material: ShaderMaterial
 var hanging_fixtures: Node3D
 var secondary_showroom_art: Array[MeshInstance3D] = []
 var lamp_refresh := 0.0
@@ -433,6 +434,8 @@ func _update_showroom_lamps(view_z: float) -> void:
 
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
+    if is_instance_valid(showroom_wall_material):
+        showroom_wall_material.set_shader_parameter("visual_quality",float(graphics_quality))
     # Existing lights form a directional key and a softer, contrasting
     # bounce so track paint stays legible while silhouettes gain volume.
     var fill := get_node_or_null("CoolFill") as DirectionalLight3D
@@ -1966,22 +1969,29 @@ func _showroom() -> void:
     # one opaque material for every section; only its surface changes.
     var wall := ShaderMaterial.new()
     wall.shader = SHOWROOM_WALL_SHADER
+    showroom_wall_material = wall
     wall.set_shader_parameter("theme",selected_track)
-    wall.set_shader_parameter("case_color",[Color("#34342d"),Color("#243750"),Color("#362c33")][selected_track])
-    wall.set_shader_parameter("inset_color",[Color("#5a4538"),Color("#315b79"),Color("#54414a")][selected_track])
-    wall.set_shader_parameter("trim_color",[Color("#a77d5e"),Color("#6190aa"),Color("#976760")][selected_track])
-    wall.set_shader_parameter("glow_color",[Color("#e7a95d"),Color("#82d7fa"),Color("#ec7937")][selected_track])
+    wall.set_shader_parameter("case_color",[Color("#40342a"),Color("#223448"),Color("#30262b")][selected_track])
+    wall.set_shader_parameter("inset_color",[Color("#614230"),Color("#245779"),Color("#4e3a37")][selected_track])
+    wall.set_shader_parameter("trim_color",[Color("#a47c51"),Color("#6599b4"),Color("#936051")][selected_track])
+    wall.set_shader_parameter("glow_color",[Color("#efbe78"),Color("#7bd7fc"),Color("#ed762e")][selected_track])
+    var footing: Material = _wood_mat(Color("#604535"))
+    if selected_track == 1:
+        footing = _mat(Color("#314c61"),0.84,0.07)
+    elif selected_track == 2:
+        footing = _mat(Color("#403431"),0.78,0.25)
+    var sill_material := _mat([Color("#957052"),Color("#63849d"),Color("#815b4b")][selected_track],0.64)
     for i in range(SEGMENTS):
         var z = 8.0 - i * SEGMENT_LENGTH
         _secondary_showroom_box(Vector3(0,height_at(z)-3.7,z),
-            Vector3(35.0,0.75,SEGMENT_LENGTH+0.12),_wood_mat(Color("#604535")),true)
+            Vector3(35.0,0.75,SEGMENT_LENGTH+0.12),footing,true)
         for side in [-1.0,1.0]:
             var base_x = side * 17.0
             _box(board,Vector3(base_x,height_at(z)+4.5,z),
                 Vector3(1.3,19.0,SEGMENT_LENGTH+0.05),wall,false)
             if i%2==0:
                 _secondary_showroom_box(Vector3(base_x-side*0.73,height_at(z)+0.5,z),
-                    Vector3(0.2,0.28,SEGMENT_LENGTH-0.6),_mat(Color("#957052"),0.64))
+                    Vector3(0.2,0.28,SEGMENT_LENGTH-0.6),sill_material)
     hanging_fixtures = Node3D.new()
     hanging_fixtures.name = "WorkshopFixtures"
     board.add_child(hanging_fixtures)
@@ -2019,6 +2029,7 @@ func _showroom() -> void:
     # another prop, material pass, shadow silhouette or light.
     var ceiling := ShaderMaterial.new()
     ceiling.shader = preload("res://shaders/showroom_ceiling.gdshader")
+    ceiling.set_shader_parameter("theme",selected_track)
     ceiling.set_shader_parameter("main_color",[Color("#3b3830"),Color("#304761"),Color("#352b32")][selected_track])
     ceiling.set_shader_parameter("recess_color",[Color("#252723"),Color("#263749"),Color("#2b232b")][selected_track])
     ceiling.set_shader_parameter("band_color",[Color("#8c684f"),Color("#577f99"),Color("#754b38")][selected_track])
