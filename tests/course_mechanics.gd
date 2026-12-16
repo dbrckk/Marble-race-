@@ -52,6 +52,24 @@ func _run() -> void:
             "Every course must mix navigable obstacles")
         game.start_race("Grip Tape")
         game.race_state = "RACING"
+        mechanic = game.course_mechanics
+        var visuals: Node3D = game.board.get_node("PolishedToyDetails")
+        var zone_name: String = ["","GlacierIceSurface","VentFootprint"][track]
+        var tested_zone: Node3D = mechanic.zones[0]
+        var art: MeshInstance3D = tested_zone.get_child(0) if track == 0 else tested_zone.get_node(zone_name)
+        visuals._apply_zone_quality(0)
+        var legacy: Mesh = art.mesh
+        var pose := art.transform
+        visuals._apply_zone_quality(2)
+        assert(visuals.hardware_finishes.size() == 5)
+        assert(art.mesh != legacy and art.mesh is ArrayMesh and art.mesh.get_surface_count() == 1)
+        assert(legacy.get_aabb().grow(0.001).encloses(art.mesh.get_aabb()))
+        assert(art.transform == pose and art.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+        var authored_finish := art.material_override as ShaderMaterial
+        assert(authored_finish == visuals.hardware_finishes[0])
+        visuals._apply_zone_quality(0)
+        assert(art.mesh == legacy and art.transform == pose)
+        visuals._apply_zone_quality(1)
         var player: RigidBody3D = game.player
         var player_key := "0:%d" % player.racer_id
         var ai: RigidBody3D = game.racers[0]
@@ -71,10 +89,18 @@ func _run() -> void:
                 "Speed lines apply to both human and AI racers")
             assert(game.ui.toast_remaining > 0.0,
                 "The local player must receive a speed-line notification")
+            assert(mechanic.speed_pulses[0] > 0.6)
+            visuals._sync_hardware(game,0.12)
+            var remaining: float = mechanic.speed_pulses[0]
+            assert(remaining > 0.4 and remaining < 0.6)
+            assert(float(authored_finish.get_shader_parameter("surface_event")) > 0.70)
             var previous: int = int(mechanic.collected.size())
             mechanic.tick(0.016,game.racers,game.net)
             assert(mechanic.collected.size() == previous,
                 "A speed line may not be farmed by standing on it")
+            assert(is_equal_approx(mechanic.speed_pulses[0],remaining))
+            visuals._sync_hardware(game,0.8)
+            assert(is_zero_approx(float(authored_finish.get_shader_parameter("surface_event"))))
         elif track == 1:
             assert(mechanic._kind() == "ice")
             var ice := zone.get_node_or_null("LowFrictionIce") as StaticBody3D
@@ -127,15 +153,23 @@ func _run() -> void:
                 "An upcoming eruption must visibly wind up before the next hit")
             mechanic.race_clock = 4.35
             mechanic._process(0.016)
+            visuals._sync_hardware(game,0.016)
+            assert(not authored_finish.get_shader_parameter("vent_is_hot"))
+            assert(float(authored_finish.get_shader_parameter("surface_event")) > 0.0)
             assert(mechanic.active_marks[0].visible and
                 mechanic.active_marks[0].scale.y < 0.75,
                 "Forge must warn with a small growing ember before physics activate")
             mechanic.race_clock = 3.0
             mechanic._process(0.016)
+            visuals._sync_hardware(game,0.016)
+            assert(is_zero_approx(float(authored_finish.get_shader_parameter("surface_event"))))
             assert(not mechanic.active_marks[0].visible,
                 "Safe cooling periods must not resemble a live eruption")
             mechanic.race_clock = 0.1
             mechanic._process(0.016)
+            visuals._sync_hardware(game,0.016)
+            assert(authored_finish.get_shader_parameter("vent_is_hot"))
+            assert(is_equal_approx(float(authored_finish.get_shader_parameter("surface_event")),1.0))
             assert(mechanic.active_marks[0].visible and
                 mechanic.active_marks[0].scale.y > 0.5,
                 "Active authoritative physics and visible lava must agree")
@@ -150,6 +184,7 @@ func _run() -> void:
         game.return_to_menu()
     assert(counts[0] != counts[1] and counts[1] != counts[2],
         "The three circuits must use different obstacle distributions")
+    print("ZONE_HARDWARE_PASS: original bounds/transforms, valid boost sweep, real vent warning phases, Economy fallback")
     print("COURSE_MECHANICS_PASS:",counts)
     game.queue_free()
     await process_frame

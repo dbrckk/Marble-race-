@@ -44,6 +44,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Race instrumentation:** the live timer, position and speed share one formatted chassis, leaving the central road clear. Three original circuit badges and palette-matched progress rails use the real timing planes as ticks; hazards keep their existing priority and color. The steering widget and turbo gauge have clearer active feedback in Balanced and Ultra, with charge as the primary number. Handedness, touch zones, deadzone, boost events and Economy touch art are unchanged.
 
+- **Track hardware:** original Blender plates replace the five accelerator, ice, and vent bodies per circuit in higher quality. Existing route arrows, Glacier collision and Forge rim and flame stay. An already accepted solo accelerator sends a short light sweep through its paired rails, and the new grate follows the existing vent's safe, charging and hot clock. No collision, impulse, timings or Economy geometry change.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

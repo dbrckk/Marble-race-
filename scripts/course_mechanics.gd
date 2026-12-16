@@ -16,6 +16,7 @@ const FEEDBACK = preload("res://scripts/race_feedback.gd")
 const TRACK_COLORS := [Color("#e6b56e"), Color("#8beaff"), Color("#ff8759")]
 const ZONE_WIDTH := 3.4
 const ZONE_LENGTH := 6.5
+const PAD_VISUAL_LENGTH := 0.64
 const ICE_SLAB_Y := 0.024
 const ICE_SLAB_THICKNESS := 0.065
 const ICE_PAINT_Y := ICE_SLAB_Y+ICE_SLAB_THICKNESS*0.5+0.020
@@ -39,6 +40,7 @@ var last_burst: Dictionary = {}
 var race_clock := 0.0
 var zone_racers: Array[RigidBody3D] = []
 var zone_samples := PackedVector3Array()
+var speed_pulses := PackedFloat32Array()
 
 static func lane_offset(index: int, track: int, layout: int) -> float:
     if index < 0 or index >= ZONE_Z.size():
@@ -57,6 +59,7 @@ func setup(owner: Node3D, course_id: int, next_layout: int = 0) -> void:
     game = owner
     track_id = clampi(course_id,0,2)
     variation = posmod(next_layout,3)
+    speed_pulses.resize(ZONE_Z.size())
     for i in range(ZONE_Z.size()):
         var zone := Node3D.new()
         var kind := _kind()
@@ -449,6 +452,12 @@ func reset_round() -> void:
     collected.clear()
     last_burst.clear()
     race_clock = 0.0
+    speed_pulses.fill(0.0)
+
+func vent_display_clock() -> float:
+    if game.race_state != "RACING":
+        return -10.0
+    return game.race_time if game.net.role == "client" else race_clock
 
 func vent_active(index: int, seconds: float) -> bool:
     return fposmod(seconds+float(index)*1.19,LAVA_CYCLE) < LAVA_ACTIVE
@@ -470,9 +479,7 @@ func _process(_delta: float) -> void:
     # frequency. Rendering it from a different process clock could show
     # a safe vent while the authoritative impulse is already active.
     # Online clients remain visual-only and follow their local race timer.
-    var t: float = -10.0
-    if game.race_state == "RACING":
-        t = game.race_time if game.net.role == "client" else race_clock
+    var t := vent_display_clock()
     for i in range(active_marks.size()):
         var flame := active_marks[i]
         if not is_instance_valid(flame) or not is_instance_valid(vent_rims[i]):
@@ -562,6 +569,8 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
                 _feedback(marble,net,"ice")
             else:
                 marble.apply_central_impulse(Vector3(0.0,0.15,-4.6)*marble.mass)
+                if net.role == "offline" and marble.is_player and game.graphics_quality > 0:
+                    speed_pulses[i] = PAD_VISUAL_LENGTH
                 _feedback(marble,net,"speed")
     zone_racers.clear()
 

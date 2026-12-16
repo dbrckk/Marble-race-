@@ -5,6 +5,14 @@ const GOLD := Color("#d9b67b")
 const TRACK_LENGTH := 18
 const SCULPTURES = preload("res://scripts/course_sculptures.gd")
 const ZONE_FINISH = preload("res://shaders/track_zone_finish.gdshader")
+const ZONE_HARDWARE = preload("res://shaders/zone_hardware.gdshader")
+const ZONE_MODELS := [
+    "res://assets/models/zone_hardware/zone_body_woodworks.glb",
+    "res://assets/models/zone_hardware/zone_body_glacier.glb",
+    "res://assets/models/zone_hardware/zone_body_forge.glb",
+]
+static var _hardware_meshes: Dictionary = {}
+var hardware_finishes: Array[ShaderMaterial] = []
 var beacons: Array[Node3D] = []
 var pulsing_materials: Array[StandardMaterial3D] = []
 var clock := 0.0
@@ -58,6 +66,17 @@ func _bind_zone_finish(node: GeometryInstance3D, kind: int, station: int) -> voi
     lacquer.set_shader_parameter("foundation",original.albedo_color)
     lacquer.set_shader_parameter("station_phase",float(station)*1.31)
     var entry := {"node":node,"original":original,"finish":lacquer}
+    if kind <= 2:
+        var premium := _zone_hardware(kind)
+        if premium != null:
+            var finish := ShaderMaterial.new()
+            finish.shader = ZONE_HARDWARE
+            finish.set_shader_parameter("kind",kind)
+            finish.set_shader_parameter("highlight",[Color("#ffe3a2"),Color("#c1efff"),Color("#ff8b48")][kind])
+            entry["finish"] = finish
+            entry["original_mesh"] = (node as MeshInstance3D).mesh
+            entry["finish_mesh"] = premium
+            hardware_finishes.append(finish)
     if kind == 3:
         var plume := node as MeshInstance3D
         entry["original_mesh"] = plume.mesh
@@ -81,6 +100,47 @@ func _apply_zone_quality(quality: int) -> void:
         if entry.has("finish_mesh"):
             (node as MeshInstance3D).mesh = (
                 entry["finish_mesh"] if quality > 0 else entry["original_mesh"])
+
+static func _zone_hardware(kind: int) -> ArrayMesh:
+    if _hardware_meshes.has(kind):
+        return _hardware_meshes[kind] as ArrayMesh
+    if not ResourceLoader.exists(ZONE_MODELS[kind],"PackedScene"):
+        return null
+    var packed := load(ZONE_MODELS[kind]) as PackedScene
+    if packed == null:
+        return null
+    var source := packed.instantiate()
+    var model := source as MeshInstance3D
+    if model == null:
+        var children := source.find_children("*","MeshInstance3D",true,false)
+        if children.size() == 1:
+            model = children[0] as MeshInstance3D
+    var sculpt: ArrayMesh
+    if model != null and model.transform == Transform3D.IDENTITY and model.mesh is ArrayMesh:
+        var candidate := model.mesh as ArrayMesh
+        if candidate.get_surface_count() == 1:
+            sculpt = candidate
+    source.free()
+    _hardware_meshes[kind] = sculpt
+    return sculpt
+
+func _sync_hardware(stage: Node3D, delta: float) -> void:
+    if hardware_finishes.is_empty() or not is_instance_valid(stage.course_mechanics):
+        return
+    var zones: Node3D = stage.course_mechanics
+    if theme == 0:
+        for i in hardware_finishes.size():
+            var previous: float = zones.speed_pulses[i]
+            if previous <= 0.0:
+                continue
+            var after := maxf(0.0,previous-delta)
+            zones.speed_pulses[i] = after
+            hardware_finishes[i].set_shader_parameter("surface_event",after/zones.PAD_VISUAL_LENGTH)
+    elif theme == 2 and finish_quality > 0:
+        var t: float = zones.vent_display_clock()
+        for i in hardware_finishes.size():
+            hardware_finishes[i].set_shader_parameter("surface_event",zones.vent_charge(i,t))
+            hardware_finishes[i].set_shader_parameter("vent_is_hot",t >= 0.0 and zones.vent_active(i,t))
 
 static func _vent_jet_asset() -> ArrayMesh:
     if is_instance_valid(_forge_jet_mesh):
@@ -378,6 +438,10 @@ func _waypoint_lanterns() -> void:
 
 func reset_round() -> void:
     clock = 0.0
+    for finish in hardware_finishes:
+        finish.set_shader_parameter("surface_event",0.0)
+        if theme == 2:
+            finish.set_shader_parameter("vent_is_hot",false)
     for i in range(checkpoint_flashes.size()):
         checkpoint_flashes[i] = 0.0
     for i in range(pulsing_materials.size()):
@@ -393,6 +457,7 @@ func _process(delta: float) -> void:
         return
     var stage := get_parent().get_parent() as Node3D
     _apply_zone_quality(int(stage.graphics_quality))
+    _sync_hardware(stage,delta)
     clock = fposmod(clock+delta,TAU/3.2)
     for i in range(checkpoint_flashes.size()):
         checkpoint_flashes[i] = maxf(0.0,checkpoint_flashes[i]-delta)

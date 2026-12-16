@@ -608,9 +608,13 @@ func _verify_glacier_markings(game: Node3D, mechanics: Node3D) -> void:
         var shape := ice.get_child(0).shape as BoxShape3D
         var surface := zone.get_node("GlacierIceSurface") as MeshInstance3D
         var edge := zone.get_node("IceLaneEdgesAndChevrons") as MultiMeshInstance3D
-        var surface_box := surface.mesh as BoxMesh
-        assert(is_equal_approx(surface_box.size.x,shape.size.x) and
-            is_equal_approx(surface_box.size.z,shape.size.z) and
+        # Both the old box and the authored facets must keep the actual slab
+        # footprint and stay centred on its physics shape.
+        var visual_bounds := surface.mesh.get_aabb()
+        assert(is_equal_approx(visual_bounds.size.x,shape.size.x) and
+            is_equal_approx(visual_bounds.size.z,shape.size.z) and
+            is_zero_approx(visual_bounds.get_center().x) and
+            is_zero_approx(visual_bounds.get_center().z) and
             is_equal_approx(edge.rotation.x,ice.rotation.x) and
             is_equal_approx(surface.rotation.x,ice.rotation.x),
             "Visible boundaries and tilt must match the low-friction slab")
