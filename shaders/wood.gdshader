@@ -51,16 +51,21 @@ void fragment() {
             NORMAL_MAP = vec3(tile.gb,nz*0.5+0.5);
             NORMAL_MAP_DEPTH = detail * (surface_finish == 1 ? 0.16 : 0.20);
         }
+        // Resolve main's polished/satin variation from the dedicated
+        // packed pigment, never the timber sample. Fade it before mip
+        // transitions can make distant specular highlights sparkle.
+        float resolve = detail*(1.0-smoothstep(0.09,0.32,length(uv_dx)+length(uv_dy)));
+        float polish_map = smoothstep(0.32,0.79,tile.r);
         if (surface_finish == 1) {
             ALBEDO = timber_color.rgb * (0.72 + tile.r*0.48);
             SPECULAR = 0.45;
-            ROUGHNESS = mix(0.52,0.32,tile.r);
-            CLEARCOAT = 0.18;
+            ROUGHNESS = clamp(mix(0.52,0.32,tile.r)-polish_map*resolve*0.075,0.28,0.53);
+            CLEARCOAT = 0.18+polish_map*resolve*0.10;
         } else {
             ALBEDO = timber_color.rgb * (0.74 + tile.r*0.48);
             METALLIC = 0.34;
             SPECULAR = 0.36;
-            ROUGHNESS = mix(0.63,0.42,tile.r);
+            ROUGHNESS = clamp(mix(0.63,0.42,tile.r)-(polish_map-0.5)*resolve*0.06,0.38,0.64);
         }
     }
 }

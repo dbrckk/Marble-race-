@@ -23,6 +23,7 @@ func _ready() -> void:
     _road_markings()
     _biome_route_signatures()
     _checkpoint_approach_markings()
+    _speed_readability_markings()
     _build_line_batches()
     _waypoint_lanterns()
     _register_zone_finishes(stage.course_mechanics)
@@ -281,6 +282,29 @@ func _biome_route_signatures() -> void:
                     _thin_line(Vector3(_center(zz)+side*5.1,_height(zz)+0.058,zz),
                         Vector3(0.72,0.016,0.16),
                         color if stripe%2 == 0 else accent,0.20,side*0.55)
+
+# Speed-reading rhythm: paired peripheral bars compress towards each
+# sector exit. All geometry joins the existing two instanced paint batches.
+# No collision, new material, animation or per-frame CPU cost.
+func _speed_readability_markings() -> void:
+    var main: Color = [
+        Color("#f3d9a8"), Color("#c8f2ff"), Color("#ffcd9b")
+    ][theme]
+    var accent: Color = [
+        Color("#8ab9a0"), Color("#7db7d3"), Color("#e78b70")
+    ][theme]
+    for section in range(3,TRACK_LENGTH-2):
+        if section % 4 != 1:
+            continue
+        var center_z := 8.0-float(section)*12.0
+        for stripe in range(4):
+            # Spacing shortens in the direction of travel (-Z).
+            var zz := center_z+4.0-float(stripe)*1.12+float(stripe*stripe)*0.065
+            for side in [-1.0,1.0]:
+                var x := _center(zz)+float(side)*5.45
+                var tint: Color = main if stripe%2 == 0 else accent
+                _thin_line(Vector3(x,_height(zz)+0.063,zz),
+                    Vector3(0.52,0.016,0.095),tint,0.05,side*0.32)
 
 # Checkpoint approach and exit guidance uses the same instanced paint
 # batches as the rest of the track. The lane center stays unobstructed.

@@ -154,6 +154,20 @@ void fragment() {
     if (visual_quality >= 0.5) {
         softbox_b = pow(max(dot(reflected,normalize(studio_fill)),0.0),42.0);
     }
+    // Long studio strip reflection: a recognizable polished-glass signature.
+    // A restrained accent belongs to the player/showroom glass in
+    // Balanced/Ultra only; rival batches retain their cheaper lobes.
+    float strip_reflection = 0.0;
+    float edge_caustic = 0.0;
+    if (visual_quality >= 0.5 && !instanced_rivals) {
+        vec3 strip_axis = normalize(studio_key + vec3(0.17,0.0,-0.09));
+        float longitudinal = dot(reflected,strip_axis);
+        float transverse = dot(reflected,normalize(cross(strip_axis,vec3(0.0,1.0,0.01))));
+        float strip_mask = 1.0-smoothstep(0.055,0.18,abs(transverse));
+        strip_reflection = pow(max(longitudinal,0.0),5.0)*strip_mask;
+        // Narrow edge light without transparency or an extra draw pass.
+        edge_caustic = pow(1.0-facing,6.0)*(0.5+0.5*max(dot(p,vec3(0.0,1.0,0.0)),0.0));
+    }
     vec3 chrome_luster = vec3(0.98,0.94,0.84)*softbox_a*0.33
                          + vec3(0.78,0.91,1.0)*softbox_b*0.21;
     float shell = 1.0-facing;
@@ -167,13 +181,15 @@ void fragment() {
         float highlight = pow(max(dot(reflected,normalize(studio_key)),0.0),7.0);
         float pane_rim = 1.0-smoothstep(0.018,0.070,abs(across+0.27));
         chrome_luster = vec3(1.0,0.92,0.76)*highlight*(0.13+0.29*pane)
-            + vec3(0.73,0.91,1.0)*(highlight*pane_rim*0.12+softbox_b*0.18);
+            + vec3(0.73,0.91,1.0)*(highlight*pane_rim*0.12+softbox_b*0.18)
+            + vec3(0.94,0.97,1.0)*strip_reflection*0.085;
         // Keep the colored core strong, with a thin brighter outer edge.
         optical_core = glass*(0.98-0.23*shell*shell);
         float edge = shell*shell;
         rim_color = mix(rim_color,paint_base,0.26*(1.0-edge));
     }
-    ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.58)+chrome_luster,vec3(0.0),vec3(1.0));
+    ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.58)+chrome_luster+
+        rim_color*edge_caustic*0.085,vec3(0.0),vec3(1.0));
     float exclusive_roughness = 0.0;
     float coat_strength = 0.91;
     if (skin_radiance > 0.001) {

@@ -31,24 +31,25 @@ static func build(effect: int, tint: Color) -> ArrayMesh:
     var mesh := SurfaceTool.new()
     mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
     var profile := PackedVector2Array(PROFILES[effect])
-    var lens := _scaled(profile,0.69)
-    var rim := _scaled(profile,0.84)
+    var lens := _scaled(profile,0.70)
+    var rim := _scaled(profile,0.85)
     var shell := _scaled(profile,0.98)
-    _band(mesh,shell,-0.19,shell,0.19,CASE,DARK)
+    var casing := CASE.lerp(tint.darkened(0.65),0.38)
+    _band(mesh,shell,-0.165,shell,0.165,casing,DARK)
     for side in [-1.0,1.0]:
-        _band(mesh,shell,side*0.19,rim,side*0.29,tint.darkened(0.43),tint.darkened(0.63))
-        # Reuse the existing inner bevel instead of adding another ring:
-        # even the eight-sided shockwave stays within 420 vertices.
-        _band(mesh,rim,side*0.29,lens,side*0.345,
-            tint.lightened(0.58),tint.darkened(0.27))
-        _panel(mesh,lens,side*0.345,tint.darkened(0.09),true)
+        # A deep inset frame brightens the outside silhouette without
+        # washing color into the dark, easy-to-read power medallion.
+        _band(mesh,shell,side*0.165,rim,side*0.295,tint.darkened(0.29),casing)
+        _band(mesh,rim,side*0.295,lens,side*0.335,
+            tint.lightened(0.70),tint.darkened(0.23))
+        _lens(mesh,lens,side,tint)
         var mark := glyph(effect)
         var width: float = [0.24,0.27,0.38,0.33,0.35,0.36][effect]
         for i in mark.size():
             mark[i] *= Vector2(width,0.32)
             if side < 0.0:
                 mark[i].x = -mark[i].x
-        _panel(mesh,mark,side*0.356,DARK,false)
+        _panel(mesh,mark,side*0.394,tint.lerp(Color.WHITE,0.77))
     var result := mesh.commit()
     cached_meshes[key] = result
     return result
@@ -74,13 +75,28 @@ static func _band(mesh: SurfaceTool, from: PackedVector2Array, a: float,
         _triangle(mesh,front,edge,lip,tint)
         _triangle(mesh,edge,corner,lip,tint.darkened(0.08))
 
-static func _panel(mesh: SurfaceTool, points: PackedVector2Array, depth: float, tint: Color, faceted: bool) -> void:
-    if faceted:
-        for i in points.size():
-            var color := tint.lerp(Color.WHITE,0.12*float(i%4)).darkened(0.14*float(i%2))
-            _triangle(mesh,Vector3(0,0,depth),_vertex(points[i],depth),
-                _vertex(points[(i+1)%points.size()],depth),color)
-        return
+static func _lens(mesh: SurfaceTool, points: PackedVector2Array,
+        side: float, tint: Color) -> void:
+    # One faceted fan, with the same triangle count as the old flat face.
+    # Shared center gives a restrained gem-shaped optical lift as it spins.
+    var apex := Vector3(0,0,side*0.388)
+    var core := DARK.lerp(tint,0.27)
+    for i in points.size():
+        var next := (i+1)%points.size()
+        var a := points[i]
+        var b := points[next]
+        mesh.set_color(core)
+        mesh.add_vertex(apex)
+        mesh.set_color(_lens_edge(a,tint))
+        mesh.add_vertex(_vertex(a,side*0.335))
+        mesh.set_color(_lens_edge(b,tint))
+        mesh.add_vertex(_vertex(b,side*0.335))
+
+static func _lens_edge(point: Vector2, tint: Color) -> Color:
+    var sheen := clampf(0.62+point.x*0.44-point.y*0.51,0.12,1.0)
+    return DARK.lerp(tint,0.36+sheen*0.39)
+
+static func _panel(mesh: SurfaceTool, points: PackedVector2Array, depth: float, tint: Color) -> void:
     var triangles := Geometry2D.triangulate_polygon(points)
     for i in range(0,triangles.size(),3):
         _triangle(mesh,_vertex(points[triangles[i]],depth),_vertex(points[triangles[i+1]],depth),

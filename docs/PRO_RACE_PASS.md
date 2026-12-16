@@ -22,6 +22,8 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
 
 - **Motion and surface cues:** real turbo now gets a tight bright wake and short amber perimeter streaks; cold grip loss trails a lower, wider crystal spray. Existing impact particles change silhouette for glass or ice, without duplicating emitters. Accelerator plates, ice treatment and Forge vent art differentiate the original physics zones. Economy uses the old zone surfaces and hides the new speed and particle effects. Collision, boost force, timing and hazard warnings are unchanged.
 
+- **Mechanical hardware and pickups:** machined rotor caps, bracing, warning inlays and weighted hammer pivots are integrated into the existing obstacle art. The six pickup effects use faceted jewel medallions with high-contrast glyphs, staying within the original single-surface mesh budget. The main branch's premium marble, speed-responsive wake and landing effects are reconciled with the draft art, with no change to physical obstacle motion or item pickup rules.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

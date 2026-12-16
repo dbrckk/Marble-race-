@@ -430,6 +430,13 @@ func _apply_graphics_quality() -> void:
             (render_materials[key] as ShaderMaterial).set_shader_parameter("visual_quality",float(graphics_quality))
     if is_instance_valid(primary_light):
         primary_light.light_color = [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][selected_track]
+        # Each biome gets its own physically consistent studio key direction.
+        # Rotate the existing light only: no extra shadow map or draw pass.
+        primary_light.rotation_degrees = [
+            Vector3(-48.0,-28.0,-8.0),
+            Vector3(-55.0,18.0,-5.0),
+            Vector3(-43.0,-48.0,-10.0)
+        ][selected_track]
         primary_light.light_energy = [1.13,1.10,1.15][selected_track]
         primary_light.shadow_enabled = graphics_quality > 0
         if balanced:
@@ -461,7 +468,19 @@ func _apply_graphics_quality() -> void:
         world_environment.glow_intensity = [0.0,0.19,0.27][graphics_quality]
         # High quality retains distant scenery depth; medium uses gentler
         # fog so small hazards stay distinguishable in landscape mode.
-        world_environment.fog_density = [0.0,0.0035,0.0045][graphics_quality]
+        # World-specific atmospheric perspective; limit haze on the ice course
+        # where distant shutters and the narrow shortcut must remain legible.
+        # Economy stays fog-free and all three worlds keep the same physics.
+        var biome_haze: float = [0.90,0.66,1.08][selected_track]
+        world_environment.fog_density = [0.0,0.0035,0.0045][graphics_quality] * biome_haze
+        world_environment.fog_light_color = [
+            Color("#353d30"), Color("#25455a"), Color("#4c3030")
+        ][selected_track]
+        # Gentle per-biome exposure to separate frosted ice, warm timber and
+        # dark forged metal without flattening hazard paint or the HUD.
+        world_environment.tonemap_exposure = [
+            1.03,1.07,1.00
+        ][selected_track]
     if is_instance_valid(contact_shadows):
         contact_shadows.visible = graphics_quality > 0
         contact_shadows.set_update_rate(60 if graphics_quality == 2 else 30)
@@ -2202,6 +2221,15 @@ func _camera_bump(body: Node) -> void:
         impact_sparks.initial_velocity_min = lerpf(0.8,2.1,intensity)
         impact_sparks.initial_velocity_max = lerpf(2.0,5.2,intensity)
         impact_sparks.lifetime = lerpf(0.16,0.32,intensity) if crystal else lerpf(0.14,0.29,intensity)
+        # Hard metal strikes produce sharp, brief streaks; glass taps remain
+        # lighter and wider. Reuse the same nine pooled particles.
+        if contact_kind == "mechanism":
+            impact_sparks.lifetime *= 0.82
+            impact_sparks.initial_velocity_max *= 1.18
+        elif contact_kind == "glass":
+            impact_sparks.lifetime *= 0.92
+        elif contact_kind == "surface":
+            impact_sparks.initial_velocity_max *= 0.72
         impact_sparks.restart()
     camera_impact_axis = Vector3.ZERO
     if body is Node3D and body.is_inside_tree() and player.is_inside_tree():
@@ -2612,6 +2640,11 @@ func _update_player_wake(speed: float, travel: Vector3) -> void:
     if flow == PlayerWake.Flow.ICE:
         var lateral := Vector3(travel.x,0,0)*0.27 if is_finite(travel.x) else Vector3.ZERO
         trail.direction = (direction+lateral+Vector3.UP*0.19).normalized()
+    # Keep main's speed-dependent trail length for stock materials;
+    # premium skin lifetimes remain owned by the equipped cosmetic.
+    if not skin:
+        var wake_speed := smoothstep(7.0,24.0,maxf(0.0,speed))
+        trail.lifetime = lerpf(0.34,0.55,wake_speed)
     trail.initial_velocity_min = 1.6 if flow == PlayerWake.Flow.BOOST else 0.2
     trail.initial_velocity_max = (3.4 if not skin else 2.6) if boost_fx else lerpf(
         0.45,0.95,smoothstep(4.5,24.0,maxf(0.0,speed)))
