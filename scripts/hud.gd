@@ -5220,6 +5220,12 @@ func _show_retry_time(label: Label, scope: String, before: float, after: float) 
     label.add_theme_color_override("font_color",_gap_color(difference))
     label.show()
 
+func _archived_ghost_time() -> float:
+    if game.practice_sector >= 0 or not is_instance_valid(game.best_ghost) or game.best_ghost.replay_available:
+        return 0.0
+    var best: float = game.best_ghost.historical_best_time
+    return best if is_finite(best) and best > 0.0 else 0.0
+
 func _show_sector_results(status: Dictionary, finished_solo: bool) -> void:
     slowest_sector = -1
     sector_result_hint.hide()
@@ -5230,7 +5236,9 @@ func _show_sector_results(status: Dictionary, finished_solo: bool) -> void:
     var crossings: Array = status.get("ghost_deltas",[])
     var finish_gap := float(crossings[3]) if finished_solo and crossings.size() == 4 else NAN
     var has_times := finished_solo and times.size() == 4
-    sector_results.visible = has_times or is_finite(finish_gap)
+    var archived_time := _archived_ghost_time() if finished_solo else 0.0
+    var has_archive := archived_time > 0.0
+    sector_results.visible = has_times or is_finite(finish_gap) or has_archive
     if not sector_results.visible:
         return
     sector_result_row.visible = has_times
@@ -5238,6 +5246,11 @@ func _show_sector_results(status: Dictionary, finished_solo: bool) -> void:
     if is_finite(finish_gap):
         var finish_comparison := "FINISH %s VS GHOST" % _gap_time(finish_gap)
         sector_result_header.text = "SECTOR TIMES  •  " + finish_comparison if has_times else finish_comparison
+    elif has_archive:
+        # A previous ruleset can retain a personal time without supplying
+        # a pace marker, delta or recommendation against the current race.
+        sector_result_header.text = _race_words("ARCHIVED GHOST: %s  •  NOT COMPARED",
+            "ANCIEN FANTÔME : %s  •  NON COMPARÉ") % _format_result_clock(archived_time,2)
     if not has_times:
         return
     var practice: Dictionary = status.get("practice_comparison",{})
@@ -5573,8 +5586,12 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         result_tint = Color("#d6b7fa")
         ribbon = "VS"
     _skin_result_ticket(result_tint,ribbon)
+    var saved_new_ghost: bool = finished and not duel and not game.net.is_active() and (
+        bool(status.get("ghost_record",false)) and _archived_ghost_time() > 0.0)
+    var new_ghost_text := _race_words("LAYOUT GHOST SAVED","FANTÔME DU TRACÉ SAUVÉ")
     var highlight := earned_result_highlight(status,game.net.is_active(),place)
-    result_highlight.text = _localize_result_highlight(highlight)
+    result_highlight.text = new_ghost_text if saved_new_ghost and highlight == "PERSONAL BEST" and (
+        not bool(status.get("layout_record",false))) else _localize_result_highlight(highlight)
     result_highlight_panel.visible = not highlight.is_empty()
     if result_highlight_panel.visible:
         var highlight_style := _surface(Color("#24302f"),result_tint.darkened(0.25),9)
@@ -5608,7 +5625,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                 result_highlight_panel.modulate = Color(1.0,1.0,1.0,0.55)
                 result_reveal.tween_property(result_highlight_panel,"modulate",Color.WHITE,0.42)
     var record_text := "NEW BEST FINISH!" if bool(status.get("record",false)) else (
-        "NEW GHOST RECORD!" if bool(status.get("ghost_record",false)) else "")
+        (new_ghost_text if saved_new_ghost else "NEW GHOST RECORD!") if bool(status.get("ghost_record",false)) else "")
     var unlock_text := "NEXT CIRCUIT UNLOCKED!" if bool(status.get("unlocked",false)) else ""
     var earned_stars: int = int(status.get("stars",0))
     var clean_passes: int = clampi(int(status.get("clean_passes",0)),0,3)

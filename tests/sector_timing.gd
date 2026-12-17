@@ -30,9 +30,13 @@ func _verify() -> void:
     var game = load("res://scenes/main.tscn").instantiate()
     root.add_child(game)
     await process_frame
+    # The preceding simulated race in CI writes the default career save.
+    # This fixture represents a fresh career with a compatible ghost, so
+    # switching only the save path after _ready() is not enough.
+    game.career = Career.new()
     game.career.save_path = "user://test_live_splits_v14.cfg"
-    game.career.sector_best.fill(0.0)
     game.best_ghost.save_path = "user://test_live_ghost_splits.cfg"
+    game.best_ghost.legacy_save_path = "user://test_live_ghost_splits_unused_legacy.cfg"
     game.race_variation = 1
     var ghost_key: String = game.best_ghost.storage_key(0,game.race_variation,"Grip Tape")
     var ghost := ConfigFile.new()
@@ -73,7 +77,7 @@ func _verify() -> void:
     var hud = game.ui
     assert(hud.result_focus.is_visible_in_tree() and not hud.results_scroll.visible)
     assert(hud.result_next_title.text == "FIRST FINISH" and not hud.result_map_shortcut.visible,
-        "An archived ghost can compare times but cannot direct the first recap")
+        "A compatible ghost supplies split gaps but cannot direct first-session coaching")
     result["replay_guidance"] = {"has_reference":true,"sector":3,"loss_ms":130}
     hud.show_results(game.player_rank(),98.0,game.get_rankings())
     assert(hud.result_next_title.text == "PRACTICE SECTOR 3" and
@@ -81,7 +85,7 @@ func _verify() -> void:
     assert(hud.replay_button_ref.visible and hud.result_map_shortcut.text == "MAP: SECTOR 3")
     hud.result_map_shortcut.pressed.emit()
     assert(hud.sector_map_panel.visible and hud.sector_map.focused_sector == 2,
-        "The recap map follows the comparable run, not the historical ghost's sector 2")
+        "The recap map follows the comparable run, not the compatible ghost's sector 2")
     hud.sector_map_back.pressed.emit()
     result.erase("replay_guidance")
     hud.result_details_button.pressed.emit()
@@ -160,7 +164,7 @@ func _verify() -> void:
     assert(hud.sector_result_row.is_visible_in_tree() and
         hud.sector_result_header.text.contains("FINISH -0.25s VS GHOST"))
     for gap_label in hud.sector_result_gaps:
-        assert(not gap_label.visible, "Legacy ghosts only supply a finish gap")
+        assert(not gap_label.visible, "Incomplete delta fixtures must not fabricate sector gaps")
     result["ghost_deltas"] = []
     hud.show_results(game.player_rank(),98.0,game.get_rankings())
     assert(hud.sector_result_header.text == "SECTOR TIMES" and hud.sector_result_hint.visible)

@@ -310,7 +310,8 @@ func _verify_career_backup_ui(game: Node3D) -> bool:
     return true
 
 func _seed(game: Node3D) -> bool:
-    if game.career.finishes != 0 or FileAccess.file_exists(game.best_ghost.save_path):
+    if game.career.finishes != 0 or FileAccess.file_exists(game.best_ghost.save_path) or (
+            FileAccess.file_exists(game.best_ghost.LEGACY_SAVE_PATH)):
         push_error("The first APK requires fresh emulator app data")
         return false
     game.career.starts = 1
@@ -318,13 +319,34 @@ func _seed(game: Node3D) -> bool:
     if not result.get("record",false) or not FileAccess.file_exists(game.career.save_path):
         push_error("Could not persist a first career result")
         return false
+    # Seed the old file format as a faster pre-collision-fix record. This
+    # fixture does not export obsolete gameplay in either test APK.
+    var legacy := ConfigFile.new()
+    var legacy_key: String = game.best_ghost.legacy_storage_key(0,0,PERK)
+    legacy.set_value(legacy_key,"best_time",30.0)
+    var legacy_points := PackedVector3Array()
+    for i in range(300):
+        legacy_points.append(Vector3(0,1,-float(i)*0.45))
+    legacy.set_value(legacy_key,"points",legacy_points)
+    legacy.set_value(legacy_key,"checkpoints",PackedFloat64Array([8.0,16.0,24.0]))
+    if legacy.save(game.best_ghost.LEGACY_SAVE_PATH) != OK:
+        push_error("Could not seed the historical ghost storage")
+        return false
+    var legacy_before := FileAccess.get_file_as_bytes(game.best_ghost.LEGACY_SAVE_PATH)
     game.best_ghost.begin(0,0,PERK,true)
+    if game.best_ghost.replay_available or not is_nan(game.best_ghost.crossing_delta(1,22.0)) or (
+        not is_equal_approx(game.best_ghost.historical_best_time,30.0)):
+        push_error("Outdated ghosts must not become the race target")
+        return false
     for i in range(452):
         var z := -float(i)*0.45
         game.best_ghost.tick(float(i)*0.101,
             Vector3(game.track_center_at(z),game.height_at(z)+0.39,z),0)
     if not game.best_ghost.finish(FINISH_TIME,true,PackedFloat64Array([10.0,21.0,33.0])):
-        push_error("Could not persist a personal best ghost")
+        push_error("Could not persist a slower but compatible personal ghost")
+        return false
+    if FileAccess.get_file_as_bytes(game.best_ghost.LEGACY_SAVE_PATH) != legacy_before:
+        push_error("Creating a compatible ghost changed the historical file")
         return false
     game.set_graphics_quality(0)
     game.toggle_fps_overlay()
@@ -348,9 +370,11 @@ func _verify(game: Node3D) -> bool:
     game.best_ghost.begin(0,0,PERK,true)
     if (not game.best_ghost.replay_available or game.best_ghost.replay_samples.size() < 400 or
             not is_equal_approx(game.best_ghost.best_time,FINISH_TIME) or
+            not is_equal_approx(game.best_ghost.historical_best_time,30.0) or
             not is_equal_approx(game.best_ghost.crossing_delta(1,22.0),1.0)):
-        push_error("Updated game did not load the ghost and its checkpoint data")
+        push_error("Updated game did not keep current and historical ghosts separate")
         return false
+    print("ANDROID_GHOST_COMPATIBILITY_PASS: old and compatible times loaded separately after upgrade")
     if game.graphics_setting != 0 or not game.show_fps or not game.ui.touch_controls.left_handed or (
         OS.has_feature("android") and not game.ui.reduced_motion):
         push_error("Updated game did not load the video, touch and camera settings")

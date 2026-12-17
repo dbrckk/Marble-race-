@@ -1,7 +1,12 @@
 extends Node3D
 ## Race against a previous personal finish, with no physics, networking, or accounts.
 ## Sampling 10 Hz caps storage and rendering work on Android.
-const SAVE_PATH := "user://marble_ghosts.cfg"
+const LEGACY_SAVE_PATH := "user://marble_ghosts.cfg"
+const SAVE_PATH := "user://marble_ghosts_versioned.cfg"
+# Change only when the physical course or racing rules change, never
+# with the Android build number, graphical quality or cosmetic releases.
+const PHYSICS_REVISION := "hub_caps_v1"
+const MAX_TIME := 500.0
 const SAMPLE_SECONDS := 0.10
 const MAX_SAMPLES := 1800
 const MAX_WORLD := 10000.0
@@ -10,8 +15,10 @@ const CHECKPOINT_COUNT := 3
 var replay_samples := PackedVector3Array()
 var recording := PackedVector3Array()
 var best_time := 0.0
+var historical_best_time := 0.0
 var replay_checkpoints := PackedFloat64Array()
 var save_path := SAVE_PATH
+var legacy_save_path := LEGACY_SAVE_PATH
 var replay_available := false
 var race_enabled := false
 var recording_elapsed := 0.0
@@ -39,21 +46,48 @@ func _ready() -> void:
     add_child(sphere)
     visible = false
 
-func storage_key(track: int, variation: int, perk: String) -> String:
-    var base := "track_%d_variation_%d_perk_%s" % [
-        clampi(track,0,2),clampi(variation,0,2),perk.sha256_text().substr(0,10)
-    ]
-    # Retain old recordings on disk without replaying through new posts.
+func _scope_key(track: int, variation: int, perk: String) -> String:
+    return "track_%d_variation_%d_perk_%s" % [
+        clampi(track,0,2),clampi(variation,0,2),perk.sha256_text().substr(0,10)]
+
+func legacy_storage_key(track: int, variation: int, perk: String) -> String:
+    var scope := _scope_key(track,variation,perk)
+    # This is the exact key the unversioned app used before the hub fixes.
     if track == 0 and variation == 2:
-        return base+"_late_sector_v3"
-    return base+"_late_sector_v2" if variation in [1,2] and not (
-        track == 2 and variation == 1) else base
+        return scope+"_late_sector_v3"
+    return scope+"_late_sector_v2" if variation in [1,2] and not (
+        track == 2 and variation == 1) else scope
+
+func storage_key(track: int, variation: int, perk: String) -> String:
+    return _scope_key(track,variation,perk)+"_physics_"+PHYSICS_REVISION
+
+func _stored_time(cfg: ConfigFile, section: String) -> float:
+    var value: Variant = cfg.get_value(section,"best_time",0.0)
+    if not (value is float or value is int):
+        return 0.0
+    var time := float(value)
+    return time if is_finite(time) and time >= 0.1 and time <= MAX_TIME else 0.0
+
+func _valid_samples(samples: Variant) -> bool:
+    if not (samples is PackedVector3Array) or samples.size() < 3 or samples.size() > MAX_SAMPLES:
+        return false
+    for position in samples:
+        if not position.is_finite() or position.length() > MAX_WORLD:
+            return false
+    return true
+
+func _include_historical(cfg: ConfigFile, section: String) -> void:
+    var stored_time := _stored_time(cfg,section)
+    if stored_time > 0.0 and (historical_best_time <= 0.0 or stored_time < historical_best_time):
+        if _valid_samples(cfg.get_value(section,"points",PackedVector3Array())):
+            historical_best_time = stored_time
 
 func begin(track: int, variation: int, perk: String, enabled: bool) -> void:
     recording.clear()
     replay_samples.clear()
     replay_checkpoints.clear()
     best_time = 0.0
+    historical_best_time = 0.0
     replay_available = false
     recording_elapsed = 0.0
     race_enabled = enabled
@@ -61,24 +95,27 @@ func begin(track: int, variation: int, perk: String, enabled: bool) -> void:
     key = storage_key(track,variation,perk)
     if not enabled:
         return
+    var scope := _scope_key(track,variation,perk)
+    var legacy := ConfigFile.new()
+    if legacy.load(legacy_save_path) == OK:
+        for section in [scope,scope+"_late_sector_v2",scope+"_late_sector_v3"]:
+            _include_historical(legacy,section)
     var cfg := ConfigFile.new()
     if cfg.load(save_path) != OK:
         return
-    var stored_time: float = float(cfg.get_value(key,"best_time",0.0))
+    for section in cfg.get_sections():
+        if section != key and section.begins_with(scope+"_physics_"):
+            _include_historical(cfg,section)
+    var stored_time := _stored_time(cfg,key)
     var samples: Variant = cfg.get_value(key,"points",PackedVector3Array())
-    if not is_finite(stored_time) or stored_time <= 0.0 or stored_time > 500.0 or not (samples is PackedVector3Array):
+    var checkpoints: Variant = cfg.get_value(key,"checkpoints",PackedFloat64Array())
+    if stored_time <= 0.0 or not _valid_samples(samples) or not (
+            checkpoints is PackedFloat64Array and _valid_checkpoints(checkpoints,stored_time)):
         return
-    if samples.size() < 3 or samples.size() > MAX_SAMPLES:
-        return
-    for position in samples:
-        if not position.is_finite() or position.length() > MAX_WORLD:
-            return
     replay_samples = samples
     best_time = stored_time
     replay_available = true
-    var checkpoints: Variant = cfg.get_value(key,"checkpoints",PackedFloat64Array())
-    if checkpoints is PackedFloat64Array and _valid_checkpoints(checkpoints,best_time):
-        replay_checkpoints = checkpoints
+    replay_checkpoints = checkpoints
 
 func _valid_checkpoints(checkpoints: PackedFloat64Array, finish_time: float) -> bool:
     if checkpoints.size() != CHECKPOINT_COUNT:
@@ -130,19 +167,25 @@ func gap_text(player_pos: Vector3) -> String:
 
 func finish(elapsed: float, completed: bool, checkpoints := PackedFloat64Array()) -> bool:
     visible = false
-    if not race_enabled or not completed or not is_finite(elapsed) or elapsed < 0.1:
+    if not race_enabled or not completed or not is_finite(elapsed) or elapsed < 0.1 or elapsed > MAX_TIME:
         return false
-    if recording.size() < 3 or recording.size() >= MAX_SAMPLES:
+    if recording.size() < 3 or recording.size() >= MAX_SAMPLES or not _valid_checkpoints(checkpoints,elapsed):
         return false
     if best_time > 0.0 and elapsed >= best_time:
         return false
-    # If this completes, it becomes the next ghost for the same course layout and perk.
+    # The unversioned file is read-only. Save to a staging file so a
+    # failed write cannot truncate another layout/revision's ghost.
     var cfg := ConfigFile.new()
-    cfg.load(save_path)
+    if FileAccess.file_exists(save_path) and (cfg.load(save_path) != OK or cfg.get_sections().is_empty()):
+        return false
     cfg.set_value(key,"best_time",elapsed)
     cfg.set_value(key,"points",recording)
-    cfg.set_value(key,"checkpoints",checkpoints if _valid_checkpoints(checkpoints,elapsed) else PackedFloat64Array())
-    if cfg.save(save_path) != OK:
+    cfg.set_value(key,"checkpoints",checkpoints)
+    var staged := ProjectSettings.globalize_path(save_path+".tmp")
+    if cfg.save(staged) != OK:
+        return false
+    if DirAccess.rename_absolute(staged,ProjectSettings.globalize_path(save_path)) != OK:
+        DirAccess.remove_absolute(staged)
         return false
     best_time = elapsed
     return true

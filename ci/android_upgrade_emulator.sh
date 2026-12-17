@@ -110,7 +110,7 @@ wait_for_game() {
 }
 
 save_digests() {
-  adb shell "run-as $pkg sh -c 'sha256sum files/marble_career.cfg files/marble_ghosts.cfg files/marble_settings.cfg files/marble_friend_duel.cfg'" | tr -d '\r'
+  adb shell "run-as $pkg sh -c 'sha256sum files/marble_career.cfg files/marble_ghosts.cfg files/marble_ghosts_versioned.cfg files/marble_settings.cfg files/marble_friend_duel.cfg'" | tr -d '\r'
 }
 
 # Keep graphics work low when the Android system runs in software.
@@ -131,8 +131,8 @@ adb logcat -d -s godot:V | grep -F "ANDROID_PACING_CONFIG_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_CAREER_BACKUP_PASS:"
 adb shell am force-stop "$pkg"
 before="$(save_digests)"
-if (( $(wc -l <<< "$before") != 4 )); then
-  echo "Expected four save-file digests after running the first APK" >&2
+if (( $(wc -l <<< "$before") != 5 )); then
+  echo "Expected five save-file digests after running the first APK" >&2
   exit 1
 fi
 
@@ -156,6 +156,7 @@ actual="$(adb shell dumpsys package "$pkg" | sed -n "s/^[[:space:]]*versionCode=
 
 wait_for_game verify "$updated_apk"
 [[ "$(save_digests)" == "$before" ]] || { echo "Saved files changed on relaunch" >&2; exit 1; }
+adb logcat -d -s godot:V | grep -F "ANDROID_GHOST_COMPATIBILITY_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_DUEL_HISTORY_PASS:"
 echo "ANDROID_UPGRADE_EMULATOR_PASS: the updated game loaded the career, ghost, duel and settings"
 
