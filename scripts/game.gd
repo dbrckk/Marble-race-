@@ -218,6 +218,8 @@ const SHOWROOM_MOTION_PERIOD := 32.0
 const SHOWROOM_MOTION_STEP := 0.05
 var showroom_motion_clock := 0.0
 var showroom_motion_accumulator := 0.0
+var woodworks_water_material: ShaderMaterial
+var woodworks_water_clock := 0.0
 var lamp_refresh := 0.0
 var kinetic_time := 0.0
 var obstacle_finish: Node3D
@@ -511,6 +513,9 @@ func _advance_showroom_motion(delta: float) -> void:
     if graphics_quality == 0:
         return
     showroom_motion_clock = fposmod(showroom_motion_clock+delta,SHOWROOM_MOTION_PERIOD)
+    var animate_water: bool = is_instance_valid(woodworks_water_material) and not ui.reduced_motion
+    if animate_water:
+        woodworks_water_clock = fposmod(woodworks_water_clock+delta,SHOWROOM_MOTION_PERIOD)
     showroom_motion_accumulator += delta
     if showroom_motion_accumulator < SHOWROOM_MOTION_STEP:
         return
@@ -520,6 +525,9 @@ func _advance_showroom_motion(delta: float) -> void:
         showroom_wall_material.set_shader_parameter("ambient_phase",phase)
     if is_instance_valid(showroom_ceiling_material):
         showroom_ceiling_material.set_shader_parameter("ambient_phase",phase)
+    if animate_water:
+        woodworks_water_material.set_shader_parameter("mill_water_phase",
+            woodworks_water_clock/SHOWROOM_MOTION_PERIOD)
 
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
@@ -1510,6 +1518,8 @@ func _make_course() -> void:
     _showroom()
     var universe := TrackUniverses.new()
     universe.setup(selected_track,self)
+    woodworks_water_material = universe.woodworks_water_material
+    woodworks_water_clock = 0.0
     board.add_child(universe)
     # Three batched hero silhouettes and ambient atmosphere for each biome.
     # These are off-track, purely cosmetic and share no live physics logic.
@@ -2934,7 +2944,10 @@ func _update_player_wake(speed: float, travel: Vector3) -> void:
             lerpf(25.0,56.0,frost) if flow == PlayerWake.Flow.ICE else 20.0)
         trail.gravity = Vector3(0,0.46,0) if flow == PlayerWake.Flow.BOOST else (
             Vector3(0,-0.75,0) if flow == PlayerWake.Flow.ICE else Vector3(0,-0.12,0))
-    PlayerWake.apply_particle_form(trail,flow,skin,ui.reduced_motion)
+    # Use the local room's warm foil only where its world / HUD share the
+    # palette; network replicas keep the common cyan boost language.
+    PlayerWake.apply_particle_form(trail,flow,skin,ui.reduced_motion,
+        -1 if net.is_active() else selected_track)
     # Resolve the boost wake at phone scale without increasing the pool.
     # Premium skins retain their authored radius, falloff and spread.
     var wake_min := 1.18 if flow == PlayerWake.Flow.BOOST else (

@@ -3,6 +3,7 @@ extends RefCounted
 ## Economy stays particle-free and temporary skin palettes stay authoritative.
 enum Flow { ROLL, BOOST, ICE }
 const FRACTURED_ICE := 3
+const WOODWORKS_EMBER := 4
 const WAKE_SHADER = preload("res://shaders/player_wake.gdshader")
 static var _wake_materials: Dictionary = {}
 static var ramps: Dictionary = {}
@@ -11,7 +12,7 @@ static var _forge_impact_mesh: CylinderMesh
 static var impact_material: StandardMaterial3D
 
 static func apply_particle_form(emitter: CPUParticles3D, flow: Flow,
-        premium: bool, calm_motion := false) -> void:
+        premium: bool, calm_motion := false, biome := -1) -> void:
     if not emitter.mesh is SphereMesh:
         return
     var shaped := flow != Flow.ROLL and not premium
@@ -19,7 +20,13 @@ static func apply_particle_form(emitter: CPUParticles3D, flow: Flow,
         emitter.particle_flag_align_y = shaped
     var bound := emitter.material_override as ShaderMaterial
     if shaped:
-        var finish := _particle_finish(FRACTURED_ICE if flow == Flow.ICE and not calm_motion else int(flow))
+        var form := int(flow)
+        if not calm_motion:
+            if flow == Flow.ICE:
+                form = FRACTURED_ICE
+            elif flow == Flow.BOOST and biome == 0:
+                form = WOODWORKS_EMBER
+        var finish := _particle_finish(form)
         if bound != finish:
             # Touch only the already-existing emitter override. Its mesh
             # and underlying material stay available to all premium skins.

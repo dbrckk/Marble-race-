@@ -80,12 +80,23 @@ EOF
     cutout="com.android.internal.display.cutout.emulation.tall"
     immersive="$(adb shell settings --user 0 get secure immersive_mode_confirmations | tr -d '\r')"
     [[ -z "$immersive" || "$immersive" == null || "$immersive" == confirmed ]]
+    # Capture the disposable VM's current rotation policy before touching it.
+    user_rotation="$(adb shell wm user-rotation | tr -d '\r')"
+    fixed_rotation="$(adb shell wm fixed-to-user-rotation | tr -d '\r')"
+    [[ "$user_rotation" == free || "$user_rotation" =~ ^lock[[:space:]][0-3]$ ]]
+    [[ "$fixed_rotation" =~ ^(default|disabled|enabled|enabled_if_no_auto_rotation)$ ]]
     cleanup() {
       adb shell dumpsys window > build/android16-windows.txt || true
       adb exec-out screencap -p > build/android16-final.png || true
       adb logcat -d > build/android16-logcat.txt || true
       adb shell cmd overlay disable --user 0 "$cutout" || true
       adb shell wm size reset || true
+      adb shell wm fixed-to-user-rotation "$fixed_rotation" || true
+      if [[ "$user_rotation" == free ]]; then
+        adb shell wm user-rotation free || true
+      else
+        adb shell wm user-rotation lock "${user_rotation#lock }" || true
+      fi
       if [[ "$immersive" == null || -z "$immersive" ]]; then
         adb shell settings --user 0 delete secure immersive_mode_confirmations || true
       else
@@ -102,12 +113,28 @@ EOF
     adb shell cmd overlay enable-exclusive --user 0 --category "$cutout"
     adb shell cmd overlay list --user 0 android | tr -d '\r' > build/android16-overlays.txt
     grep -Fxq "[x] $cutout" build/android16-overlays.txt
-    for attempt in {1..15}; do
+    # This gate tests foreground Back under a real cutout, not cold-launch
+    # rotation. Settle the VM in landscape before creating the GL surface;
+    # slow runners previously relaunched Godot during initial rotation.
+    adb shell wm user-rotation lock 1
+    adb shell wm fixed-to-user-rotation enabled
+    stable_landscape=0
+    for attempt in {1..20}; do
       adb shell dumpsys window displays | tr -d '\r' > build/android16-displays.txt
-      if grep -Eq 'DisplayCutout\{insets=Rect\([0-9 ,\-]*[1-9][0-9 ,\-]*\)' build/android16-displays.txt; then break; fi
+      if grep -Eq 'cur=1280x720([[:space:]]|$)' build/android16-displays.txt &&
+          grep -Eq 'Display\{#0 state=ON size=1280x720 ROTATION_90\}' build/android16-displays.txt &&
+          grep -Eq 'DisplayCutout\{insets=Rect\(([1-9][0-9]*, [0-9]+ - [0-9]+|[0-9]+, [0-9]+ - [1-9][0-9]*), [0-9]+\)' build/android16-displays.txt; then
+        stable_landscape=$((stable_landscape+1))
+        if [[ "$stable_landscape" -ge 2 ]]; then break; fi
+      else
+        stable_landscape=0
+      fi
       sleep 1
     done
-    grep -Eq 'DisplayCutout\{insets=Rect\([0-9 ,\-]*[1-9][0-9 ,\-]*\)' build/android16-displays.txt
+    if [[ "$stable_landscape" -lt 2 ]]; then
+      echo "Android 16 CI display did not settle with its landscape cutout before launch" >&2
+      exit 1
+    fi
     adb install --no-streaming "$apk"
     adb logcat -c
     activity="$(sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p" build/android16-badging.txt)"

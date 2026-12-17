@@ -130,16 +130,29 @@ def authored_fields(g, uv, theme):
         height = g.sum(.41,g.mul(cloud,.035),g.mul(fleck,.024),g.mul(highlights,.078),
                       g.mul(groove,-.084),g.mul(crystal,.087),g.mul(pearl,.063))
     else:
-        dent = g.noise(torus,w,7.8,1.8,.47)
-        hammered = g.smooth(dent,.29,.71,.10,.95)
-        brushed = g.fn("COSINE",g.sum(g.mul(v,37.0),g.mul(u,1.0),
-                        g.mul(g.fn("SINE",u),.44),g.mul(cloud,2.72)))
-        oxidation = g.mul(g.smooth(cloud,.38,.72),g.sum(g.band(v,.255,.075),g.band(v,.695,.064)))
-        pigment = g.sum(.36,g.mul(hammered,.143),g.mul(fleck,.045),g.mul(highlights,.198),
-                        g.mul(groove,-.131),g.mul(brushed,.028),g.mul(oxidation,.085),
-                        g.mul(scratches,-.061))
-        height = g.sum(.38,g.mul(hammered,.106),g.mul(fleck,.024),g.mul(highlights,.097),
-                      g.mul(groove,-.092),g.mul(brushed,.022),g.mul(scratches,-.032))
+        # Foundry: tempering leaves irregular oxide patches below the worn
+        # copper shoulders, with smaller hammer and draw marks in the web.
+        # Both safety-cap bands are intentionally kept uninterrupted.
+        swale = g.noise(torus,w,2.1,2.2,.53,.27)
+        hammer = g.noise(torus,w,9.0,1.5,.51)
+        web = g.band(v,.49,.282)
+        scale = g.smooth(swale,.28,.70,.13,.91)
+        broken_oxide = g.mul(web,g.mul(scale,g.smooth(hammer,.31,.74,.32,1.0)))
+        hammered = g.smooth(hammer,.26,.74,.09,.94)
+        axis = g.sum(g.mul(v,23.0),g.mul(u,2.0),g.mul(cloud,2.3))
+        brushed = g.fn("COSINE",axis)
+        wear_drift = g.sum(g.mul(g.fn("SINE",u),.087),g.mul(cloud,.095))
+        burnish = g.sum(g.band(v,.255,.047,wear_drift),
+                        g.band(v,.695,.058,g.mul(wear_drift,-1.0)))
+        eaten_edge = g.mul(burnish,g.smooth(swale,.28,.70,.23,.96))
+        pigment = g.sum(.395,g.mul(hammered,.094),g.mul(fleck,.036),
+                        g.mul(highlights,.176),g.mul(groove,-.142),
+                        g.mul(brushed,.023),g.mul(broken_oxide,-.238),
+                        g.mul(eaten_edge,.173),g.mul(scratches,-.051))
+        height = g.sum(.38,g.mul(hammered,.083),g.mul(fleck,.022),
+                       g.mul(highlights,.097),g.mul(groove,-.104),
+                       g.mul(broken_oxide,-.054),g.mul(eaten_edge,.064),
+                       g.mul(brushed,.022),g.mul(scratches,-.029))
     return pigment,height
 
 
@@ -177,7 +190,7 @@ def bake(theme):
 
 
 def pack(pigment,height,theme):
-    pigment=np.clip(.54+(pigment-pigment.mean())*(.092/pigment.std()),.27,.87)
+    pigment=np.clip(.54+(pigment-pigment.mean())*((.108 if theme==2 else .092)/pigment.std()),.27,.87)
     for axis in (0,1):
         height=(np.roll(height,-1,axis)+2*height+np.roll(height,1,axis))*.25
     dx=(np.roll(height,-1,1)-np.roll(height,1,1))*.5

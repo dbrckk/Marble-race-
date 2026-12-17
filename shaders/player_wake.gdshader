@@ -15,6 +15,14 @@ void vertex() {
         float taper = mix(1.08,0.48,smoothstep(-0.57,0.86,foil_tip));
         VERTEX.xz *= vec2(0.86,0.68)*taper;
         VERTEX.y *= 7.15;
+    } else if (wake_form == 4) {
+        // A broad copper belly converges into a tapered gold spear. Bend
+        // the trailing third, preserving velocity alignment and one mesh.
+        chip_xy = vec2(VERTEX.x / 0.053,foil_tip);
+        float neck = mix(1.34,0.43,smoothstep(-0.49,0.93,foil_tip));
+        VERTEX.xz *= vec2(1.28,1.10)*neck;
+        VERTEX.x += 0.026*smoothstep(-0.15,0.96,foil_tip);
+        VERTEX.y *= 7.65;
     } else if (wake_form == 3) {
         // Keep the sphere's original topology but pinch the cut ends and
         // pull an asymmetric shoulder into each flying shard.
@@ -41,6 +49,14 @@ void fragment() {
         float hot = taper*smoothstep(0.30,0.91,face);
         ALBEDO = mix(tint*vec3(0.69,0.91,1.0),vec3(0.89,0.98,1.0),hot*0.64);
         ALPHA = COLOR.a*(0.39+0.58*hot)*(0.40+0.60*taper);
+    } else if (wake_form == 4) {
+        // Copper rim and bright gold spine echo the room's HUD boost color.
+        // Match the envelope of the existing pool, no additional light.
+        float spine = taper*smoothstep(0.28,0.92,face);
+        float head = smoothstep(-0.32,0.77,-foil_tip);
+        vec3 copper = mix(vec3(0.69,0.19,0.055),vec3(0.98,0.56,0.16),head);
+        ALBEDO = mix(copper,vec3(1.0,0.93,0.66),0.84*spine);
+        ALPHA = COLOR.a*(0.39+0.57*spine)*(0.36+0.64*taper);
     } else if (wake_form == 3) {
         // Milky fractured face runs through a translucent blue shard.
         // Broad bands instead of thin noise remain readable on mobile.

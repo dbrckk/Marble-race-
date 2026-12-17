@@ -14,6 +14,7 @@ const SCENIC_X := 11.85
 const SCENIC_CLEAR_SPAN := 10.4
 const SCENIC_SEAT := 3.36
 var scenic: MultiMeshInstance3D
+var woodworks_water_material: ShaderMaterial
 var scenic_pose := Transform3D.IDENTITY
 var scenic_side := 0.0
 var scenic_cleared: Dictionary = {}
@@ -131,6 +132,9 @@ func setup(track: int, stage: Node3D) -> void:
         paint.set_shader_parameter("baked_roughness",[0.57,0.28,0.43][theme])
         paint.set_shader_parameter("baked_metallic",[0.095,0.14,0.35][theme])
         scenic.material_override = paint
+        if theme == 0:
+            paint.set_shader_parameter("mill_water",true)
+            woodworks_water_material = paint
     set_quality(stage.graphics_quality)
 
 static func _scenic_mesh(theme: int) -> ArrayMesh:

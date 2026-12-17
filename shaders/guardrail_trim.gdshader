@@ -73,7 +73,19 @@ void fragment() {
     float lip = profile_line(height,0.650,0.016,aa)*liner;
     albedo *= 1.0-liner*(biome == 1 ? 0.29 : 0.36);
     albedo = mix(albedo,hardware_color.rgb*(0.68+0.29*trim.r),lip*0.58);
-    if (biome == 2) {
+    float temper_roughness = 0.0;
+    if (biome == 2 && !crown && !endcap) {
+        // Forge's baked oxide leaves the crown and safety edges alone.
+        // On the recessed web, diffuse scale becomes polished bronze
+        // where wear removes it; the small bounce is static, not a cue.
+        float wear = smoothstep(0.39,0.72,trim.r);
+        vec3 scale = paint*vec3(0.62,0.73,0.79);
+        vec3 bronze = hardware_color.rgb*vec3(0.87,0.82,0.76);
+        vec3 temper = mix(scale,bronze,wear);
+        albedo = mix(albedo,temper,panel*0.69);
+        temper_roughness = panel*(0.12-0.18*wear);
+        EMISSION = temper*panel*0.033;
+    } else if (biome == 2) {
         vec3 patina = paint*vec3(0.73,1.14,1.08);
         albedo = mix(albedo,patina,(1.0-smoothstep(0.30,0.50,trim.r))*panel*0.48);
     }
@@ -81,7 +93,7 @@ void fragment() {
     albedo = mix(albedo,hardware_color.rgb,bolt*(0.80-slot*0.65));
     ALBEDO = albedo;
     METALLIC = clamp(metalness+(crown ? 0.14 : bright_bevel*0.12)+bolt*0.15,0.0,0.9);
-    ROUGHNESS = clamp(satin+(0.50-trim.r)*0.35+dark_groove*0.10-bolt*0.09,0.23,0.86);
+    ROUGHNESS = clamp(satin+(0.50-trim.r)*0.35+dark_groove*0.10-bolt*0.09+temper_roughness,0.23,0.86);
     SPECULAR = 0.37;
     if (!endcap) {
         vec3 t = normalize(longitudinal_view);
