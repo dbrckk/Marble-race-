@@ -181,10 +181,10 @@ func _biome_route_signatures() -> void:
 # sector exit. All geometry joins the existing two instanced paint batches.
 # No collision, new material, animation or per-frame CPU cost.
 func _speed_readability_markings() -> void:
-    var main := [
+    var main: Color = [
         Color("#f3d9a8"), Color("#c8f2ff"), Color("#ffcd9b")
     ][theme]
-    var accent := [
+    var accent: Color = [
         Color("#8ab9a0"), Color("#7db7d3"), Color("#e78b70")
     ][theme]
     for section in range(3,TRACK_LENGTH-2):
@@ -195,7 +195,7 @@ func _speed_readability_markings() -> void:
             # Spacing shortens in the direction of travel (-Z).
             var zz := center_z+4.0-float(stripe)*1.12+float(stripe*stripe)*0.065
             for side in [-1.0,1.0]:
-                var x := _center(zz)+side*5.45
+                var x: float = _center(zz)+side*5.45
                 var tint: Color = main if stripe%2 == 0 else accent
                 _thin_line(Vector3(x,_height(zz)+0.063,zz),
                     Vector3(0.52,0.016,0.095),tint,0.05,side*0.32)
