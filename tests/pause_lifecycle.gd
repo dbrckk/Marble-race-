@@ -16,27 +16,36 @@ func _verify() -> void:
         await process_frame
     assert(scene.race_state == "RACING", "Race did not start")
     var pad = scene.ui.touch_controls
+    var saved_hand: bool = pad.left_handed
     var bounds: Vector2 = pad.get_viewport_rect().size
-    var left := bounds*Vector2(0.16,0.81)
-    var right := bounds*Vector2(0.79,0.81)
-    _thumb_down(7,left)
-    var drag := InputEventScreenDrag.new()
-    drag.index = 7
-    drag.position = left+Vector2(75,0)
-    root.push_input(drag,true)
-    _thumb_down(8,right)
-    assert(pad.joystick_finger == 7 and pad.boost_finger == 8 and
-        scene.boosting and scene.steer_target > 0.3)
-    root.focus_exited.emit()
-    assert(not paused and scene.race_state == "RACING" and not scene.ui.pause_layer.visible,
-        "An overlay that only takes focus must not pause the game")
-    assert(pad.joystick_finger == -1 and pad.boost_finger == -1 and
-        not scene.boosting and is_zero_approx(scene.steer_target),
-        "Lost focus must neutralize controls even without touch-up events")
-    scene.ui.notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_IN)
-    root.push_input(drag,true)
-    assert(pad.joystick_finger == -1 and is_zero_approx(scene.steer_target),
-        "A stale drag must never recapture steering after focus returns")
+    # Earlier CI checks persist hand and sensitivity settings. Exercise
+    # both mirrored layouts without assuming or overwriting saved controls.
+    for left_handed in [saved_hand,not saved_hand]:
+        pad.left_handed = left_handed
+        var steer_at := bounds*Vector2(0.84 if left_handed else 0.16,0.81)
+        var turbo_at := bounds*Vector2(pad.boost_center_fraction(),0.81)
+        _thumb_down(7,steer_at)
+        var drag := InputEventScreenDrag.new()
+        drag.index = 7
+        drag.position = steer_at+Vector2(pad.steering_radius()*0.9,0)
+        root.push_input(drag,true)
+        _thumb_down(8,turbo_at)
+        assert(pad.joystick_finger == 7 and pad.boost_finger == 8 and
+            scene.boosting and scene.steer_target > 0.3,
+            "The two touches must steer and boost before focus loss in either layout")
+        root.focus_exited.emit()
+        assert(not paused and scene.race_state == "RACING" and not scene.ui.pause_layer.visible,
+            "An overlay that only takes focus must not pause the game")
+        assert(pad.joystick_finger == -1 and pad.boost_finger == -1 and
+            not scene.boosting and is_zero_approx(scene.steer_target),
+            "Lost focus must neutralize controls even without touch-up events")
+        scene.ui.notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_IN)
+        root.push_input(drag,true)
+        assert(pad.joystick_finger == -1 and is_zero_approx(scene.steer_target),
+            "A stale drag must never recapture steering after focus returns")
+        _thumb_up(7,drag.position)
+        _thumb_up(8,turbo_at)
+    pad.left_handed = saved_hand
     scene.ui.touch_controls._set_steer(0.8)
     scene.ui.touch_controls._set_boost(true)
     assert(scene.boosting and scene.steer_target > 0.0, "Controls failed before pause")
@@ -112,4 +121,10 @@ func _thumb_down(id: int, position: Vector2) -> void:
     touch.index = id
     touch.position = position
     touch.pressed = true
+    root.push_input(touch,true)
+
+func _thumb_up(id: int, position: Vector2) -> void:
+    var touch := InputEventScreenTouch.new()
+    touch.index = id
+    touch.position = position
     root.push_input(touch,true)
