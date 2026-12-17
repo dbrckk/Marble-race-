@@ -8,7 +8,8 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ANDROID = "{http://schemas.android.com/apk/res/android}"
+from android_play_back import ANDROID, BACK, launcher_activity
+
 PACKAGE = "com.dbrckk.marble_race"
 TARGET_SDK = 36
 
@@ -47,6 +48,8 @@ def main(manifest_file, preset_file, archive_file):
 
     manifest = ET.parse(manifest_file).getroot()
     require(manifest.tag == "manifest", "invalid base manifest root")
+    require(launcher_activity(manifest).get(BACK) == "false",
+            "Godot 4.5.1 Play launcher must retain legacy Back on Android 16")
     package = manifest.get("package")
     name = manifest.get(ANDROID + "versionName")
     code = decimal(manifest.get(ANDROID + "versionCode"), "manifest versionCode")
@@ -77,6 +80,7 @@ def main(manifest_file, preset_file, archive_file):
     print(f"Version: {name} (code {code})")
     print(f"Min SDK: {minimum}")
     print(f"Target SDK: {target}")
+    print("System Back: legacy callback on the Play launcher activity")
     print(f"AAB SHA-256: {checksum.hexdigest()}")
 
 

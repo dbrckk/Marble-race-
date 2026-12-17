@@ -53,6 +53,12 @@ assert all(re.search(r"(?m)^\s*"+k+r"\s*:\s*36",s) for k in ("compileSdk","targe
 PY
 test -d "${ANDROID_HOME:?}/platforms/android-36" ||
   say_no "Android SDK platform 36 not installed"
+# 4.5.1 forwards legacy onBackPressed to GodotLib.back(), not the predictive
+# callback required by target 36. Scope Google's temporary opt-out to the
+# game's launcher; do not override callbacks for SDK-provided activities.
+test -f android/build/AndroidManifest.xml ||
+  say_no "Could not locate Godot Gradle application manifest"
+python3 ci/android_play_back.py android/build/AndroidManifest.xml
 ad_unit="${MARBLE_ADMOB_REWARDED_UNIT_ID:-}"
 verify_url="${MARBLE_PLAY_VERIFY_URL:-}"
 [[ "$ad_unit" =~ ^ca-app-pub-[0-9]+/[0-9]+$ ]] ||

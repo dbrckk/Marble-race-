@@ -36,6 +36,10 @@ Use gesture navigation and three-button navigation. Confirm **Start**, both
 steering presets, **Turbo**, **Pause** and **Resume** actually respond, not
 just that they are visible. With Android's back gesture during a solo race,
 expect one transition to pause, not an exit or an immediate unpause. Check
-the setup menu and online leave confirmation separately. A documented
+the setup menu and online leave confirmation separately. The Play build
+temporarily keeps the legacy Back callback on the Godot launcher activity
+only; the final manifest check rejects a missing opt-out. Migrate to
+predictive Back when the engine integration supports it. A manifest check
+alone does not exercise gestures. A documented
 [Android 16 behavior change](https://developer.android.com/about/versions/16/behavior-changes-16#edge-to-edge)
 makes a lower Android API test insufficient for this release gate.
