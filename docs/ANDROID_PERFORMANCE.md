@@ -61,7 +61,14 @@ Fixed Economy caps the game at 30 FPS on Android to save power. Auto can
 render using Economy detail without that 30 FPS cap, so it can observe
 enough headroom to return to Balanced. A run can contain multiple render
 profiles: the report marks every profile sampled. Use fixed profiles for
-comparable measurements. Neither Auto nor the FPS display uploads any data.
+comparable measurements. Each sampled phase or focus window now names the
+profile that rendered it. Discard `PROFILE MIXED` or `PROFILE UNKNOWN` windows
+when comparing a fixed Economy/Balanced target. Auto uses monotonic foreground frame intervals,
+not the simulation delta, which can shorten when the physics step limit is
+reached. Recurring long stalls count toward a fallback instead of clearing
+the evidence. One interval contributes at most one second, and returning
+from a real pause or switching out of an active race clears stale evidence.
+Neither Auto nor the FPS display uploads any data.
 
 ### Metrics
 

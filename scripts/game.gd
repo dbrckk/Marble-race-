@@ -247,6 +247,7 @@ var world_environment: Environment
 var graphics_quality := 1
 var marble_detail_refresh := 0.0
 var graphics_setting := 1 # 0 economy, 1 balanced, 2 ultra, 3 auto
+var auto_previous_frame_us := -1
 var auto_fps_seconds := 0.0
 var auto_frame_count := 0
 var auto_slow_frames := 0
@@ -392,6 +393,7 @@ func graphics_mode_label() -> String:
     return QUALITY_NAMES[graphics_setting]
 
 func _reset_auto_quality_sampling() -> void:
+    auto_previous_frame_us = -1
     auto_fps_seconds = 0.0
     auto_frame_count = 0
     auto_slow_frames = 0
@@ -425,26 +427,37 @@ func _auto_quality_sample(fps: float, seconds: float, slow_fraction := 0.0) -> v
         _apply_graphics_quality()
     # AUTO will not enable Ultra automatically: prioritize stable frame pacing.
 
-func _tick_auto_quality(delta: float) -> void:
+func _tick_auto_quality() -> void:
     if graphics_setting != 3 or not OS.has_feature("mobile"):
         return
-    if race_state != "RACING":
-        # Discard partial windows at countdown, results and menu boundaries.
-        auto_fps_seconds = 0.0
-        auto_frame_count = 0
-        auto_slow_frames = 0
+    if race_state != "RACING" or not is_instance_valid(player) or player.finished or player.eliminated:
+        # A menu/countdown/recap cannot carry a partial streak to the next race.
+        if auto_previous_frame_us >= 0:
+            _reset_auto_quality_sampling()
         return
-    _accumulate_auto_frame(delta)
+    _observe_auto_frame(Time.get_ticks_usec())
 
-func _accumulate_auto_frame(delta: float) -> void:
-    # Count delivered foreground frames directly rather than averaging
-    # the engine's lagged FPS estimate a second time.
-    if not is_finite(delta) or delta <= 0.0 or delta > 0.25:
+func _observe_auto_frame(now_us: int) -> void:
+    if auto_previous_frame_us < 0:
+        auto_previous_frame_us = now_us
+        return
+    var interval_us := now_us-auto_previous_frame_us
+    auto_previous_frame_us = now_us
+    _accumulate_auto_frame(float(interval_us)/1000000.0)
+
+func _accumulate_auto_frame(interval: float) -> void:
+    # _process delta may be shortened when the physics step limit is hit.
+    # Measure delivered frames on the monotonic clock. A real foreground
+    # hitch contributes bad evidence but can never count as a whole streak.
+    # Explicit pause/background handling resets the timestamp separately.
+    if not is_finite(interval) or interval < 0.0:
         _reset_auto_quality_sampling()
         return
-    auto_fps_seconds += delta
+    if interval == 0.0:
+        return
+    auto_fps_seconds += minf(interval,1.0)
     auto_frame_count += 1
-    auto_slow_frames += int(delta > 1.0/30.0)
+    auto_slow_frames += int(interval > 1.0/30.0)
     if auto_fps_seconds >= 1.0:
         var window := auto_fps_seconds
         var measured := float(auto_frame_count)/window
@@ -2729,7 +2742,7 @@ func _process(delta: float) -> void:
                 absf(z-ShortcutRoute.EXIT_Z) <= PerformanceBudget.BRIDGE_RETURN_HALF_LENGTH)
             performance_budget.record_frame(Time.get_ticks_usec(),phase,focus,course_focus,
                 graphics_quality,bridge_overlap)
-    _tick_auto_quality(delta)
+    _tick_auto_quality()
     if show_fps:
         performance_budget.current_quality = graphics_quality
     _update_finish_stage(delta)

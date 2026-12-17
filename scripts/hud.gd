@@ -102,6 +102,11 @@ var player_locator: Control
 var results_layer: Control
 var pause_layer: Control
 var pause_details: Label
+var pause_rank: Label
+var pause_time: Label
+var pause_boost: Label
+var pause_progress_caption: Label
+var pause_notice_title: Label
 var pause_resume_button: Button
 var pause_progress: ProgressBar
 var pause_obstacle_hint: Label
@@ -2449,6 +2454,25 @@ func _hand_pressed() -> void:
     _refresh_menu_controls_hint()
     _save_controls_config()
 
+func _pause_metric(parent: HBoxContainer, label: String, name_id: String) -> Label:
+    var tile := PanelContainer.new()
+    tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var style := _surface(Color("#192738"),Color("#48617a",0.58),8)
+    style.content_margin_top = 7
+    style.content_margin_bottom = 7
+    tile.add_theme_stylebox_override("panel",style)
+    parent.add_child(tile)
+    var col := _column(0)
+    tile.add_child(col)
+    var caption := _text(label,15,Color("#c1d0df"))
+    caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    col.add_child(caption)
+    var value := _text("",27,Color("#fff6e8"))
+    value.name = name_id
+    value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    col.add_child(value)
+    return value
+
 func _build_pause_menu() -> void:
     pause_layer = Control.new()
     pause_layer.name = "RacePauseMenu"
@@ -2458,55 +2482,161 @@ func _build_pause_menu() -> void:
     pause_layer.add_child(_shade())
 
     var panel := _panel()
-    panel.anchor_left = 0.285
-    panel.anchor_right = 0.715
-    panel.anchor_top = 0.195
-    panel.anchor_bottom = 0.830
+    panel.name = "PauseDashboard"
+    panel.anchor_left = 0.235
+    panel.anchor_right = 0.765
+    panel.anchor_top = 0.12
+    panel.anchor_bottom = 0.88
     pause_layer.add_child(panel)
+    var card := _surface(Color("#101a28",0.98),Color("#8c684e"),14)
+    card.border_width_top = 3
+    card.content_margin_left = 22
+    card.content_margin_right = 22
+    card.content_margin_top = 18
+    card.content_margin_bottom = 18
+    panel.add_theme_stylebox_override("panel",card)
 
-    var col := _column(12)
+    var col := _column(10)
     panel.add_child(col)
-    var header := _text("RACE PAUSED", 37, ORANGE)
-    header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    var header := _text(_race_words("RACE PAUSED","COURSE EN PAUSE"),31,ORANGE)
+    header.name = "PauseHeading"
     col.add_child(header)
-
-    pause_details = _text("", 18, TEXT)
+    pause_details = _text("",18,Color("#d5e0ed"))
     pause_details.name = "PauseDetails"
-    pause_details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(pause_details)
-    var progress_heading := _text("TRACK PROGRESS", 14, DIM)
-    progress_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    col.add_child(progress_heading)
+
+    var metrics := HBoxContainer.new()
+    metrics.add_theme_constant_override("separation",8)
+    col.add_child(metrics)
+    pause_rank = _pause_metric(metrics,"POSITION","PausedRank")
+    pause_time = _pause_metric(metrics,_race_words("ELAPSED","TEMPS"),"PausedElapsed")
+    pause_boost = _pause_metric(metrics,_race_words("BOOST","TURBO"),"PausedBoost")
+    var progress := _column(4)
+    col.add_child(progress)
+    pause_progress_caption = _text("",16,Color("#c1d0df"))
+    pause_progress_caption.name = "PausedCourseProgressCaption"
+    progress.add_child(pause_progress_caption)
     pause_progress = _progress_bar(Color("#f3b45d"))
     pause_progress.name = "PausedRaceProgress"
-    pause_progress.custom_minimum_size.y = 12
-    col.add_child(pause_progress)
+    pause_progress.custom_minimum_size.y = 9
+    progress.add_child(pause_progress)
 
-    pause_obstacle_hint = _text("", 16, Color("#edcb9e"))
+    var notice := PanelContainer.new()
+    var notice_style := _surface(Color("#202a36"),Color("#887258",0.60),8)
+    notice_style.border_width_left = 3
+    notice_style.content_margin_top = 8
+    notice_style.content_margin_bottom = 8
+    notice.add_theme_stylebox_override("panel",notice_style)
+    col.add_child(notice)
+    var copy := _column(2)
+    notice.add_child(copy)
+    pause_notice_title = _text("",17,Color("#ffc984"))
+    pause_notice_title.name = "PausedNoticeHeading"
+    copy.add_child(pause_notice_title)
+    pause_obstacle_hint = _text("",18,TEXT)
     pause_obstacle_hint.name = "PausedHazardHint"
-    pause_obstacle_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    pause_obstacle_hint.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    col.add_child(pause_obstacle_hint)
+    copy.add_child(pause_obstacle_hint)
 
-    var hint := _text("Drag to steer  ·  Hold BOOST  ·  Change CAMERA", 15, DIM)
-    hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    col.add_child(hint)
+    var spacer := Control.new()
+    spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    col.add_child(spacer)
 
-    pause_resume_button = _action("RESUME RACE", ORANGE, Color("#261b10"))
+    pause_resume_button = _action(_race_words("RESUME RACE","REPRENDRE"),ORANGE,Color("#261b10"))
     pause_resume_button.name = "Resume"
+    pause_resume_button.custom_minimum_size.y = 72
     pause_resume_button.pressed.connect(resume_race)
     col.add_child(pause_resume_button)
-
-    var restart := _action("RESTART CURRENT RACE", Color("#4a565c"))
+    var secondary := HBoxContainer.new()
+    secondary.add_theme_constant_override("separation",9)
+    col.add_child(secondary)
+    var restart := _action(_race_words("RETRY THIS LAYOUT","REJOUER CE TRACÉ"),Color("#384b59"))
     restart.name = "Restart"
+    restart.custom_minimum_size.y = 64
+    restart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    restart.add_theme_font_size_override("font_size",19)
     restart.pressed.connect(_restart_from_pause)
-    col.add_child(restart)
+    secondary.add_child(restart)
 
-    var exit := _action("MAIN MENU", Color("#323943"))
+    var exit := _action(_race_words("MAIN MENU","MENU PRINCIPAL"),Color("#2b3544"))
     exit.name = "Exit"
+    exit.custom_minimum_size.y = 64
+    exit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    exit.add_theme_font_size_override("font_size",19)
     exit.pressed.connect(_leave_from_pause)
-    col.add_child(exit)
+    secondary.add_child(exit)
     pause_layer.visible = false
+
+func _pause_snapshot() -> void:
+    # Pure presentation readout. Race pause / touch release order is not
+    # coupled to layout, duration formatting, or the ahead-of-racer notice.
+    var has_player := is_instance_valid(game.player)
+    var at: Vector3 = game.player.global_position if has_player else Vector3.ZERO
+    var percentage := int(clampf(-at.z/absf(game.FINISH_Z)*100.0,0.0,100.0)) if has_player else 0
+    var seconds := int(game.race_time)
+    var perk: String = game.selected_perk
+    for i in range(PERKS.size()):
+        if PERKS[i][0] == perk:
+            perk = _prep_perk_name(i)
+            break
+    pause_details.text = "%s  ·  %s  ·  %s" % [game.track_title(),
+        _race_words("LAYOUT %d / 3","TRACÉ %d / 3") % (game.built_variation+1),perk.to_upper()]
+    var rank: int = game.player_rank() if has_player else -1
+    pause_rank.text = "%d / %d" % [rank,game.MARBLE_COUNT] if rank > 0 else "—"
+    pause_time.text = "%02d:%02d" % [seconds/60,seconds%60]
+    pause_boost.text = "%d%%" % int(game.boost_energy*100.0)
+    pause_progress_caption.text = _race_words("COURSE PROGRESS  ·  %d%%",
+        "PROGRESSION  ·  %d%%") % percentage
+    pause_progress.value = percentage
+
+    var route: Dictionary = {}
+    var upcoming: Dictionary = {}
+    if has_player:
+        if is_instance_valid(game.shortcut_route):
+            route = game.shortcut_route.shortcut_hint(at,bridge_approach_active)
+        var downstream_limit: float = SHORTCUT_ROUTE.EXIT_Z if route.get("mode","") == "merge" else INF
+        upcoming = game.upcoming_hazard(at.z,downstream_limit)
+    _pause_notice(route,upcoming)
+
+func _pause_notice(route: Dictionary, upcoming: Dictionary) -> void:
+    if game.race_state == "COUNTDOWN":
+        pause_notice_title.text = _race_words("AT THE START","AU DÉPART")
+        pause_obstacle_hint.text = _race_words("Aim for a gap in the pack before using boost.",
+            "Vise un passage libre dans le peloton avant d’utiliser le turbo.")
+        return
+    if route.get("mode","") == "merge" and int(route["distance"]) <= 25:
+        var right: bool = route.get("side","") == "RIGHT"
+        pause_notice_title.text = _race_words("BRIDGE MERGE %s  ·  %d m","RETOUR EN PISTE %s  ·  %d m") % [
+            _race_words("RIGHT","À DROITE") if right else _race_words("LEFT","À GAUCHE"),int(route["distance"])]
+        pause_obstacle_hint.text = _race_words("Follow the bridge edge and leave room for traffic.",
+            "Suis la voie du pont et laisse de la place aux autres billes.")
+        return
+    if upcoming.is_empty():
+        pause_notice_title.text = _race_words("ON RESUME","À LA REPRISE")
+        pause_obstacle_hint.text = _race_words("Set your line before you boost.",
+            "Place ta bille avant d’utiliser le turbo.")
+        return
+    var key: String = upcoming.get("kind","EDGE")
+    var names := {"SWEEPING ARM":_race_words("SWEEPING ARM","BRAS MOBILE"),
+        "ICE SHUTTER":_race_words("ICE SHUTTER","HERSE DE GLACE"),
+        "FORGE PISTON":_race_words("FORGE PISTON","PISTON DE LA FORGE"),
+        "EDGE":_race_words("EDGE OBSTACLE","OBSTACLE DE BORD")}
+    var heading: String = names.get(key,_race_words("OBSTACLE AHEAD","OBSTACLE EN VUE"))
+    var is_timed := upcoming.has("index")
+    var side := ""
+    # A moving gate can switch sides before arrival. Only fixed obstacles
+    # get an approach side here; no paused snapshot promises a safe lane.
+    if not is_timed:
+        var flank: String = upcoming.get("side","")
+        if flank == "RIGHT":
+            side = _race_words(" RIGHT"," À DROITE")
+        elif flank == "LEFT":
+            side = _race_words(" LEFT"," À GAUCHE")
+    pause_notice_title.text = "%s%s  ·  %d m" % [heading,side,int(upcoming.get("distance",0))]
+    pause_obstacle_hint.text = _race_words("Watch its movement before using boost.",
+        "Observe son mouvement avant d’utiliser le turbo.") if is_timed else _race_words(
+        "Leave room between your marble and the marked edge.",
+        "Laisse de l’espace entre ta bille et le bord signalé.")
 
 func pause_race() -> void:
     if not is_instance_valid(game):
@@ -2519,24 +2649,7 @@ func pause_race() -> void:
     touch_controls.release_all()
     game.change_boost(false)
     game.change_steer(0.0)
-    var seconds := int(game.race_time)
-    var percentage := int(clampf(-game.player.global_position.z/absf(game.FINISH_Z)*100.0,0.0,100.0)) if is_instance_valid(game.player) else 0
-    pause_details.text = "%s   ·   POSITION #%d / %d
-TIME %02d:%02d   ·   TRACK %d%%
-PERK: %s   ·   BOOST %d%%" % [
-        game.track_title(),game.player_rank(),game.MARBLE_COUNT,seconds/60,seconds%60,percentage,
-        game.selected_perk.to_upper(),int(game.boost_energy*100.0)]
-    pause_progress.value = percentage
-    var upcoming: Dictionary = {}
-    if is_instance_valid(game.player):
-        var at: Vector3 = game.player.global_position
-        var route: Dictionary = game.shortcut_route.shortcut_hint(at,bridge_approach_active)
-        var downstream_limit: float = SHORTCUT_ROUTE.EXIT_Z if route.get("mode","") == "merge" else INF
-        upcoming = game.upcoming_hazard(at.z,downstream_limit)
-    pause_obstacle_hint.text = (
-        "NEXT: %s %s  ·  %d m" % [upcoming.get("kind","EDGE"),upcoming["side"],upcoming["distance"]]
-        if not upcoming.is_empty() else "READ THE COURSE  ·  CHOOSE YOUR LINE"
-    )
+    _pause_snapshot()
     rival_marker.hide()
     pause_layer.visible = true
     game.suspend_frame_sampling()

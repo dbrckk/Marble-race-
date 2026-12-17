@@ -9,6 +9,8 @@ const FRAME_BUCKET_LIMIT_MS := 250
 const FRAME_BUDGET_30_MS := 1000.0/30.0
 const STALL_MS := 50.0
 const MIN_COMPARABLE_FRAMES := 20
+const PROFILE_LABELS := ["ECONOMY","BALANCED","ULTRA","UNKNOWN"]
+const UNKNOWN_PROFILE := 3
 const LAUNCH_SECONDS := 5.0
 const GRID_SECONDS := 1.15
 const FIRST_OBSTACLE_HALF_LENGTH := 4.0
@@ -19,6 +21,7 @@ enum Focus { LAUNCH, BRIDGE_RETURN, GRID, FIRST_OBSTACLE, FORGE_BRIDGE_JUMP, NON
 
 class PhaseSamples:
     var durations := PackedInt32Array()
+    var rendered_profiles := 0
     var frames := 0
     var slow_frames := 0
     var stall_frames := 0
@@ -30,7 +33,10 @@ class PhaseSamples:
     func _init() -> void:
         durations.resize(FRAME_BUCKET_LIMIT_MS+1)
 
-    func add_frame(delta: float) -> void:
+    func add_frame(delta: float, quality: int) -> void:
+        # Keep one integer mask per row; do not allocate profile data on a frame.
+        var profile := quality if quality >= 0 and quality < UNKNOWN_PROFILE else UNKNOWN_PROFILE
+        rendered_profiles |= 1 << profile
         var milliseconds := delta*1000.0
         durations[ceili(minf(milliseconds,FRAME_BUCKET_LIMIT_MS))] += 1
         frames += 1
@@ -43,6 +49,15 @@ class PhaseSamples:
         physics_sum += physics_ms
         draw_sum += draw_calls
 
+    func _profile_label() -> String:
+        var names := PackedStringArray()
+        for profile in PROFILE_LABELS.size():
+            if (rendered_profiles & (1 << profile)) != 0:
+                names.append(PROFILE_LABELS[profile])
+        if names.is_empty():
+            return "UNKNOWN"
+        return "MIXED (%s)" % " / ".join(names) if names.size() > 1 else names[0]
+
     func summary() -> String:
         if frames == 0:
             return "NO SAMPLES"
@@ -54,12 +69,13 @@ class PhaseSamples:
             if seen >= target:
                 p95 = bucket
                 break
-        return "%d frames | P95 %d%s ms | >33.3 ms %.1f%% | >50 ms %d/%d (%.1f%%) | MAX %.1f ms | PHYS %s | DRAW %s%s" % [
+        return "%d frames | P95 %d%s ms | >33.3 ms %.1f%% | >50 ms %d/%d (%.1f%%) | MAX %.1f ms | PHYS %s | DRAW %s%s | PROFILE %s" % [
             frames,p95,"+" if p95 == FRAME_BUCKET_LIMIT_MS else "",
             100.0*slow_frames/frames,stall_frames,frames,100.0*stall_frames/frames,peak_ms,
             "%.1f ms" % (physics_sum/monitor_samples) if monitor_samples > 0 else "—",
             "%.0f" % (float(draw_sum)/monitor_samples) if monitor_samples > 0 else "—",
-            " | BRIEF WINDOW" if frames < MIN_COMPARABLE_FRAMES else ""]
+            " | BRIEF WINDOW" if frames < MIN_COMPARABLE_FRAMES else "",
+            _profile_label()]
 
 var frame_ms := PackedFloat32Array()
 var cursor := 0
@@ -125,7 +141,7 @@ func record_frame(now_us: int, phase: int, focus: Focus = Focus.NONE,
         var monitor_updated := tick(minf(seconds,MAX_VALID_FRAME_SECONDS))
         if current_phase >= 0:
             var samples := phases[current_phase]
-            samples.add_frame(seconds)
+            samples.add_frame(seconds,current_quality)
             if monitor_updated:
                 samples.add_monitors(float(report["physics_ms"]),int(report["draw_calls"]))
         if current_focus != Focus.NONE:
@@ -144,7 +160,7 @@ func record_frame(now_us: int, phase: int, focus: Focus = Focus.NONE,
 
 func _record_window(focus: Focus, seconds: float, monitor_updated: bool) -> void:
     var window := focus_windows[focus]
-    window.add_frame(seconds)
+    window.add_frame(seconds,current_quality)
     if monitor_updated:
         window.add_monitors(float(report["physics_ms"]),int(report["draw_calls"]))
     elif window.monitor_samples == 0:

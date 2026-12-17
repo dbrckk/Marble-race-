@@ -44,6 +44,12 @@ mkdir -p addons
 cp -a "$(dirname "$ad_plugin")" addons/
 cp -a "$(dirname "$billing_script")" addons/
 
+# The CI editor uses GDScript, not the .NET Godot build. Ignore the
+# optional C# sample scenes; the GDScript and native exporters stay active.
+if [[ -d addons/admob/csharp ]]; then
+  touch addons/admob/csharp/.gdignore
+fi
+
 # Poing v5 uses the actual native ads export plugin from its official
 # Android archive. A mere GDScript folder would pass import but never serve
 # a rewarded video in an APK; reject it.

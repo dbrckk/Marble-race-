@@ -61,10 +61,10 @@ func _run() -> void:
     assert(not Budget.near_first_obstacle(-10.01,-6.0))
     assert(not Budget.near_first_obstacle(0.0,INF))
     model.reset()
-    model.record_frame(0,-1,Budget.Focus.GRID)
-    model.record_frame(32000,-1,Budget.Focus.GRID)
-    model.record_frame(48000,0,Budget.Focus.LAUNCH,Budget.Focus.FIRST_OBSTACLE)
-    model.record_frame(95000,0,Budget.Focus.LAUNCH)
+    model.record_frame(0,-1,Budget.Focus.GRID,Budget.Focus.NONE,0)
+    model.record_frame(32000,-1,Budget.Focus.GRID,Budget.Focus.NONE,1)
+    model.record_frame(48000,0,Budget.Focus.LAUNCH,Budget.Focus.FIRST_OBSTACLE,1)
+    model.record_frame(95000,0,Budget.Focus.LAUNCH,Budget.Focus.NONE,1)
     model.record_frame(110000,0)
     measurements = model.race_summary()
     assert(measurements.contains("GRID LAST 1.15s | 2 frames | P95 32 ms"))
@@ -72,6 +72,10 @@ func _run() -> void:
     assert(measurements.contains("FIRST 5s | 2 frames | P95 47 ms") and
         measurements.contains("START | 2 frames | P95 47 ms"),
         "Grid stays separate and the obstacle window overlaps the launch")
+    var rows := measurements.split("\n")
+    assert(rows[0].ends_with("PROFILE BALANCED") and rows[3].ends_with("PROFILE BALANCED") and
+        rows[5].ends_with("PROFILE MIXED (ECONOMY / BALANCED)"),
+        "Each overlapping timing window must describe the profiles that actually rendered its intervals")
     assert(not measurements.contains("GAUNTLET BRIDGE JUMP"))
     assert(model.race_summary(true).contains("GAUNTLET BRIDGE JUMP | NO SAMPLES"))
     model.record_frame(125000,1,Budget.Focus.NONE,Budget.Focus.FORGE_BRIDGE_JUMP)
@@ -140,9 +144,25 @@ func _run() -> void:
             game._accumulate_auto_frame(0.010)
         game._accumulate_auto_frame(0.040)
     assert(game.graphics_quality == 0,"Repeated stutter must trigger Economy even with high mean FPS")
-    game._accumulate_auto_frame(0.8)
-    assert(game.auto_frame_count == 0 and game.auto_fast_seconds == 0.0,
-        "Resume spikes cannot carry stale quality evidence")
+    game.set_graphics_quality(3)
+    var wall_us := 1000000
+    game._observe_auto_frame(wall_us)
+    game._observe_auto_frame(wall_us+9000000)
+    assert(game.graphics_quality == 1 and game.auto_slow_seconds <= 1.0,
+        "A single foreground hitch cannot stand in for sustained load")
+    game.suspend_frame_sampling()
+    wall_us += 40000000
+    game._observe_auto_frame(wall_us)
+    assert(game.auto_frame_count == 0 and game.auto_slow_seconds == 0.0,
+        "The first frame after a real pause must discard background time")
+    for block in range(25):
+        wall_us += 500000
+        game._observe_auto_frame(wall_us)
+        for frame in range(12):
+            wall_us += 16667
+            game._observe_auto_frame(wall_us)
+    assert(game.graphics_quality == 0,
+        "Recurring slow foreground frames must never erase the downgrade evidence")
     game.set_graphics_quality(original_quality)
     var originally_visible: bool = game.show_fps
     if not game.show_fps:

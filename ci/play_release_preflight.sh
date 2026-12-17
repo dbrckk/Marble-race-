@@ -13,6 +13,16 @@ grep -Fq 'gradle_build/export_format=1' export_presets.cfg ||
   say_no "Store releases must use AAB, not debug APK"
 grep -Fq 'package/unique_name="com.dbrckk.marble_race"' export_presets.cfg ||
   say_no "The package identifier is not pinned"
+# Installing SDK 36 or editing config.gradle does not override the
+# exporter's preset. Godot otherwise passes its SDK 35 default to Gradle.
+python3 - <<'PYCFG' || say_no 'Android Play must explicitly target API 36 in its export preset'
+import configparser
+cfg = configparser.ConfigParser(interpolation=None)
+cfg.read("export_presets.cfg", encoding="utf-8")
+play = [section for section in cfg.sections() if cfg[section].get("name") == '"Android Play"']
+if len(play) != 1 or cfg[play[0] + ".options"].get("gradle_build/target_sdk") != '"36"':
+    raise SystemExit(1)
+PYCFG
 test -d addons/admob || say_no "Poing Studios AdMob Godot addon is missing"
 test -f addons/GodotGooglePlayBilling/BillingClient.gd ||
   say_no "First-party Play Billing addon is missing"

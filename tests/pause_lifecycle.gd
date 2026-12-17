@@ -54,11 +54,14 @@ func _verify() -> void:
     assert(scene.ui.place_label.text.ends_with(" / %d" % scene.MARBLE_COUNT))
     scene.ui.pause_race()
     assert(paused, "SceneTree must pause on user pause")
-    assert(scene.ui.pause_details.text.contains(" / %d\n" % scene.MARBLE_COUNT))
+    assert(scene.ui.pause_rank.is_visible_in_tree() and
+        scene.ui.pause_rank.text.ends_with(" / %d" % scene.MARBLE_COUNT),
+        "The paused standings must show the full race size")
     assert(scene.ui.pause_layer.visible, "Pause menu must show")
     assert(not scene.boosting and absf(scene.steer_target) < 0.001,
         "Pause must release both controls")
-    assert(scene.ui.pause_details.text.contains("Grip Tape".to_upper()),
+    var perk_caption: String = "BANDE ADHÉRENTE" if scene.ui.race_ui_fr else "GRIP TAPE"
+    assert(scene.ui.pause_details.text.contains(perk_caption),
         "Pause overlay must show current perk")
     var frozen_time: float = scene.race_time
     for n in range(5):

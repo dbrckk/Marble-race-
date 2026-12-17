@@ -44,22 +44,30 @@ capture_failure() {
 trap capture_failure EXIT
 
 android_home_roundtrip() {
-  local activity="$1" visible until=$((SECONDS + 15))
+  local activity="$1" visible until=$((SECONDS + 25)) stable=0
   adb shell input keyevent KEYCODE_HOME
   while (( SECONDS < until )); do
     visible="$(adb shell dumpsys activity activities | grep -Ei 'mResumedActivity|topResumedActivity' || true)"
     if [[ -n "$visible" && "$visible" != *"$pkg/"* ]]; then
-      adb shell am start -n "$pkg/$activity"
-      return $?
+      stable=$((stable + 1))
+      # The launcher can report itself resumed before its portrait surface
+      # settles. Do not bounce immediately into the landscape game.
+      if (( stable >= 4 )); then
+        echo "Android HOME: launcher remained foreground for four polls; restoring activity"
+        adb shell am start -W -n "$pkg/$activity"
+        return $?
+      fi
+    else
+      stable=0
     fi
     sleep 1
   done
-  echo "Android HOME did not replace the game as the foreground activity" >&2
+  echo "Android HOME did not leave the launcher stably in the foreground" >&2
   return 1
 }
 
 wait_for_game() {
-  local phase="$1" apk="$2" proof activity timeout_seconds=480
+  local phase="$1" apk="$2" proof activity timeout_seconds=240
   activity="$("$tools/aapt" dump badging "$apk" | sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p")"
   [[ -n "$activity" ]] || { echo "No launcher activity in $apk" >&2; return 1; }
   adb shell am start -n "$pkg/$activity"
@@ -88,7 +96,8 @@ wait_for_game() {
     esac
     sleep 2
   done
-  echo "No game result for $phase after ${timeout_seconds}s" >&2
+  echo "No game result for $phase after ${timeout_seconds}s (tap stage $tap_index; HOME restored: $backgrounded)" >&2
+  adb logcat -d -s godot:V GLThread:W AndroidRuntime:E | tail -40 || true
   return 1
 }
 
