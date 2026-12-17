@@ -121,14 +121,36 @@ func online_url() -> String:
         var setting := str(config.get_value("online","server","")).strip_edges()
         if setting != "":
             return setting
+    return bundled_online_url()
+
+func bundled_online_url() -> String:
     if FileAccess.file_exists("res://config/online_server.txt"):
         return FileAccess.get_file_as_string("res://config/online_server.txt").strip_edges()
     return ""
 
-func set_online_url(text_url: String) -> void:
+func restore_online_url() -> Error:
     var cfg := ConfigFile.new()
-    cfg.load("user://marble_settings.cfg")
-    cfg.set_value("online","server",text_url.strip_edges())
+    var result := cfg.load("user://marble_settings.cfg")
+    if result == ERR_FILE_NOT_FOUND:
+        return OK
+    if result != OK:
+        return result
+    if not cfg.has_section_key("online","server"):
+        return OK
+    cfg.erase_section_key("online","server")
+    return cfg.save("user://marble_settings.cfg")
+
+func _remember_admitted_server() -> void:
+    if _endpoint.is_empty() or _endpoint == online_url():
+        return
+    if _endpoint == bundled_online_url():
+        restore_online_url()
+        return
+    var cfg := ConfigFile.new()
+    var result := cfg.load("user://marble_settings.cfg")
+    if result != OK and result != ERR_FILE_NOT_FOUND:
+        return # Never overwrite unrelated options in an unreadable file.
+    cfg.set_value("online","server",_endpoint)
     cfg.save("user://marble_settings.cfg")
 
 func connect_server(raw_url: String, mode: String = "public", invite_code: String = "") -> String:
@@ -308,6 +330,8 @@ func _accepted(slot: int, visibility: String, code: String, track: int) -> void:
     room_mode = visibility
     room_code = code
     game.selected_track = clampi(track,0,2)
+    # A queued socket, successful handshake, or rejected room is not enough.
+    _remember_admitted_server()
     lobby_changed.emit(("PRIVATE ROOM: %s   |   " % code) if code != "" else "PUBLIC MATCH FOUND")
 
 @rpc("authority","call_remote","reliable")

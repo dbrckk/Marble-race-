@@ -12,13 +12,19 @@ WORLD_ENTRY_POINTS = ("project.binary", "scenes/main.tscn.remap", "scripts/inter
 
 
 def verify(path, flavor, resource_pack):
-    prefix = "" if resource_pack else ("base/assets/" if flavor == "play" else "assets/")
+    # Godot 4.5 packages AAB project files in its install-time asset module,
+    # not the base Android feature module. APK and resource ZIP retain their
+    # own layouts. Do not satisfy a missing install pack from base assets.
+    prefix = "" if resource_pack else ("assetPackInstallTime/assets/" if flavor == "play" else "assets/")
+    scanned = (prefix,"base/assets/") if flavor == "play" and not resource_pack else (prefix,)
     with ZipFile(path) as archive:
         resources = {
             entry[len(prefix):]: entry for entry in archive.namelist()
             if entry.startswith(prefix)
         }
-        forbidden = [entry for entry in resources if entry.startswith(DEVELOPMENT)]
+        inspected = {entry[len(root):] for entry in archive.namelist()
+                     for root in scanned if entry.startswith(root)}
+        forbidden = sorted(entry for entry in inspected if entry.startswith(DEVELOPMENT))
         # Godot may export imported screenshots under a hidden path that no
         # longer has the docs/ prefix. Match their original imported names.
         dev_root = ROOT / "docs" / "screenshots"
@@ -29,7 +35,7 @@ def verify(path, flavor, resource_pack):
                 digest = hashlib.md5(uri.encode("utf-8"), usedforsecurity=False).hexdigest()
                 dev_imports.add(f"{source.name}-{digest}")
         forbidden += [
-            entry for entry in resources
+            entry for entry in sorted(inspected)
             if entry.startswith(".godot/imported/") and
             PurePosixPath(entry).stem in dev_imports
         ]
@@ -37,7 +43,7 @@ def verify(path, flavor, resource_pack):
             raise ValueError(f"{len(forbidden)} development-only entries, e.g. {forbidden[0]}")
         for entry in WORLD_ENTRY_POINTS:
             if entry not in resources:
-                raise ValueError(f"missing game resource {entry}")
+                raise ValueError(f"missing game resource {prefix}{entry}")
         required = ["config/online_server.txt", "assets/licenses/Rajdhani-OFL.txt",
                     "assets/licenses/Kenney-UI-CC0.txt", "assets/licenses/ASSET-SOURCES.md"]
         if flavor == "play":
@@ -50,7 +56,7 @@ def verify(path, flavor, resource_pack):
         address = urlsplit(archive.read(resources["config/online_server.txt"]).decode("utf-8").strip())
         if address.scheme != "wss" or not address.hostname or address.username or address.password:
             raise ValueError("the packaged default online endpoint must be a public secure WebSocket URL")
-    print(f"ANDROID_PAYLOAD_PASS: {flavor} configuration retained and development files excluded")
+    print(f"ANDROID_PAYLOAD_PASS: {flavor} configuration retained and development files excluded ({prefix or 'resource pack'})")
 
 
 def main():

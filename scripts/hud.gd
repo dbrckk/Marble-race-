@@ -1307,6 +1307,9 @@ func _build_online_lobby() -> void:
     lan_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     col.add_child(lan_status)
 
+    var server_row := HBoxContainer.new()
+    server_row.add_theme_constant_override("separation",8)
+    col.add_child(server_row)
     lan_address = LineEdit.new()
     lan_address.name = "ServerUrl"
     lan_address.placeholder_text = _race_words("Server URL: wss://your-game-server.example",
@@ -1315,7 +1318,15 @@ func _build_online_lobby() -> void:
     lan_address.custom_minimum_size.y = 45
     lan_address.add_theme_font_override("font",FONT_REGULAR)
     lan_address.add_theme_font_size_override("font_size",18)
-    col.add_child(lan_address)
+    lan_address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    server_row.add_child(lan_address)
+    var restore_server := _action(_race_words("DEFAULT","PAR DÉFAUT"),Color("#343c46"))
+    restore_server.name = "RestoreServerUrl"
+    restore_server.custom_minimum_size = Vector2(140,45)
+    restore_server.tooltip_text = _race_words("Restore the game's default server address",
+        "Rétablir l’adresse du serveur fournie avec le jeu")
+    restore_server.pressed.connect(_restore_default_online_server)
+    server_row.add_child(restore_server)
 
     var quick := _action(_race_words("QUICK MATCH — FIND PLAYERS","MATCH RAPIDE"),ORANGE,Color("#281b12"))
     quick.name = "OnlineQuickMatch"
@@ -1360,8 +1371,18 @@ func _start_online_connection(mode: String) -> void:
     var failure: String = game.net.connect_server(endpoint,mode,lan_invite.text)
     if failure != "":
         _lan_status_update(failure)
-    else:
-        game.net.set_online_url(endpoint)
+
+func _restore_default_online_server() -> void:
+    if game.net.is_active():
+        _lan_status_update("Return to main menu and disconnect first")
+        return
+    if game.net.restore_online_url() != OK:
+        _lan_status_update(_race_words("Could not reset the stored server. No connection was made.",
+            "Impossible de réinitialiser le serveur enregistré. Aucune connexion lancée."))
+        return
+    lan_address.text = game.net.bundled_online_url()
+    _lan_status_update(_race_words("Default server restored. Choose a match when ready.",
+        "Serveur par défaut rétabli. Lance un match quand tu es prêt."))
 
 func _lan_status_update(message: String) -> void:
     if is_instance_valid(lan_status):
@@ -1373,6 +1394,9 @@ func _online_status_text(message: String) -> String:
     if message.is_empty():
         return _race_words("Disconnected. Choose a new match.",
             "Déconnecté. Tu peux lancer un nouveau match.")
+    if message == "Cannot reach the online server":
+        return _race_words("Cannot reach the server. Check your connection or restore the default address.",
+            "Serveur inaccessible. Vérifie ta connexion ou rétablis l’adresse par défaut.")
     if message == "Connection timed out. Check the server address and Internet access.":
         return _race_words(message,"Le serveur ne répond pas. Vérifie l’adresse et la connexion, puis réessaie.")
     if message == "The server did not admit you to a room. Retry matchmaking.":
