@@ -6,6 +6,7 @@ const WAKE_SHADER = preload("res://shaders/player_wake.gdshader")
 static var _wake_materials: Dictionary = {}
 static var ramps: Dictionary = {}
 static var impact_meshes: Dictionary = {}
+static var _forge_impact_mesh: CylinderMesh
 static var impact_material: StandardMaterial3D
 
 static func apply_particle_form(emitter: CPUParticles3D, flow: Flow,
@@ -75,3 +76,19 @@ static func impact_mesh(crystal: bool) -> PrimitiveMesh:
     fragment.material = impact_material
     impact_meshes[crystal] = fragment
     return fragment
+
+
+# Keep one tapered four-sided particle per existing spark. The hotter head
+# and curved ember-color falloff are evaluated on the same material surface.
+static func forge_impact_mesh() -> CylinderMesh:
+    if _forge_impact_mesh == null:
+        _forge_impact_mesh = CylinderMesh.new()
+        _forge_impact_mesh.radial_segments = 4
+        _forge_impact_mesh.rings = 0
+        _forge_impact_mesh.top_radius = 0.024
+        _forge_impact_mesh.bottom_radius = 0.003
+        _forge_impact_mesh.height = 0.37
+        var finish := ShaderMaterial.new()
+        finish.shader = preload("res://shaders/forge_impact_spark.gdshader")
+        _forge_impact_mesh.material = finish
+    return _forge_impact_mesh

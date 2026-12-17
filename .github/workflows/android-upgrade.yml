@@ -14,7 +14,9 @@ on:
       - 'scripts/airtime_director.gd'
       - 'shaders/marble.gdshader'
       - 'shaders/landing_front.gdshader'
-      - 'assets/textures/woodworks_deck_baked.png'
+      - 'shaders/forge_impact_spark.gdshader'
+      - 'shaders/wood.gdshader'
+      - 'assets/textures/*deck_baked.png'
       - 'project.godot'
   workflow_dispatch:
 

@@ -1,7 +1,8 @@
 """Marble Race Forge rolled-alloy deck: original Blender Cycles material bake.
 
 Run:
-  blender -b -t 4 --python-exit-code 1 --python tools/blender/bake_forge_deck.py --     assets/textures/forge_deck_baked.png
+  blender -b -t 4 --python-exit-code 1 --python tools/blender/bake_forge_deck.py -- assets/textures/forge_deck_baked.png
+  blender -b -t 4 --python-exit-code 1 --python tools/blender/bake_forge_deck.py -- assets/textures/forge_main_deck_baked.png --main-track
 
 R: linear pigment scalar. G/B: tangent normal X/Y, 0.5 neutral. No UV
 borders, added shader samples, hazard markings, or external source assets.
@@ -81,7 +82,7 @@ class Graph:
         return node.outputs["Fac"]
 
 
-def bake_professional_inputs():
+def bake_professional_inputs(main_track=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mesh = bpy.data.meshes.new("One UV unit / seamless production swatch")
     mesh.from_pydata([(0,0,0),(1,0,0),(1,1,0),(0,1,0)],[],[(0,1,2,3)])
@@ -119,6 +120,21 @@ def bake_professional_inputs():
     height = g.sum(0.50,g.signed(temper,.087),g.signed(runners,.151),
                    g.signed(brushed,.252),g.signed(grit,.019),
                    g.product(polished,.044),g.product(oxides,-.026))
+    if main_track:
+        # Primary route: visibly broad temper patches and elongated worn
+        # roller lobes under nearly-flat fine grind. No artificial warnings.
+        roller = g.periodic(ring,2.38,0.38,11.06,1.8,"Main deck / long flattened roller passes")
+        quench = g.periodic(ring,1.19,1.79,-7.77,2.0,"Main deck / broad quench oxide")
+        irregular = g.periodic(ring,4.59,1.11,4.24,2.3,"Main deck / interrupted abrasion")
+        worn = g.product(g.transfer(irregular,0.41,0.71,"Broken polish"),
+                         g.transfer(runners,0.43,0.72,"Wear from grinding direction"))
+        scale = g.product(g.transfer(quench,0.48,0.73,"Retained oxide"),
+                          g.transfer(temper,0.32,0.71,"Mottled heat exposure"))
+        pigment = g.sum(0.55,g.signed(roller,.39),g.signed(quench,.55),
+                        g.signed(temper,.09),g.signed(brushed,.09),
+                        g.product(worn,.16),g.product(scale,-.19))
+        height = g.sum(0.5,g.signed(roller,.135),g.signed(quench,.10),
+                       g.signed(brushed,.235),g.product(worn,.05),g.signed(grit,.010))
     pack = g.node("ShaderNodeCombineColor","Bake independent pigment and height")
     pack.mode = "RGB"
     g.assign(pack.inputs["Red"],pigment)
@@ -158,8 +174,8 @@ def filtered(data):
     return (np.roll(data,1,0)+2.0*data+np.roll(data,-1,0))*0.25
 
 
-def pack_pigment_and_normal(pigment, height):
-    pigment = np.clip(.566+(pigment-pigment.mean())*.061/pigment.std(),.35,.76)
+def pack_pigment_and_normal(pigment, height, main_track=False):
+    pigment = np.clip(.566+(pigment-pigment.mean())*(.085 if main_track else .061)/pigment.std(),.32 if main_track else .35,.81 if main_track else .76)
     height = filtered(height)
     dx = (np.roll(height,-1,1)-np.roll(height,1,1))*0.5
     dy = (np.roll(height,-1,0)-np.roll(height,1,0))*0.5
@@ -193,9 +209,18 @@ def write_linear_png(path, rgb):
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
-    default = Path(__file__).resolve().parents[2]/"assets/textures/forge_deck_baked.png"
-    output = Path(args[0]).resolve() if args else default
-    rgb = pack_pigment_and_normal(*bake_professional_inputs())
+    main_track = "--main-track" in args
+    paths = [arg for arg in args if arg != "--main-track"]
+    if len(paths) > 1:
+        raise SystemExit("Pass one output path and optional --main-track")
+    default_name = "forge_main_deck_baked.png" if main_track else "forge_deck_baked.png"
+    default = Path(__file__).resolve().parents[2]/"assets/textures"/default_name
+    if main_track:
+        # One inexpensive dedicated RGB swatch. The original 512px bridge
+        # texture and workflow are unchanged.
+        SIZE = 256
+    output = Path(paths[0]).resolve() if paths else default
+    rgb = pack_pigment_and_normal(*bake_professional_inputs(main_track),main_track=main_track)
     stats = rgb.astype(np.float32)/255
     assert .50<stats[:,:,0].mean()<.62
     assert np.all(np.abs(stats[:,:,1:].mean(axis=(0,1))-.5)<.004)

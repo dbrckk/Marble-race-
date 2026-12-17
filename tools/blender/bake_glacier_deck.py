@@ -75,11 +75,11 @@ class Nodes:
             self.assign(n.inputs[k], v)
         return n.outputs["Fac"]
 
-    def cells(self, coord, w):
+    def cells(self, coord, w, scale, feature="DISTANCE_TO_EDGE"):
         n = self.n.new("ShaderNodeTexVoronoi")
         n.voronoi_dimensions = "4D"
-        n.feature = "DISTANCE_TO_EDGE"
-        for k, v in [("Vector", coord), ("W", w), ("Scale", 8.6), ("Randomness", 0.91)]:
+        n.feature = feature
+        for k, v in [("Vector", coord), ("W", w), ("Scale", scale), ("Randomness", 0.94)]:
             self.assign(n.inputs[k], v)
         return n.outputs["Distance"]
 
@@ -113,36 +113,38 @@ def bake_seed_material():
     torus = g.xyz(g.sum(g.op("COSINE", a), 1.37), g.sum(g.op("SINE", a), -0.51),
                   g.sum(g.op("COSINE", b), 2.42))
     w = g.sum(g.op("SINE", b), 0.33)
-    cloud = g.noise(torus, w, 1.7, 2.3, 0.52, 0.22)
-    mist = g.noise(torus, w, 4.6, 2.0, 0.55)
+    cloud = g.noise(torus, w, 1.25, 2.0, 0.49, 0.18)
+    mist = g.noise(torus, w, 4.25, 2.1, 0.55)
     grain = g.noise(torus, w, 15.7, 1.1, 0.62)
     powder = g.noise(torus, w, 34.0, 0.60, 0.52)
-    abrasions = g.noise(torus, w, 7.9, 1.5, 0.61)
 
-    polish_wave = g.op("COSINE", g.sum(g.mul(a, 5.0),
-                     g.mul(g.op("SINE", b), 0.39), g.mul(mist, 1.45)))
-    polish = g.smooth(polish_wave, -0.38, 0.91)
-    matte = g.op("SUBTRACT", 1.0, g.mul(polish, 0.88))
-    facet = g.smooth(g.cells(torus, w), 0.025, 0.148, 1.0, 0.0)
-    frost = g.mul(g.mul(facet, matte), g.smooth(mist, 0.27, 0.70, 0.18, 1.0))
-    flakes = g.mul(g.smooth(powder, 0.66, 0.79), g.mul(
-        g.smooth(mist, 0.37, 0.68, 0.16, 1.0), matte))
-
-    # Thin interrupted strokes follow the roller direction. Avoid bright
-    # directional symbols and low-frequency fissures that look like hazards.
-    scratch_wave = g.op("COSINE", g.sum(g.mul(a, 39.0), g.mul(b, 3.0),
-                      g.mul(mist, 2.9), g.mul(g.op("SINE", b), 1.0)))
-    scratch = g.mul(g.smooth(scratch_wave, 0.87, 0.998),
-                   g.smooth(abrasions, 0.52, 0.77))
-
-    pigment = g.sum(0.451, g.mul(cloud, 0.150), g.mul(mist, 0.058),
-                    g.mul(grain, 0.041), g.mul(polish, 0.061),
-                    g.mul(frost, 0.115), g.mul(flakes, 0.29),
-                    g.mul(scratch, -0.022))
-    height = g.sum(0.336, g.mul(cloud, 0.065), g.mul(mist, 0.034),
-                   g.mul(polish, -0.020), g.mul(frost, 0.12),
-                   g.mul(flakes, 0.055), g.mul(grain, 0.044),
-                   g.mul(scratch, -0.033))
+    # Unequal thickness on the two torus axes leans the large phase boundaries
+    # along the rolled deck. Cloud refraction gently curves the planes without
+    # making repeating straight lines or bright slashes like track markings.
+    angle_u = g.sum(a, g.mul(g.op("SINE", b), 0.26), g.mul(cloud, 0.45))
+    angle_v = g.sum(b, g.mul(g.op("SINE", a), -0.19), g.mul(mist, 0.27))
+    faceted = g.xyz(g.sum(g.op("COSINE", angle_u), 2.07),
+                    g.sum(g.op("SINE", angle_u), -1.32),
+                    g.sum(g.mul(g.op("COSINE", angle_v), 0.68), 2.65))
+    fw = g.sum(g.mul(g.op("SINE", angle_v), 0.68), 0.43)
+    veils = g.cells(faceted, fw, 1.48)
+    cell = g.cells(faceted, fw, 1.48, "F1")
+    seal = g.mul(g.smooth(veils, 0.030, 0.188, 1.0, 0.0),
+                 g.smooth(cloud, 0.28, 0.66, 0.40, 0.99))
+    facet_plane = g.smooth(cell, 0.36, 0.93, 1.0, 0.0)
+    interior_scatter = g.mul(g.smooth(cloud, 0.3, 0.73, 0.13, 1.0),
+                              g.smooth(veils, 0.07, 0.28))
+    # Fine surface rime sits on some broad planes, not across the dark seams.
+    # Preserve the physical slip-patch heraldry as the only saturated symbol.
+    micro_edge = g.smooth(g.cells(torus, w, 9.6), 0.018, 0.13, 1.0, 0.0)
+    frost = g.mul(micro_edge, g.mul(interior_scatter, g.smooth(mist, 0.35, 0.69, 0.11, 0.95)))
+    flakes = g.mul(g.smooth(powder, 0.69, 0.81), interior_scatter)
+    pigment = g.sum(0.42, g.mul(cloud, 0.094), g.mul(mist, 0.039),
+                    g.mul(facet_plane, 0.145), g.mul(interior_scatter, 0.037),
+                    g.mul(seal, -0.148), g.mul(frost, 0.056), g.mul(flakes, 0.125))
+    height = g.sum(0.36, g.mul(facet_plane, 0.098), g.mul(cloud, 0.035),
+                   g.mul(seal, -0.024), g.mul(frost, 0.083),
+                   g.mul(flakes, 0.044), g.mul(grain, 0.027))
 
     color = g.n.new("ShaderNodeCombineColor")
     for slot, term in enumerate((pigment, height, frost)):
@@ -176,7 +178,7 @@ def wrap_blur(a):
 def pack(pigment, height):
     # Keep useful near-camera color contrast and a neutral distance mip.
     pigment = np.clip(0.562+(pigment-np.mean(pigment))*
-                      (0.071/np.std(pigment)), 0.365, 0.825)
+                      (0.091/np.std(pigment)), 0.326, 0.824)
     height = wrap_blur(height)
     dx = (np.roll(height, -1, axis=1)-np.roll(height, 1, axis=1))*0.5
     dy = (np.roll(height, -1, axis=0)-np.roll(height, 1, axis=0))*0.5

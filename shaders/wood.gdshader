@@ -221,7 +221,7 @@ void fragment() {
         // transitions can make distant specular highlights sparkle.
         float resolve = detail*(1.0-smoothstep(0.09,0.32,length(uv_dx)+length(uv_dy)));
         float center = surface_finish == 1 ? 0.562 : 0.566;
-        float gain = surface_finish == 1 ? 1.65 : 1.78;
+        float gain = surface_finish == 1 ? 1.65 : 1.51;
         float pigment = use_bake ? clamp(center+(tile.r-center)*gain,0.22,0.90) : tile.r;
         float polish_map = smoothstep(0.32,0.79,pigment);
         if (surface_finish == 1) {
@@ -234,6 +234,17 @@ void fragment() {
             METALLIC = 0.34;
             SPECULAR = 0.36;
             ROUGHNESS = clamp(mix(0.63,0.42,pigment)-(polish_map-0.5)*resolve*0.06,0.38,0.64);
+            if (use_bake) {
+                // Heat tone from the same packed pigment, never a second
+                // sample. Blued shadows and soft bright roller paths stay
+                // well below the separately-authored gate and edge paint.
+                float burnish = smoothstep(0.33,0.82,pigment);
+                vec3 temper = mix(vec3(0.86,0.93,1.02),vec3(1.08,1.00,0.94),burnish);
+                ALBEDO *= temper*(0.91+0.19*burnish);
+                METALLIC = 0.38;
+                SPECULAR = 0.34;
+                ROUGHNESS = clamp(0.69-0.24*burnish-polish_map*resolve*0.045,0.40,0.69);
+            }
         }
     }
     vec3 inlay_bounce = vec3(0.0);
@@ -307,6 +318,12 @@ void fragment() {
                 (1.0-smoothstep(0.42,0.59,ax))*clarity;
             face *= 0.96-seam*0.24-joint*0.11-cut_edge*0.22-lips*0.11
                 +stagger*0.13;
+            if (use_bake) {
+                // Quiet dark joints contrast broad stock-to-stock tone, not
+                // a new race sign, light source or groove through the lane.
+                face *= 1.0+(stagger-0.45)*0.16;
+                face_roughness += cut_edge*0.040+joint*0.035;
+            }
             if (outer_band) {
                 float spine = seam_ink(abs(outside-0.45),0.111,aa_x);
                 float sockets = seam_ink(abs(outside-0.46),0.049,aa_x) *

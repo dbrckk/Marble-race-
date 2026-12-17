@@ -13,7 +13,7 @@ const ROAD_SURFACES := [null,preload("res://assets/textures/glacier_frost.png"),
 const BAKED_DECK_SURFACES := [
     preload("res://assets/textures/woodworks_deck_baked.png"),
     preload("res://assets/textures/glacier_deck_baked.png"),
-    preload("res://assets/textures/forge_deck_baked.png")
+    preload("res://assets/textures/forge_main_deck_baked.png")
 ]
 const SHOWROOM_WALL_SHADER = preload("res://shaders/showroom_wall.gdshader")
 const ShowroomArt = preload("res://scripts/showroom_art.gd")
@@ -2475,9 +2475,17 @@ func _camera_bump(body: Node) -> void:
                 impact_sparks.spread = 65.0
                 impact_sparks.global_position = player.global_position-away*0.22
         var crystal := ice_impact or contact_kind == "glass"
-        var shape := PlayerWake.impact_mesh(crystal)
+        var forge_strike: bool = selected_track == 2 and contact_kind == "mechanism" and (
+            not crystal and not ui.reduced_motion and intensity >= 0.45)
+        var shape: PrimitiveMesh = PlayerWake.forge_impact_mesh() if forge_strike else (
+            PlayerWake.impact_mesh(crystal))
         if impact_sparks.mesh != shape:
             impact_sparks.mesh = shape
+        if forge_strike:
+            # Lift the short metal streaks out of the contact silhouette.
+            # Their source stays between the piston and the local marble.
+            impact_sparks.global_position += Vector3.UP*0.18
+            impact_sparks.direction = (impact_sparks.direction+Vector3.UP*0.38).normalized()
         if ice_impact:
             impact_sparks.color = Color("#b9edff")
         elif contact_kind == "glass":
@@ -2486,8 +2494,8 @@ func _camera_bump(body: Node) -> void:
             impact_sparks.color = Color("#ffb565")
         else:
             impact_sparks.color = TRACK_COLORS[selected_track]
-        # Distinguish a glancing tap from a hard hit without new emitters,
-        # materials or draw calls. A narrow, faster directional burst
+        # Distinguish a glancing tap from a hard hit on the same emitter.
+        # A narrow, faster directional burst
         # makes mechanisms feel heavier than rolling floor contacts.
         var hard_contact: float = smoothstep(0.28,0.88,intensity)
         if contact_kind == "mechanism":
