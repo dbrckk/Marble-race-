@@ -2538,6 +2538,9 @@ func _build_race_hud() -> void:
         streak.mouse_filter = Control.MOUSE_FILTER_IGNORE
         streak.visible = false
         hud_layer.add_child(streak)
+        # Keep animated decoration beneath projected racing information,
+        # including cues that legitimately reach the side of the viewport.
+        hud_layer.move_child(streak,player_locator.get_index())
         speed_stripes.append(streak)
     _build_start_card()
     _build_opening_grid()
@@ -4041,8 +4044,12 @@ func update_hud() -> void:
         # speed, collision response or authoritative race state.
         if playing and overtake_chain_seconds > 0.0:
             target = minf(0.195,target+0.035*clampf(overtake_chain_seconds/0.38,0.0,1.0))
-    if player_locator.hazard_center.is_finite() or player_locator.evasion_center.is_finite():
-        target *= 0.55
+    var priority_locator: bool = player_locator.hazard_center.is_finite() or player_locator.evasion_center.is_finite()
+    if priority_locator:
+        # A newly projected cue wins on this very frame, not after the
+        # outgoing surge has completed its normal opacity fade.
+        target = minf(target*0.55,0.045)
+        speed_stripe_opacity = minf(speed_stripe_opacity,0.045)
     # Time-based interpolation makes the effect consistent at 30/60/120 FPS.
     # Fade faster when the race ends so no stripes linger in the results UI.
     var stripe_step := clampf(elapsed,0.0,0.12)*(1.5 if target < speed_stripe_opacity else 0.85)

@@ -635,6 +635,8 @@ func _apply_graphics_quality() -> void:
         race_director.set_quality(graphics_quality)
     if is_instance_valid(airtime):
         airtime.set_quality(graphics_quality)
+    if is_instance_valid(jump_guides):
+        jump_guides.set_quality(graphics_quality)
     if is_instance_valid(race_items):
         race_items.set_quality(graphics_quality)
     if is_instance_valid(track_surface):

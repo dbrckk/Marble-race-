@@ -43,28 +43,31 @@ void fragment() {
         float edge_aa = clamp(fwidth(depth)*0.68,0.014,0.19);
         float scratch_aa = clamp(fwidth(local_position.x)*2.65,0.026,0.28);
         float crust = 0.0;
-        float rim = 0.0;
+        float cap = 0.0;
+        float shadow = 0.0;
         float abrasion = 0.0;
-        // Beyond 1.2m the bounded masks are exactly zero. Keep the
-        // derivatives uniform, but skip frost work on the rest of the plate.
+        // The real end of the slab owns a light, matte ice cross-section
+        // backed by one dark fracture. Broader contrast survives the chase
+        // camera without tinting any of the road beyond the slab.
         if (depth < 1.2 && face > 0.0) {
-            float cleave = 0.74+0.10*sin(local_position.x*6.5)
+            float cleave = 0.80+0.10*sin(local_position.x*6.5)
                 +0.04*sin(local_position.x*16.0+1.6);
-            crust = (1.0-smoothstep(cleave-0.075,cleave+0.11+edge_aa,depth))*face;
-            rim = (1.0-smoothstep(0.083,0.132+edge_aa,depth))*face;
-            // Scuffs are embedded in the frosted edge, with broad anti-
-            // aliasing and no temporal shimmer or flashing hazard color.
-            float scratch = abs(fract((local_position.x+0.037*depth)*2.65)-0.5);
-            abrasion = (1.0-smoothstep(0.061,0.104+scratch_aa,scratch))
-                *crust*smoothstep(0.045,0.22,depth)*(1.0-0.66*rim);
+            crust = (1.0-smoothstep(cleave-0.09,cleave+0.10+edge_aa,depth))*face;
+            cap = (1.0-smoothstep(0.245,0.38+edge_aa,depth))*face;
+            shadow = (smoothstep(0.245-edge_aa,0.39,depth)
+                *(1.0-smoothstep(0.47,0.62+edge_aa,depth)))*face;
+            // Scrapes are confined to the darker ice inside the cutoff.
+            // Neither the physical dry lane nor its amber arrows are painted here.
+            float scratch = abs(fract((local_position.x+0.054*depth)*2.65)-0.5);
+            abrasion = (1.0-smoothstep(0.053,0.098+scratch_aa,scratch))
+                *crust*smoothstep(0.36,0.62,depth);
         }
-        // A dark trapped-ice band behind the existing cyan rim makes
-        // the break readable. Cyan hairlines stay inside that material;
-        // the signaled way around the shutter remains separate and amber.
-        ALBEDO = mix(paint,paint*vec3(0.35,0.55,0.76),0.84*crust);
-        ALBEDO = mix(ALBEDO,highlight.rgb,0.19*rim+0.32*abrasion);
-        EMISSION = paint*(0.064+0.055*facets)+highlight.rgb*(0.022*crust+0.095*rim+0.054*abrasion);
-        ROUGHNESS = clamp(0.49-0.16*facets+0.28*crust-0.09*abrasion,0.0,1.0);
+        ALBEDO = mix(paint,paint*vec3(0.34,0.52,0.72),0.69*crust);
+        ALBEDO = mix(ALBEDO,vec3(0.15,0.25,0.33),shadow*0.68);
+        ALBEDO = mix(ALBEDO,vec3(0.64,0.82,0.86),cap*0.83);
+        ALBEDO = mix(ALBEDO,highlight.rgb,0.28*abrasion);
+        EMISSION = paint*(0.064+0.055*facets)+highlight.rgb*(0.040*cap+0.055*abrasion);
+        ROUGHNESS = clamp(0.49-0.16*facets+0.32*crust+0.16*cap-0.09*abrasion,0.0,1.0);
         METALLIC = 0.07;
         CLEARCOAT = detail_tier > 1.5 ? 0.25*(1.0-0.84*crust) : 0.0;
     } else {
