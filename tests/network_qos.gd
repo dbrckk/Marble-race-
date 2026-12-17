@@ -50,7 +50,8 @@ func _verify() -> void:
     net._connect_elapsed = net.CONNECT_TIMEOUT - 0.05
     net._process(0.08)
     assert(net.role == "offline","Slow connect timeout must still work")
-    if not _verify_local_replica_velocity(game,net) or not _verify_opening_replica_guidance(game,net):
+    if not _verify_local_replica_velocity(game,net) or not _verify_opening_replica_guidance(game,net) or (
+            not _verify_stale_control_recovery(game,net)):
         quit(1)
         return
     print("NETWORK_QOS_PASS: RTT, snapshot-only visual speed, staleness, teleport rejection and session reset")
@@ -126,6 +127,68 @@ func _verify_opening_replica_guidance(game: Node3D, net: Node) -> bool:
     net.snapshot_age_seconds = net.PRESENTATION_MAX_AGE+0.01
     assert(game.race_moments.live_opening_guidance(at,net.local_replica_velocity()).is_empty())
     net.leave_room()
+    return true
+
+func _verify_stale_control_recovery(game: Node3D, net: Node) -> bool:
+    net.role = "client"
+    net.connected = true
+    net.local_slot = 29
+    net._begin_round(0,0,PackedInt32Array([29,28]))
+    game.race_state = "RACING"
+    var packet := PackedFloat32Array()
+    for racer: RigidBody3D in game.racers:
+        var at := racer.global_position
+        packet.append_array(PackedFloat32Array([at.x,at.y,at.z,0,0,0,1,0,0]))
+    assert(not net.client_controls_ready(),"A new replica is not a recent server frame")
+    net._receive_snapshot(packet,1.0,PackedFloat32Array())
+    assert(net.client_controls_ready())
+    net.input_clock = 0.0
+    net._process(0.01)
+    var touch: Control = game.ui.touch_controls
+    touch.joystick_finger = 7
+    touch.boost_finger = 8
+    game.change_steer(0.6)
+    game.change_boost(true)
+    assert(game.boosting)
+    # A slow renderer may advance only a tiny simulated delta even
+    # after hundreds of milliseconds of real network silence.
+    net.snapshot_age_seconds = 0.0
+    net._last_snapshot_arrival_ms = Time.get_ticks_msec()-500
+    var stale_stamp: int = net._last_snapshot_arrival_ms
+    net._receive_snapshot(packet,1.0,PackedFloat32Array())
+    assert(not net.client_controls_ready() and not net.local_replica_velocity().is_finite() and (
+        net._last_snapshot_arrival_ms == stale_stamp),
+        "An out-of-order frame must not re-arm controls")
+    net.input_clock = 0.0
+    net._process(0.01)
+    assert(is_zero_approx(game.steer_target) and not game.boosting and
+        touch.joystick_finger == -1 and touch.boost_finger == -1,
+        "Asymmetric loss must release held steering and turbo")
+    game.change_steer(-0.7)
+    game.change_boost(true)
+    net._receive_snapshot(packet,1.1,PackedFloat32Array())
+    net.input_clock = 0.0
+    net._process(0.01)
+    assert(net.client_controls_ready() and is_zero_approx(game.steer_target) and not game.boosting,
+        "Recovery may not replay a gesture acquired during the outage")
+    # The first network callback can run before the first render after
+    # a hitch; input has to expire even in that ordering.
+    game.change_steer(0.8)
+    game.change_boost(true)
+    net._last_snapshot_arrival_ms = Time.get_ticks_msec()-500
+    net._receive_snapshot(packet,1.2,PackedFloat32Array())
+    assert(is_zero_approx(game.steer_target) and not game.boosting)
+    net.input_clock = 0.0
+    net._process(0.01)
+    var fresh := InputEventKey.new()
+    fresh.keycode = KEY_D
+    fresh.pressed = true
+    game._unhandled_input(fresh)
+    assert(net.client_controls_ready() and game.steer_target > 0.8,
+        "A new input must reach the game after valid snapshots resume")
+    net.leave_room()
+    assert(not net.client_controls_ready() and net._last_snapshot_arrival_ms == -1)
+    print("NETWORK_STALE_CONTROLS_PASS: real clock freshness, retransmit rejection and explicit recovery")
     return true
 
 func _write_position(packet: PackedFloat32Array, index: int, at: Vector3) -> void:

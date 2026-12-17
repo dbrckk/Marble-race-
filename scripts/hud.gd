@@ -1796,6 +1796,10 @@ func _online_session_closed(message: String) -> void:
         online_recovery_text.text = _race_words(
             "BACK TO SOLO  •  Leaving the app closed the room.",
             "RETOUR EN SOLO  •  La mise en arrière-plan a fermé le salon.")
+    elif message in ["Internet server disconnected","Connection to the race was lost. Try another match."]:
+        online_recovery_text.text = _race_words(
+            "BACK TO SOLO  •  Race interrupted. Open Multiplayer to try again.",
+            "RETOUR EN SOLO  •  Course interrompue. Réessaie en multijoueur.")
     elif message == "The next race stopped responding. Return online to try again.":
         online_recovery_text.text = _race_words(
             "BACK TO SOLO  •  Next race unavailable. Open Multiplayer to try again.",
@@ -4169,15 +4173,19 @@ func update_hud() -> void:
         player_locator.refresh(locator_sample_time)
         locator_sample_time = 0.0
     var velocity := Vector3.ZERO
+    var replica_speed_known := true
     if is_instance_valid(game.player):
         velocity = game.net.local_replica_velocity() if game.net.is_client() else game.player.linear_velocity
         if not velocity.is_finite():
+            replica_speed_known = not game.net.is_client()
             velocity = Vector3.ZERO
     var evasion: Vector3 = game.race_moments.evasion_target if game.race_moments != null and (
         velocity.z < -12.0 and game.cam_mode == 0) else Vector3.INF
     var playing: bool = game.race_state == "RACING" and is_instance_valid(game.player) and (
         not game.player.finished and not game.player.eliminated)
-    var turbo: bool = playing and game.boosting and game.boost_energy > 0.0 and velocity.z < -3.0
+    var pending_race_data: bool = game.race_state == "RACING" and game.net.is_client() and (
+        not game.net.client_controls_ready())
+    var turbo: bool = playing and not pending_race_data and game.boosting and game.boost_energy > 0.0 and velocity.z < -3.0
     var released: float = game.race_moments.exit_speed_weight() if (
         playing and not turbo and velocity.z <= -RACE_MOMENTS.OPENING_MIN_RECOVERED_SPEED and (
             game.race_moments != null)) else 0.0
@@ -4237,12 +4245,16 @@ func update_hud() -> void:
     rank_toast_seconds = maxf(0.0,rank_toast_seconds-elapsed)
     toast_remaining = maxf(0.0,toast_remaining-elapsed)
     _refresh_race_notification()
-    touch_controls.set_boost_state(game.boost_energy,playing and game.boosting and game.boost_energy > 0.0)
+    touch_controls.set_boost_state(game.boost_energy,
+        playing and not pending_race_data and game.boosting and game.boost_energy > 0.0)
     label_timer += get_process_delta_time()
     if label_timer < 0.11:
         return
     label_timer = 0.0
     if not is_instance_valid(game.player):
+        return
+    if pending_race_data:
+        _show_pending_race_data(game.net.targets_received)
         return
     var finished: bool = game.player.finished
     var centiseconds := roundi(game.player.finish_time*100.0) if finished else int(game.race_time*100.0)
@@ -4281,7 +4293,8 @@ func update_hud() -> void:
         boost_label.anchor_right = boost_x+0.10
     speed_label.get_parent().visible = not finished
     race_console_captions[2].visible = not finished
-    speed_label.text = "%02d KM/H" % int(Vector2(velocity.x,velocity.z).length()*3.6)
+    speed_label.text = "%02d KM/H" % int(Vector2(velocity.x,velocity.z).length()*3.6) if (
+        replica_speed_known) else "— KM/H"
     _refresh_ice_status(grip_return,ice_impact,ice_drift,ice_entry > 0.12,
         playing and not finished)
     if is_instance_valid(game.best_ghost):
@@ -4308,16 +4321,7 @@ func update_hud() -> void:
             Color("#fbdaa4") if duel.side_by_side_active else (
                 Color("#f6d8a3") if duel.closest_rival_ahead else Color("#a5e6e2")))
     if game.net.role == "client":
-        network_quality_label.get_parent().visible = true
-        var quality: String = game.net.quality_text()
-        network_quality_label.text = "NET  " + quality
-        if race_ui_fr:
-            network_quality_label.text = network_quality_label.text.replace("NETWORK STALLED","SERVEUR MUET").replace(
-                "CHECKING PING","LATENCE…").replace("CONNECTING","CONNEXION…").replace(
-                "SLOW","LENT").replace("FAIR","MOYEN").replace("GOOD","BON")
-        network_quality_label.add_theme_color_override("font_color",
-            Color("#ffac9b") if quality.contains("SLOW") or quality.contains("STALLED") else (
-                Color("#ffe1a3") if quality.contains("FAIR") else Color("#b7f5d9")))
+        _update_network_quality()
     if game.show_fps:
         var measured := Engine.get_frames_per_second()
         fps_label.text = "FPS %d" % measured
@@ -4831,6 +4835,54 @@ func update_hud() -> void:
         _refresh_driving_cue_background(cue)
     if practice_entry_pending or not practice_landmarks.is_empty() or practice_passage_bounds != Vector2.ZERO:
         _update_practice_sector(forward_speed)
+        _refresh_race_notification()
+
+func _update_network_quality() -> void:
+    network_quality_label.get_parent().show()
+    var quality: String = game.net.quality_text()
+    network_quality_label.text = "NET  " + quality
+    if race_ui_fr:
+        network_quality_label.text = network_quality_label.text.replace("NETWORK STALLED","SERVEUR MUET").replace(
+            "CHECKING PING","LATENCE…").replace("CONNECTING","CONNEXION…").replace(
+            "SLOW","LENT").replace("FAIR","MOYEN").replace("GOOD","BON")
+    network_quality_label.add_theme_color_override("font_color",
+        Color("#ffac9b") if quality.contains("SLOW") or quality.contains("STALLED") else (
+            Color("#ffe1a3") if quality.contains("FAIR") else Color("#b7f5d9")))
+
+func _show_pending_race_data(had_snapshot: bool) -> void:
+    # A quiet socket is not a disconnect. Stop presenting estimates based
+    # on old positions, but keep the race view and Leave action available.
+    network_quality_label.get_parent().show()
+    network_quality_label.text = _race_words("LIVE DATA PAUSED","DONNÉES SUSPENDUES") if had_snapshot else (
+        _race_words("SYNCING RACE…","SYNCHRONISATION…"))
+    network_quality_label.add_theme_color_override("font_color",Color("#ffce99"))
+    var finish_known: bool = game.player.finished and is_finite(game.player.finish_time) and (
+        game.player.finish_time > 0.0)
+    remaining_label.text = _race_words("FINISH RECORDED","ARRIVÉE ENREGISTRÉE") if finish_known else (
+        _race_words("WAITING FOR SERVER","EN ATTENTE DU SERVEUR"))
+    if finish_known:
+        var hundredths := roundi(game.player.finish_time*100.0)
+        var seconds := hundredths/100
+        clock_label.text = "%02d:%02d.%02d" % [seconds/60,seconds%60,hundredths%100]
+    else:
+        clock_label.text = "—"
+    place_label.text = "#— / %d" % game.MARBLE_COUNT
+    speed_label.text = "— KM/H"
+    speed_label.get_parent().visible = not finish_known
+    race_console_captions[2].visible = not finish_known
+    leaderboard.text = _race_words("STANDINGS PENDING","CLASSEMENT EN ATTENTE")
+    last_seen_rank = 0 # Do not celebrate a jump from stale rank after recovery.
+    position_feedback.hide()
+    duel_label.hide()
+    boost_label.hide()
+    for cue: Label in driving_cue_backgrounds:
+        cue.hide()
+        driving_cue_backgrounds[cue].hide()
+    timed_gate_backdrop.hide()
+    player_locator.set_pickup_preview(-1)
+    _refresh_ice_status(false,false,0,false,false)
+    if not quiet_driving_hud:
+        quiet_driving_hud = true
         _refresh_race_notification()
 
 func _show_early_route_choice(route: Dictionary, surface: Dictionary, clean_emblem: int,
