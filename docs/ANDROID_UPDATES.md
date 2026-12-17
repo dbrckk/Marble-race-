@@ -7,18 +7,16 @@ débogage temporaire. Il est **impossible de garantir** qu'un APK de test plus
 récent s'installera directement par-dessus un précédent. Android exige
 **la même identité de paquet et le même certificat de signature**.
 
-À partir de la version **1.25**, le menu principal comprend **SAVE / RESTORE** :
+À partir de la version **1.25**, le menu principal comprend **Sauvegarde** (**Save / Restore** en anglais) :
 
-1. Avant une désinstallation, ouvrir **SAVE / RESTORE**, puis toucher
-   **COPY MY CAREER CODE**.
+1. Avant une désinstallation, ouvrir **Sauvegarde**, puis toucher
+   **Copier mon code**. Si la copie automatique n’est pas confirmée, le jeu affiche le code à sélectionner et copier.
 2. **Coller immédiatement** ce code dans une note conservée *en dehors de
    Marble Race* (Google Keep, Drive, fichier personnel…). Il ne suffit pas
    de le laisser uniquement dans le presse-papiers Android.
 3. Tester d'abord l'installation par-dessus la version actuelle. Ne
    désinstaller que si Android la refuse **et** si la copie du code est sûre.
-4. Après installation, ouvrir **SAVE / RESTORE**, coller le code dans la zone
-   prévue, choisir **CHECK CODE**, vérifier le récapitulatif, puis
-   **CONFIRM REPLACE MY CAREER**.
+4. Après installation, ouvrir **Sauvegarde**, coller le code, choisir **Vérifier le code**, puis confirmer le remplacement après avoir lu le récapitulatif. Modifier le code après un aperçu exige une nouvelle vérification.
 
 Le code contient les médailles, les records de temps, les classements, les
 déblocages, la maîtrise, la ligue et les apparences. Il ne contient pas les
@@ -32,6 +30,8 @@ données**. La progression privée peut alors être perdue. Attendez de disposer
 d'une sauvegarde Android fiable ou d'un APK signé avec la même clé que votre
 installation actuelle. La fonction d'export de la 1.25 protège les
 réinstallations **suivantes**.
+
+La mention « Code copié » n’apparaît que si le jeu a relu exactement le code dans le presse-papiers. Si la copie automatique n’est pas confirmée, le code reste visible et sélectionné pour être copié manuellement.
 
 Les codes contiennent un contrôle SHA-256 pour détecter les copies incomplètes
 ou endommagées, **pas** une signature d'authenticité. Restaurer un code

@@ -24,6 +24,9 @@ func _run() -> void:
         if OS.has_feature("android") and not _verify_android_pacing_config(game):
             _finish("seed",false)
             return
+        if OS.has_feature("android") and not await _verify_career_backup_ui(game):
+            _finish("seed",false)
+            return
         if not _seed(game):
             _finish("seed",false)
             return
@@ -179,6 +182,41 @@ func _verify_android_pacing_config(game: Node3D) -> bool:
         push_error("FRAME_PACING_QA: Auto must recover after sustained smooth delivery")
         return false
     print("ANDROID_PACING_CONFIG_PASS: manual Economy cap and Auto recovery (synthetic input)")
+    return true
+
+func _verify_career_backup_ui(game: Node3D) -> bool:
+    var hud: CanvasLayer = game.ui
+    hud.show_backup_dialog()
+    await get_tree().process_frame
+    var copy: Button = hud.backup_layer.find_child("CopyCareerCode",true,false)
+    if not is_instance_valid(copy) or not copy.is_visible_in_tree() or not DisplayServer.has_feature(
+            DisplayServer.FEATURE_CLIPBOARD):
+        push_error("CAREER_BACKUP_QA: copy button or Android clipboard unavailable")
+        return false
+    copy.pressed.emit()
+    var deadline := Time.get_ticks_msec()+4000
+    while not hud.backup_status.text.begins_with("CODE COPIED.") and Time.get_ticks_msec() < deadline:
+        await get_tree().process_frame
+    var code := DisplayServer.clipboard_get()
+    if not hud.backup_status.text.begins_with("CODE COPIED.") or not code.begins_with("MARBLE-CAREER-V1."):
+        push_error("CAREER_BACKUP_QA: copying was not confirmed by the Android clipboard")
+        return false
+    # Reading an initially empty editor must show and validate the same
+    # code. Editing it must revoke the destructive confirmation.
+    var before := FileAccess.get_file_as_bytes(game.career.save_path)
+    hud._check_backup_code()
+    if hud.backup_input.text != code or hud.backup_confirm_button.disabled:
+        push_error("CAREER_BACKUP_QA: the exact copied code was not previewed")
+        return false
+    hud.backup_input.text = "other text"
+    hud.backup_input.text_changed.emit()
+    hud._confirm_restore_backup()
+    if not hud.backup_confirm_button.disabled or not hud.pending_backup_code.is_empty() or (
+            FileAccess.get_file_as_bytes(game.career.save_path) != before):
+        push_error("CAREER_BACKUP_QA: editing the preview did not revoke restore safely")
+        return false
+    hud.show_menu()
+    print("ANDROID_CAREER_BACKUP_PASS: clipboard read-back and edited-preview protection")
     return true
 
 func _seed(game: Node3D) -> bool:

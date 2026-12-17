@@ -14,7 +14,7 @@ const TRACK_Z := 2.25
 const TOWER_X := 6.1
 const READY := Color("#ffc481")
 const GO := Color("#8bf3c5")
-const DARK_LAMP := Color("#534550")
+const DARK_LAMP := Color("#302b37")
 const SHELLS := [
     [Color("#925932"),Color("#e0b171"),Color("#493022"),Color("#754427")],
     [Color("#4f8da6"),Color("#c0f1f5"),Color("#213c59"),Color("#76bdd2")],
@@ -40,13 +40,7 @@ func setup(biome: int) -> void:
         _frame_material.metallic = 0.22
         _lamp_material = _colored_material()
         _lamp_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-        var lens := CylinderMesh.new()
-        lens.radial_segments = 8
-        lens.rings = 0
-        lens.height = 0.045
-        lens.bottom_radius = 0.138
-        lens.top_radius = 0.115
-        _lamp_mesh = lens
+        _lamp_mesh = _signal_lens()
     towers = MeshInstance3D.new()
     towers.name = "StartTowers"
     towers.mesh = _frame(biome)
@@ -84,6 +78,36 @@ func set_signal(stage: int) -> void:
             color = READY
         lamps.set_instance_color(i,color)
     display_stage_changed.emit(stage)
+
+## A wide instrument lens survives the chase camera's sub-pixel edge loss.
+## Local +Y faces forward after the original instance rotation; the dark
+## chamfer covers the bright socket sides without adding another draw.
+static func _signal_lens() -> ArrayMesh:
+    var profile := PackedVector2Array([
+        Vector2(1.0,0.55), Vector2(0.69,1.0),
+        Vector2(-0.69,1.0), Vector2(-1.0,0.55),
+        Vector2(-1.0,-0.55), Vector2(-0.69,-1.0),
+        Vector2(0.69,-1.0), Vector2(1.0,-0.55)
+    ])
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    surface.set_normal(Vector3.UP)
+    var center := Vector3(0,0.0225,0)
+    for i in range(profile.size()):
+        var a := profile[i]
+        var b := profile[(i+1)%profile.size()]
+        var inner_a := Vector3(a.x*0.19,center.y,a.y*0.086)
+        var inner_b := Vector3(b.x*0.19,center.y,b.y*0.086)
+        var outer_a := Vector3(a.x*0.225,0.008,a.y*0.133)
+        var outer_b := Vector3(b.x*0.225,0.008,b.y*0.133)
+        surface.set_color(Color("#282329"))
+        for vertex in [outer_a,outer_b,inner_b,outer_a,inner_b,inner_a]:
+            surface.add_vertex(vertex)
+        surface.set_color(Color.WHITE)
+        for vertex in [center,inner_a,inner_b]:
+            surface.add_vertex(vertex)
+    surface.index()
+    return surface.commit()
 
 func set_art_quality(quality: int) -> void:
     if quality <= 0:

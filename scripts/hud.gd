@@ -63,6 +63,9 @@ const ANDROID_DUEL_SHARE = preload("res://scripts/android_duel_share.gd")
 var duel_dialog: ConfirmationDialog
 var duel_extra_button: Button
 var duel_forget_button: Button
+var duel_forget_pending := ""
+var duel_forget_revision := 0
+var duel_forget_after_ms := 0
 var duel_input: LineEdit
 var duel_new_code_button: Button
 var duel_clipboard_revision := 0
@@ -361,6 +364,7 @@ var backup_input: TextEdit
 var backup_confirm_button: Button
 var backup_previous_button: Button
 var pending_backup_code := ""
+var backup_clipboard_revision := 0
 var result_header: Label
 var result_banner: PanelContainer
 var result_badge: PanelContainer
@@ -637,7 +641,7 @@ func _build_menu() -> void:
     var skins_button := _action("EXCLUSIVE SKINS  ✦",Color("#513c75"))
     skins_button.name = "ExclusiveTemporarySkins"
     skins_button.pressed.connect(show_skin_shop)
-    var backup_button := _action("SAVE / RESTORE  ↗",Color("#42535a"))
+    var backup_button := _action(_race_words("SAVE / RESTORE  ↗","SAUVEGARDE  ↗"),Color("#42535a"))
     backup_button.name = "SaveRestore"
     backup_button.pressed.connect(show_backup_dialog)
 
@@ -721,16 +725,12 @@ func _build_duel_dialog() -> void:
             _duel_extra()
         elif action == &"duel_card":
             _open_duel_card()
-        elif action == &"duel_forget" and not duel_copy_mode:
-            if game.friend_duel_slot.forget():
-                duel_input.clear()
-                _refresh_duel_preview("")
-            else:
-                duel_caption.text = _race_words("Could not remove the last duel. Try again.",
-                    "Le dernier duel n’a pas pu être effacé. Réessaie."))
+        elif action == &"duel_forget":
+            _confirm_forget_duel())
     duel_dialog.visibility_changed.connect(func():
         if not duel_dialog.visible:
-            duel_clipboard_revision += 1)
+            duel_clipboard_revision += 1
+            _cancel_forget_duel())
     add_child(duel_dialog)
     var content := _column(10)
     content.custom_minimum_size = Vector2(480,122)
@@ -765,6 +765,46 @@ func _build_duel_dialog() -> void:
         duel_input.grab_focus())
     input_row.add_child(duel_new_code_button)
     _build_duel_card_dialog()
+
+func _cancel_forget_duel() -> void:
+    if duel_forget_pending.is_empty():
+        return
+    duel_forget_pending = ""
+    duel_forget_revision += 1
+    duel_forget_button.text = _race_words("FORGET","OUBLIER")
+    duel_forget_button.disabled = false
+
+func _confirm_forget_duel() -> void:
+    if not duel_dialog.visible or duel_copy_mode or not duel_forget_button.visible:
+        return
+    var canonical := RACE_CHALLENGE.extract_code(duel_input.text)
+    if canonical.is_empty() or canonical != game.friend_duel_slot.code:
+        _refresh_duel_preview(duel_input.text)
+        return
+    if duel_forget_pending != canonical:
+        duel_forget_pending = canonical
+        duel_forget_revision += 1
+        var revision := duel_forget_revision
+        duel_forget_after_ms = Time.get_ticks_msec()+350
+        duel_forget_button.text = _race_words("DELETE","EFFACER")
+        duel_forget_button.disabled = true
+        duel_caption.text = _race_words("Delete this duel and its best time?\nChoose Delete, or Close to keep it.",
+            "Effacer ce duel et son record ?\nChoisis Effacer, ou Fermer pour le garder.")
+        # A double tap on Forget must never become permission to delete.
+        while revision == duel_forget_revision and Time.get_ticks_msec() < duel_forget_after_ms:
+            await get_tree().create_timer(0.10).timeout
+        if revision == duel_forget_revision and duel_dialog.visible:
+            duel_forget_button.disabled = false
+        return
+    if duel_forget_button.disabled or Time.get_ticks_msec() < duel_forget_after_ms:
+        return
+    _cancel_forget_duel()
+    if game.friend_duel_slot.forget():
+        duel_input.clear()
+        _refresh_duel_preview("")
+    else:
+        duel_caption.text = _race_words("Could not remove the last duel. Try again.",
+            "Le dernier duel n’a pas pu être effacé. Réessaie.")
 
 func _build_duel_card_dialog() -> void:
     duel_card_dialog = ConfirmationDialog.new()
@@ -895,6 +935,7 @@ func _open_duel_dialog(copy_mode: bool) -> void:
         duel_input.select_all()
 
 func _refresh_duel_preview(value: String) -> void:
+    _cancel_forget_duel()
     var code := RACE_CHALLENGE.extract_code(value)
     var target := RACE_CHALLENGE.parse(code)
     var last_duel: bool = not duel_copy_mode and not code.is_empty() and code == game.friend_duel_slot.code
@@ -1011,13 +1052,15 @@ func _build_backup_dialog() -> void:
     backup_layer.add_child(panel)
     var col := _column(9)
     panel.add_child(col)
-    var title := _text("KEEP YOUR PROGRESS",32,ORANGE)
+    var title := _text(_race_words("KEEP YOUR PROGRESS","GARDE TA PROGRESSION"),32,ORANGE)
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(title)
-    var explainer := _text(
-        "COPY: save your code in Notes, Drive or another app before uninstalling.\\n"+
-        "RESTORE: paste your old code and check it before replacing this career.\\n"+
-        "Covers medals, ranks, league points, times and marble styles. Not ghosts.",16,DIM)
+    var explainer := _text(_race_words(
+        "Save your code in another app before uninstalling. A copy in the clipboard is not enough.\n"+
+        "The code covers career progress and marble styles, not ghosts or settings.",
+        "Garde ton code dans une autre application avant de désinstaller. Le presse-papiers seul ne suffit pas.\n"+
+        "Le code contient la carrière et les apparences, pas les fantômes ni les réglages."),16,DIM)
+    explainer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     explainer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(explainer)
     backup_status = _text("",17,Color("#d1edd8"))
@@ -1028,13 +1071,13 @@ func _build_backup_dialog() -> void:
     var tools_row := HBoxContainer.new()
     tools_row.add_theme_constant_override("separation",10)
     col.add_child(tools_row)
-    var copy := _action("1. COPY CAREER CODE",Color("#527264"))
+    var copy := _action(_race_words("1. COPY CAREER CODE","1. COPIER MON CODE"),Color("#527264"))
     copy.name = "CopyCareerCode"
     copy.custom_minimum_size.y = 53
     copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     copy.pressed.connect(_copy_backup_code)
     tools_row.add_child(copy)
-    backup_previous_button = _action("UNDO PREVIOUS IMPORT",Color("#51596b"))
+    backup_previous_button = _action(_race_words("UNDO PREVIOUS IMPORT","ANNULER LE DERNIER IMPORT"),Color("#51596b"))
     backup_previous_button.name = "PreviewLastCareer"
     backup_previous_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     backup_previous_button.add_theme_font_size_override("font_size",17)
@@ -1043,24 +1086,27 @@ func _build_backup_dialog() -> void:
     tools_row.add_child(backup_previous_button)
     backup_input = TextEdit.new()
     backup_input.name = "BackupPasteField"
-    backup_input.placeholder_text = "Paste the exported MARBLE-CAREER-V1 code here"
+    backup_input.placeholder_text = _race_words("Paste the exported MARBLE-CAREER-V1 code here",
+        "Colle ici ton code MARBLE-CAREER-V1")
     backup_input.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
     backup_input.custom_minimum_size.y = 115
     backup_input.size_flags_vertical = Control.SIZE_EXPAND_FILL
     backup_input.add_theme_font_size_override("font_size",15)
+    backup_input.text_changed.connect(_backup_entry_changed)
     col.add_child(backup_input)
-    var preview := _action("2. CHECK CODE BEFORE RESTORE",Color("#45616f"))
+    var preview := _action(_race_words("2. CHECK CODE BEFORE RESTORE","2. VÉRIFIER LE CODE"),Color("#45616f"))
     preview.name = "CheckCareerCode"
     preview.custom_minimum_size.y = 49
     preview.pressed.connect(_check_backup_code)
     col.add_child(preview)
-    backup_confirm_button = _action("3. CONFIRM REPLACE MY CAREER",Color("#7a5145"))
+    backup_confirm_button = _action(_race_words("3. CONFIRM REPLACE MY CAREER",
+        "3. CONFIRMER LE REMPLACEMENT"),Color("#7a5145"))
     backup_confirm_button.name = "ConfirmRestoreCareer"
     backup_confirm_button.custom_minimum_size.y = 49
     backup_confirm_button.disabled = true
     backup_confirm_button.pressed.connect(_confirm_restore_backup)
     col.add_child(backup_confirm_button)
-    var cancel := _action("BACK TO MAIN MENU",Color("#323b49"))
+    var cancel := _action(_race_words("BACK TO MAIN MENU","RETOUR AU MENU"),Color("#323b49"))
     cancel.name = "CloseCareerTransfer"
     cancel.custom_minimum_size.y = 48
     cancel.pressed.connect(show_menu)
@@ -1074,68 +1120,118 @@ func show_backup_dialog() -> void:
     backup_layer.visible = true
     backup_previous_button.disabled = not FileAccess.file_exists(
         game.career.save_path+".before_import")
+    backup_clipboard_revision += 1
     pending_backup_code = ""
     backup_confirm_button.disabled = true
     backup_input.text = ""
-    backup_status.text = "CURRENT: %d RACES, %d FINISHES, %d / 9 MASTERY." % [
+    backup_status.text = _race_words("CURRENT: %d RACES, %d FINISHES, %d / 9 MASTERY.",
+        "CARRIÈRE ACTUELLE : %d COURSES, %d ARRIVÉES, %d / 9 OBJECTIFS.") % [
         game.career.starts,game.career.finishes,game.career.mastery_count()]
+
+func _backup_entry_changed() -> void:
+    backup_clipboard_revision += 1
+    if pending_backup_code.is_empty() or backup_input.text.strip_edges() == pending_backup_code:
+        return
+    pending_backup_code = ""
+    backup_confirm_button.disabled = true
+    backup_status.text = _race_words("Code changed. Check it again before restoring.",
+        "Le code a changé. Vérifie-le à nouveau avant de restaurer.")
 
 func _copy_backup_code() -> void:
     pending_backup_code = ""
     backup_confirm_button.disabled = true
+    backup_clipboard_revision += 1
+    var revision := backup_clipboard_revision
     var data: Dictionary = CAREER_TRANSFER.export_career(game.career)
     if not bool(data.get("ok",false)):
-        backup_status.text = str(data.get("error","Export failed."))
+        backup_status.text = _race_words(str(data.get("error","Export failed.")),
+            "Impossible de produire un code de sauvegarde. Ne désinstalle pas le jeu.")
         return
     var code: String = str(data["code"])
-    DisplayServer.clipboard_set(code)
-    backup_status.text = ("COPIED %d CHARACTERS! Paste into Notes or Drive NOW.\n"+
-        "Do not uninstall until the code is saved outside the game.") % int(data["length"])
+    if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+        DisplayServer.clipboard_set(code)
+        var attempts := 4 if OS.has_feature("android") else 0
+        for attempt in range(attempts+1):
+            if attempt > 0:
+                await get_tree().create_timer(0.15).timeout
+            if revision != backup_clipboard_revision or not backup_layer.is_visible_in_tree():
+                return
+            if DisplayServer.clipboard_get() == code:
+                backup_status.text = _race_words(
+                    "CODE COPIED. Paste it in another app before uninstalling.",
+                    "CODE COPIÉ. Colle-le dans une autre application avant de désinstaller.")
+                return
+    if revision != backup_clipboard_revision or not backup_layer.is_visible_in_tree():
+        return
+    backup_input.text = code
+    backup_input.grab_focus()
+    backup_input.select_all()
+    backup_status.text = _race_words(
+        "Copy not confirmed. Select and copy the code into another app before uninstalling.",
+        "Copie non confirmée. Copie ce code dans une autre application avant de désinstaller.")
 
 func _preview_previous_import() -> void:
+    backup_clipboard_revision += 1
     var saved: Dictionary = CAREER_TRANSFER.preview_previous_career(game.career)
     if not bool(saved.get("ok",false)):
         backup_confirm_button.disabled = true
         pending_backup_code = ""
-        backup_status.text = str(saved.get("error","Previous save unavailable."))
+        backup_status.text = _race_words(str(saved.get("error","Previous save unavailable.")),
+            "Aucune sauvegarde précédente utilisable.")
         return
     backup_input.text = str(saved["code"])
     _check_backup_code()
 
 func _check_backup_code() -> void:
+    backup_clipboard_revision += 1
     pending_backup_code = ""
     backup_confirm_button.disabled = true
     var code: String = backup_input.text.strip_edges()
-    if code.is_empty():
+    if code.is_empty() and DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
         code = DisplayServer.clipboard_get().strip_edges()
     var data: Dictionary = CAREER_TRANSFER.preview_code(code)
     if not bool(data.get("ok",false)):
-        backup_status.text = str(data.get("error","Invalid backup."))
+        backup_status.text = _race_words(str(data.get("error","Invalid backup.")),
+            "Code invalide. Colle le code de sauvegarde complet.")
         return
+    # Always show the exact code under review, even for an implicit paste.
+    backup_input.text = code
     pending_backup_code = code
-    backup_status.text = ("BACKUP: %d RACES / %d FINISHES / %d STAMPS / %d REP\n"+
-        "CURRENT: %d RACES. Confirm only if this is your intended save.") % [
+    backup_status.text = _race_words(
+        "BACKUP: %d RACES / %d FINISHES / %d STAMPS / %d REP\n"+
+        "CURRENT: %d RACES. Confirm only if this is your intended save.",
+        "SAUVEGARDE : %d COURSES / %d ARRIVÉES / %d OBJECTIFS / %d RÉP.\n"+
+        "ACTUELLE : %d COURSES. Confirme seulement si c’est bien la sauvegarde voulue.") % [
             data["starts"],data["finishes"],data["mastery"],data["league"],
             game.career.starts]
     backup_confirm_button.disabled = false
 
 func _confirm_restore_backup() -> void:
-    if pending_backup_code.is_empty() or backup_confirm_button.disabled:
+    if pending_backup_code.is_empty() or backup_confirm_button.disabled or not backup_layer.is_visible_in_tree():
+        return
+    # Guard the actual input in addition to the TextEdit signal: programmatic
+    # changes and queued button presses cannot restore a stale preview.
+    if backup_input.text.strip_edges() != pending_backup_code:
+        _backup_entry_changed()
         return
     var result: Dictionary = CAREER_TRANSFER.restore_career(
         game.career,pending_backup_code)
     pending_backup_code = ""
     backup_confirm_button.disabled = true
     if not bool(result.get("ok",false)):
-        backup_status.text = str(result.get("error","Restore failed."))
+        backup_status.text = _race_words(str(result.get("error","Restore failed.")),
+            "Restauration refusée pour protéger ta sauvegarde actuelle.")
         return
     backup_previous_button.disabled = false
     # The restored career may have fewer circuits unlocked.
     # Rebuild the main menu with a valid course, not a stale locked preview.
     if not game.career.is_unlocked(game.selected_track):
         game.set_track(0)
-    backup_status.text = ("RESTORED: %d RACES / %d FINISHES / %d STAMPS.\n"+
-        "Your previous career remains as a local rollback copy.") % [
+    backup_status.text = _race_words(
+        "RESTORED: %d RACES / %d FINISHES / %d STAMPS.\n"+
+        "Your previous career remains as a local rollback copy.",
+        "RESTAURÉ : %d COURSES / %d ARRIVÉES / %d OBJECTIFS.\n"+
+        "Ta carrière précédente reste disponible sur cet appareil.") % [
             result["starts"],result["finishes"],result["mastery"]]
     _refresh_career_menu()
 

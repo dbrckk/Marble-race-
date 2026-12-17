@@ -117,6 +117,7 @@ adb logcat -d -s godot:V | grep -F "ANDROID_FIRST_RACE_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_HOME_RESUME_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_RACE_RECAP_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_PACING_CONFIG_PASS:"
+adb logcat -d -s godot:V | grep -F "ANDROID_CAREER_BACKUP_PASS:"
 adb shell am force-stop "$pkg"
 before="$(save_digests)"
 if (( $(wc -l <<< "$before") != 4 )); then

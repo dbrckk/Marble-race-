@@ -11,6 +11,9 @@ The APK and AAB no longer carry documentation screenshots or development scripts
 - **Online setup:** an invalid address or a server that does not admit the player no longer replaces their remembered server. **Default** restores the bundled address without connecting, moving a private invite, or changing other settings.
 
 - **First race** starts Woodworks from the main menu in one tap, using Grip Tape by default. **Setup** still opens the layout map and all six perks. The selected circuit, layout and perk remain visible before launch. Woodworks teaches steering, boost and the first gap in context, with an actionable hint on the first unsuccessful result. Approaching that gap takes precedence over the boost prompt; urgent physical warnings still take priority. The result footer offers the next target for the same layout, while **Next layout** remains optional.
+- **Progress and duel safety:** editing a backup code revokes its preview and confirmation. The clipboard is verified before claiming a backup was copied; import and rollback still require an explicit confirmation. Forgetting the saved friend duel and its best time now requires a separate destructive action.
+- **Start towers:** the six lights use wider high-contrast faces and darker inactive bezels, with the same timing and single shared draw batch.
+
 - **Race preparation:** the real circuit map, shortcut side and one driving tip now appear above the perk scroller. The six perks keep their race IDs in French and English. Start and Back stay fixed; style and mastery are still available further down.
 
 - Bots reject rail-clipped and occupied passes and wait when both corridors are closed. They resume on the next usable sampled lane; no teleport, rank injection or rubber-band boost is introduced.
