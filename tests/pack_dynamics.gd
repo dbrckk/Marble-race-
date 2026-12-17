@@ -459,7 +459,7 @@ func _verify_forge_piston_exit(game: Node3D) -> bool:
     hud.label_timer = 0.25
     hud.update_hud()
     assert(hud.timed_gate_label.visible and hud.timed_gate_label.text.contains("HOLD LINE"))
-    assert(not hud.timed_gate_backdrop.visible and hud.player_locator.evasion_center.is_finite())
+    assert(not hud.timed_gate_backdrop.visible and not hud.driving_focused and hud.player_locator.evasion_center.is_finite())
 
     rival.position = Vector3(lane.x,game.height_at(lane.z)+0.43,lane.z)
     moments.tick(0.12)
@@ -477,9 +477,14 @@ func _verify_forge_piston_exit(game: Node3D) -> bool:
         moments.reset_round()
         moments.tick(0.12)
         assert(moments.forge_exit_threat.get("blocking",false) and moments.evasion_target.is_finite())
+        var previous_sound: bool = game.audio.enabled
+        game.audio.enabled = false
         hud.label_timer = 0.25
         hud.update_hud()
+        game.audio.enabled = previous_sound
         assert(hud.timed_gate_backdrop.visible and hud.timed_gate_label.text.contains("GAP LEFT"))
+        assert(hud.driving_focused,"An imminent physical exit blocker must show urgent focus even on mute")
+        print("FORGE_EXIT_MUTE_ALERT_PASS: physical blocker uses focused warning when sound is off")
         var blocked_at: Vector3 = moments.evasion_target
         rival.position = Vector3(blocked_at.x,game.height_at(blocked_at.z)+0.43,blocked_at.z)
         moments.tick(0.12)

@@ -24,6 +24,8 @@ const SURFACE_FADE_SECONDS := 0.22
 const ICE_FADE_SECONDS := 0.12
 const PASS_MIX_SECONDS := 0.42
 const WARNED_BOOST_DB := -29.0
+const WARNING_ONSET_SCORE_DB := 2.8
+const WARNING_ONSET_WIND_DB := 4.0
 static var pickup_cues: Dictionary = {}
 const AIR = preload("res://assets/audio/sfx/airrush.ogg")
 const PERCUSSION = preload("res://assets/audio/music/pace_percussion.ogg")
@@ -784,12 +786,24 @@ func _warn_hazard(played: Dictionary, index: int, cue: int) -> void:
     if hazard_cues.is_empty():
         hazard_cues = HazardAudio.build()
     played[index] = true
+    # The warning can start before the next game frame. Prime part of
+    # the existing duck now so its first syllable is not under full music.
+    # Respect attenuation already underway and retain crossfade balance.
+    var score_headroom := maxf(0.0,WARNING_ONSET_SCORE_DB-maxf(collision_duck,hazard_duck))
+    var wind_headroom := maxf(0.0,WARNING_ONSET_WIND_DB-maxf(collision_duck*2.2,hazard_duck*1.8))
+    for layer: AudioStreamPlayer in [music,music_previous,percussion]:
+        _prime_warning_layer(layer,score_headroom)
+    _prime_warning_layer(air,wind_headroom)
     hazard_cooldown = 0.36
     hazard_duck = 5.5
     for voice in channels:
         if voice.playing and _ducks_for_hazard(voice.stream):
             voice.volume_db = minf(voice.volume_db,WARNED_BOOST_DB)
     _voice(hazard_cues[cue],-14.0,1.0,true)
+
+func _prime_warning_layer(layer: AudioStreamPlayer, headroom: float) -> void:
+    if is_instance_valid(layer) and layer.playing and is_finite(layer.volume_db) and layer.volume_db > -60.0:
+        layer.volume_db = maxf(-60.0,layer.volume_db-headroom)
 
 func course_event(kind: String) -> void:
     match kind:

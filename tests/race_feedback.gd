@@ -435,7 +435,19 @@ func _verify_drive_transition(stage: Node3D) -> bool:
     for frame in range(18):
         sound._process(0.05)
     assert(sound.air.volume_db < clean_wind-3.0 and sound.rolling.volume_db > rotation_roll+1.9)
+    var pre_warning_music: float = sound.music.volume_db
+    var pre_warning_air: float = sound.air.volume_db
+    var warning_channel: int = sound.current_channel
     sound.warn_timed_gate(1,true)
+    assert(sound.music.volume_db <= pre_warning_music-2.7 and sound.air.volume_db <= pre_warning_air-3.9,
+        "An accepted warning needs headroom in the onset buffer, before the next process tick")
+    assert(is_equal_approx(sound.channels[warning_channel].volume_db,-14.0),
+        "The original alert level is unchanged")
+    var held_air: float = sound.air.volume_db
+    var held_music: float = sound.music.volume_db
+    sound.warn_timed_gate(1,true)
+    assert(sound.air.volume_db == held_air and sound.music.volume_db == held_music,
+        "Duplicate warnings cannot stack attenuation")
     assert(ignition.volume_db <= sound.WARNED_BOOST_DB,"Warnings lower any turbo sound already playing")
     sound._process(0.05)
     assert(sound.air.volume_db < clean_wind-5.0)
@@ -476,4 +488,5 @@ func _verify_drive_transition(stage: Node3D) -> bool:
     sound._process(0.05)
     assert(sound.air.volume_db < clean_wind and is_equal_approx(sound.air.pitch_scale,wind_pitch),
         "An active obstacle warning overrides the speed release")
+    print("WARNING_MIX_ONSET_PASS: immediate music and wind headroom, unchanged cue gain, duplicate suppression")
     return true

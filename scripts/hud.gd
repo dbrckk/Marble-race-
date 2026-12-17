@@ -273,6 +273,8 @@ const RACE_CUE_FR := {
     "HOLD LINE":"GARDE TA LIGNE", "LINE CLEAR":"VOIE LIBRE",
     "ENTRY TRAFFIC":"PASSAGE ENCOMBRÉ", "MINT GAP":"PASSAGE LIBRE",
     "AFTER SHUTTER":"APRÈS LA HERSE", "AFTER MERGE":"APRÈS LA JONCTION",
+    "AFTER PISTON":"APRÈS LE PISTON", "EDGE BLOCK":"BLOC LATÉRAL",
+    "PADDLE SWEEP":"PALETTE MOBILE", "GATE POST":"POTEAU", "PEG":"PLOT",
     "AFTER BRIDGE":"APRÈS LE PONT", "AFTER ICE":"APRÈS LA GLACE",
     "ON ICE":"SUR GLACE", "ICE SHUTTER":"HERSE", "FORGE PISTON":"PISTON",
     "BRIDGE TRAFFIC":"BILLES SUR LE PONT", "BRIDGE PACK":"GROUPE SUR LE PONT",
@@ -4559,6 +4561,7 @@ func update_hud() -> void:
     var return_threat: Dictionary = duel.woodworks_return_threat
     var exit_eta := INF
     var return_eta := INF
+    var forge_exit_contact_eta := INF
     if return_zone and not game.airtime.airborne and not return_threat.is_empty() and (
             player_z >= float(return_threat["last_z"])):
         return_eta = maxf(0.0,player_z-float(return_threat["entry_z"]))/forward_speed
@@ -4583,6 +4586,9 @@ func update_hud() -> void:
                     blocking or lane.is_finite()):
                 _show_forge_piston_exit(forge_exit,lane,contact)
                 if blocking:
+                    # This warning replaced the piston/vent. Use the actual
+                    # downstream contact for the redundant visual alert too.
+                    forge_exit_contact_eta = contact
                     pickup_limit = contact
                     audible_gate_eta = INF
     elif glacier_return_panel:
@@ -4670,7 +4676,8 @@ func update_hud() -> void:
     # consult their local server-confirmed visibility; AI never receive UI.
     # The audio throttle below the warning prediction can clear its ETA
     # after a chime; visual priority must not depend on whether it was heard.
-    var reaction_eta := minf(urgent_gate_eta,minf(return_eta,minf(exit_eta,minf(piston_contact_eta,visual_vent_eta))))
+    var reaction_eta := minf(forge_exit_contact_eta,minf(urgent_gate_eta,
+        minf(return_eta,minf(exit_eta,minf(piston_contact_eta,visual_vent_eta)))))
     var focus_warning := still_racing and timed_gate_backdrop.visible and (
         final_danger_active or is_finite(urgent_gate_eta) or reaction_eta <= 0.65)
     var launch_card := start_card_go and countdown_label.is_visible_in_tree()
@@ -4841,7 +4848,7 @@ func update_hud() -> void:
         if race_ui_fr and cue.visible:
             cue.text = _localize_live_cue(cue.text)
             if cue == shortcut_label or (cue == biome_lane_label and route_choice) or (
-                    glacier_return_panel and cue == timed_gate_label):
+                    cue == timed_gate_label and (glacier_return_panel or cue.text.begins_with("APRÈS LE PISTON"))):
                 cue.text = _localize_route_units(cue.text)
         _refresh_driving_cue_background(cue)
     if practice_entry_pending or not practice_landmarks.is_empty() or practice_passage_bounds != Vector2.ZERO:
