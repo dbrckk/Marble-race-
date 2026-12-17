@@ -259,6 +259,11 @@ const RACE_CUE_FR := {
     "GATE":"PORTE", "RARE":"RARE", "HOLD":"TIENS", "BOOST":"TURBO", "EDGE":"BORD"
 }
 
+const RARE_EFFECT_FR := {
+    "turbo":"TURBO","spring":"SUPER SAUT","pulse":"ONDE DE CHOC",
+    "stabilizer":"STABILISATEUR","slingshot":"ASPIRATION","aegis":"BOUCLIER"
+}
+
 func _race_words(en: String, fr: String) -> String:
     return fr if race_ui_fr else en
 
@@ -406,6 +411,7 @@ func attach_game(owner_game: Node3D) -> void:
     game.net.lobby_changed.connect(_lan_status_update)
     game.net.session_closed.connect(_online_session_closed)
     get_window().focus_exited.connect(_release_after_focus_loss)
+    get_window().go_back_requested.connect(_system_back)
     _load_controls_config()
 
 func _surface(bg: Color, border: Color = Color(1,1,1,0.09), radius: int = 12) -> StyleBoxFlat:
@@ -2376,6 +2382,7 @@ func _build_race_hud() -> void:
     boost_label.anchor_bottom = 0.666
     hud_layer.add_child(boost_label)
     var cam_button = _action(_race_words("CAMERA","CAMÉRA"), Color("#353944"))
+    cam_button.name = "RaceCamera"
     cam_button.anchor_left = 0.790
     cam_button.anchor_right = 0.900
     cam_button.anchor_top = 0.525
@@ -2390,6 +2397,7 @@ func _build_race_hud() -> void:
     pause_button.pressed.connect(_toggle_pause)
     hud_layer.add_child(pause_button)
     pause_button_ref = pause_button
+    touch_controls.protect_hud_actions(cam_button,pause_button)
 
 func _build_start_card() -> void:
     # A compact, quiet side instrument. Its numeral and three shutters
@@ -2850,6 +2858,35 @@ func _unhandled_input(event: InputEvent) -> void:
     )) and (game.race_state in ["RACING","COUNTDOWN"]):
         _toggle_pause()
         get_viewport().set_input_as_handled()
+
+func _system_back() -> void:
+    # Android Back is navigation, not a command to discard the current race.
+    # Dismiss the topmost overlay before inspecting the gameplay state.
+    if duel_card_dialog.visible:
+        duel_card_dialog.hide()
+    elif duel_dialog.visible:
+        duel_dialog.hide()
+    elif is_instance_valid(performance_report_dialog) and performance_report_dialog.visible:
+        performance_copy_request += 1
+        performance_report_dialog.hide()
+    elif sector_map_panel.is_visible_in_tree():
+        _close_sector_map()
+    elif online_leave_layer.visible:
+        _close_online_leave()
+    elif game.race_state in ["RACING","COUNTDOWN"]:
+        _toggle_pause()
+    elif results_layer.visible:
+        if results_scroll.visible:
+            _set_result_details(false)
+        elif not game.net.is_active():
+            game.return_to_menu()
+        # Keep the existing explicit Leave button for a live online room.
+    elif lan_layer.visible:
+        _leave_multiplayer()
+    elif perks_layer.visible or backup_layer.visible or skin_shop_layer.visible:
+        show_menu()
+    elif menu_layer.visible and game.race_state == "MENU" and not game.net.is_active():
+        get_tree().quit()
 
 func _release_after_focus_loss() -> void:
     # A system overlay can take focus without pausing the app or sending
@@ -4287,12 +4324,20 @@ func update_hud() -> void:
         finish_turbo_approach = absf(aim-pickup.global_position.x) <= 1.55+pickup_eta*2.8
         rare_item_label.visible = finish_turbo_approach
     if rare_item_label.visible:
-        rare_item_label.text = "RARE %s  •  %s  •  %dm" % [
-            str(next_item["label"]),str(next_item["side"]),
-            int(ceil(float(next_item["distance"])))]
-        if woodworks_guide_active and opening_turbo:
-            rare_item_label.text = "INSTANT TURBO DIAMOND  •  %s  •  %dm" % [
-                str(next_item["side"]),int(ceil(float(next_item["distance"])))]
+        var side := str(next_item["side"])
+        var distance := ceili(float(next_item["distance"]))
+        var coached_turbo := woodworks_guide_active and opening_turbo
+        if race_ui_fr:
+            var effect_name := str(RARE_EFFECT_FR.get(str(next_item["kind"]),"BONUS"))
+            if coached_turbo:
+                effect_name = "DIAMANT TURBO"
+            # This is the side of the road, not a steer-away command.
+            var lane := "VOIE GAUCHE" if side == "LEFT" else "VOIE DROITE"
+            rare_item_label.text = "%s  •  %s  •  %d m" % [effect_name,lane,distance]
+        elif coached_turbo:
+            rare_item_label.text = "INSTANT TURBO DIAMOND  •  %s  •  %dm" % [side,distance]
+        else:
+            rare_item_label.text = "RARE %s  •  %s  •  %dm" % [str(next_item["label"]),side,distance]
         var color_index: int = game.race_items.current_effect(int(next_item["index"]))
         rare_item_label.add_theme_color_override("font_color",
             RARE_ITEMS.COLORS[color_index].lightened(0.20))
@@ -4732,21 +4777,31 @@ func show_item_pickup(kind: String, hit_mask := 0, dash_charge := 0.0,
         "slingshot": "RARE ITEM  /  SLINGSHOT!",
         "aegis": "AEGIS  •  ONE HIT / 5s"
     }
-    checkpoint_label.text = str(labels.get(kind,"RARE ITEM!"))
+    var french_receipts := {
+        "turbo":"TURBO INSTANTANÉ !","spring":"SUPER SAUT !",
+        "pulse":"ONDE DE CHOC !","stabilizer":"STABILISATEUR !",
+        "slingshot":"ASPIRATION !","aegis":"BOUCLIER  •  1 CHOC / 5 s"
+    }
+    checkpoint_label.text = _race_words(str(labels.get(kind,"RARE ITEM!")),
+        str(french_receipts.get(kind,"BONUS !")))
     if kind == "pulse" and hit_mask > 0:
         var hits := 0
         for id in range(game.MARBLE_COUNT):
             if (hit_mask & (1 << id)) != 0:
                 hits += 1
         if hits > 0:
-            checkpoint_label.text = "SHOCKWAVE  •  %d HIT%s" % [hits,"S" if hits > 1 else ""]
+            checkpoint_label.text = _race_words("SHOCKWAVE  •  %d HIT%s",
+                "ONDE DE CHOC  •  %d IMPACT%s") % [hits,"S" if hits > 1 else ""]
     if kind == "stabilizer" and dash_charge > 0.005:
-        checkpoint_label.text = "STEADY DASH  •  +%d%% BOOST" % roundi(dash_charge*100.0)
+        checkpoint_label.text = _race_words("STEADY DASH  •  +%d%% BOOST",
+            "STABILISATEUR\nTURBO +%d%%") % roundi(dash_charge*100.0)
     elif kind == "pulse" and escape:
-        checkpoint_label.text = "SHOCKWAVE  •  ESCAPE DASH!"
+        checkpoint_label.text = _race_words("SHOCKWAVE  •  ESCAPE DASH!","ONDE DE CHOC  •  ÉCHAPPÉE !")
     elif kind == "slingshot":
-        checkpoint_label.text = "SLINGSHOT  •  "+("PERFECT DRAFT!" if slingshot_strength >= 0.85 else (
-            "DRAFT BOOST!" if slingshot_strength >= 0.25 else "SOLO DASH!"))
+        checkpoint_label.text = _race_words("SLINGSHOT  •  ","ASPIRATION  •  ")+(
+            _race_words("PERFECT DRAFT!","PARFAITE !") if slingshot_strength >= 0.85 else (
+            _race_words("DRAFT BOOST!","TURBO !") if slingshot_strength >= 0.25 else
+            _race_words("SOLO DASH!","ÉLAN SOLO !")))
     var effect := RARE_ITEMS.ITEM_KINDS.find(kind)
     var tint: Color = RARE_ITEMS.COLORS[effect].lightened(0.20) if effect >= 0 else Color("#9af5e2")
     checkpoint_label.add_theme_color_override("font_color",tint)

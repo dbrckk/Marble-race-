@@ -169,6 +169,19 @@ The APK and AAB no longer carry documentation screenshots or development scripts
   isolates the lifecycle and save checks; it is not proof of Internet
   deployment, carrier behavior, or Android background/resume timing.
 
+## Android Back and HUD touch ownership
+
+- System Back pauses the active offline race instead of closing the game.
+  A second Back or Resume keeps the same race. In a live online race it
+  opens the existing leave confirmation; the server keeps running.
+  In setup and overlays, Back returns one step without accepting a restore.
+- Camera and Pause do not claim new steering touches in either handed layout.
+  It is still possible to drag an already captured steering thumb across
+  either button; releases are tracked by finger, not by button location.
+- French item forecasts name the effect and route side, and the collection
+  message states what happened. Visibility, physics and English names match
+  the original behavior; Economy uses the same translated cue.
+
 ## First-minute driving guidance
 
 - The first steering prompt names the on-screen joystick, not the track,

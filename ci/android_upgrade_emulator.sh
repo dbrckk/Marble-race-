@@ -73,7 +73,7 @@ wait_for_game() {
   adb shell am start -n "$pkg/$activity"
   local deadline=$((SECONDS + timeout_seconds)) tap_index=0 coords armed
   local backgrounded=false
-  local -a tap_targets=(first-race pause-camera lifecycle-resume race-details same-layout-retry)
+  local -a tap_targets=(first-race pause-camera lifecycle-resume system-back back-resume race-details same-layout-retry)
   while (( SECONDS < deadline )); do
     if [[ "$phase" == seed && "$tap_index" == 1 && "$backgrounded" == false ]]; then
       armed="$(adb shell "run-as $pkg cat files/android-lifecycle-armed.txt" 2>/dev/null | tr -d '\r' || true)"
@@ -83,10 +83,18 @@ wait_for_game() {
       fi
     fi
     if [[ "$phase" == seed && $tap_index -lt ${#tap_targets[@]} ]]; then
-      coords="$(adb shell "run-as $pkg cat files/android-${tap_targets[tap_index]}-tap.txt" 2>/dev/null | tr -d '\r' || true)"
-      if [[ "$coords" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
-        adb shell input tap "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
-        tap_index=$((tap_index + 1))
+      if [[ "${tap_targets[tap_index]}" == system-back ]]; then
+        armed="$(adb shell "run-as $pkg cat files/android-system-back.txt" 2>/dev/null | tr -d '\r' || true)"
+        if [[ "$armed" == armed ]]; then
+          adb shell input keyevent KEYCODE_BACK
+          tap_index=$((tap_index + 1))
+        fi
+      else
+        coords="$(adb shell "run-as $pkg cat files/android-${tap_targets[tap_index]}-tap.txt" 2>/dev/null | tr -d '\r' || true)"
+        if [[ "$coords" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
+          adb shell input tap "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+          tap_index=$((tap_index + 1))
+        fi
       fi
     fi
     proof="$(adb shell "run-as $pkg cat files/android-upgrade-$phase.txt" 2>/dev/null | tr -d '\r' || true)"
@@ -116,6 +124,7 @@ adb logcat -d -s godot:V | grep -F "ANDROID_PACKAGED_ONLINE_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_FIRST_RACE_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_FIRST_CONTROLS_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_HOME_RESUME_PASS:"
+adb logcat -d -s godot:V | grep -F "ANDROID_SYSTEM_BACK_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_PAUSE_CAMERA_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_RACE_RECAP_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_PACING_CONFIG_PASS:"

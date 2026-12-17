@@ -60,7 +60,7 @@ func _await_first_touch(game: Node3D) -> bool:
         push_error("FIRST_RACE_QA: tap did not launch Woodworks with the default perk")
         return false
     print("ANDROID_FIRST_RACE_PASS: one launcher tap opened Woodworks with 30 racers")
-    if not await _await_android_resume(game):
+    if not await _await_android_resume(game) or not await _await_android_system_back(game):
         return false
     # Drive only presentation; leave all save files to the existing seed.
     var hud: CanvasLayer = game.ui
@@ -191,6 +191,38 @@ func _await_android_resume(game: Node3D) -> bool:
     _push_touch(7,drag.position,false)
     _push_touch(8,turbo_at,false)
     print("ANDROID_HOME_RESUME_PASS: two held controls released, clock frozen, explicit Resume restored the same race")
+    return true
+
+func _await_android_system_back(game: Node3D) -> bool:
+    var tree := get_tree()
+    var same_player: Node3D = game.player
+    var same_board: Node3D = game.board
+    var armed := FileAccess.open("user://android-system-back.txt",FileAccess.WRITE)
+    if armed == null:
+        return false
+    armed.store_string("armed")
+    armed.close()
+    # The driver sends a real KEYCODE_BACK to the Android activity.
+    var deadline := Time.get_ticks_msec()+35000
+    while not tree.paused and Time.get_ticks_msec() < deadline:
+        await tree.process_frame
+    if not tree.paused or not game.ui.pause_layer.is_visible_in_tree() or game.race_state != "RACING" or (
+        game.board != same_board or game.player != same_player):
+        push_error("SYSTEM_BACK_QA: system Back must pause the original running race")
+        return false
+    var frozen: float = game.race_time
+    for i in range(5):
+        await tree.process_frame
+    if not is_equal_approx(game.race_time,frozen) or not _offer_tap(game.ui.pause_resume_button,"back-resume"):
+        push_error("SYSTEM_BACK_QA: Back did not leave the race safely paused")
+        return false
+    deadline = Time.get_ticks_msec()+35000
+    while tree.paused and Time.get_ticks_msec() < deadline:
+        await tree.process_frame
+    if tree.paused or game.race_state != "RACING" or game.board != same_board or game.player != same_player:
+        push_error("SYSTEM_BACK_QA: resume must keep the original race")
+        return false
+    print("ANDROID_SYSTEM_BACK_PASS: actual Android Back paused the same race; Resume kept player and track")
     return true
 
 func _push_touch(id: int, position: Vector2, down: bool) -> void:

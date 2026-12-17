@@ -45,6 +45,23 @@ func _verify() -> void:
             "A stale drag must never recapture steering after focus returns")
         _thumb_up(7,drag.position)
         _thumb_up(8,turbo_at)
+    pad.left_handed = true
+    var camera := scene.ui.hud_layer.find_child("RaceCamera",true,false) as Button
+    for button: Button in [camera,scene.ui.pause_button_ref]:
+        var at := button.get_global_rect().get_center()
+        _thumb_down(9,at)
+        var sweep := InputEventScreenDrag.new()
+        sweep.index = 9
+        sweep.position = at-Vector2(pad.steering_radius(),0.0)
+        root.push_input(sweep,true)
+        assert(pad.joystick_finger == -1 and is_zero_approx(scene.steer_target),
+            "Camera and Pause must not capture the left-handed steering thumb")
+        var outside := bounds*Vector2(0.80,0.82)
+        _thumb_down(10,outside)
+        assert(pad.joystick_finger == 10,"A separate touch still owns real steering")
+        _thumb_up(9,sweep.position)
+        assert(pad.joystick_finger == 10,"Releasing the button does not release the other thumb")
+        _thumb_up(10,outside)
     pad.left_handed = saved_hand
     scene.ui.touch_controls._set_steer(0.8)
     scene.ui.touch_controls._set_boost(true)
@@ -85,6 +102,12 @@ func _verify() -> void:
     assert(scene.ui.reduced_motion == prior_motion)
     scene.ui.resume_race()
     assert(not paused and not scene.ui.pause_layer.visible, "Resume should unpause")
+    assert(not quit_on_go_back,"Android Back is routed through the HUD, not application exit")
+    root.go_back_requested.emit()
+    assert(paused and scene.ui.pause_layer.visible,"Back requests local race pause")
+    root.go_back_requested.emit()
+    assert(not paused and not scene.ui.pause_layer.visible and scene.race_state == "RACING",
+        "Back resumes the same paused race")
     scene.ui.pause_race()
     assert(paused, "Pause should be repeatable")
     var previous_board: Node3D = scene.board

@@ -25,6 +25,8 @@ var boost_percent := 100
 var boost_active := false
 var tap_sound: AudioStreamPlayer
 var game: Node3D
+var _camera_action: Control
+var _pause_action: Control
 var boost_pictogram := PackedVector2Array()
 var dial_ticks := PackedVector2Array()
 var dial_tick_center := Vector2.INF
@@ -41,6 +43,16 @@ func configure(parent_game: Node3D) -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     process_mode = Node.PROCESS_MODE_ALWAYS
     set_process_input(true)
+
+func protect_hud_actions(camera: Control, pause: Control) -> void:
+    _camera_action = camera
+    _pause_action = pause
+
+func _over_hud_action(at: Vector2, action: Control) -> bool:
+    if not is_instance_valid(action) or not action.is_visible_in_tree():
+        return false
+    var local := action.get_global_transform_with_canvas().affine_inverse()*at
+    return Rect2(Vector2.ZERO,action.size).has_point(local)
 
 func _controls_allowed() -> bool:
     return enabled and is_visible_in_tree() and is_instance_valid(game) and game.race_state in ["RACING","COUNTDOWN"] and not get_tree().paused
@@ -89,6 +101,11 @@ func _finger_event(id: int, at: Vector2, pressed: bool) -> void:
         return
     var v := at / viewport_size
     if v.y < 0.55 or v.y > 1.0 or v.x < 0.0 or v.x > 1.0:
+        return
+    # Input arrives before the GUI. A mirrored joystick would otherwise take
+    # a finger starting on Camera/Pause, and a subsequent drag would steer.
+    # Do not handle the event here: the actual buttons must still receive it.
+    if _over_hud_action(at,_camera_action) or _over_hud_action(at,_pause_action):
         return
     if _joystick_side(v.x) and joystick_finger == -1:
         joystick_finger = id
