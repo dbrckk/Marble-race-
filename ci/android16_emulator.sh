@@ -5,6 +5,38 @@ cd "${GITHUB_WORKSPACE:-.}"
 apk="$PWD/build/marble-api36-smoke.apk"
 pkg="com.dbrckk.marble_race.api36qa"
 case "${1:-}" in
+  sdk)
+    : "${ANDROID_HOME:?Android SDK root is required}"
+    manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+    packages=(
+      'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      'emulator' 'system-images;android-36;google_apis;x86_64'
+    )
+    mkdir -p build
+    sdk_log=build/android16-sdk-install.txt
+    : > "$sdk_log"
+    # The runner still creates/boots the AVD and executes the smoke test.
+    # Preinstall its exact packages here so a transient corrupt SDK archive
+    # never gets misreported as a Back/Resume test failure. A successful
+    # sdkmanager exit alone is not enough: some ZIP failures are warnings.
+    for attempt in 1 2 3; do
+      echo "API 36 SDK install attempt $attempt/3" | tee -a "$sdk_log"
+      attempt_log="build/android16-sdk-attempt-$attempt.txt"
+      if timeout 240s "$manager" --sdk_root="$ANDROID_HOME" --install "${packages[@]}" 2>&1 | tee "$attempt_log" &&
+          ! grep -Eiq 'unknown archive|error on zipfile|not in gzip format|error occurred while preparing SDK package' "$attempt_log" &&
+          [[ -x "$ANDROID_HOME/emulator/emulator" && -x "$ANDROID_HOME/platform-tools/adb" &&
+             -x "$ANDROID_HOME/build-tools/36.0.0/aapt" && -s "$ANDROID_HOME/platforms/android-36/android.jar" &&
+             -s "$ANDROID_HOME/system-images/android-36/google_apis/x86_64/system.img" ]] &&
+          timeout 15s "$ANDROID_HOME/emulator/emulator" -version >> "$attempt_log" 2>&1; then
+        echo 'ANDROID36_SDK_PREFLIGHT_PASS: emulator binary, tools and API 36 google_apis x86_64 image present' | tee -a "$sdk_log"
+        exit 0
+      fi
+      echo "API 36 SDK install attempt $attempt failed verification; see $attempt_log" | tee -a "$sdk_log"
+      if (( attempt < 3 )); then sleep "$((attempt * 4))"; fi
+    done
+    echo 'ANDROID36_SDK_PREFLIGHT_FAIL: no emulator boot or app smoke was attempted' | tee -a "$sdk_log" >&2
+    exit 1
+    ;;
   build)
     bin="$PWD/Godot_v4.5.1-stable_linux.x86_64"
     mkdir -p build "$HOME/.config/godot" android/build
@@ -192,5 +224,5 @@ EOF
     adb logcat -d -s godot:I | grep -F 'ANDROID36_BACK_PASS:' > build/android16-proof.txt
     cat build/android16-proof.txt
     ;;
-  *) echo "Use: $0 build | smoke" >&2; exit 2 ;;
+  *) echo "Use: $0 sdk | build | smoke" >&2; exit 2 ;;
 esac

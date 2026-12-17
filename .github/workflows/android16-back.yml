@@ -30,7 +30,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Fetch Godot and SDK 36
+      - name: Fetch Godot
         shell: bash
         run: |
           set -euo pipefail
@@ -41,7 +41,8 @@ jobs:
           chmod +x Godot_v4.5.1-stable_linux.x86_64
           curl -fL --retry 3 "$base/Godot_v4.5.1-stable_export_templates.tpz" -o templates.tpz
           echo '1998af37f1387684e2c211cdb483daf492fc64dc6b12096bddcdca25b6910c86  templates.tpz' | sha256sum -c
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      - name: Preinstall and verify API 36 emulator packages
+        run: bash ci/android16_emulator.sh sdk
       - name: Build temporary x86_64 APK targeting 36
         run: bash ci/android16_emulator.sh build
       - name: Enable the Linux VM accelerator when present

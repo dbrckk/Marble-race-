@@ -1,0 +1,19 @@
+# Application du plan — lot P0 : première course et Android
+
+Point de départ : [audit](https://github.com/dbrckk/Marble-race-/blob/91fa07219472a2b6213bed1afbc97e7320d7e261/docs/AUDIT_MARBLE_RACE_FR.md) et [plan en six chantiers](https://github.com/dbrckk/Marble-race-/blob/91fa07219472a2b6213bed1afbc97e7320d7e261/docs/PLAN_AMELIORATION_MARBLE_RACE_FR.md). Les changements de ce lot ne constituent pas une validation complète du plan.
+
+| Chantier | Application du lot | Preuve / état |
+| --- | --- | --- |
+| A — Contact | Donner un volume au disque métallique à l’avant du marteau, sans transformer le support ou la peinture en obstacle. Préserver le précédent correctif des pales. | Reproduction A/B en vraie simulation Godot, marteau animé, à 12 et 24 m/s sur les trois circuits. Contact sur l’entrée au lieu d’un passage sans contact ou du contact tardif avec la masse. Frappe basse, trajet latéral et survol contrôlés séparément. Les deux marqueurs de non-régression sont exigés par le workflow APK. |
+| B — Android 16 | Préinstaller et vérifier les paquets nécessaires avec trois tentatives au maximum ; prouver que l’image API 36 Google x86_64 et les outils sont présents avant le démarrage de l’émulateur. | Test de shell injecté : archive corrompue, échec réseau, succès, faux succès sans image et échec final borné. Il reste à exécuter le workflow réel du build intégrant le lot. |
+| B — Android 11 | Si la tentative n’atteint pas l’état Course, journaliser le temps réel, la progression du compte à rebours, le nombre d’images, la pause et le focus. | Le délai et le verdict restent inchangés. Un diagnostic de reproduction n’est pas une preuve de reprise ; il faut le vrai scénario de mise à jour signé de test. |
+| C — Première course | Protéger les consignes immédiates contre la rivalité et les informations secondaires, sans masquer le danger ou l’ouverture réelle. | Vérifier départ, direction/turbo, approche d’un passage libre et obstacle imminent en français et anglais. |
+| C — Langue et commandes | Localiser les réglages prioritaires, les actions de performance et les intitulés d’accessibilité. Agrandir les zones Caméra/Pause et conserver les gestes de joystick et de turbo en dehors de ces boutons. | Vérifier les deux langues, les deux dispositions de mains, la compatibilité avec un encart simulé, l’absence d’activation accidentelle et la reprise de la même course. Les tailles en pixels d’un rendu de bureau ne sont pas des dp Android. |
+
+## Validation humaine restante
+
+- **Redmi 13C :** appliquer le [protocole appareil](ANDROID_PERFORMANCE.md). Pour le départ et le retour du pont, préciser le trajet réellement suivi, répliquer trois passages à froid et trois à chaud, mêmes tracé, aptitude, caméra et profil. Aucun résultat desktop ou émulateur ne se substitue à cette preuve.
+- **Cinq personnes qui découvrent le jeu :** utiliser le [protocole de première course](PLAYTEST_FIRST_RACE_FR.md). Observer d’abord, corriger la première incompréhension commune, puis comparer sur un nouveau groupe. Aucun recrutement ni connexion au téléphone du propriétaire dans ce lot.
+- **Sortie :** le réseau public, l’invitation entre deux téléphones réels, la signature Play de production et le suivi de performance restent des critères distincts. Voir [mise à jour sans perte](ANDROID_UPDATES.md).
+
+Le premier prochain choix de produit doit venir de la preuve : corriger l’étape qui bloque réellement des novices ou la fenêtre qui rame sur le Redmi avant de modifier la difficulté, les trajets ou d’ajouter du contenu.

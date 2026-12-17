@@ -169,7 +169,9 @@ godot --headless --editor --path . --quit
 godot --path .
 ```
 
-On Android: landscape orientation → **QUICK PLAY** → select perk → **START RACE**. Hold LEFT/RIGHT to steer, hold BOOST to accelerate, select CAMERA to switch angle. On PC: **A/D** or arrow keys, **Space**, **C**. Sound may be disabled in the main menu.
+On Android, hold the phone in landscape and tap **FIRST RACE / PREMIÈRE COURSE** to launch the first Woodworks race with the recommended perk. For a different perk, use **SETUP / PRÉPARER**. Drag the floating joystick to steer and hold the other thumb on **BOOST / TURBO**. The handedness option swaps these sides. **CAMERA / CAMÉRA** changes the view; **Pause** opens the solo pause screen. On PC: **A/D** or arrow keys, **Space**, **C**. Audio, vibration and stable camera can be set independently in the main menu.
+
+The [French audit](https://github.com/dbrckk/Marble-race-/blob/91fa07219472a2b6213bed1afbc97e7320d7e261/docs/AUDIT_MARBLE_RACE_FR.md) and [implementation plan](https://github.com/dbrckk/Marble-race-/blob/91fa07219472a2b6213bed1afbc97e7320d7e261/docs/PLAN_AMELIORATION_MARBLE_RACE_FR.md) describe the first-race and release criteria. See [the current P0 implementation receipt](docs/P0_PREMIERE_COURSE_FR.md) for what is implemented and which checks still require a handset or new players.
 
 ## Get a debug Android APK
 

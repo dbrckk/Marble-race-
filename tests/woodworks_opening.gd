@@ -198,6 +198,10 @@ func _run() -> void:
         push_error("The rotating spinner axle contact or open overflight regressed")
         quit(1)
         return
+    if not await _verify_hammer_cap_contact(game):
+        push_error("The swinging hammer pivot, striker or open trajectories regressed")
+        quit(1)
+        return
     game.queue_free()
     await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path("user://qa_woodworks_opening.cfg"))
@@ -245,6 +249,56 @@ func _verify_spinner_contact(game: Node3D) -> bool:
         elif not impact.is_empty() or human.global_position.z >= paddle.global_position.z-1.0:
             return false
     print("SPINNER_AXLE_CONTACT_PASS: rotating hub at 12 and 24 m/s; clean overflight")
+    return true
+
+func _verify_hammer_cap_contact(game: Node3D) -> bool:
+    var hammer := game.board.get_node_or_null("Course_02/SwingHammer_02") as AnimatableBody3D
+    var human: RigidBody3D = game.player
+    if game.race_state != "COUNTDOWN" or hammer == null or human == null:
+        return false
+    # The preceding spinner trial has isolated this race's one active
+    # physical player. Give the swinging phase one fixed production tick.
+    game.set_process(false)
+    game.set_physics_process(false)
+    var impacts: Array[Vector3] = []
+    human.body_entered.connect(func(body: Node):
+        if body == hammer:
+            impacts.append(hammer.to_local(human.global_position)))
+    # Crown at two plausible speeds with normal gravity, grounded
+    # striker, deliberate high overflight, and an open side route.
+    for trial in [
+        Vector4(24,0,.30,1), Vector4(12,0,.30,1), Vector4(24,.68,-.46,0),
+        Vector4(24,0,.93,0), Vector4(24,1.88,-.46,0)
+    ]:
+        human.freeze = true
+        human.gravity_scale = trial.w
+        var speed: float = hammer.get_meta("speed")
+        var phase: float = hammer.get_meta("phase")
+        game.kinetic_time = (TAU-phase)/speed
+        game._physics_process(1.0/60)
+        await physics_frame
+        await physics_frame
+        human.global_position = hammer.to_global(Vector3(trial.y,trial.z,1.29))
+        human.linear_velocity = Vector3.ZERO
+        await physics_frame
+        await physics_frame
+        impacts.clear()
+        human.freeze = false
+        human.linear_velocity = Vector3(0,0,-trial.x)
+        for step in range(24):
+            game._physics_process(1.0/60)
+            await physics_frame
+        if trial.w > 0.0:
+            # Front of the cap is .56 m ahead of the hinge; contact with
+            # the lower striker alone can never satisfy this approach.
+            if impacts.is_empty() or impacts[0].z < .85 or impacts[0].y <= .10:
+                return false
+        elif trial.y < 1.0 and trial.z < 0.0:
+            if impacts.is_empty() or impacts[0].y > -.20:
+                return false
+        elif not impacts.is_empty() or hammer.to_local(human.global_position).z >= -.45:
+            return false
+    print("HAMMER_PIVOT_CONTACT_PASS: moving crown at 12 and 24 m/s; striker and two open routes")
     return true
 
 func _refresh(game: Node3D) -> void:

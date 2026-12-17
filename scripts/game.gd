@@ -1830,6 +1830,17 @@ func _swing_hammer(parent: Node3D, z: float, n: int) -> void:
     hit.shape = shape
     hit.position.y = -0.45
     hinge.add_child(hit)
+    # The visible front pivot cap sits above and ahead of the striker.
+    # Fit the metal disk only; the arm support and floor paint stay open.
+    var cap_contact := CollisionShape3D.new()
+    cap_contact.name = "HammerPivotCapContact"
+    cap_contact.position.z = 0.445
+    cap_contact.rotation.x = PI * 0.5
+    var cap_shape := CylinderShape3D.new()
+    cap_shape.radius = 0.27
+    cap_shape.height = 0.23
+    cap_contact.shape = cap_shape
+    hinge.add_child(cap_contact)
     if selected_track == 2:
         var reach := Vector2(size.x*0.5,absf(hit.position.y)+size.y*0.5).length()
         _register_exit_obstacle(hinge,Vector2(reach,size.z*0.5),"HAMMER SWEEP",false,true)

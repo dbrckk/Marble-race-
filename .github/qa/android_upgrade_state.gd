@@ -104,10 +104,24 @@ func _await_first_touch(game: Node3D) -> bool:
 
 func _await_android_resume(game: Node3D) -> bool:
     var tree := get_tree()
-    var deadline := Time.get_ticks_msec()+30000
+    var started := Time.get_ticks_msec()
+    var initial_countdown: float = game.countdown
+    var deadline := started + 30000
+    var frames := 0
+    var paused_frames := 0
+    var unfocused_frames := 0
     while game.race_state == "COUNTDOWN" and Time.get_ticks_msec() < deadline:
         await tree.process_frame
+        frames += 1
+        paused_frames += int(tree.paused)
+        unfocused_frames += int(not tree.root.has_focus())
     if game.race_state != "RACING":
+        var wall_ms := Time.get_ticks_msec() - started
+        var progressed := maxf(0.0,initial_countdown-float(game.countdown))
+        print("ANDROID_UPGRADE_COUNTDOWN_DIAG wall_ms=%d simulated_s=%.3f remaining_s=%.3f phase=%s frames=%d wall_fps=%.2f engine_fps=%.2f paused=%s focused=%s paused_frames=%d unfocused_frames=%d" % [
+            wall_ms,progressed,game.countdown,game.race_state,frames,
+            1000.0*frames/maxi(1,wall_ms),Engine.get_frames_per_second(),
+            tree.paused,tree.root.has_focus(),paused_frames,unfocused_frames])
         push_error("LIFECYCLE_QA: race did not enter the running state")
         return false
     var guide: Label = game.ui.woodworks_guide_label

@@ -369,6 +369,7 @@ var start_card_ticks: Control
 var start_card_style: StyleBoxFlat
 var start_card_count := 0
 var start_card_go := false
+var quiet_driving_hud := false
 var start_card_ink := Color("#efc387")
 var selected_name := ""
 var select_buttons: Array[Button] = []
@@ -708,24 +709,27 @@ func _build_menu() -> void:
     menu_controls_hint.name = "CurrentTouchLayoutHint"
     col.add_child(menu_controls_hint)
     _refresh_menu_controls_hint()
-    var sound = _action("SOUND: " + ("ON" if game.audio.enabled else "OFF"), Color("#292e39"))
+    var sound := _action(_setting_toggle("SOUND","SON",game.audio.enabled),Color("#292e39"))
+    sound.name = "SoundPreference"
+    sound.accessibility_name = sound.text
     sound.custom_minimum_size.y = 37
     sound.pressed.connect(func():
         var active = game.audio.toggle_sound()
-        sound.text = "SOUND: ON" if active else "SOUND: OFF"
+        _set_setting_caption(sound,_setting_toggle("SOUND","SON",active))
     )
     var feedback_row := HBoxContainer.new()
     feedback_row.add_theme_constant_override("separation",8)
     sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     sound.add_theme_font_size_override("font_size",17)
     feedback_row.add_child(sound)
-    var haptics := _action("VIBRATION: " + ("ON" if game.audio.haptics_enabled else "OFF"),Color("#292e39"))
+    var haptics := _action(_setting_toggle("VIBRATION","VIBRATION",game.audio.haptics_enabled),Color("#292e39"))
+    haptics.accessibility_name = haptics.text
     haptics.name = "VibrationPreference"
     haptics.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     haptics.custom_minimum_size.y = 42
     haptics.add_theme_font_size_override("font_size",17)
     haptics.pressed.connect(func():
-        haptics.text = "VIBRATION: ON" if game.audio.toggle_haptics() else "VIBRATION: OFF")
+        _set_setting_caption(haptics,_setting_toggle("VIBRATION","VIBRATION",game.audio.toggle_haptics())))
     feedback_row.add_child(haptics)
     reduced_motion_button = _action(_motion_preference_text(),Color("#292e39"))
     reduced_motion_button.name = "ReducedMotionPreference"
@@ -751,7 +755,7 @@ func _build_menu() -> void:
     options.add_theme_constant_override("v_separation",8)
     menu_layer.add_child(options)
 
-    var skins_button := _action("EXCLUSIVE SKINS  ✦",Color("#513c75"))
+    var skins_button := _action(_race_words("EXCLUSIVE SKINS  ✦","BILLES EXCLUSIVES  ✦"),Color("#513c75"))
     skins_button.name = "ExclusiveTemporarySkins"
     skins_button.pressed.connect(show_skin_shop)
     var backup_button := _action(_race_words("SAVE / RESTORE  ↗","SAUVEGARDE  ↗"),Color("#42535a"))
@@ -759,21 +763,26 @@ func _build_menu() -> void:
     backup_button.pressed.connect(show_backup_dialog)
 
     var option_fill := Color(0.13,0.18,0.22,0.86)
-    sensitivity_button = _action("STEERING: NORMAL",option_fill)
+    sensitivity_button = _action(_steering_caption(),option_fill)
+    sensitivity_button.name = "SteeringPreference"
     sensitivity_button.pressed.connect(_sensitivity_pressed)
-    hand_button = _action("LAYOUT: RIGHT-HAND",option_fill)
+    hand_button = _action(_hand_caption(),option_fill)
+    hand_button.name = "HandednessPreference"
     hand_button.pressed.connect(_hand_pressed)
-    quality_button = _action("GRAPHICS: " + game.graphics_mode_label(),option_fill)
+    quality_button = _action(_quality_caption(),option_fill)
+    quality_button.name = "GraphicsPreference"
     quality_button.pressed.connect(func():
         game.set_graphics_quality((game.graphics_setting+1)%4)
-        quality_button.text = "GRAPHICS: " + game.graphics_mode_label()
+        _set_setting_caption(quality_button,_quality_caption())
     )
-    fps_button = _action("FPS DISPLAY: " + ("ON" if game.show_fps else "OFF"),option_fill)
+    fps_button = _action(_setting_toggle("FPS DISPLAY","AFFICHER FPS",game.show_fps),option_fill)
+    fps_button.name = "FrameRatePreference"
     fps_button.pressed.connect(func():
-        fps_button.text = "FPS DISPLAY: " + ("ON" if game.toggle_fps_overlay() else "OFF")
+        _set_setting_caption(fps_button,_setting_toggle("FPS DISPLAY","AFFICHER FPS",game.toggle_fps_overlay()))
     )
     for button: Button in [skins_button,backup_button,sensitivity_button,
             hand_button,quality_button,fps_button]:
+        button.accessibility_name = button.text
         button.add_theme_font_size_override("font_size",17)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2585,17 +2594,20 @@ func _build_race_hud() -> void:
     hud_layer.add_child(boost_label)
     var cam_button = _action(_race_words("CAMERA","CAMÉRA"), Color("#353944"))
     cam_button.name = "RaceCamera"
+    cam_button.accessibility_name = _race_words("Change race camera","Changer la caméra de course")
     cam_button.anchor_left = 0.790
     cam_button.anchor_right = 0.900
-    cam_button.anchor_top = 0.525
-    cam_button.anchor_bottom = 0.600
+    cam_button.anchor_top = 0.502
+    cam_button.anchor_bottom = 0.618
     cam_button.pressed.connect(func(): game.cycle_camera())
     hud_layer.add_child(cam_button)
     var pause_button = _action("Ⅱ", Color("#353944"))
+    pause_button.name = "RacePause"
+    pause_button.accessibility_name = _race_words("Pause race","Mettre la course en pause")
     pause_button.anchor_left = 0.920
     pause_button.anchor_right = 0.982
-    pause_button.anchor_top = 0.525
-    pause_button.anchor_bottom = 0.600
+    pause_button.anchor_top = 0.502
+    pause_button.anchor_bottom = 0.618
     pause_button.pressed.connect(_toggle_pause)
     hud_layer.add_child(pause_button)
     pause_button_ref = pause_button
@@ -2760,6 +2772,30 @@ func _hide_opening_grid() -> void:
     race_radar.show()
     remaining_label.add_theme_color_override("font_color",TEXT)
 
+func _setting_toggle(english: String, french: String, enabled: bool) -> String:
+    return _race_words(english+": "+("ON" if enabled else "OFF"),
+        french+" : "+("OUI" if enabled else "NON"))
+
+func _set_setting_caption(button: Button, caption: String) -> void:
+    button.text = caption
+    button.accessibility_name = caption
+
+func _steering_caption() -> String:
+    return _race_words("STEERING: "+["SOFT","NORMAL","SHARP"][sensitivity_index],
+        "DIRECTION : "+["DOUCE","NORMALE","VIVE"][sensitivity_index])
+
+func _hand_caption() -> String:
+    return _race_words("LAYOUT: LEFT-HAND","COMMANDES : GAUCHER") if left_handed else (
+        _race_words("LAYOUT: RIGHT-HAND","COMMANDES : DROITIER"))
+
+func _quality_caption() -> String:
+    if not race_ui_fr:
+        return "GRAPHICS: "+game.graphics_mode_label()
+    var names := ["ÉCONOMIE","ÉQUILIBRÉ","ULTRA"]
+    if game.graphics_setting == 3:
+        return "QUALITÉ : AUTO ("+["ÉCO.","ÉQUIL.","ULTRA"][game.graphics_quality]+")"
+    return "QUALITÉ : "+names[game.graphics_setting]
+
 func _refresh_menu_controls_hint() -> void:
     if is_instance_valid(menu_controls_hint):
         menu_controls_hint.text = (_race_words("Right thumb: steer   /   Left thumb: boost",
@@ -2796,8 +2832,8 @@ func _load_controls_config() -> void:
     _refresh_motion_preference()
     touch_controls.sensitivity = SENSITIVITIES[sensitivity_index]
     touch_controls.left_handed = left_handed
-    sensitivity_button.text = "STEERING: " + ["SOFT","NORMAL","SHARP"][sensitivity_index]
-    hand_button.text = "LAYOUT: LEFT-HAND" if left_handed else "LAYOUT: RIGHT-HAND"
+    _set_setting_caption(sensitivity_button,_steering_caption())
+    _set_setting_caption(hand_button,_hand_caption())
     _refresh_menu_controls_hint()
 
 func _save_controls_config() -> void:
@@ -2812,14 +2848,14 @@ func _save_controls_config() -> void:
 func _sensitivity_pressed() -> void:
     sensitivity_index = (sensitivity_index+1)%3
     touch_controls.sensitivity = SENSITIVITIES[sensitivity_index]
-    sensitivity_button.text = "STEERING: " + ["SOFT","NORMAL","SHARP"][sensitivity_index]
+    _set_setting_caption(sensitivity_button,_steering_caption())
     _save_controls_config()
 
 func _hand_pressed() -> void:
     left_handed = not left_handed
     touch_controls.release_all()
     touch_controls.left_handed = left_handed
-    hand_button.text = "LAYOUT: LEFT-HAND" if left_handed else "LAYOUT: RIGHT-HAND"
+    _set_setting_caption(hand_button,_hand_caption())
     _refresh_menu_controls_hint()
     _save_controls_config()
 
@@ -3350,20 +3386,20 @@ func _build_results() -> void:
     performance_actions = HBoxContainer.new()
     performance_actions.hide()
     col.add_child(performance_actions)
-    copy_performance = _action("COPY FPS REPORT")
+    copy_performance = _action(_race_words("COPY FPS REPORT","COPIER RAPPORT FPS"))
     copy_performance.name = "CopyPerformanceReport"
     copy_performance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     copy_performance.add_theme_font_size_override("font_size",17)
     copy_performance.pressed.connect(_copy_fps_report)
     performance_actions.add_child(copy_performance)
-    compare_performance = _action("TEST ECONOMY")
+    compare_performance = _action(_race_words("TEST ECONOMY","TESTER ÉCONOMIE"))
     compare_performance.name = "CompareGraphicsProfile"
     compare_performance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     compare_performance.add_theme_font_size_override("font_size",17)
     compare_performance.pressed.connect(func():
         var quality := int(game.graphics_setting == 0)
         game.set_graphics_quality(quality)
-        quality_button.text = "GRAPHICS: " + game.graphics_mode_label()
+        _set_setting_caption(quality_button,_quality_caption())
         game.retry_current_layout()
     )
     performance_actions.add_child(compare_performance)
@@ -3674,14 +3710,14 @@ func _copy_fps_report() -> void:
                 return
             if DisplayServer.clipboard_get() == report:
                 copy_performance.disabled = false
-                copy_performance.text = "REPORT COPIED"
+                copy_performance.text = _race_words("REPORT COPIED","RAPPORT COPIÉ")
                 return
     elif DisplayServer.clipboard_get() == report:
         copy_performance.disabled = false
-        copy_performance.text = "REPORT COPIED"
+        copy_performance.text = _race_words("REPORT COPIED","RAPPORT COPIÉ")
         return
     copy_performance.disabled = false
-    copy_performance.text = "COPY FPS REPORT"
+    copy_performance.text = _race_words("COPY FPS REPORT","COPIER RAPPORT FPS")
     _show_fps_report(report)
 
 func _show_fps_report(report: String) -> void:
@@ -3701,7 +3737,7 @@ func _show_fps_report(report: String) -> void:
         performance_report_dialog.add_child(panel)
         var column := _column(10)
         panel.add_child(column)
-        column.add_child(_text("FPS REPORT",29,ORANGE))
+        column.add_child(_text(_race_words("FPS REPORT","RAPPORT FPS"),29,ORANGE))
         column.add_child(_text("Clipboard unconfirmed. The full report is below.",18))
         performance_report_input = TextEdit.new()
         performance_report_input.editable = false
@@ -3711,7 +3747,7 @@ func _show_fps_report(report: String) -> void:
         performance_report_input.add_theme_font_size_override("font_size",19)
         performance_report_input.add_theme_color_override("font_readonly_color",TEXT)
         column.add_child(performance_report_input)
-        var close := _action("CLOSE REPORT")
+        var close := _action(_race_words("CLOSE REPORT","FERMER LE RAPPORT"))
         close.name = "CloseFpsReport"
         close.pressed.connect(performance_report_dialog.hide)
         column.add_child(close)
@@ -3836,6 +3872,7 @@ func show_perks() -> void:
     perks_layer.visible = true
 
 func show_race_ui() -> void:
+    quiet_driving_hud = false
     refresh_race_console()
     boost_label.hide()
     ice_status_label.get_parent().hide()
@@ -3901,7 +3938,10 @@ func show_race_ui() -> void:
     player_locator.begin_round()
     network_quality_label.get_parent().visible = game.net.role == "client"
     if is_instance_valid(pause_button_ref):
-        pause_button_ref.text = "LEAVE" if game.net.is_active() else "Ⅱ"
+        var online_race: bool = game.net.is_active()
+        pause_button_ref.text = _race_words("LEAVE","QUITTER") if online_race else "Ⅱ"
+        pause_button_ref.accessibility_name = _race_words("Leave online race","Quitter la course en ligne") if (
+            online_race) else _race_words("Pause race","Mettre la course en pause")
     if game.race_state == "COUNTDOWN":
         _show_opening_grid()
 
@@ -3912,6 +3952,15 @@ func show_countdown(value: String) -> void:
     var index: int = clampi(game.selected_track,0,2)
     start_card_ink = START_CARD_TINTS[index]
     start_card_go = value == "GO!"
+    # Safeguard the launch even before the next 9 Hz caption pass.
+    # "GO!" does not suppress steering instructions, only optional feedback.
+    if start_card_go:
+        quiet_driving_hud = true
+        duel_label.hide()
+        rare_item_label.hide()
+        _refresh_driving_cue_background(rare_item_label)
+        player_locator.set_pickup_preview(-1)
+        _refresh_race_notification()
     start_card_count = 3 if start_card_go else clampi(value.to_int(),0,3)
     var accent := Color("#9cf2cb") if start_card_go else start_card_ink
     start_card_title.text = START_CARD_TITLES[index]
@@ -3934,6 +3983,7 @@ func hide_countdown() -> void:
     _hide_opening_grid()
 
 func release_finished_controls() -> void:
+    quiet_driving_hud = false
     touch_controls.release_all()
     touch_controls.enabled = false
     game.change_boost(false)
@@ -4439,6 +4489,7 @@ func update_hud() -> void:
         game.player.global_position,velocity,downstream_limit) if (
         still_racing and is_instance_valid(game.course_mechanics)) else {}
     var vent_eta := float(lane_hint.get("contact_eta",INF))
+    var visual_vent_eta := vent_eta
     var vent_index := int(lane_hint.get("index",-1))
     var pickup_limit := urgent_gate_eta
     var exit_threat: Dictionary = duel.glacier_exit_threat
@@ -4554,13 +4605,27 @@ func update_hud() -> void:
         game.audio.warn_timed_gate(gate_id,true)
     # Predict the next still-available, immediate-effect item. Clients
     # consult their local server-confirmed visibility; AI never receive UI.
+    # The audio throttle below the warning prediction can clear its ETA
+    # after a chime; visual priority must not depend on whether it was heard.
+    var reaction_eta := minf(urgent_gate_eta,minf(return_eta,minf(exit_eta,minf(piston_contact_eta,visual_vent_eta))))
+    var focus_warning := still_racing and timed_gate_backdrop.visible and (
+        final_danger_active or is_finite(urgent_gate_eta) or reaction_eta <= 0.65)
+    var launch_card := start_card_go and countdown_label.is_visible_in_tree()
     var item_reach := clampf(forward_speed*1.55,20.0,36.0)
     var next_item: Dictionary = game.race_items.nearest_available(
         game.player.global_position,game.player.racer_id,item_reach,bridge_approach_active) if (
-        is_instance_valid(game.race_items) and still_racing) else {}
+        is_instance_valid(game.race_items) and still_racing and not launch_card) else {}
     var pickup_eta := float(next_item.get("distance",INF))/maxf(2.0,forward_speed)
     var opening_turbo: bool = game.selected_track == 0 and int(next_item.get("index",-1)) == 0
+    # Keep the first diamond only if the player is already on an immediate
+    # line to it before the threat. Do not invite a late detour for a bonus.
+    var direct_opening_pickup := false
+    if opening_turbo and pickup_eta <= 0.48 and forward_speed >= 9.0:
+        var diamond: Node3D = game.race_items.items[0]
+        var projected_x := RaceFeedback.projected_lane_x(game.player.global_position.x,velocity.x,pickup_eta)
+        direct_opening_pickup = absf(projected_x-diamond.global_position.x) <= 1.55+pickup_eta*2.8
     rare_item_label.visible = not final_danger_active and not next_item.is_empty() and pickup_eta < pickup_limit and (
+        not focus_warning or reaction_eta > 0.60 or direct_opening_pickup) and (
         not opening_turbo or game.woodworks_opening_cleared(player_z))
     var finish_turbo_approach := false
     if rare_item_label.visible and opening_turbo and route_hint.get("mode","") == "fork" and (
@@ -4642,12 +4707,17 @@ func update_hud() -> void:
             urgent_gate_eta,minf(piston_contact_eta,vent_eta))+0.35:
         hazard_label.hide()
     var opening_traffic_blocks := false
+    var opening_gap_visible := false
     if still_racing and not timed_gate_backdrop.visible and not final_danger_active:
         var opening_guidance: Dictionary = duel.live_opening_guidance(game.player.global_position,velocity)
         opening_traffic_blocks = bool(opening_guidance.get("blocked",false))
+        var opening_target: Vector3 = opening_guidance.get("target",Vector3.INF)
+        opening_gap_visible = opening_target.is_finite()
         _show_opening_traffic(opening_guidance)
     _trim_driving_cues(ordinary_gate_clear,gate_eta,forward_speed,glacier_return_panel)
-    player_locator.set_pickup_preview(int(next_item["index"]) if rare_item_label.visible else -1)
+    if opening_traffic_blocks or (opening_gap_visible and not opening_turbo) or (rare_item_label.visible and not direct_opening_pickup and (
+            shortcut_label.visible and (hazard_label.visible or timed_gate_label.visible or biome_lane_label.visible))):
+        rare_item_label.hide()
     if released >= 0.25 and not grip_return and not ice_impact and ice_drift == 0 and ice_entry <= 0.12:
         var woodworks_exit: bool = game.selected_track == 0 and not return_arm_warning and (
             player_z < game.race_director.event_z(RACE_DIRECTOR.WOODWORKS_RETURN_ARM))
@@ -4665,15 +4735,26 @@ func update_hud() -> void:
         table += _race_words("%02d  YOU ★","%02d  TOI ★") % place
     leaderboard.text = table.trim_suffix("\n")
     # A real imminent interception gets the strongest contrast. Keep the
-    # authored route and rival visibility rules, including bridge handoffs.
-    var focus_warning := still_racing and timed_gate_backdrop.visible and (
-        final_danger_active or is_finite(urgent_gate_eta) or
-        minf(return_eta,minf(exit_eta,minf(piston_contact_eta,vent_eta))) <= 0.65)
+    # authored route choices and the depth-tested rival body marker.
     # Keep tutorial progress, but let a genuine closing lane have the screen
     # to itself. Quiet previews and ordinary course signs do not suppress it.
     _update_woodworks_guide(str(route_hint.get("mode","")),
         rare_item_label.visible and int(next_item.get("index",-1)) == 0,
         final_danger_active or is_finite(urgent_gate_eta) or focus_warning or opening_traffic_blocks)
+    var coaching := woodworks_guide_label.is_visible_in_tree() and (
+        player_z > SHORTCUT_ROUTE.ENTRY_PORTAL_Z-SHORTCUT_ROUTE.PORTAL_HALF_LENGTH)
+    if coaching and not opening_turbo:
+        rare_item_label.hide()
+    player_locator.set_pickup_preview(int(next_item["index"]) if rare_item_label.visible else -1)
+    # Keep the actual closest rival locatable in the scene, but put route
+    # instructions and teaching ahead of the optional chase caption/toasts.
+    var quiet := still_racing and (launch_card or focus_warning or opening_gap_visible or (
+        opening_traffic_blocks or coaching))
+    if quiet or (rare_item_label.visible and shortcut_label.visible) or (shortcut_label.visible and biome_lane_label.visible):
+        duel_label.hide()
+    if quiet_driving_hud != quiet:
+        quiet_driving_hud = quiet
+        _refresh_race_notification()
     if focus_warning != driving_focused:
         driving_focused = focus_warning
         timed_gate_backdrop.queue_redraw()
@@ -4999,10 +5080,11 @@ func _refresh_race_notification() -> void:
     race_moment_label.visible = moment_remaining > 0.0 and (
         not final_danger_active or moment_priority >= 3) and (
         not return_arm_warning or moment_priority >= 3) and (
+        not quiet_driving_hud or moment_priority >= 3) and (
         toast_remaining <= 0.0 or moment_priority > 0)
-    checkpoint_label.visible = not final_danger_active and toast_remaining > 0.0 and (
+    checkpoint_label.visible = not quiet_driving_hud and not final_danger_active and toast_remaining > 0.0 and (
         not race_moment_label.visible)
-    position_feedback.visible = not final_danger_active and not return_arm_warning and rank_toast_seconds > 0.0 and (
+    position_feedback.visible = not quiet_driving_hud and not final_danger_active and not return_arm_warning and rank_toast_seconds > 0.0 and (
         not checkpoint_label.visible and not race_moment_label.visible)
     practice_sector_label.visible = practice_hint_ready and not final_danger_active and (
         not timed_gate_backdrop.visible and not position_feedback.visible and (
@@ -5437,10 +5519,11 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             performance_text += game.performance_budget.bridge_route_summary(crossed_entry)+"\n"
         performance_text += measurements
         performance_text += "\n>33.3 ms: nominal 30 FPS budget; cap jitter can affect it. >50 ms: longer frame stalls."
-        copy_performance.text = "COPY FPS REPORT"
+        copy_performance.text = _race_words("COPY FPS REPORT","COPIER RAPPORT FPS")
         copy_performance.disabled = false
         compare_performance.visible = not game.net.is_active()
-        compare_performance.text = "TEST BALANCED" if game.graphics_setting == 0 else "TEST ECONOMY"
+        compare_performance.text = _race_words("TEST BALANCED","TESTER ÉQUILIBRÉ") if (
+            game.graphics_setting == 0) else _race_words("TEST ECONOMY","TESTER ÉCONOMIE")
     # The diagnostic footer already uses the spare vertical room.
     _show_result_podium(podium_finishers,finished and not duel and not game.net.is_active()
         and not performance_actions.visible,photo)
