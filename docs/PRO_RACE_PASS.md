@@ -312,3 +312,19 @@ and an invalid duel shows no official time. The occasional earned badge
 sits inside the ticket; one finishing marble no longer duplicates the
 rank and time in a separate podium row. Rivals still get a real podium.
 Layout, retry, details and share buttons keep their touch targets.
+
+### Readable forks and merges
+
+The fork and return plaque reuses the race HUD's contrast panel. A small
+split or merge pictogram comes from the actual route direction: left for
+the Glacier bridge, right for Woodworks and Forge. Mirroring the controls
+does not mirror the course. The icon is withheld on traffic overrides or
+imminent hazard banners; the existing forecast and priority stay authoritative.
+French route, traffic, gate and live checkpoint phrases use compact local
+vocabulary and units, including the player locator. The route and physics are
+unchanged.
+
+Glacier's mid-course chamber has an offset layered ice arch with faceted
+wall buttresses. It keeps the original one-mesh budget and Economy cutaway;
+the Balanced chamber is 1,240 triangles instead of 1,496. No collision
+shapes, route widths or hazard windows changed.

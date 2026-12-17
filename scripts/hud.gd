@@ -238,11 +238,27 @@ var translated_cues: Dictionary[String,String] = {}
 var urgent_driving_style: StyleBoxFlat
 var ordinary_driving_style: StyleBoxFlat
 var driving_focused := false
+var route_emblem := 0
+var route_emblem_style: StyleBoxFlat
+var route_unit_matcher: RegEx
+var route_unit_cache: Dictionary[String,String] = {}
 
 # Translate the HUD's authored cue vocabulary, not arbitrary names or
 # authoritative identifiers. Longer phrases are matched as units.
 const RACE_CUE_FR := {
     "DODGE! GO LEFT":"ÉVITE À GAUCHE", "DODGE! GO RIGHT":"ÉVITE À DROITE",
+    "MAIN TRACK":"PISTE PRINCIPALE", "MAIN BUSY":"PISTE OCCUPÉE",
+    "BRIDGE BUSY":"PONT OCCUPÉ", "BOTH BUSY":"DEUX VOIES OCCUPÉES",
+    "MERGE LEFT":"REVIENS À GAUCHE", "MERGE RIGHT":"REVIENS À DROITE",
+    "MAIN PACK":"GROUPE SUR LA PISTE", "FOLLOW CURVE":"SUIS LE VIRAGE",
+    "HOLD CENTER":"GARDE LE CENTRE", "AIM LEFT":"VISE À GAUCHE", "AIM RIGHT":"VISE À DROITE",
+    "CHECK TRAFFIC":"PRUDENCE, BILLES", "TRAFFIC":"BILLES DEVANT",
+    "LINE UP JUMP":"ALIGNE LE SAUT", "LAND CENTER":"ATTERRIS AU CENTRE",
+    "WATCH LANDING":"ATTENTION À LA RÉCEPTION", "TOO HIGH":"TROP HAUT",
+    "EST. COOL":"ACCALMIE PRÉVUE", "EST. HOT":"CHALEUR PRÉVUE",
+    "EST. OPEN":"OUVERTURE PRÉVUE", "EST. BLOCKED":"BLOCAGE PRÉVU",
+    "BRIDGE TRAFFIC LEFT":"BILLES SUR LE PONT À GAUCHE",
+    "BRIDGE TRAFFIC RIGHT":"BILLES SUR LE PONT À DROITE",
     "DODGE! CHECK GAP":"ÉVITE LE BRAS", "DODGE! AIM CENTER":"VISE LE CENTRE !",
     "THEN AIM CENTER":"PUIS AU CENTRE", "AIM CENTER":"VISE LE CENTRE",
     "MERGE RIGHT NOW":"REVIENS À DROITE !", "MERGE LEFT NOW":"REVIENS À GAUCHE !",
@@ -282,6 +298,8 @@ func _localize_live_cue(text: String) -> String:
         cue_phrase_matcher = RegEx.new()
         var phrases := RACE_CUE_FR.keys()
         phrases.sort_custom(func(a: String, b: String) -> bool: return a.length() > b.length())
+        for i in phrases.size():
+            phrases[i] = str(phrases[i]).replace(".","\\.")
         cue_phrase_matcher.compile("(?<![A-Z])(?:"+ "|".join(PackedStringArray(phrases))+")(?![A-Z])")
     var chunks := PackedStringArray()
     var cursor := 0
@@ -299,6 +317,25 @@ func _localize_live_cue(text: String) -> String:
         translated_cues.clear()
     translated_cues[text] = translated
     return translated
+
+func _localize_route_units(text: String) -> String:
+    if route_unit_cache.has(text):
+        return route_unit_cache[text]
+    if route_unit_matcher == null:
+        route_unit_matcher = RegEx.new()
+        route_unit_matcher.compile("([0-9]+(?:[.][0-9]+)?)([ms])(?![A-Za-z])")
+    var cursor := 0
+    var segments := PackedStringArray()
+    for hit: RegExMatch in route_unit_matcher.search_all(text):
+        segments.append(text.substr(cursor,hit.get_start()-cursor))
+        segments.append(hit.get_string(1).replace(".",",")+" "+hit.get_string(2))
+        cursor = hit.get_end()
+    segments.append(text.substr(cursor))
+    var localized := "".join(segments)
+    if route_unit_cache.size() >= 96:
+        route_unit_cache.clear()
+    route_unit_cache[text] = localized
+    return localized
 var bridge_approach_active := false
 var woodworks_guide_label: Label
 var woodworks_guide_seen := false
@@ -2440,6 +2477,8 @@ func _build_race_hud() -> void:
         cue.add_child(background)
         driving_cue_backgrounds[cue] = background
         cue.resized.connect(_refresh_driving_cue_background.bind(cue))
+    route_emblem_style = _surface(Color("#171f2b"),Color("#8795a5"),5)
+    driving_cue_backgrounds[shortcut_label].draw.connect(_draw_route_emblem)
     # Performance feedback shares a single card beside the driving view.
     race_notification_backdrop = Panel.new()
     race_notification_backdrop.name = "RaceNotification"
@@ -4490,6 +4529,7 @@ func update_hud() -> void:
             RARE_ITEMS.COLORS[color_index].lightened(0.20))
     if merge_traffic != 0 or final_danger_active or timed_gate_backdrop.visible:
         bridge_gate.clear()
+    var clean_route_emblem := 0
     shortcut_label.visible = still_racing and (not route_hint.is_empty() or not bridge_gate.is_empty()) and (
         not glacier_return_panel and not finish_turbo_approach)
     if not bridge_gate.is_empty():
@@ -4505,6 +4545,9 @@ func update_hud() -> void:
         shortcut_label.text = game.shortcut_route.route_guidance_text(
             route_hint,game.player.global_position.z,forward_speed)
         shortcut_label.visible = not shortcut_label.text.is_empty()
+        if shortcut_label.visible and merge_traffic == 0:
+            var branch := -1 if route_hint.get("side") == "LEFT" else 1
+            clean_route_emblem = branch if route_hint["mode"] == "fork" else branch*2
         var route_tint := SHORTCUT_ROUTE.FORK_BRIDGE_COLOR if route_hint["mode"] == "fork" else (
             SHORTCUT_ROUTE.GLACIER_RETURN_COLOR)
         if bridge_approach_active and merge_traffic < 0:
@@ -4515,6 +4558,7 @@ func update_hud() -> void:
         if route_hint["mode"] == "fork":
             var advice: Dictionary = game.shortcut_route.forge_fork_advice(game.player.global_position,velocity)
             if not advice.is_empty():
+                clean_route_emblem = 0
                 # A blocker before the portal owns the next steering instruction.
                 var danger_before_fork := timed_gate_backdrop.visible and (
                     pickup_limit*forward_speed < player_z-SHORTCUT_ROUTE.ENTRY_PORTAL_Z)
@@ -4575,13 +4619,36 @@ func update_hud() -> void:
         timed_gate_backdrop.queue_redraw()
         timed_gate_backdrop.add_theme_stylebox_override("panel",
             urgent_driving_style if focus_warning else ordinary_driving_style)
+    var shown_emblem := clean_route_emblem if shortcut_label.visible and not (
+        focus_warning or final_danger_active or timed_gate_backdrop.visible) else 0
+    if route_emblem != shown_emblem:
+        route_emblem = shown_emblem
+        driving_cue_backgrounds[shortcut_label].queue_redraw()
     for cue: Label in driving_cue_backgrounds:
         if race_ui_fr and cue.visible:
             cue.text = _localize_live_cue(cue.text)
+            if cue == shortcut_label or (glacier_return_panel and cue == timed_gate_label):
+                cue.text = _localize_route_units(cue.text)
         _refresh_driving_cue_background(cue)
     if practice_entry_pending or not practice_landmarks.is_empty() or practice_passage_bounds != Vector2.ZERO:
         _update_practice_sector(forward_speed)
         _refresh_race_notification()
+
+func _draw_route_emblem() -> void:
+    if route_emblem == 0:
+        return
+    # Draw on the existing route plaque: no overlay over the racing line.
+    # The silhouette encodes split/join and side even without color.
+    var plaque := driving_cue_backgrounds[shortcut_label]
+    var center := Vector2(-14.0,plaque.size.y*0.5)
+    var ink := Color("#fff1d2") if absi(route_emblem) == 1 else Color("#dcf7ff")
+    var side := signf(float(route_emblem))
+    plaque.draw_style_box(route_emblem_style,Rect2(center-Vector2(11.0,9.0),Vector2(22.0,18.0)))
+    plaque.draw_line(center+Vector2(0,5),center+Vector2(0,-5),ink,2.4,true)
+    if absi(route_emblem) == 1:
+        plaque.draw_line(center+Vector2(0,2),center+Vector2(side*6,-4),ink,2.4,true)
+    else:
+        plaque.draw_line(center+Vector2(-side*6,5),center+Vector2(0,-2),ink,2.4,true)
 
 func _draw_imminent_warning() -> void:
     if not driving_focused:
@@ -4968,7 +5035,8 @@ func show_checkpoint(number: int, sector_time: float = 0.0, best_before: float =
     var timing := "  •  %.2fs" % sector_time if sector_time > 0.0 else ""
     var comparison := ""
     if is_finite(ghost_delta):
-        comparison = ("\n%+.3fs VS TARGET" % ghost_delta if friend_target else "\n%s VS GHOST" % _gap_time(ghost_delta))
+        comparison = (_race_words("\n%+.3fs VS TARGET","\n%+.3fs SUR L’OBJECTIF") % ghost_delta if (
+            friend_target) else _race_words("\n%s VS GHOST","\n%s SUR LE FANTÔME") % _gap_time(ghost_delta))
         checkpoint_label.add_theme_color_override("font_color",_gap_color(ghost_delta))
     elif best_before > 0.0 and sector_time > 0.0:
         var delta := sector_time-best_before
@@ -4977,7 +5045,8 @@ func show_checkpoint(number: int, sector_time: float = 0.0, best_before: float =
             Color("#a7f4d3") if delta <= 0.0 else Color("#ffc18d"))
     else:
         checkpoint_label.add_theme_color_override("font_color",ORANGE)
-    checkpoint_label.text = "SECTOR %d / 3%s%s" % [number,timing,comparison]
+    var checkpoint_text := _race_words("SECTOR %d / 3%s%s","SECTEUR %d / 3%s%s") % [number,timing,comparison]
+    checkpoint_label.text = _localize_route_units(checkpoint_text) if race_ui_fr else checkpoint_text
     toast_remaining = 2.5 if is_finite(ghost_delta) else 2.15
     _refresh_race_notification()
 

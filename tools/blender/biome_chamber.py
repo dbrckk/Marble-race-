@@ -75,31 +75,55 @@ def wood():
              .42,.49,'91664a',.038)
 
 def glacier():
-    shades=[['4e7692','74a4b8','466786','7bafc0','527f9a','8dbbc7'],
-            ['6ca6bf','abe0e2','638dab','b3d6e0','74a5bd','55829f'],
-            ['8ec0cf','c1dfdf','84adc7','9dc6d2','c9e6e5','8eb4c9']]
+    # Keep one dominant, asymmetrically cleft arch toward the approach.
+    # Dark cobalt strata frame the marble and pale planes describe the
+    # thickness of the ice. The second, smaller arch reads as a deeper layer.
+    strata = [
+        ['527892','8baeba','385973','567c94','75a0b4','92bec6'],
+        ['456b85','a7cad0','4a6f8b','80aabc','608aa6','8cbcc5'],
+        ['7dacc0','c0d8da','5b849e','9ebfcc','729ab0','94bdca']]
+    crown = [
+        ['648ca7','b6d2d7','47738e','79a6b9','a8c9d1','d3e2e0'],
+        ['33627f','91b8cb','436f90','a0c7d0','547e9a','75a3b7'],
+        ['729fb6','c8dfe0','587f9b','aad0d6','759fb4','9fc5cc']]
     for side in (-1,1):
-        for i,(y,tip,rx,ry,min_z) in enumerate([(-15.1,8.0,2.1,3.2,8.00),(-9.45,5.9,2.4,3.1,8.47),
-                (-3.57,7.1,1.85,3.6,8.05),(3.3,4.54,2.2,3.12,8.76),(8.64,6.6,2.4,3.57,7.96),
-                (14.1,7.4,2.4,3.1,8.08)]):
-            drift=(i%3-1)*.84
-            if side<0 and i in (0,2,4):tip+=1.46;min_z+=.53
-            if side>0 and i in (1,3):tip+=.55
-            ice_blade('Large suspended fractured blue ceiling blade',side,[
-                (tip,y+drift,min_z,.059,.127),
-                (tip+1.02,y+drift+.09,min_z+1.14,rx*.41,ry*.59),
-                (tip+2.42,y+drift+.21,11.44,rx*.67,ry*.88),
-                (tip+3.45,y+drift*.51,12.30,rx*.91,ry),
-                (tip+4.40,y,13.48,rx,ry*.93),
-                (min(13.13,tip+5.25),y+.14,15.85,rx*.82,ry*.87),
-                (min(13.36,tip+5.75),y+.15,17.33,rx*.67,ry*.70),
-            ],.37+i*.34,shades if i%2 else list(reversed(shades)))
+        for y, tip, reach, phase, ink in [
+                (-11.55,3.8 if side<0 else 6.1,1.0,.38,crown),
+                (4.62,6.3 if side<0 else 4.9,.85,.66,strata),
+                (13.40,8.0 if side<0 else 6.7,.78,.28,strata)]:
+            # Consecutive sections tilt and flatten toward the fractured tip;
+            # they are solid six-sided extrusions, not floating planes.
+            bend = 0.96 if side < 0 else -0.78
+            ice_blade('Offset glacial vault strata',side,[
+                (tip,y+bend,7.99,.13,.26),
+                (tip+1.50,y+bend-.2,8.90,1.17*reach,1.88*reach),
+                (tip+3.00,y+bend*.66,10.48,1.60*reach,2.52*reach),
+                (min(11.9,tip+4.43),y+.24,11.86,2.34*reach,3.44*reach),
+                (min(12.63,tip+5.25),y+.32,13.43,2.72*reach,3.21*reach),
+                (13.02,y+.46,15.28,2.77*reach,3.15*reach),
+                (13.61,y+.37,17.26,2.23*reach,2.73*reach),
+            ],phase,ink)
+        for i,(y,tip,min_z) in enumerate([(-16.70,9.14,8.62),(-3.80,9.82,8.20),(9.1,9.68,8.52)]):
+            ice_blade('Secondary angled hanging ledge',side,[
+                (tip,y,min_z,.11,.13),
+                (tip+1.13,y-.42,min_z+1.15,.85,1.02),
+                (tip+2.28,y-.24,11.85,1.38,1.71),
+                (13.73,y+.17,14.61,1.76,1.80),
+                (14.28,y+.17,16.86,1.43,1.66)],
+                .43+i*.22,list(reversed(strata)))
         beam('Dark blue upper wall across cleft transition',(side*15.58,-18.0,12.26),(side*15.58,18.0,12.26),
              1.22,1.25,'405f7a',.1)
-        for y in (-12.7,-1.7,8.7,14.4):
-            ice_blade('Wall-bound compression crystalline bulwark',side,[
-                (15.25,y,6.23,.56,.58),(15.27,y,7.25,.65,1.12),(15.22,y,9.3,.65,1.52),
-                (15.13,y+.22,12.45,.92,1.55),(15.34,y+.28,14.10,.66,1.24)],.37,shades)
+        for i,y in enumerate((-11.00,-.8,11.3) if side<0 else (-8.4,2.1,13.50)):
+            ice_blade('Offset buttress with sapphire glacial core',side,[
+                (14.28 if i==0 else 14.82,y-.40,7.62,.39,.69),
+                (13.73 if i==0 else 14.25,y-.23,8.30,.64,1.75),
+                (13.18 if i==0 else 14.12,y,9.72,1.61,2.65),
+                (14.30,y+.24,11.95,1.58,2.66),
+                (15.08,y+.27,14.22,.84,1.61)],
+                .37+i*.30,[
+                    ['4d92ad','739cad','377f9d','548fa6','285269','47788f'],
+                    ['4d7e98','91bcc9','337d9e','78a9b8','3e6389','5f8da7'],
+                    ['7dabc1','9ac8d0','547f9c','8dbbc7','547e98','83a9bf']])
 
 def forge():
     for side in (-1,1):

@@ -78,7 +78,7 @@ func begin_round() -> void:
     fork_bridge_center = Vector2.INF
     merge_rival_center = Vector2.INF
     bank_center = Vector2.INF
-    badge_text = "YOU"
+    badge_text = "TOI" if TranslationServer.get_locale().begins_with("fr") else "YOU"
     if not game.net.is_active() and game.career.league_tier() >= 1:
         badge_text += "  •  "+game.career.league_name()
     badge_width = maxf(58.0,FONT.get_string_size(badge_text,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE).x+18.0)
