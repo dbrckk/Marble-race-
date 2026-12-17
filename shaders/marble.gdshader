@@ -417,6 +417,21 @@ void fragment() {
         chrome_luster = chrome_luster*0.49+room_gloss;
         room_sheen = room_gloss*(dark_glass ? 0.24 : 0.16);
     }
+    if (race_glaze && race_hero) {
+        // A broad absorption band separates the dyed core from the clear
+        // shell. The opposite softbox lights its inner shoulder, like a
+        // second reflection through the glass. Only the player's equipped
+        // race glass uses it. No extra sample, transparency or render pass.
+        float rim_depth = smoothstep(0.20,0.44,shell)*
+            (1.0-smoothstep(0.74,0.96,shell));
+        float resolved = 1.0-smoothstep(0.13,0.34,fwidth(facing));
+        float fill = smoothstep(-0.45,0.70,dot(glass_normal,studio_fill));
+        float depth = rim_depth*resolved;
+        vec3 transmitted = mix(paint_base,paint_vein,0.31);
+        optical_core *= 1.0-depth*(0.24-0.09*fill);
+        chrome_luster += transmitted*depth*fill*(0.30-0.09*boost_strength);
+        rim_color = mix(rim_color,paint_base,depth*0.19);
+    }
     float rim_weight = pack_glaze ? 0.43 : 0.58;
     ALBEDO = clamp(mix(optical_core,rim_color,fresnel*rim_weight)+chrome_luster+
         rim_color*edge_caustic*0.085,vec3(0.0),vec3(1.0));

@@ -16,6 +16,14 @@ void vertex() {
         float corner = mod(UV.x*6.2831853+wedge*0.5,wedge)-wedge*0.5;
         VERTEX *= cos(wedge*0.5)/cos(corner);
     }
+    // Existing annulus UV +Z is the rear axis for a fast real touchdown.
+    // The front remains at its original radius and fades normally.
+    if (pulse_data.w >= 1.5) {
+        float rear = max(sin(UV.x*6.2831853),0.0);
+        float impact = pulse_data.w-2.0;
+        VERTEX.z += rear*rear*mix(0.20,0.43,impact)*mix(0.72,1.0,UV.y);
+        VERTEX.x *= 1.0+rear*0.06;
+    }
 }
 
 void fragment() {
@@ -29,10 +37,23 @@ void fragment() {
     float spokes = 1.0-smoothstep(0.28,0.59+phase_width,seam);
     // Filigree fades with the perimeter: brass-lined workshop sectors,
     // a six-tooth crystal front and an eight-tooth forge impression.
-    float flash = (1.0-smoothstep(0.0,0.29,pulse_data.x))*(0.16+0.24*pulse_data.w);
+    float directional = step(1.5,pulse_data.w);
+    float impact = pulse_data.w-2.0*directional;
+    float flash = (1.0-smoothstep(0.0,0.29,pulse_data.x))*(0.16+0.24*impact);
     float touchdown = 1.0-step(0.5,pulse_data.y);
     float stroke = mix(0.65,0.27+0.69*spokes,touchdown);
     float band = leading*stroke + inner*(0.16+flash);
-    ALBEDO = mix(wave_tint.rgb,vec3(1.0),leading*(0.16+flash)*0.46);
+    float highlight = leading*(0.16+flash)*0.46;
+    if (directional > 0.5) {
+        float tail = abs(UV.x-0.25);
+        float flanks = 1.0-smoothstep(0.026,0.112,abs(tail-0.067));
+        float afterprint = (1.0-smoothstep(0.22,0.65,pulse_data.x))*flanks;
+        float trailing_line = 1.0-smoothstep(0.035,0.12+edge_softness,abs(UV.y-0.43));
+        // Two oblique seams at the back make the moving contact readable
+        // in grayscale, without an icon that could be mistaken for advice.
+        band += afterprint*(0.26+impact*0.25)*trailing_line;
+        highlight += afterprint*trailing_line*0.24;
+    }
+    ALBEDO = mix(wave_tint.rgb,vec3(1.0),highlight);
     ALPHA = wave_tint.a*fade_band*min(1.0,band);
 }

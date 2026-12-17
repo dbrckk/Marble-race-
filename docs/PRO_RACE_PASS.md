@@ -328,3 +328,18 @@ Glacier's mid-course chamber has an offset layered ice arch with faceted
 wall buttresses. It keeps the original one-mesh budget and Economy cutaway;
 the Balanced chamber is 1,240 triangles instead of 1,496. No collision
 shapes, route widths or hazard windows changed.
+
+### Materials and contact effects
+
+Woodworks reuses the same mipmapped deck/bypass map with an authored
+Blender-baked oak grain. The 512px packed linear map keeps the same
+pigment and tangent-normal channels and is smaller than the previous
+file. Economy still uses the original separate deck material.
+Only the local, non-exclusive live glass adds a broader dyed shell and
+filtered reflection in Balanced/Ultra; the original Economy, shop and
+batched rival surfaces are unchanged. No extra texture fetch or pass is
+used for the glass. The existing pooled fast touchdown ripple follows the
+real contact plane and stretches backward along the actual direction of
+travel, never toward a hazard. Slow contacts, Economy and reduced motion
+retain the original form. The effect grants no reward and changes no
+physics or timings.

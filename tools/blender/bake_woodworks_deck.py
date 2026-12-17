@@ -53,16 +53,39 @@ def make_field(material):
         link(torus.outputs[0],field.inputs["Vector"])
         link(mul(sv,ratio),field.inputs["W"])
         return field.outputs["Fac"]
-    base=grain(2.6,.38,2.1,.55,.31)
-    rays=grain(37.0,.085,2.7,.58,2.13)
-    porosity=grain(87.0,.22,1.3,.62,3.54)
-    band=op("SINE",mul(add(mul(u,13.0),add(mul(base,.86),mul(rays,.09))),TAU))
-    denser=op("POWER",mul(add(band,1.0),.5),4.3)
-    pore=op("MAXIMUM",op("SUBTRACT",porosity,.56),0)
-    pigment=add(.462,add(mul(base,.142),add(mul(rays,.067),
-                add(mul(denser,.105),mul(pore,-.21)))))
-    height=add(.40,add(mul(base,.058),add(mul(rays,.102),
-               add(mul(denser,.035),mul(pore,-.27)))))
+    # Coarse and fine fields run along the grain at different wavelengths.
+    # Heartwood bands bend around the small knots instead of repeating as
+    # straight lines. Periodic distance keeps the quadrant seams invisible.
+    def around(axis, center):
+        return add(op("FRACT",add(axis,0.5-center)),-0.5)
+    def knot(x, y, width, length):
+        dx=around(u,x);dy=around(v,y)
+        d=add(op("POWER",mul(op("ABSOLUTE",dx),1.0/width),2.0),
+              op("POWER",mul(op("ABSOLUTE",dy),1.0/length),2.0))
+        roll=op("EXPONENT",mul(d,-1.0))
+        eye=op("EXPONENT",mul(d,-8.55))
+        return mul(mul(dx,roll),1.75),eye
+    bend_a,eye_a=knot(.27,.31,.14,.175)
+    bend_b,eye_b=knot(.77,.74,.12,.143)
+    knots=op("MAXIMUM",eye_a,mul(eye_b,.73))
+    # Subtle natural ridge movement behind the three levels of grain.
+    base=grain(2.4,.51,1.9,.53,.31)
+    ribbons=grain(6.6,.135,2.1,.54,1.34)
+    rays=grain(34.0,.085,1.8,.50,2.13)
+    pores=grain(75.0,.24,1.1,.57,3.54)
+    folded=add(u,add(bend_a,bend_b))
+    folded=add(folded,add(mul(base,.095),mul(ribbons,.057)))
+    growth=op("SINE",mul(folded,TAU*8.0))
+    latewood=op("POWER",mul(add(growth,1.0),.5),4.6)
+    sapwood=op("SINE",mul(add(folded,mul(base,.08)),TAU*3.0))
+    satin=op("POWER",mul(add(sapwood,1.0),.5),1.6)
+    open_pore=op("MAXIMUM",op("SUBTRACT",pores,.59),0)
+    ray=op("MAXIMUM",op("SUBTRACT",rays,.635),0)
+    pigment=add(.530,add(mul(base,.134),add(mul(satin,.112),
+        add(mul(latewood,-.171),add(mul(knots,-.125),
+            add(mul(ray,.43),mul(open_pore,-.26)))))))
+    height=add(.45,add(mul(latewood,-.073),add(mul(ribbons,.079),
+        add(mul(ray,.238),add(mul(open_pore,-.25),mul(knots,-.09))))))
     channels=nodes.new("ShaderNodeCombineColor")
     link(pigment,channels.inputs[0]);link(height,channels.inputs[1]);link(rays,channels.inputs[2])
     emit=nodes.new("ShaderNodeEmission")

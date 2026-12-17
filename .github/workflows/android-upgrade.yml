@@ -11,6 +11,10 @@ on:
       - 'scripts/best_ghost.gd'
       - 'scripts/game.gd'
       - 'scripts/hud.gd'
+      - 'scripts/airtime_director.gd'
+      - 'shaders/marble.gdshader'
+      - 'shaders/landing_front.gdshader'
+      - 'assets/textures/woodworks_deck_baked.png'
       - 'project.godot'
   workflow_dispatch:
 

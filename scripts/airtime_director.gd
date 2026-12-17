@@ -56,6 +56,7 @@ var ripple_lifetime: Array[float] = []
 var ripple_strength: Array[float] = []
 var ripple_grade: Array[String] = []
 var ripple_position: Array[Vector3] = []
+var ripple_rear: Array[Vector3] = []
 var ripple_normal: Array[Vector3] = []
 var ripple_transition: Array[int] = []
 var ripple_head := 0
@@ -131,6 +132,7 @@ func _ready() -> void:
         ripple_strength.append(0.5)
         ripple_grade.append("")
         ripple_position.append(Vector3.ZERO)
+        ripple_rear.append(Vector3.ZERO)
         ripple_normal.append(Vector3.UP)
         ripple_transition.append(0)
         _hide_ripple(i)
@@ -682,7 +684,9 @@ func tick_physics(delta: float) -> void:
         _show_landing(event,not replica)
         if quality > 0 and course_grounded:
             _emit_ripple(hit["ground"],event["grade"],0,hit["normal"],
-                landing_impact_weight(float(event["impact"])))
+                landing_impact_weight(float(event["impact"])),
+                velocity if not replica and float(event["forward"]) >= 12.0 and (
+                    not game.ui.reduced_motion) else Vector3.ZERO)
     var control := sample_control_contact(dt,hit,position,velocity)
     if control != 0:
         if control == BANK_EXIT:
@@ -736,7 +740,7 @@ func _show_landing(event: Dictionary, announce := true) -> void:
     game.camera_shake = maxf(game.camera_shake,shake)
 
 func _emit_ripple(ground_point: Vector3, grade: String, transition := 0,
-        normal := Vector3.UP, strength := 0.5) -> void:
+        normal := Vector3.UP, strength := 0.5, travel := Vector3.ZERO) -> void:
     var index: int = ripple_head
     ripple_head = (ripple_head+1)%RIPPLE_POOL
     ripple_transition[index] = transition
@@ -747,6 +751,13 @@ func _emit_ripple(ground_point: Vector3, grade: String, transition := 0,
     ripple_strength[index] = clampf(strength,0.0,1.0) if is_finite(strength) else 0.5
     ripple_grade[index] = grade
     ripple_normal[index] = normal
+    ripple_rear[index] = Vector3.ZERO
+    if transition == 0 and travel.is_finite() and travel != Vector3.ZERO:
+        # Project onto the real contact plane. Lean the imprint behind the
+        # direction of travel, never toward a hazard or a predicted path.
+        var planar := travel-normal*travel.dot(normal)
+        if planar.length_squared() >= 64.0:
+            ripple_rear[index] = -planar.normalized()
     ripple_position[index] = ground_point+normal*0.065
     _animate_ripple(index)
 
@@ -763,7 +774,11 @@ func _animate_ripple(index: int) -> void:
     var radius: float = 0.75+expansion*(2.4 if quality == 2 else 1.7)*lerpf(0.65,1.35,strength)
     if transition != 0:
         radius = 0.77+expansion*0.94
-    var floor_plane := Basis(Quaternion(Vector3.UP,ripple_normal[index]))
+    var normal := ripple_normal[index]
+    var rear := ripple_rear[index]
+    var directional: bool = rear != Vector3.ZERO and not game.ui.reduced_motion
+    var floor_plane := Basis(normal.cross(rear),normal,rear) if directional else (
+        Basis(Quaternion(Vector3.UP,normal)))
     var pose := Transform3D(floor_plane.scaled_local(Vector3(radius,1.0,radius)),ripple_position[index])
     ripple.multimesh.set_instance_transform(index,pose)
     var biome := clampi(game.selected_track,0,TRACK_TINTS.size()-1)
@@ -787,7 +802,7 @@ func _animate_ripple(index: int) -> void:
     # Pass event progress and biome into the existing MultiMesh slot.
     # No wall-clock blinking and no independent presentation event.
     ripple.multimesh.set_instance_custom_data(index,Color(
-        progress,float(transition),float(biome),strength))
+        progress,float(transition),float(biome),strength+(2.0 if directional else 0.0)))
     ripple.multimesh.set_instance_color(index,tint)
 
 func advance_visuals(delta: float) -> void:
