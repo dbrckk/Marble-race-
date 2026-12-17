@@ -65,6 +65,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android16-smoke-diagnostics
-          path: build/android16-*.txt
+          path: |
+            build/android16-*.txt
+            build/android16-*.png
           if-no-files-found: ignore
           retention-days: 7

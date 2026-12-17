@@ -315,9 +315,13 @@ func _seed(game: Node3D) -> bool:
     game.set_graphics_quality(0)
     game.toggle_fps_overlay()
     game.ui._hand_pressed()
-    game.friend_duel_slot.accept(DUEL.make(0,0,PERK,[10.0,21.0,33.0],FINISH_TIME))
-    if not game.friend_duel_slot.record(DUEL_BEST_MS) or not FileAccess.file_exists(game.friend_duel_slot.path):
-        push_error("Could not save an offline friend duel")
+    var first := DUEL.make(0,0,PERK,[10.0,21.0,33.0],FINISH_TIME)
+    var second := DUEL.make(1,1,PERK,[11.0,22.0,34.0],49.0)
+    if not game.friend_duel_slot.accept(first) or not game.friend_duel_slot.record(DUEL_BEST_MS) or (
+        not game.friend_duel_slot.accept(second) or not game.friend_duel_slot.record(48511) or
+        not game.friend_duel_slot.accept(first) or game.friend_duel_slot.best_ms != DUEL_BEST_MS or
+        not FileAccess.file_exists(game.friend_duel_slot.path)):
+        push_error("Could not save and reopen the first of two offline duels")
         return false
     return true
 
@@ -341,6 +345,12 @@ func _verify(game: Node3D) -> bool:
         game.friend_duel_slot.best_ms != DUEL_BEST_MS):
         push_error("Updated game did not load the last duel and personal time")
         return false
+    var archived := DUEL.make(1,1,PERK,[11.0,22.0,34.0],49.0)
+    if not game.friend_duel_slot.recent_codes().has(archived) or (
+        game.friend_duel_slot.remembered_best(archived) != 48511):
+        push_error("Updated game did not load the other duel’s personal time")
+        return false
+    print("ANDROID_DUEL_HISTORY_PASS: both local duel records survived in-place upgrade")
     return true
 
 func _verify_duel_sharesheet(game: Node3D) -> void:

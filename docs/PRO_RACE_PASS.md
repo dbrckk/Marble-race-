@@ -275,3 +275,14 @@ The APK and AAB no longer carry documentation screenshots or development scripts
 No test on the owner's smartphone is required for preparing or building this candidate. The hardware, signer and first-observation gates remain open until documented with the exact revision.
 
 The emulator upgrade job injects a tap at the visible launch button and checks that Woodworks opens directly with 30 racers and Grip Tape. It also checks that a synthetic duel opens the Android chooser after a successful upgrade, dismisses it without selecting a recipient, and verifies that the four save digests are unchanged.
+
+### Recent friend duels
+
+The game keeps the eight most recent played invites on the device. Opening a
+different invite no longer zeroes another invite’s best time. Open **Duel code →
+Recent duels** to reload a saved invite and its own time; your career,
+personal ghost and unlocks remain separate. Deliberately forgetting a duel
+removes only that duel, not the other saved invites. The original single-slot
+save opens without conversion loss. If a replacement save cannot be written,
+the game does not claim that a record was saved. New invitations remind players
+to use the same game version; their MR1 text and QR token format have not changed.

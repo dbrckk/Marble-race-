@@ -7,6 +7,11 @@ var track := -1
 var lost_activity := false
 var paused_at := -1.0
 var paused_since := 0
+var ready_frames := 0
+
+func _input(event: InputEvent) -> void:
+    if phase == 1 and event is InputEventScreenTouch:
+        print("MR36_INPUT ",event.position," pressed=",event.pressed)
 
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
@@ -21,13 +26,14 @@ func _safe_rect() -> Rect2:
 func _coordinates(marker: String, button: Button) -> bool:
     if not button.is_visible_in_tree() or button.disabled:
         return false
-    var transform := get_window().get_final_transform()
-    var bounds := transform*button.get_global_rect()
+    var bounds := get_window().get_final_transform()*button.get_global_rect()
     if not _safe_rect().grow(1.0).encloses(bounds):
         push_error("%s outside real safe area: %s versus %s" % [marker,bounds,_safe_rect()])
         phase = -1
         return false
-    var at := Vector2i(bounds.get_center().round())
+    print("MR36_LAYOUT ",marker," screen=",bounds," safe=",_safe_rect(),
+        " window=",get_window().size)
+    var at := Vector2i((button.get_screen_transform()*(button.size*0.5)).round())
     print("%s %d %d" % [marker,at.x,at.y])
     return true
 
@@ -37,8 +43,11 @@ func _process(_delta: float) -> void:
         return
     var hud = game.ui
     if phase == 0 and Time.get_ticks_msec() >= 1800 and _safe_rect().has_area():
-        game.set_graphics_quality(0)
-        if _coordinates("MR36_START",hud.menu_quick_race):
+        ready_frames += 1
+        if ready_frames == 1:
+            game.set_graphics_quality(0)
+            hud.menu_quick_race.pressed.connect(func(): print("MR36_START_PRESSED"),CONNECT_ONE_SHOT)
+        if ready_frames >= 5 and _coordinates("MR36_START",hud.menu_quick_race):
             phase = 1
     elif phase == 1 and game.race_state == "RACING" and game.race_time >= 0.25:
         if not _safe_rect().grow(1.0).encloses(get_window().get_final_transform()*

@@ -72,7 +72,7 @@ EOF
     ;;
   smoke)
     cutout="com.android.internal.display.cutout.emulation.tall"
-    trap 'adb logcat -d > build/android16-logcat.txt || true; adb shell cmd overlay disable --user 0 "$cutout" || true; adb shell wm size reset || true' EXIT
+    trap 'adb shell dumpsys window > build/android16-windows.txt || true; adb exec-out screencap -p > build/android16-final.png || true; adb logcat -d > build/android16-logcat.txt || true; adb shell cmd overlay disable --user 0 "$cutout" || true; adb shell wm size reset || true' EXIT
     [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 36 ]]
     # Phone-shaped 16:9 drawable instead of hiding the notch inside a letterbox.
     adb shell wm size 720x1280
@@ -108,6 +108,7 @@ EOF
       point="$(wait_marker "$1")"
       read -r x y extra <<< "$point"
       [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ && -z "${extra:-}" ]]
+      adb exec-out screencap -p > build/android16-before-start.png
       adb shell input tap "$x" "$y"
     }
     tap_marker MR36_START

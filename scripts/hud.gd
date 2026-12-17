@@ -68,6 +68,8 @@ var duel_forget_revision := 0
 var duel_forget_after_ms := 0
 var duel_input: LineEdit
 var duel_new_code_button: Button
+var duel_recent_button: MenuButton
+var duel_recent_codes := PackedStringArray()
 var duel_clipboard_revision := 0
 var duel_caption: Label
 var duel_copy_mode := false
@@ -811,7 +813,57 @@ func _build_duel_dialog() -> void:
         _refresh_duel_preview("")
         duel_input.grab_focus())
     input_row.add_child(duel_new_code_button)
+    duel_recent_button = MenuButton.new()
+    duel_recent_button.name = "RecentFriendDuels"
+    duel_recent_button.text = _race_words("RECENT DUELS ▾","DUELS RÉCENTS ▾")
+    duel_recent_button.flat = false
+    duel_recent_button.custom_minimum_size.y = 44
+    duel_recent_button.tooltip_text = _race_words("Open one of your eight most recent duels.",
+        "Ouvre l’un de tes huit derniers duels.")
+    duel_recent_button.add_theme_stylebox_override("normal",_surface(
+        Color("#1c3043"),Color("#48617a"),8))
+    duel_recent_button.add_theme_stylebox_override("hover",_surface(
+        Color("#29455d"),Color("#7fa2b8"),8))
+    duel_recent_button.add_theme_stylebox_override("pressed",_surface(
+        Color("#29455d"),Color("#d5a35f"),8))
+    var recent_popup := duel_recent_button.get_popup()
+    recent_popup.add_theme_stylebox_override("panel",_surface(
+        Color("#142230"),Color("#56758a"),8))
+    recent_popup.add_theme_stylebox_override("hover",_surface(
+        Color("#2a4256"),Color("#536e82"),4))
+    recent_popup.add_theme_color_override("font_color",Color("#edf3ff"))
+    recent_popup.add_theme_color_override("font_hover_color",Color("#fff3d4"))
+    recent_popup.id_pressed.connect(_select_recent_duel)
+    duel_recent_button.hide()
+    content.add_child(duel_recent_button)
     _build_duel_card_dialog()
+
+func _select_recent_duel(index: int) -> void:
+    if duel_copy_mode or not duel_dialog.visible or index < 0 or index >= duel_recent_codes.size():
+        return
+    duel_input.text = duel_recent_codes[index]
+    _refresh_duel_preview(duel_input.text)
+
+func _refresh_recent_duels() -> void:
+    duel_recent_codes = game.friend_duel_slot.recent_codes()
+    duel_recent_button.visible = not duel_copy_mode and duel_recent_codes.size() > 1
+    if not duel_recent_button.visible:
+        return
+    var popup := duel_recent_button.get_popup()
+    popup.clear()
+    for i in duel_recent_codes.size():
+        var token := duel_recent_codes[i]
+        var target := RACE_CHALLENGE.parse(token)
+        if target.is_empty():
+            continue
+        var times: PackedInt32Array = target["targets"]
+        var label := _race_words("%s / L%d · %.3f s to beat","%s / T%d · %.3f s à battre") % [
+            game.TRACK_NAMES[int(target["track"])],int(target["layout"])+1,float(times[-1])/1000.0]
+        var personal: int = game.friend_duel_slot.remembered_best(token)
+        if personal > 0:
+            label += _race_words(" · PB %.3f s"," · Record %.3f s") % (float(personal)/1000.0)
+        label += " · " + _prep_perk_name(RACE_CHALLENGE.PERKS.find(target["perk"]))
+        popup.add_item(label,i)
 
 func _cancel_forget_duel() -> void:
     if duel_forget_pending.is_empty():
@@ -825,7 +877,7 @@ func _confirm_forget_duel() -> void:
     if not duel_dialog.visible or duel_copy_mode or not duel_forget_button.visible:
         return
     var canonical := RACE_CHALLENGE.extract_code(duel_input.text)
-    if canonical.is_empty() or canonical != game.friend_duel_slot.code:
+    if canonical.is_empty() or not duel_recent_codes.has(canonical):
         _refresh_duel_preview(duel_input.text)
         return
     if duel_forget_pending != canonical:
@@ -846,12 +898,12 @@ func _confirm_forget_duel() -> void:
     if duel_forget_button.disabled or Time.get_ticks_msec() < duel_forget_after_ms:
         return
     _cancel_forget_duel()
-    if game.friend_duel_slot.forget():
-        duel_input.clear()
-        _refresh_duel_preview("")
+    if game.friend_duel_slot.forget(canonical):
+        duel_input.text = game.friend_duel_slot.code
+        _refresh_duel_preview(duel_input.text)
     else:
-        duel_caption.text = _race_words("Could not remove the last duel. Try again.",
-            "Le dernier duel n’a pas pu être effacé. Réessaie.")
+        duel_caption.text = _race_words("Could not remove this duel. Try again.",
+            "Ce duel n’a pas pu être effacé. Réessaie.")
 
 func _build_duel_card_dialog() -> void:
     duel_card_dialog = ConfirmationDialog.new()
@@ -983,16 +1035,18 @@ func _open_duel_dialog(copy_mode: bool) -> void:
 
 func _refresh_duel_preview(value: String) -> void:
     _cancel_forget_duel()
+    _refresh_recent_duels()
     var code := RACE_CHALLENGE.extract_code(value)
     var target := RACE_CHALLENGE.parse(code)
     var last_duel: bool = not duel_copy_mode and not code.is_empty() and code == game.friend_duel_slot.code
-    duel_forget_button.visible = last_duel
+    var remembered := not duel_copy_mode and duel_recent_codes.has(code)
+    duel_forget_button.visible = remembered
     duel_new_code_button.visible = not duel_copy_mode and not value.is_empty()
     duel_card_button.visible = duel_copy_mode and not target.is_empty() and (
         code == game.friend_challenge_code() and DisplayServer.get_name() != "headless")
     duel_dialog.get_ok_button().disabled = target.is_empty()
     if not duel_copy_mode:
-        duel_dialog.ok_button_text = _race_words("REPLAY DUEL","REJOUER LE DUEL") if last_duel else (
+        duel_dialog.ok_button_text = _race_words("REPLAY DUEL","REJOUER LE DUEL") if remembered else (
             _race_words("RACE THIS DUEL","LANCER LE DUEL"))
     if target.is_empty():
         duel_caption.text = (_race_words("Paste a friend's challenge. Your career stays unchanged.",
@@ -1006,10 +1060,11 @@ func _refresh_duel_preview(value: String) -> void:
     duel_caption.text = _race_words("%s  /  LAYOUT %d\nTIME TO BEAT: %.3fs  •  %s\n%s",
         "%s  /  TRACÉ %d\nTEMPS À BATTRE : %.3f s  •  %s\n%s") % [
         game.TRACK_NAMES[int(target["track"])],int(target["layout"])+1,
-        float(targets[3])/1000.0,str(target["perk"]).to_upper(),note]
-    if last_duel and game.friend_duel_slot.best_ms > 0:
+        float(targets[3])/1000.0,_prep_perk_name(RACE_CHALLENGE.PERKS.find(target["perk"])).to_upper(),note]
+    var best: int = game.friend_duel_slot.remembered_best(code) if remembered else 0
+    if best > 0:
         duel_caption.text += _race_words("  •  YOUR BEST %.3fs","  •  TON RECORD %.3f s") % (
-            float(game.friend_duel_slot.best_ms)/1000.0)
+            float(best)/1000.0)
 
 func _duel_invitation(code: String) -> String:
     var target := RACE_CHALLENGE.parse(code)
@@ -1049,6 +1104,9 @@ func _duel_confirm() -> void:
         return
     if game.start_friend_challenge(code):
         duel_dialog.hide()
+    else:
+        duel_caption.text = _race_words("Could not open or save this duel. Try again.",
+            "Impossible d’ouvrir ou d’enregistrer ce duel. Réessaie.")
 
 func _is_current_duel_copy(revision: int, code: String) -> bool:
     return revision == duel_clipboard_revision and duel_dialog.visible and duel_copy_mode and (

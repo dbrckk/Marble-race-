@@ -156,6 +156,7 @@ actual="$(adb shell dumpsys package "$pkg" | sed -n "s/^[[:space:]]*versionCode=
 
 wait_for_game verify "$updated_apk"
 [[ "$(save_digests)" == "$before" ]] || { echo "Saved files changed on relaunch" >&2; exit 1; }
+adb logcat -d -s godot:V | grep -F "ANDROID_DUEL_HISTORY_PASS:"
 echo "ANDROID_UPGRADE_EMULATOR_PASS: the updated game loaded the career, ghost, duel and settings"
 
 # Check the actual OS foreground activity, not only the GDScript return

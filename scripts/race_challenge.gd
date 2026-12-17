@@ -85,7 +85,7 @@ static func invitation(code: String, track_name: String, french := false) -> Str
     var times: PackedInt32Array = target["targets"]
     var line := "Beat my time on Marble Race: %.3f s • %s / layout %d." if not french else (
         "Bats mon chrono sur Marble Race : %.3f s • %s / tracé %d.")
-    var instructions := "Open Marble Race → Duel code → Paste." if not french else (
-        "Dans Marble Race : Code duel → Coller.")
+    var instructions := "Use the same game version. Open Marble Race → Duel code → Paste." if not french else (
+        "Jouez avec la même version. Dans Marble Race : Code duel → Coller.")
     return (line % [float(times[3])/1000.0,track_name,int(target["layout"])+1]
         +" "+instructions+" "+code.to_upper().strip_edges())

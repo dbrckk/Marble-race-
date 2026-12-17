@@ -2527,9 +2527,10 @@ func start_friend_challenge(code: String) -> bool:
     var target := RaceChallenge.parse(code)
     if target.is_empty():
         return false
+    if not friend_duel_slot.accept(code):
+        return false
     challenge_return_track = selected_track
     challenge_return_variation = race_variation
-    friend_duel_slot.accept(code)
     friend_challenge = target
     selected_track = int(target["track"])
     race_variation = int(target["layout"])
