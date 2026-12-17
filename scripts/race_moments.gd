@@ -731,7 +731,7 @@ func photo_finish_rival() -> RigidBody3D:
 func on_finish() -> void:
     if photo_finish_seen or not is_instance_valid(game.player) or not game.player.finished:
         return
-    # MR1 is scored only against the friend's clock, never against the bot pack.
+    # Friend challenges never derive a win from the bot pack.
     var duel: bool = not game.friend_challenge.is_empty()
     var photo := not duel and is_instance_valid(photo_finish_rival())
     if not finish_seen or photo:

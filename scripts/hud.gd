@@ -871,7 +871,7 @@ func _build_duel_dialog() -> void:
     duel_input = LineEdit.new()
     duel_input.name = "FriendDuelCode"
     duel_input.max_length = 480
-    duel_input.placeholder_text = _race_words("Paste the MR1 code","Colle le code MR1")
+    duel_input.placeholder_text = _race_words("Paste a duel code","Colle un code duel")
     duel_input.custom_minimum_size.y = 44
     duel_input.text_changed.connect(_refresh_duel_preview)
     duel_input.text_submitted.connect(func(_value: String): _duel_confirm())
@@ -937,12 +937,19 @@ func _refresh_recent_duels() -> void:
         var target := RACE_CHALLENGE.parse(token)
         if target.is_empty():
             continue
-        var times: PackedInt32Array = target["targets"]
-        var label := _race_words("%s / L%d · %.3f s to beat","%s / T%d · %.3f s à battre") % [
-            game.TRACK_NAMES[int(target["track"])],int(target["layout"])+1,float(times[-1])/1000.0]
-        var personal: int = game.friend_duel_slot.remembered_best(token)
-        if personal > 0:
-            label += _race_words(" · PB %.3f s"," · Record %.3f s") % (float(personal)/1000.0)
+        var compatibility := str(target.get("compatibility",""))
+        var label := _race_words("%s / L%d","%s / T%d") % [
+            game.TRACK_NAMES[int(target["track"])],int(target["layout"])+1]
+        if compatibility == "current":
+            var times: PackedInt32Array = target["targets"]
+            label += _race_words(" · %.3f s to beat"," · %.3f s à battre") % (float(times[-1])/1000.0)
+            var personal: int = game.friend_duel_slot.remembered_best(token)
+            if personal > 0:
+                label += _race_words(" · PB %.3f s"," · Record %.3f s") % (float(personal)/1000.0)
+        elif compatibility == "legacy":
+            label += _race_words(" · Practice only"," · Entraînement seul")
+        else:
+            label += _race_words(" · Other version"," · Autre version")
         label += " · " + _prep_perk_name(RACE_CHALLENGE.PERKS.find(target["perk"]))
         popup.add_item(label,i)
 
@@ -1123,17 +1130,33 @@ func _refresh_duel_preview(value: String) -> void:
     var remembered := not duel_copy_mode and duel_recent_codes.has(code)
     duel_forget_button.visible = remembered
     duel_new_code_button.visible = not duel_copy_mode and not value.is_empty()
-    duel_card_button.visible = duel_copy_mode and not target.is_empty() and (
+    var compatibility := str(target.get("compatibility",""))
+    var current := compatibility == "current"
+    var legacy := compatibility == "legacy"
+    duel_card_button.visible = duel_copy_mode and current and (
         code == game.friend_challenge_code() and DisplayServer.get_name() != "headless")
-    duel_dialog.get_ok_button().disabled = target.is_empty()
+    duel_dialog.get_ok_button().disabled = not current and (duel_copy_mode or not legacy)
     if not duel_copy_mode:
-        duel_dialog.ok_button_text = _race_words("REPLAY DUEL","REJOUER LE DUEL") if remembered else (
-            _race_words("RACE THIS DUEL","LANCER LE DUEL"))
+        if legacy:
+            duel_dialog.ok_button_text = _race_words("PRACTICE","S’ENTRAÎNER")
+        else:
+            duel_dialog.ok_button_text = _race_words("REPLAY DUEL","REJOUER LE DUEL") if remembered else (
+                _race_words("RACE THIS DUEL","LANCER LE DUEL"))
     if target.is_empty():
         duel_caption.text = (_race_words("Paste a friend's challenge. Your career stays unchanged.",
             "Colle le défi d’un ami. Ta carrière ne change pas.") if value.is_empty() else (
-                _race_words("Code invalid or unsupported.\nPaste one complete MR1 code or invitation.",
-                    "Code invalide ou incompatible.\nColle un seul code MR1 complet ou une invitation.")))
+                _race_words("Code invalid.\nPaste one complete duel code or invitation.",
+                    "Code invalide.\nColle un code duel complet ou une invitation.")))
+        return
+    if not current:
+        if legacy:
+            duel_caption.text = _race_words("%s / LAYOUT %d · %s\nOlder MR1 code: practice only.\nNo comparison or record.",
+                "%s / TRACÉ %d · %s\nAncien code MR1 : entraînement seul.\nNi comparaison ni record.") % [
+                    game.TRACK_NAMES[int(target["track"])],int(target["layout"])+1,
+                    _prep_perk_name(RACE_CHALLENGE.PERKS.find(target["perk"]))]
+        else:
+            duel_caption.text = _race_words("This MR2 uses different race rules.\nAsk for a new code from this game version.",
+                "Ce code MR2 utilise d’autres règles.\nDemande un nouveau code de cette version.")
         return
     var targets: PackedInt32Array = target["targets"]
     var note := _race_words("SEND THIS CODE TO A FRIEND","ENVOIE CE CODE À UN AMI") if duel_copy_mode else (
@@ -1149,7 +1172,7 @@ func _refresh_duel_preview(value: String) -> void:
 
 func _duel_invitation(code: String) -> String:
     var target := RACE_CHALLENGE.parse(code)
-    if target.is_empty():
+    if target.get("compatibility","") != "current":
         return ""
     return RACE_CHALLENGE.invitation(code,game.TRACK_NAMES[int(target["track"])],
         TranslationServer.get_locale().begins_with("fr"))
@@ -1179,9 +1202,13 @@ func _duel_confirm() -> void:
     var code := RACE_CHALLENGE.extract_code(duel_input.text)
     if code.is_empty():
         return
+    var decoded := RACE_CHALLENGE.parse(code)
+    var compatibility := str(decoded.get("compatibility",""))
     if duel_copy_mode:
-        if code == game.friend_challenge_code():
+        if compatibility == "current" and code == game.friend_challenge_code():
             _copy_duel_invite(code)
+        return
+    if compatibility not in ["current","legacy"]:
         return
     if game.start_friend_challenge(code):
         duel_dialog.hide()
@@ -4239,9 +4266,12 @@ func update_hud() -> void:
         if finished:
             remaining_label.text = _race_words("AWAITING RESULTS","RÉSULTATS EN COURS") if (
                 game.net.is_client()) else _race_words("FINISHED","ARRIVÉE")
-        elif not game.friend_challenge.is_empty():
+        elif game.is_comparable_friend_challenge():
             var targets: PackedInt32Array = game.friend_challenge["targets"]
-            remaining_label.text = "FRIEND DUEL  •  TARGET %.3fs" % (float(targets[3])/1000.0)
+            remaining_label.text = _race_words("FRIEND DUEL  •  TARGET %.3fs","DUEL  •  OBJECTIF %.3f s") % (
+                float(targets[3])/1000.0)
+        elif not game.friend_challenge.is_empty():
+            remaining_label.text = _race_words("PRACTICE  •  NO TARGET","ENTRAÎNEMENT  •  SANS OBJECTIF")
     var drafting: bool = playing and not game.net.is_active() and game.slipstream != null and (
         game.slipstream.strength >= 0.30)
     boost_label.visible = drafting
@@ -5534,6 +5564,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var status: Dictionary = game.last_result
     var finished: bool = bool(status.get("finished",false))
     var duel: bool = not game.friend_challenge.is_empty()
+    var legacy_duel: bool = duel and bool(status.get("duel_legacy",false))
     var solo_incomplete: bool = not finished and not duel and not game.net.is_active()
     _show_partial_attempt(solo_incomplete,status)
     var photo: bool = finished and not duel and is_instance_valid(rival) and is_finite(time) and (
@@ -5629,7 +5660,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         ribbon = (["1er","2e","3e"] if race_ui_fr else ["1ST","2ND","3RD"])[place-1]
     if duel:
         result_tint = Color("#d6b7fa")
-        ribbon = "VS"
+        ribbon = "—" if legacy_duel else "VS"
     _skin_result_ticket(result_tint,ribbon)
     var saved_new_ghost: bool = finished and not duel and not game.net.is_active() and (
         bool(status.get("ghost_record",false)) and _archived_ghost_time() > 0.0)
@@ -5757,12 +5788,15 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         # multiplayer client: never show a false zero instead of the
         # server-authoritative remote clean-pass count.
         summary.text = "TOP FINISHERS\n%s" % leaders
-    duel_share_button.visible = not online and finished and (not duel or (
+    duel_share_button.visible = not online and finished and not legacy_duel and (not duel or (
         bool(status.get("duel_valid_time",finished)))) and not game.friend_challenge_code().is_empty()
     duel_share_button.text = _race_words("SHARE YOUR TIME","PARTAGER TON TEMPS") if duel else (
         _race_words("CHALLENGE A FRIEND","DÉFIER UN AMI"))
-    replay_button_ref.text = _race_words("RETRY DUEL","REJOUER LE DUEL") if duel else (
-        _race_words("RETRY SAME LAYOUT","REJOUER CE TRACÉ"))
+    if legacy_duel:
+        replay_button_ref.text = _race_words("PRACTICE AGAIN","REFAIRE L’ENTRAÎNEMENT")
+    else:
+        replay_button_ref.text = _race_words("RETRY DUEL","REJOUER LE DUEL") if duel else (
+            _race_words("RETRY SAME LAYOUT","REJOUER CE TRACÉ"))
     next_layout_button.visible = not duel and not solo_incomplete
     var focus_title: String = game.career.layout_goal(game.selected_track,game.built_variation)
     var focus_hint := "Retry this layout or take on the next one."
@@ -5811,7 +5845,21 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         focus_title = _race_words("FIRST FINISH","PREMIÈRE ARRIVÉE")
         focus_hint = _race_words("Race the same layout again to improve your first time.",
             "Rejoue le même tracé pour améliorer ton premier temps.")
-    if duel:
+    if legacy_duel:
+        var elapsed_ms: int = status.get("duel_time_ms",0)
+        result_header.text = _race_words("PRACTICE  •  MR1","ENTRAÎNEMENT  •  MR1")
+        result_overview.text = _format_result_clock(float(elapsed_ms)/1000.0,3) if (
+            finished and elapsed_ms > 0) else "—"
+        result_context.text = _race_words("NOT COMPARED","NON COMPARÉ") + "  •  " + course
+        focus_title = _race_words("NO DUEL RESULT","PAS DE RÉSULTAT DE DUEL")
+        focus_hint = _race_words("Older code. No comparison or record.",
+            "Ancien code. Ni comparaison ni record.")
+        summary.text = _race_words("PRACTICE ONLY\nYour career and duel records are unchanged.",
+            "ENTRAÎNEMENT SEUL\nTa carrière et tes records de duel restent inchangés.")
+        result_photo_finish.hide()
+        result_highlight_panel.hide()
+        sector_results.hide()
+    elif duel:
         var target_ms: int = status.get("duel_target_ms",0)
         var elapsed_ms: int = status.get("duel_time_ms",0)
         var valid_time := finished and bool(status.get("duel_valid_time",finished)) and (

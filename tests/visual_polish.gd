@@ -1,5 +1,6 @@
 extends SceneTree
 const DUEL_QR := preload("res://scripts/duel_qr.gd")
+const DUEL := preload("res://scripts/race_challenge.gd")
 ## Product regression for HUD ranking, medal semantics and scaled celebration FX.
 func _initialize() -> void:
     call_deferred("_check")
@@ -9,6 +10,8 @@ func _check() -> void:
     root.add_child(game)
     await process_frame
     game.career.save_path = "user://test_visual_polish_career.cfg"
+    game.friend_duel_slot.path = "user://test_visual_polish_duels.cfg"
+    game.friend_duel_slot.load_slot()
     assert(game.ui.position_feedback != null, "Missing position feedback")
     for profile in range(3):
         game.set_graphics_quality(profile)
@@ -84,9 +87,39 @@ func _check() -> void:
     assert(game.ui.position_feedback != null)
     game.return_to_menu()
     var finishes: int = game.career.finishes
-    var duel := preload("res://scripts/race_challenge.gd").make(
-        0,1,"Grip Tape",[10.0,20.0,30.0],40.0)
-    assert(game.start_friend_challenge(duel))
+    var initial_track: int = game.selected_track
+    var initial_layout: int = game.race_variation
+    var legacy := DUEL.make_legacy(0,1,"Grip Tape",[10.0,20.0,30.0],40.0)
+    var archived := ConfigFile.new()
+    archived.set_value("duel","code",legacy)
+    archived.set_value("duel","best_ms",37000)
+    assert(archived.save(game.friend_duel_slot.path) == OK)
+    game.friend_duel_slot.load_slot()
+    var old_file := FileAccess.get_file_as_bytes(game.friend_duel_slot.path)
+    # Construct a well-formed but incompatible revision; a corrupt
+    # checksum and an incompatible ruleset are different user failures.
+    var mismatch := "MR2-001008240017810026860034534FFFFFFFF-F7957"
+    assert(DUEL.parse(mismatch).get("compatibility") == DUEL.COMPAT_MISMATCH)
+    assert(not game.start_friend_challenge(mismatch) and game.race_state == "MENU")
+    assert(FileAccess.get_file_as_bytes(game.friend_duel_slot.path) == old_file)
+    assert(game.start_friend_challenge(legacy) and not game.is_comparable_friend_challenge())
+    assert(game.selected_track == 0 and game.built_variation == 1 and game.selected_perk == "Grip Tape")
+    game.checkpoint_splits.assign([9.0,17.0,24.0])
+    game.player.finished = true
+    game.player.finish_time = 32.0
+    game._end_race()
+    assert(game.last_result["duel_legacy"] and not game.last_result["duel_valid_time"])
+    assert(game.last_result["duel_time_ms"] == 32000 and game.last_result["duel_target_ms"] == 0)
+    assert(not game.last_result["duel_new_best"] and game.friend_duel_slot.best_ms == 37000)
+    assert(FileAccess.get_file_as_bytes(game.friend_duel_slot.path) == old_file)
+    assert(game.friend_challenge_code().is_empty() and not game.ui.duel_share_button.visible and
+        game.career.finishes == finishes and not game.ui.result_trophy_well.visible)
+    game.return_to_menu()
+    assert(game.selected_track == initial_track and game.race_variation == initial_layout)
+    var duel := DUEL.make(0,1,"Grip Tape",[10.0,20.0,30.0],40.0)
+    assert(duel.begins_with("MR2-") and DUEL.extract_code(DUEL.invitation(duel,"WOODWORKS")) == duel)
+    assert(DUEL.extract_code(legacy + " " + duel).is_empty())
+    assert(game.start_friend_challenge(duel) and game.is_comparable_friend_challenge())
     game.checkpoint_splits.assign([10.25,22.0,31.0])
     game.player.finished = true
     game.player.finish_time = 40.0
@@ -105,6 +138,15 @@ func _check() -> void:
     assert(card.encloses(retry) and card.encloses(exit),
         "The duel recap must leave retry and exit within the card")
     assert(not game.ui.result_trophy_well.visible and game.ui.result_trophy_art.texture == null)
+    assert(game.friend_duel_slot.remembered_best(legacy) == 37000)
+    game.ui.replay_button_ref.pressed.emit()
+    game.checkpoint_splits.assign([7.0,17.0])
+    game.player.finished = true
+    game.player.finish_time = 31.0
+    game._end_race()
+    assert(not game.last_result["duel_valid_time"] and not game.last_result["duel_new_best"] and
+        game.friend_challenge_code().is_empty() and game.friend_duel_slot.best_ms == 40000)
+    print("DUEL_REVISION_FLOW_PASS: unversioned practice preserved, incompatible refused, exact target tie and missing split")
     game.career.unlocked = 3
     for biome in range(3):
         game.return_to_menu()
@@ -173,6 +215,7 @@ func _check() -> void:
     print("RESULT_TROPHY_PASS: three real podiums, legacy Economy, no duel or mismatched place award")
     print("POLISH_PASS: result grades, 5-racer summary, FX profiles, rank feedback")
     DirAccess.remove_absolute(ProjectSettings.globalize_path(game.career.save_path))
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(game.friend_duel_slot.path))
     game.queue_free()
     for i in range(4):
         await process_frame

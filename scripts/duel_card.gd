@@ -100,7 +100,7 @@ func _draw() -> void:
         draw_texture_rect(plate,paper,false)
     draw_line(Vector2(62,117),Vector2(89,117),ink,4.0)
     _ink("MARBLE RACE",103,124,27,TEXT)
-    _ink("MR1",467,124,17,DIM)
+    _ink(code.left(3),467,124,17,DIM)
     _ink("DÉFI CHRONO" if french else "TIME CHALLENGE",52,206,21,ink,true,472)
     _ink("BATS MON TEMPS" if french else "BEAT MY TIME",52,262,56,TEXT,true,472)
     _ink(CIRCUITS[track],52,309,28,DIM,true,472)

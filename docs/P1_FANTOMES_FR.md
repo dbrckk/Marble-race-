@@ -18,9 +18,10 @@ le moyeu d’une pale ne doit pas rendre le meilleur fantôme imbattable.
   fantôme compatible ; aucun bouton ne supprime l’ancien.
 - Le conseil « où récupérer du temps » reste indépendant : il compare deux
   courses solo valides de la session sur la même configuration.
-- Les chronos de carrière, les réglages, les codes de duel MR1, et les
-  courses en ligne gardent leurs propres règles. Cette évolution ne rend
-  pas les échanges MR1 fiables entre versions différentes du tracé.
+- Les chronos de carrière, les réglages et les courses en ligne gardent
+  leurs propres règles. Les [nouveaux duels MR2](P1_DUELS_FR.md) partagent cette
+  révision physique. Les anciens codes MR1 restent jouables en entraînement,
+  mais ne donnent ni comparaison ni nouveau record de duel.
 
 ## Maintenir la compatibilité
 

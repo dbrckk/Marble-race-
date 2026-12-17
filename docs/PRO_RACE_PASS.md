@@ -1,5 +1,7 @@
 # Marble Race: competitive race pass
 
+> **Format actuel :** les nouveaux duels utilisent MR2. Voir [règles de compatibilité des duels et entraînement MR1](P1_DUELS_FR.md). Les notes MR1 ci-dessous décrivent les lots précédents.
+
 Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (traffic), #112 (layout goals) and #113 (results). No Play rollout, billing change, save migration or signing-key change is part of this candidate.
 
 ## Android packaging

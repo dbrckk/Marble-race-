@@ -3,9 +3,8 @@ extends Node3D
 ## Sampling 10 Hz caps storage and rendering work on Android.
 const LEGACY_SAVE_PATH := "user://marble_ghosts.cfg"
 const SAVE_PATH := "user://marble_ghosts_versioned.cfg"
-# Change only when the physical course or racing rules change, never
-# with the Android build number, graphical quality or cosmetic releases.
-const PHYSICS_REVISION := "hub_caps_v1"
+const RULES = preload("res://scripts/course_rules.gd")
+const PHYSICS_REVISION := RULES.PHYSICS_REVISION
 const MAX_TIME := 500.0
 const SAMPLE_SECONDS := 0.10
 const MAX_SAMPLES := 1800

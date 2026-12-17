@@ -64,7 +64,7 @@ func remembered_best(canonical: String) -> int:
     return 0
 
 func accept(new_code: String) -> bool:
-    if CHALLENGE.parse(new_code).is_empty():
+    if CHALLENGE.parse(new_code).get("compatibility","") != "current":
         return false
     var canonical := new_code.to_upper().strip_edges()
     if canonical == code:
@@ -78,7 +78,8 @@ func accept(new_code: String) -> bool:
     return _commit(canonical,remembered_best(canonical),archive)
 
 func record(elapsed_ms: int) -> bool:
-    if code.is_empty() or elapsed_ms <= 0 or elapsed_ms > CHALLENGE.MAX_MS or (
+    if CHALLENGE.parse(code).get("compatibility","") != "current" or (
+        elapsed_ms <= 0 or elapsed_ms > CHALLENGE.MAX_MS) or (
         best_ms > 0 and elapsed_ms >= best_ms):
         return false
     return _commit(code,elapsed_ms,_archive)

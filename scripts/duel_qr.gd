@@ -1,15 +1,17 @@
 extends RefCounted
-## Original fixed QR Code Model 2, Version 2-L encoder for Marble Race MR1.
+## Original fixed QR Code Model 2, Version 2-L encoder for Marble Race MR1/MR2.
 ## Symbol layout/data/ECC/masks follow ISO/IEC 18004. No URLs or I/O.
 ## 25x25 symbol only: the UI must draw a four-module light quiet zone.
 const SIDE := 25
 const DATA_CODEWORDS := 34
 const ECC_CODEWORDS := 10
+const MAX_ALPHANUMERIC := 47 # Version 2-L: 272 data bits
 const CHALLENGE = preload("res://scripts/race_challenge.gd")
 const ALPHANUMERIC := "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
 
 static func encode(payload: String) -> PackedByteArray:
-    if payload.length() != CHALLENGE.CODE_LENGTH or payload != payload.to_upper():
+    if payload.length() > MAX_ALPHANUMERIC or payload != payload.to_upper() or (
+            payload != payload.strip_edges()):
         return PackedByteArray()
     if CHALLENGE.parse(payload).is_empty():
         return PackedByteArray()
@@ -60,6 +62,8 @@ static func _payload(payload: String) -> PackedByteArray:
             return PackedByteArray()
         _bits(stream,last,6)
 
+    if stream.size() > DATA_CODEWORDS*8:
+        return PackedByteArray()
     _bits(stream,0,mini(4,DATA_CODEWORDS*8-stream.size()))
     _bits(stream,0,(8-stream.size()%8)%8)
     var out := PackedByteArray()

@@ -359,6 +359,19 @@ func _seed(game: Node3D) -> bool:
         not FileAccess.file_exists(game.friend_duel_slot.path)):
         push_error("Could not save and reopen the first of two offline duels")
         return false
+    # New gameplay no longer creates legacy records. Write one using the
+    # existing on-disk archive format to exercise real upgrade compatibility.
+    var old := DUEL.make_legacy(2,2,PERK,[12.0,24.0,36.0],52.0)
+    var cfg := ConfigFile.new()
+    var path: String = game.friend_duel_slot.path
+    if old.is_empty() or cfg.load(path) != OK:
+        push_error("Could not prepare the historical MR1 duel fixture")
+        return false
+    cfg.set_value("recent","codes",PackedStringArray([second,old]))
+    cfg.set_value("recent","bests",PackedInt32Array([48511,50123]))
+    if cfg.save(path) != OK:
+        push_error("Could not persist the historical MR1 archive")
+        return false
     return true
 
 func _verify(game: Node3D) -> bool:
@@ -388,13 +401,23 @@ func _verify(game: Node3D) -> bool:
         game.friend_duel_slot.remembered_best(archived) != 48511):
         push_error("Updated game did not load the other duel’s personal time")
         return false
-    print("ANDROID_DUEL_HISTORY_PASS: both local duel records survived in-place upgrade")
+    print("ANDROID_DUEL_HISTORY_PASS: both current duel records survived in-place upgrade")
+    var old := DUEL.make_legacy(2,2,PERK,[12.0,24.0,36.0],52.0)
+    var before := FileAccess.get_file_as_bytes(game.friend_duel_slot.path)
+    if DUEL.parse(old).get("compatibility") != "legacy" or (
+            not game.friend_duel_slot.recent_codes().has(old) or
+            game.friend_duel_slot.remembered_best(old) != 50123 or
+            game.friend_duel_slot.accept(old) or
+            FileAccess.get_file_as_bytes(game.friend_duel_slot.path) != before):
+        push_error("Updated game did not preserve the MR1 archive without making it writable")
+        return false
+    print("ANDROID_DUEL_LEGACY_PASS: historical MR1 survived unchanged and cannot become the saved target")
     return true
 
 func _verify_duel_sharesheet(game: Node3D) -> void:
     var code := DUEL.make(0,0,PERK,[10.0,21.0,33.0],FINISH_TIME)
     var message := DUEL.invitation(code,"WOODWORKS")
-    if code.is_empty() or DUEL.extract_code(message) != code:
+    if not code.begins_with("MR2-") or DUEL.extract_code(message) != code:
         _finish("duel-share",false)
         return
     # Use the product's actual paste-confirmation path but keep the race
@@ -456,7 +479,7 @@ func _verify_duel_clipboard(game: Node3D, code: String) -> bool:
     var pasted: bool = hud.duel_input.text == code and not hud.duel_dialog.get_ok_button().disabled
     hud.duel_dialog.hide()
     if pasted:
-        print("ANDROID_DUEL_CLIPBOARD_PASS: copied exact invite and pasted the matching MR1 code")
+        print("ANDROID_DUEL_CLIPBOARD_PASS: copied exact invite and pasted the matching MR2 code")
     return pasted
 
 func _verify_duel_card(code: String) -> bool:

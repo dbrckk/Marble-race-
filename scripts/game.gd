@@ -2576,9 +2576,11 @@ func start_friend_challenge(code: String) -> bool:
     if net.is_active() or race_state != "MENU" or not friend_challenge.is_empty():
         return false
     var target := RaceChallenge.parse(code)
-    if target.is_empty():
+    if target.is_empty() or target.get("compatibility") not in ["current","legacy"]:
         return false
-    if not friend_duel_slot.accept(code):
+    # An unversioned invitation opens the route for training but must
+    # never evict a saved invitation or update its historical record.
+    if target["compatibility"] == "current" and not friend_duel_slot.accept(code):
         return false
     challenge_return_track = selected_track
     challenge_return_variation = race_variation
@@ -2588,8 +2590,12 @@ func start_friend_challenge(code: String) -> bool:
     start_race(str(target["perk"]))
     return true
 
+func is_comparable_friend_challenge() -> bool:
+    return friend_challenge.get("compatibility","") == "current"
+
 func friend_challenge_code() -> String:
-    if race_state != "RESULTS" or net.is_active() or not bool(last_result.get("finished",false)):
+    if race_state != "RESULTS" or net.is_active() or not bool(last_result.get("finished",false)) or (
+        not friend_challenge.is_empty() and not is_comparable_friend_challenge()):
         return ""
     if not is_instance_valid(player) or not player.finished:
         return ""
@@ -2873,12 +2879,13 @@ func _process(delta: float) -> void:
                     var ghost_delta: float = NAN
                     if not net.is_active() and checkpoint_splits.size() == sector+1:
                         ghost_delta = best_ghost.crossing_delta(sector,race_time)
+                    var comparable_duel := is_comparable_friend_challenge()
                     if not friend_challenge.is_empty():
+                        prior_best = 0.0
+                    if comparable_duel:
                         var targets: PackedInt32Array = friend_challenge["targets"]
                         ghost_delta = float(roundi(race_time*1000.0)-targets[sector])/1000.0
-                        prior_best = 0.0
-                    ui.show_checkpoint(sector+1,duration,prior_best,ghost_delta,
-                        not friend_challenge.is_empty())
+                    ui.show_checkpoint(sector+1,duration,prior_best,ghost_delta,comparable_duel)
                     audio.tone("checkpoint")
                     var cosmetics := board.get_node_or_null("PolishedToyDetails")
                     if is_instance_valid(cosmetics):
@@ -3827,16 +3834,18 @@ func _end_race() -> void:
             var times := RaceChallenge.completed_times(checkpoint_splits,player.finish_time) if (
                 completed) else PackedInt32Array()
             var valid_time := not times.is_empty()
-            # Crossing the finish stripe is not an eligible duel time when
-            # one of the checked sector boundaries was missed or invalid.
-            last_result["duel_valid_time"] = valid_time
+            var comparable_duel := is_comparable_friend_challenge()
+            # Only a checked four-passage finish on the current rules can
+            # beat a target. An old code can still open a neutral practice run.
+            last_result["duel_legacy"] = not comparable_duel
+            last_result["duel_valid_time"] = comparable_duel and valid_time
             last_result["duel_splits"] = PackedInt32Array() if completed and not valid_time else splits
             var finish_ms := times[-1] if valid_time else 0
             last_result["duel_time_ms"] = finish_ms
-            last_result["duel_target_ms"] = targets[targets.size()-1]
-            last_result["duel_best_before_ms"] = friend_duel_slot.best_ms
-            last_result["duel_new_best"] = friend_duel_slot.record(finish_ms)
-            last_result["duel_best_ms"] = friend_duel_slot.best_ms
+            last_result["duel_target_ms"] = targets[targets.size()-1] if comparable_duel else 0
+            last_result["duel_best_before_ms"] = friend_duel_slot.best_ms if comparable_duel else 0
+            last_result["duel_new_best"] = comparable_duel and friend_duel_slot.record(finish_ms)
+            last_result["duel_best_ms"] = friend_duel_slot.best_ms if comparable_duel else 0
         last_result["ghost_record"] = ghost_record
         last_result["ghost_deltas"] = ghost_deltas
         last_result["clean_passes"] = race_director.clean_pass_count(player.racer_id) if (
