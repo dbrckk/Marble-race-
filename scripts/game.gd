@@ -956,18 +956,26 @@ func _predicted_obstacle_contact(obstacle: Dictionary, from: Vector2, to: Vector
     var rate: float = spinner.get_meta("spin_speed")
     var intervals := maxi(1,ceili((last-first)/0.08))
     var padding := extent.x*absf(rate)*(last-first)/(2.0*intervals)
+    # The current pose and physical arm dimensions stay fixed throughout
+    # a single forecast. Do not query child nodes anew for every chord.
+    var phase_zero := spinner.rotation.y
+    var arms := PackedVector3Array()
+    for child in spinner.get_children():
+        if child is CollisionShape3D and child.shape is BoxShape3D:
+            var size: Vector3 = child.shape.size
+            var half_size := Vector2(size.x,size.z)*0.5+Vector2.ONE*padding
+            arms.append(Vector3(half_size.x,half_size.y,child.rotation.y))
     for part in range(intervals):
         var a := float(part)/intervals
         var b := float(part+1)/intervals
-        var phase := spinner.rotation.y+rate*lerpf(first,last,(a+b)*0.5)
+        var phase := phase_zero+rate*lerpf(first,last,(a+b)*0.5)
+        var chord_from := from.lerp(to,a)
+        var chord_to := from.lerp(to,b)
         var hit := INF
-        for child in spinner.get_children():
-            if child is CollisionShape3D and child.shape is BoxShape3D:
-                var angle: float = phase+child.rotation.y
-                var size: Vector3 = child.shape.size
-                var half_size := Vector2(size.x,size.z)*0.5+Vector2.ONE*padding
-                hit = minf(hit,_exit_obstacle_contact(
-                    from.lerp(to,a).rotated(angle),from.lerp(to,b).rotated(angle),half_size,false))
+        for arm in arms:
+            var angle := phase+arm.z
+            hit = minf(hit,_exit_obstacle_contact(chord_from.rotated(angle),
+                chord_to.rotated(angle),Vector2(arm.x,arm.y),false))
         if is_finite(hit):
             return lerpf(a,b,hit)
     return INF

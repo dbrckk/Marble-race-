@@ -2563,8 +2563,10 @@ func _build_race_hud() -> void:
     add_child(rival_marker)
     fps_label = _small_panel_text("FPS --",16,Rect2(0.865,0.43,0.119,0.060))
     fps_label.get_parent().visible = game.show_fps
+    # Keep both diagnostic labels in one row above the Camera/Pause hit areas.
     performance_label = _small_panel_text(
-        "SAMPLING FRAMES...",13,Rect2(0.700,0.495,0.284,0.064))
+        _race_words("SAMPLING FRAMES...","MESURE DES IMAGES…"),
+        13,Rect2(0.540,0.43,0.313,0.060))
     performance_label.name = "PhonePerformanceTelemetry"
     performance_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     performance_label.get_parent().mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3911,7 +3913,7 @@ func _copy_fps_report() -> void:
     DisplayServer.clipboard_set(report)
     # Android schedules the clipboard write on its UI thread.
     if OS.get_name() == "Android":
-        copy_performance.text = "COPYING..."
+        copy_performance.text = _race_words("COPYING…","COPIE EN COURS…")
         for attempt in range(4):
             await get_tree().create_timer(0.15).timeout
             if request != performance_copy_request:
@@ -3946,7 +3948,9 @@ func _show_fps_report(report: String) -> void:
         var column := _column(10)
         panel.add_child(column)
         column.add_child(_text(_race_words("FPS REPORT","RAPPORT FPS"),29,ORANGE))
-        column.add_child(_text("Clipboard unconfirmed. The full report is below.",18))
+        column.add_child(_text(_race_words(
+            "Clipboard unconfirmed. The full report is below.",
+            "Copie non confirmée. Le rapport complet est ci-dessous."),18))
         performance_report_input = TextEdit.new()
         performance_report_input.editable = false
         performance_report_input.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
@@ -4607,7 +4611,8 @@ func update_hud() -> void:
         _set_race_caption_color(fps_label,
             Color("#ffb7a5") if measured < 30 else Color("#d4f8e3"))
         if game.performance_budget != null:
-            performance_label.text = game.performance_budget.compact_text()
+            performance_label.text = _race_words("SAMPLING FRAMES...","MESURE DES IMAGES…") if (
+                game.performance_budget.report.is_empty()) else game.performance_budget.compact_text()
             if not game.performance_budget.report.is_empty():
                 _set_race_caption_color(performance_label,
                     Color("#ffbd9c") if float(game.performance_budget.report[
