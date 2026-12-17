@@ -300,11 +300,16 @@ func _draw() -> void:
     if ice_arrow_center.is_finite():
         var axis := ice_arrow_axis
         var cross := axis.orthogonal()
-        var tip := ice_arrow_center+axis*8.0
-        var heel := ice_arrow_center-axis*4.0
-        var chevron := PackedVector2Array([heel+cross*7.0,tip,heel-cross*7.0])
-        draw_polyline(chevron,INK,6.0,true)
-        draw_polyline(chevron,ICE_ACCENT,3.0,true)
+        # Parallel skid strokes describe existing lateral motion. Unlike
+        # the route/evasion chevrons, neither stroke has an arrowhead.
+        var h := ice_arrow_center
+        var traces := PackedVector2Array([
+            h-axis*7.0+cross*6.0,h+axis*2.0+cross*5.0,
+            h+axis*2.0+cross*5.0,h+axis*10.0+cross*1.5,
+            h-axis*7.0-cross*2.0,h+axis*2.0-cross*3.0,
+            h+axis*2.0-cross*3.0,h+axis*10.0-cross*6.5])
+        draw_multiline(traces,INK,6.0,true)
+        draw_multiline(traces,ICE_ACCENT,3.0,true)
     if evasion_center.is_finite():
         var h := evasion_center
         var upper := PackedVector2Array([h+Vector2(-13,2),h+Vector2(0,-8),h+Vector2(13,2)])

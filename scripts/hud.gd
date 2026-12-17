@@ -182,6 +182,7 @@ var remaining_label: Label
 var leaderboard: Label
 var boost_label: Label
 var speed_label: Label
+var ice_status_label: Label
 var fps_label: Label
 var performance_label: Label
 var network_quality_label: Label
@@ -2050,6 +2051,14 @@ func _build_race_hud() -> void:
     _bare_instrument(place_label,Rect2(0.022,0.136,0.079,0.055),HORIZONTAL_ALIGNMENT_CENTER)
     _bare_instrument(speed_label,Rect2(0.102,0.136,0.108,0.055),HORIZONTAL_ALIGNMENT_CENTER)
     _bare_instrument(remaining_label,Rect2(0.373,0.029,0.279,0.055),HORIZONTAL_ALIGNMENT_CENTER)
+    # Keep surface feedback outside the narrow speed meter and central
+    # driving cues. It describes motion, never a steering instruction.
+    ice_status_label = _small_panel_text("",20,Rect2(0.018,0.218,0.216,0.051))
+    ice_status_label.name = "IceHandlingStatus"
+    ice_status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+    ice_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    ice_status_label.get_parent().mouse_filter = Control.MOUSE_FILTER_IGNORE
+    ice_status_label.get_parent().hide()
     leaderboard = _small_panel_text(_race_words("LEADERBOARD","CLASSEMENT"),17,Rect2(0.799,0.025,0.186,0.178))
     leaderboard.vertical_alignment = VERTICAL_ALIGNMENT_TOP
     leaderboard.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -3443,6 +3452,7 @@ func show_perks() -> void:
 func show_race_ui() -> void:
     refresh_race_console()
     boost_label.hide()
+    ice_status_label.get_parent().hide()
     hazard_label.hide()
     race_console_captions[2].show()
     speed_label.get_parent().show()
@@ -3771,14 +3781,8 @@ func update_hud() -> void:
     speed_label.get_parent().visible = not finished
     race_console_captions[2].visible = not finished
     speed_label.text = "%02d KM/H" % int(Vector2(velocity.x,velocity.z).length()*3.6)
-    if grip_return:
-        speed_label.text += "  /  GRIP"
-    elif ice_impact:
-        speed_label.text += "  /  HIT"
-    elif ice_drift != 0:
-        speed_label.text += "  /  SLIDE "+("←" if ice_drift < 0 else "→")
-    elif ice_entry > 0.12:
-        speed_label.text += "  /  ICE"
+    _refresh_ice_status(grip_return,ice_impact,ice_drift,ice_entry > 0.12,
+        playing and not finished)
     if is_instance_valid(game.best_ghost):
         ghost_label.get_parent().visible = game.best_ghost.replay_available and (
             not game.net.is_active() and not countdown_label.is_visible_in_tree())
@@ -4485,6 +4489,29 @@ func _show_glacier_sequence(ice: Dictionary, threatened_side: String, first_shut
         biome_lane_label.text = "STEER GENTLY  •  THEN AIM CENTER" if first_shutter else (
             "STEER GENTLY  •  SHUTTER %s AFTER ICE" % threatened_side)
     timed_gate_backdrop.visible = on_ice or not threatened_side.is_empty()
+
+func _refresh_ice_status(grip: bool, impact: bool, drift: int, ice: bool, driving: bool) -> void:
+    var panel := ice_status_label.get_parent() as PanelContainer
+    var caption := ""
+    var ink := Color("#bfe9ff")
+    if driving:
+        # Keep the original measured priority: recovered grip, impact,
+        # observed lateral drift, then entry. Do not invent a safe side.
+        if grip:
+            caption = _race_words("GRIP RESTORED","ADHÉRENCE RETROUVÉE")
+            ink = Color("#a5f2d4")
+        elif impact:
+            caption = _race_words("CONTACT ON ICE","CONTACT SUR GLACE")
+            ink = Color("#ffd2cb")
+        elif drift != 0:
+            caption = _race_words("DRIFTING LEFT","DÉRIVE À GAUCHE") if drift < 0 else (
+                _race_words("DRIFTING RIGHT","DÉRIVE À DROITE"))
+        elif ice:
+            caption = _race_words("ON ICE","SUR GLACE")
+    panel.visible = not caption.is_empty()
+    if panel.visible and ice_status_label.text != caption:
+        ice_status_label.text = caption
+        ice_status_label.add_theme_color_override("font_color",ink)
 
 func _update_biome_lane(hint: Dictionary, urgent_gate_eta: float, primary := false) -> void:
     biome_lane_label.hide()
