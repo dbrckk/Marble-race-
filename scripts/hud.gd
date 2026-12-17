@@ -213,6 +213,8 @@ var opening_grid: PanelContainer
 var opening_grid_title: Label
 var opening_grid_lanes: Control
 var opening_grid_gaps: Array[Vector2] = []
+var opening_grid_spawn := NAN
+var opening_grid_legend: Label
 var checkpoint_label: Label
 var practice_sector_label: Label
 var practice_entry_pending := false
@@ -2658,6 +2660,8 @@ func _build_opening_grid() -> void:
     content.mouse_filter = Control.MOUSE_FILTER_IGNORE
     opening_grid.add_child(content)
     opening_grid_title = _text("",21,TEXT)
+    opening_grid_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+    opening_grid_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
     opening_grid_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     opening_grid_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
     content.add_child(opening_grid_title)
@@ -2667,10 +2671,12 @@ func _build_opening_grid() -> void:
     content.add_child(opening_grid_lanes)
     opening_grid_lanes.draw.connect(_draw_opening_grid)
     opening_grid_lanes.resized.connect(opening_grid_lanes.queue_redraw)
-    var cue := _text(_race_words("AIM FOR A MINT GAP","VISE UNE OUVERTURE VERTE"),17,TIME_GAIN)
-    cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    content.add_child(cue)
+    opening_grid_legend = _text("",17,TIME_GAIN)
+    opening_grid_legend.autowrap_mode = TextServer.AUTOWRAP_OFF
+    opening_grid_legend.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    opening_grid_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    opening_grid_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    content.add_child(opening_grid_legend)
     opening_grid.hide()
 
 func _draw_opening_grid() -> void:
@@ -2688,6 +2694,13 @@ func _draw_opening_grid() -> void:
         lanes.draw_line(center+Vector2(-flank,3.0),tip,TIME_GAIN,2.0,true)
         lanes.draw_line(tip,center+Vector2(flank,3.0),TIME_GAIN,2.0,true)
     lanes.draw_rect(bar,Color("#c9a175"),false,1.0)
+    # A white dot is the player's lateral start position, not a lane
+    # recommendation. Keep it below the gap chevrons.
+    if is_finite(opening_grid_spawn):
+        var x := bar.position.x+(opening_grid_spawn+half_width)*bar.size.x/(2.0*half_width)
+        var at := Vector2(clampf(x,bar.position.x+5.0,bar.end.x-5.0),bar.end.y-3.0)
+        lanes.draw_circle(at,5.0,Color("#161d26"),true,-1.0,true)
+        lanes.draw_circle(at,3.3,Color("#fff6e2"),true,-1.0,true)
 
 func _show_opening_grid() -> void:
     var art: MeshInstance3D = game.opening_obstacle_art
@@ -2696,6 +2709,14 @@ func _show_opening_grid() -> void:
     if not is_instance_valid(art) or art.entry_gaps.is_empty():
         return
     opening_grid_gaps = art.entry_gaps
+    opening_grid_spawn = NAN
+    if woodworks_guide_active and is_instance_valid(game.player):
+        var lateral := art.to_local(game.player.global_position).x
+        if is_finite(lateral):
+            var half_width := OPENING_OBSTACLES.ROAD_HALF_WIDTH-OPENING_OBSTACLES.CLEARANCE
+            opening_grid_spawn = clampf(lateral,-half_width,half_width)
+    opening_grid_legend.text = (_race_words("WHITE DOT: YOU  •  AIM FOR A CHEVRON","POINT BLANC : TOI  •  VISE UN CHEVRON")
+        if is_finite(opening_grid_spawn) else _race_words("AIM FOR A MINT GAP","VISE UNE OUVERTURE VERTE"))
     var distance := maxi(0,ceili(game.race_start_z-art.entry_z))
     var pattern: String = art.layout_name
     if race_ui_fr:
@@ -2713,6 +2734,7 @@ func _show_opening_grid() -> void:
 
 func _hide_opening_grid() -> void:
     opening_grid.hide()
+    opening_grid_spawn = NAN
     course_progress.show()
     race_radar.show()
     remaining_label.add_theme_color_override("font_color",TEXT)
@@ -3820,6 +3842,7 @@ func show_race_ui() -> void:
     woodworks_steered = false
     woodworks_boosted = false
     woodworks_guide_label.get_parent().hide()
+    touch_controls.set_coach_cue(TOUCH_CONTROLS.CoachCue.NONE)
     if is_instance_valid(race_radar):
         race_radar.reset()
     if is_instance_valid(race_moment_label):
@@ -3965,12 +3988,15 @@ func _woodworks_control_prompt(touch_only: bool, steering: bool) -> String:
         if touch_only else _race_words("HOLD SPACE OR THE BOOST BUTTON","MAINTIENS ESPACE OU TURBO"))
 
 func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool) -> void:
+    var coach := TOUCH_CONTROLS.CoachCue.NONE
     if not woodworks_guide_active or game.race_state != "RACING":
+        touch_controls.set_coach_cue(coach)
         return
     var panel := woodworks_guide_label.get_parent() as PanelContainer
     if game.net.is_active() or game.player.finished or game.player.eliminated:
         woodworks_guide_active = false
         panel.hide()
+        touch_controls.set_coach_cue(coach)
         return
     var at: Vector3 = game.player.global_position
     var fork_cleared: bool = route_mode == "merge" or (
@@ -3979,16 +4005,19 @@ func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool
     if woodworks_steered and woodworks_boosted and fork_cleared:
         woodworks_guide_active = false
         panel.hide()
+        touch_controls.set_coach_cue(coach)
         woodworks_guide_seen = true
         _save_controls_config()
         return
     var prompt := ""
     if not woodworks_steered:
+        coach = TOUCH_CONTROLS.CoachCue.STEER
         prompt = _woodworks_control_prompt(OS.has_feature("mobile"),true)
     elif at.z > game.first_obstacle_entry_z and at.z <= game.first_obstacle_entry_z+12.0 and (
         woodworks_boosted or game.race_start_z-at.z >= 5.0):
         prompt = "FOLLOW THE MINT CHEVRONS THROUGH THE GAP"
     elif not woodworks_boosted:
+        coach = TOUCH_CONTROLS.CoachCue.BOOST
         prompt = _woodworks_control_prompt(OS.has_feature("mobile"),false)
     elif turbo_ahead:
         prompt = "ROLL THROUGH THE DIAMOND TO ACTIVATE IT"
@@ -4003,6 +4032,9 @@ func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool
     if woodworks_guide_label.text != prompt:
         woodworks_guide_label.text = prompt
     panel.visible = not urgent and not prompt.is_empty()
+    # Reinforce only the control mentioned by the currently visible prompt.
+    # This quiet visual follows the existing handedness and uses no hitbox.
+    touch_controls.set_coach_cue(coach if panel.visible else TOUCH_CONTROLS.CoachCue.NONE)
 
 func update_hud() -> void:
     var elapsed: float = get_process_delta_time()
@@ -4682,6 +4714,9 @@ func _show_opening_traffic(guidance: Dictionary) -> void:
         return
     if blocked:
         hazard_label.text = "ENTRY TRAFFIC  •  SAVE BOOST"
+        if race_ui_fr:
+            var action := "RELÂCHE LE TURBO" if game.boosting or touch_controls.boost_pressed else "ATTENDS POUR LE TURBO"
+            hazard_label.text = "PASSAGE OCCUPÉ  •  "+action
         hazard_label.add_theme_color_override("font_color",TIME_LOSS)
     else:
         var movement: float = target.x-game.player.global_position.x

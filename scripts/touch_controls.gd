@@ -12,6 +12,9 @@ const CONTROL_ACCENT := [Color("#f5bf7d"),Color("#8de6ed"),Color("#f9a478")]
 const CONTROL_TEXT := [Color("#fff1d2"),Color("#dbfbff"),Color("#ffe6d7")]
 const CONTROL_WELL := [Color("#211b21"),Color("#142630"),Color("#291d22")]
 const CHARGE_SECTORS := 10
+enum CoachCue { NONE, STEER, BOOST }
+const COACH_RING := Color("#fff1c8")
+var coach_cue := CoachCue.NONE
 var joystick_finger := -1
 var boost_finger := -1
 var joystick_origin := Vector2.ZERO
@@ -177,6 +180,11 @@ func set_boost_state(charge: float, active: bool) -> void:
     boost_active = active
     queue_redraw()
 
+func set_coach_cue(cue: CoachCue) -> void:
+    if cue != coach_cue:
+        coach_cue = cue
+        queue_redraw()
+
 func set_visual_theme(biome: int, quality: int) -> void:
     var theme := clampi(biome,0,CONTROL_ACCENT.size()-1)
     var level := clampi(quality,0,2)
@@ -199,7 +207,9 @@ func _draw() -> void:
         _draw_precision_boost(Vector2(size.x*boost_center_fraction(),size.y*0.81),scale)
         return
     draw_circle(base,radius,Color(0.06,0.10,0.15,0.30))
-    draw_arc(base,radius,0,TAU,52,Color(0.73,0.86,0.96,0.63),2.5*scale,true)
+    var steer_coached := coach_cue == CoachCue.STEER
+    draw_arc(base,radius,0,TAU,52,COACH_RING if steer_coached else Color(0.73,0.86,0.96,0.63),
+        (4.0 if steer_coached else 2.5)*scale,true)
     var rail := Vector2(radius*0.78,0)
     draw_line(base-rail,base+rail,Color(0.75,0.88,0.95,0.42),2.0*scale,true)
     var knob := joystick_tip if has_steering_finger else base
@@ -227,8 +237,10 @@ func _draw_precision_thumb(base: Vector2, radius: float, scale: float,
     # Quiet idle well. Bold, isolated lateral cues stay visible even when
     # the race beneath the HUD is bright, and light up by actual output.
     draw_circle(base,radius,Color(well,0.46 if engaged else 0.32),true,-1.0,true)
-    draw_arc(base,radius-2.0*scale,0.0,TAU,48,Color("#dce8f1",0.26),
-        1.15*scale,true)
+    var steer_coached := coach_cue == CoachCue.STEER
+    draw_arc(base,radius-2.0*scale,0.0,TAU,48,
+        COACH_RING if steer_coached else Color("#dce8f1",0.26),
+        (3.4 if steer_coached else 1.15)*scale,true)
     for side in [-1,1]:
         var angle := 0.0 if side == 1 else PI
         var strength := maxf(0.0,steer*float(side)) if engaged else 0.0
@@ -274,7 +286,10 @@ func _draw_precision_boost(center: Vector2, scale: float) -> void:
     draw_circle(center,radius,Color(well.lerp(accent,0.25 if boost_active else 0.08),0.92),
         true,-1.0,true)
     draw_circle(center,radius-6.0*scale,Color(well,0.93),true,-1.0,true)
-    draw_arc(center,radius-9.0*scale,0.0,TAU,40,Color(white,0.23),1.0*scale,true)
+    var boost_coached := ready and coach_cue == CoachCue.BOOST
+    draw_arc(center,radius-9.0*scale,0.0,TAU,40,
+        COACH_RING if boost_coached else Color(white,0.23),
+        (3.2 if boost_coached else 1.0)*scale,true)
     var section := TAU/float(CHARGE_SECTORS)
     var progress := float(boost_percent)/100.0*float(CHARGE_SECTORS)
     for index in range(CHARGE_SECTORS):
@@ -321,12 +336,14 @@ func _draw_boost(center: Vector2, scale: float) -> void:
         dial_tick_center = center
         dial_tick_radius = radius
     draw_circle(center,radius,fill,true,-1.0,true)
+    var boost_coached := ready and coach_cue == CoachCue.BOOST
     draw_arc(center,radius-3.0*scale,DIAL_START,DIAL_START+TAU,48,
         Color("#777d87",0.65),3.0*scale,true)
     draw_multiline(dial_ticks,Color(tint,0.50 if boost_active else 0.38),1.2*scale,true)
     if boost_percent > 0:
         draw_arc(center,radius-3.0*scale,DIAL_START,DIAL_START+TAU*boost_percent/100.0,
-            maxi(4,ceili(48.0*boost_percent/100.0)),tint,5.0*scale,true)
+            maxi(4,ceili(48.0*boost_percent/100.0)),COACH_RING if boost_coached else tint,
+            (6.2 if boost_coached else 5.0)*scale,true)
     if boost_active:
         draw_arc(center,radius+4.0*scale,DIAL_START-0.31,DIAL_START+0.31,9,
             Color(tint,0.82),2.0*scale,true)

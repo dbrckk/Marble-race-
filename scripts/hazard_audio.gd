@@ -27,13 +27,19 @@ static func render(notes: Array, duration: float, label: String, chime := false,
     for note in notes:
         var start: int = roundi(note[0]*SAMPLE_RATE)
         var frames: int = roundi(note[1]*SAMPLE_RATE)
+        # Voice parameters are constant for the entire note. Keep the
+        # original operation order while avoiding Variant lookups per sample.
+        var start_hz: float = note[2]
+        var sweep_hz: float = float(note[3])-start_hz
+        var overtone_gain: float = note[4]
+        var overtone_ratio := 2.72 if chime else 2.05
         for frame in range(frames):
             var t := float(frame)/SAMPLE_RATE
             var progress := float(frame)/frames
-            var phase: float = TAU*t*(note[2]+(note[3]-note[2])*progress*0.5)
+            var phase: float = TAU*t*(start_hz+sweep_hz*progress*0.5)
             var envelope := minf(1.0,t*500.0)*pow(1.0-progress,1.8)
             var fundamental := sin(phase)
-            var overtone: float = sin(phase*(2.72 if chime else 2.05))*note[4]
+            var overtone: float = sin(phase*overtone_ratio)*overtone_gain
             # Close-spaced upper partials make the vent sound airy.
             var air := sin(phase*3.14)*sin(phase*1.13)*0.29 if airy else 0.0
             mix[start+frame] += 0.63*envelope*(fundamental+overtone+air)
