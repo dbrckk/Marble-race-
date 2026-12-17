@@ -383,7 +383,7 @@ func _verify_glacier_grip(stage: Node3D, flight: Node3D, player: RigidBody3D) ->
     assert(player.linear_velocity == entering_speed)
     stage.ui.label_timer = 0.25
     stage.ui.update_hud()
-    assert(stage.ui.speed_label.text.contains("/  ICE"))
+    _expect_ice_status(stage,"ON ICE","SUR GLACE")
     voice = sound.current_channel
     flight.tick_physics(0.05)
     assert(sound.current_channel == voice)
@@ -401,7 +401,7 @@ func _verify_glacier_grip(stage: Node3D, flight: Node3D, player: RigidBody3D) ->
     stage._update_camera(0.016,true)
     stage.ui.label_timer = 0.25
     stage.ui.update_hud()
-    assert(stage.ui.speed_label.text.ends_with("SLIDE →"))
+    _expect_ice_status(stage,"DRIFTING RIGHT","DÉRIVE À DROITE")
     var locator: Control = stage.ui.player_locator
     locator.refresh(1.0/30.0) # HUD locator is intentionally sampled at 30 Hz.
     assert(locator.ice_arrow_center.is_finite() and locator.ice_arrow_axis.x > 0.0)
@@ -413,7 +413,7 @@ func _verify_glacier_grip(stage: Node3D, flight: Node3D, player: RigidBody3D) ->
     assert(flight.ice_drift_side == -1)
     stage.ui.label_timer = 0.25
     stage.ui.update_hud()
-    assert(stage.ui.speed_label.text.ends_with("SLIDE ←"))
+    _expect_ice_status(stage,"DRIFTING LEFT","DÉRIVE À GAUCHE")
     locator.refresh(1.0/30.0) # Force a deterministic locator sample in headless CI.
     assert(locator.ice_arrow_center.is_finite() and locator.ice_arrow_axis.x < 0.0)
     sound.set_ice_feedback(true,true,flight.ice_skid,flight.ice_entry_weight())
@@ -439,7 +439,8 @@ func _verify_glacier_grip(stage: Node3D, flight: Node3D, player: RigidBody3D) ->
     stage.ui.label_timer = 0.25
     stage.ui.update_hud()
     locator.refresh(1.0/30.0) # Contact icon must be sampled before asserting it.
-    assert(stage.ui.speed_label.text.ends_with("HIT") and locator.ice_impact_center.is_finite())
+    _expect_ice_status(stage,"CONTACT ON ICE","CONTACT SUR GLACE")
+    assert(locator.ice_impact_center.is_finite())
     stage.set_graphics_quality(1)
     rival.global_position = rival_position
 
@@ -461,7 +462,8 @@ func _verify_glacier_grip(stage: Node3D, flight: Node3D, player: RigidBody3D) ->
     stage.ui.label_timer = 0.25
     stage.ui.update_hud()
     locator.refresh(1.0/30.0) # Ensure the grip-return icon clears before assertion.
-    assert(stage.ui.speed_label.text.ends_with("GRIP") and not locator.ice_impact_center.is_finite())
+    _expect_ice_status(stage,"GRIP RESTORED","ADHÉRENCE RETROUVÉE")
+    assert(not locator.ice_impact_center.is_finite())
     flight.advance_visuals(0.50)
     assert(flight.grip_return_seconds == 0.0)
     next_voice = sound.current_channel
@@ -471,6 +473,13 @@ func _verify_glacier_grip(stage: Node3D, flight: Node3D, player: RigidBody3D) ->
     sound._update_rolling(0.22)
     assert(not sound.bridge_rolling.playing)
     return true
+
+func _expect_ice_status(stage: Node3D, english: String, french: String) -> void:
+    var label: Label = stage.ui.ice_status_label
+    assert(label.is_visible_in_tree() and label.text == (french if stage.ui.race_ui_fr else english),
+        "The independent ice readout must describe the observed contact state")
+    assert(not stage.ui.speed_label.text.contains("  /  "),
+        "Keep the speed number independent from the handling cue")
 
 func _verify_bank_exit(stage: Node3D, flight: Node3D, player: RigidBody3D) -> bool:
     flight.reset_round()

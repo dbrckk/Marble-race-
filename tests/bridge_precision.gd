@@ -2,6 +2,7 @@ extends SceneTree
 ## Real 3D elevated-bridge precision gates in all biomes. Their outer
 ## physics posts create meaningful risk, but never block the racing center.
 const BYPASS = preload("res://scripts/shortcut_route.gd")
+const STUDIO = preload("res://scripts/course_architecture.gd")
 
 func _initialize() -> void:
     call_deferred("_check")
@@ -12,6 +13,7 @@ func _check() -> void:
     await process_frame
     game.career.save_path = "user://qa_bridge_precision.cfg"
     game.career.unlocked = 3
+    game.set_graphics_quality(1)
     game.set_process(false)
     game.set_physics_process(false)
     var verified := 0
@@ -57,10 +59,37 @@ func _check() -> void:
                             "The lead paint must sit on the banked bridge")
         var frame: Mesh = arches.multimesh.mesh
         assert(frame is ArrayMesh and frame.get_surface_count() == 1)
+        var legacy := STUDIO.portal(biome,BYPASS.BRIDGE_ARCH_HALF_SPAN)
+        assert(frame == STUDIO.detailed_portal(biome,BYPASS.BRIDGE_ARCH_HALF_SPAN) and frame != legacy)
+        var route_plates := route.get_node("RouteSignPlates") as MultiMeshInstance3D
+        var plate_finish := route_plates.material_override as ShaderMaterial
+        var anchors: Array[Transform3D] = []
+        if DisplayServer.get_name() != "headless":
+            for j in arches.multimesh.instance_count:
+                anchors.append(arches.multimesh.get_instance_transform(j))
+        for quality in [0,2,1]:
+            game.set_graphics_quality(quality)
+            assert(arches.multimesh.mesh == (legacy if quality == 0 else frame))
+            assert(plate_finish.get_shader_parameter("wayfinding_detail") == (quality > 0))
+            assert(route_plates.multimesh.instance_count == 4)
+            for j in anchors.size():
+                assert(arches.multimesh.get_instance_transform(j).is_equal_approx(anchors[j]))
         assert(arches.get_child_count() == 0)
         var profile := frame.surface_get_arrays(0)
         var vertices: PackedVector3Array = profile[Mesh.ARRAY_VERTEX]
         var indices: PackedInt32Array = profile[Mesh.ARRAY_INDEX]
+        assert(indices.size() > 0 and indices.size() <= 2850)
+        for vertex in vertices:
+            assert(vertex.is_finite())
+            assert(absf(vertex.x) <= 3.311 and vertex.y >= 0.269 and vertex.y <= 4.151
+                and absf(vertex.z) <= 0.431)
+            if vertex.y < 1.46:
+                assert(absf(vertex.x) > BYPASS.BRIDGE_POST_OFFSET+BYPASS.BRIDGE_POST_RADIUS+0.07,
+                    "The decorative foot must stay behind the physical post")
+            for station_z in BYPASS.BRIDGE_POST_Z:
+                var world: Vector3 = route.point_at(station_z)+vertex
+                assert(absf(world.x-game.track_center_at(world.z)) > game.FINISH_HALF_WIDTH+0.35,
+                    "A bridge arch must not obscure the main course")
         for offset in range(0,indices.size(),3):
             var side := signf(vertices[indices[offset]].x)
             for corner in range(3):

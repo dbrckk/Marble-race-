@@ -30,11 +30,11 @@ draw-call reduction, frame pacing, battery use and thermal throttling must
 still be measured on a physical Android phone. Headless CI **cannot prove**
 a particular phone will reach 60 FPS.
 
-## How to collect useful Redmi 15 5G measurements
+## How to collect useful Redmi 13C measurements
 
 1. Start Marble Race with the graphics setting **AUTO** or **BALANCED**.
 2. Enable the built-in FPS diagnostic display.
-3. Race the same circuit layout with 40 marbles, including the crowded start,
+3. Race the same circuit layout with 30 marbles, including the crowded start,
    moving hazards, shortcut and final straight.
 4. Compare the FPS, frame-time **P95**, **SLOW %** (frames above 33.3 ms),
    physics milliseconds and draw calls. Different layouts, heat or background

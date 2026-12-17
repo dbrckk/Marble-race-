@@ -27,6 +27,8 @@ const SOLO_LINES := [
     ]
 ]
 const PICKUP_RADIUS_SQUARED := 3.1
+# Conservative longitudinal broad phase; the exact radius remains sqrt(3.1).
+const PICKUP_SEARCH_HALF_LENGTH := 2.0
 const PACK_MARK_MIN_DISTANCE := 2.3
 const PACK_MARK_REACH := 15.0
 # The physical shockwave is a true radial, same-deck interaction. Remote
@@ -67,6 +69,7 @@ var pulse_material: StandardMaterial3D
 var pulse_remaining := 0.0
 var pulse_hit_mask := 0
 var visual_quality := 1
+var _legacy_pickup_finish: StandardMaterial3D
 var confirmed_pulses := 0
 var activation_mesh: MeshInstance3D
 var activation_material: StandardMaterial3D
@@ -102,10 +105,21 @@ func _refresh_pickup_identity(index: int) -> void:
     var pickup := items[index]
     var effect := current_effect(index)
     var shell := pickup.get_node("EffectCrystal") as MeshInstance3D
-    shell.mesh = RARE_ART.build(effect,COLORS[effect])
+    _set_crystal_art(shell,effect)
     var title := pickup.get_node("ImmediateEffectLabel") as Label3D
     title.text = ITEM_NAMES[effect]
     title.modulate = COLORS[effect].lightened(0.27)
+
+func _set_crystal_art(shell: MeshInstance3D, effect: int) -> void:
+    var art: ArrayMesh
+    if visual_quality > 0:
+        art = RARE_ART.crafted(effect,COLORS[effect])
+    if art != null:
+        shell.mesh = art
+        shell.material_override = RARE_ART.optics_material(effect,COLORS[effect])
+    else:
+        shell.mesh = RARE_ART.build(effect,COLORS[effect])
+        shell.material_override = _legacy_pickup_finish
 
 static func lane_offset(index: int, track: int, variation: int, solo := true) -> float:
     return _line_at(index,track,variation,solo).y
@@ -178,11 +192,12 @@ func pickup_marker_position(index: int) -> Vector3:
 
 func setup(owner: Node3D, track: int, variation: int) -> void:
     game = owner
-    var finish := StandardMaterial3D.new()
-    finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    finish.cull_mode = BaseMaterial3D.CULL_DISABLED
-    finish.vertex_color_use_as_albedo = true
-    finish.vertex_color_is_srgb = true
+    visual_quality = game.graphics_quality
+    _legacy_pickup_finish = StandardMaterial3D.new()
+    _legacy_pickup_finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    _legacy_pickup_finish.cull_mode = BaseMaterial3D.CULL_DISABLED
+    _legacy_pickup_finish.vertex_color_use_as_albedo = true
+    _legacy_pickup_finish.vertex_color_is_srgb = true
     for i in range(ITEM_Z.size()):
         var pickup := Node3D.new()
         pickup.name = "RarePickup_%02d" % i
@@ -190,8 +205,7 @@ func setup(owner: Node3D, track: int, variation: int) -> void:
         var effect_index := effect_at(i,track,variation,solo)
         var shell := MeshInstance3D.new()
         shell.name = "EffectCrystal"
-        shell.mesh = RARE_ART.build(effect_index,COLORS[effect_index])
-        shell.material_override = finish
+        _set_crystal_art(shell,effect_index)
         shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         pickup.add_child(shell)
         pickup.position = placement_at(i,track,variation,solo)
@@ -254,7 +268,12 @@ func _build_pulse_fx() -> void:
     add_child(pulse_ring)
 
 func set_quality(quality: int) -> void:
+    var was_detailed := visual_quality > 0
     visual_quality = clampi(quality,0,2)
+    if was_detailed != (visual_quality > 0):
+        for index in items.size():
+            var shell := items[index].get_node("EffectCrystal") as MeshInstance3D
+            _set_crystal_art(shell,current_effect(index))
     if is_instance_valid(pulse_ring):
         pulse_ring.visible = visual_quality > 0 and pulse_remaining > 0.0
     if is_instance_valid(activation_mesh):
@@ -384,13 +403,17 @@ func _update_activation() -> void:
 func _process(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
-    # The authority ticks pickups in physics. Remote clients never run
-    # that path, but must see the same animated collectible presentation.
-    if is_instance_valid(game) and game.net.is_client() and game.race_state == "RACING":
-        for i in range(items.size()):
-            var pickup := items[i]
-            if is_instance_valid(pickup) and pickup.visible:
-                _animate_pickup(pickup,i,game.race_time)
+    # Write only the visible pose once per rendered frame. The authority
+    # still supplies the same last completed physics time, even at 30 FPS
+    # with more than one physics tick per rendered frame.
+    if is_instance_valid(game) and game.race_state == "RACING" and game.net.role != "server":
+        var replica: bool = game.net.is_client()
+        if replica or clock > 0.0:
+            var phase: float = game.race_time if replica else clock
+            for i in range(items.size()):
+                var pickup := items[i]
+                if is_instance_valid(pickup) and pickup.visible:
+                    _animate_pickup(pickup,i,phase)
     _update_aegis_visual()
     if activation_remaining > 0.0:
         activation_remaining = maxf(0.0,activation_remaining-delta)
@@ -527,18 +550,22 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
         var pickup := items[i]
         if not is_instance_valid(pickup) or (offline and not pickup.visible):
             continue
-        _animate_pickup(pickup,i,clock)
+        var center := pickup.global_position
         for marble in eligible_collectors:
+            var at := marble.global_position
+            var previous: Vector3 = collector_segments.get(marble.racer_id,at)
+            # If the entire sampled segment is in front or behind this
+            # conservative slab it cannot enter the actual pickup sphere.
+            if minf(previous.z,at.z) > center.z+PICKUP_SEARCH_HALF_LENGTH or (
+                    maxf(previous.z,at.z) < center.z-PICKUP_SEARCH_HALF_LENGTH):
+                continue
             var key := "%d:%d" % [i,marble.racer_id]
             if used.has(key):
                 continue
-            var at := marble.global_position
-            var previous: Vector3 = collector_segments.get(marble.racer_id,at)
             var closest := at
             if previous.distance_squared_to(at) > 0.000001:
-                closest = Geometry3D.get_closest_point_to_segment(
-                    pickup.global_position,previous,at)
-            if closest.distance_squared_to(pickup.global_position) > PICKUP_RADIUS_SQUARED:
+                closest = Geometry3D.get_closest_point_to_segment(center,previous,at)
+            if closest.distance_squared_to(center) > PICKUP_RADIUS_SQUARED:
                 continue
             used[key] = true
             var kind: String = ITEM_KINDS[current_effect(i)]

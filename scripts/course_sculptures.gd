@@ -4,6 +4,18 @@ extends Node3D
 ## GPU batches. The central lane remains clear for 30 physical racers.
 ## No impulses, speed cheats, animated collision or hidden client authority.
 const ARCHITECTURE = preload("res://scripts/course_architecture.gd")
+const TOOLING = preload("res://shaders/sculpted_tooling.gdshader")
+const BANK_DECK = preload("res://shaders/apex_deck.gdshader")
+const BANK_DECKS := [
+    "res://assets/textures/apex/apex_deck_woodworks.png",
+    "res://assets/textures/apex/apex_deck_glacier.png",
+    "res://assets/textures/apex/apex_deck_forge.png",
+]
+const TOOLING_GRAIN := [
+    preload("res://assets/textures/oak_albedo.png"),
+    preload("res://assets/textures/glacier_frost.png"),
+    preload("res://assets/textures/forge_brush.png"),
+]
 const BANK_SECTIONS := [2,7,12,15]
 const VAULT_SECTIONS := [4,9,14]
 const GLACIER_RETURN_SECTOR := 1
@@ -52,9 +64,18 @@ var biome := 0
 var variation := 0
 var banks: Array[StaticBody3D] = []
 var bank_roots: Array[Vector3] = []
+var _apex_probe_z := PackedFloat64Array()
+var _apex_probe_offsets := PackedFloat64Array()
 var bank_surfaces: MultiMeshInstance3D
+var bank_tooling: ShaderMaterial
+var bank_deck_paint: ShaderMaterial
+var bank_pulse := Vector4.ZERO
+var bank_stock: StandardMaterial3D
+var rib_tooling: ShaderMaterial
+var rib_stock: StandardMaterial3D
 var apex_inlays: MultiMeshInstance3D
 var vault_posts: MultiMeshInstance3D
+var vault_post_roots: Array[Transform3D] = []
 var vault_roofs: MultiMeshInstance3D
 var vault_highlights: MultiMeshInstance3D
 var canopy_panels: MultiMeshInstance3D
@@ -103,6 +124,16 @@ func _material(tint: Color, glow: float = 0.0) -> StandardMaterial3D:
         result.emission_energy_multiplier = glow*(0.72 if biome == 1 else 1.0)
     return result
 
+func _tooling(tint: Color, part: int) -> ShaderMaterial:
+    var plate := ShaderMaterial.new()
+    plate.shader = TOOLING
+    plate.set_shader_parameter("tint",tint)
+    plate.set_shader_parameter("accent",COLOR_GLOWS[biome])
+    plate.set_shader_parameter("theme",biome)
+    plate.set_shader_parameter("part",part)
+    plate.set_shader_parameter("grain",TOOLING_GRAIN[biome])
+    return plate
+
 func _instanced(label: String, mesh: Mesh, material: Material,
         instances: Array[Transform3D]) -> MultiMeshInstance3D:
     var batch := MultiMesh.new()
@@ -124,6 +155,8 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
     game = owner
     biome = clampi(track,0,2)
     variation = posmod(layout,3)
+    _apex_probe_z.clear()
+    _apex_probe_offsets.clear()
     _banked_racing_apexes()
     _world_passage_vaults()
     apex_flash.resize(BANK_SECTIONS.size())
@@ -141,6 +174,8 @@ func _banked_racing_apexes() -> void:
     for section in BANK_SECTIONS:
         var z: float = bank_z(section,variation)
         var side: float = bank_side(section,biome,variation)
+        _apex_probe_z.append(z)
+        _apex_probe_offsets.append(side*BANK_OFFSET)
         var center_x: float = game.track_center_at(z)+side*BANK_OFFSET
         bank_roots.append(Vector3(center_x,game.height_at(z),z))
         var friction := PhysicsMaterial.new()
@@ -178,8 +213,19 @@ func _banked_racing_apexes() -> void:
         var inlay_basis := Basis(Vector3.RIGHT,-atan(game.track_grade_at(z)))
         inlays.append(Transform3D(inlay_basis,
             Vector3(center_x,game.height_at(z)+BANK_TOP_RISE+0.015,z)))
-    bank_surfaces = _instanced("RideableBankedApex_8",top,
-        _material(COLOR_BODIES[biome].lightened(0.16)),art_transforms)
+    var bank_tint: Color = COLOR_BODIES[biome].lightened(0.16)
+    bank_stock = _material(bank_tint)
+    bank_tooling = _tooling(bank_tint,0)
+    bank_tooling.set_shader_parameter("detail",true)
+    if ResourceLoader.exists(BANK_DECKS[biome],"Texture2D"):
+        var baked := load(BANK_DECKS[biome]) as Texture2D
+        if baked != null:
+            bank_deck_paint = ShaderMaterial.new()
+            bank_deck_paint.shader = BANK_DECK
+            bank_deck_paint.set_shader_parameter("baked_deck",baked)
+            bank_deck_paint.set_shader_parameter("bank_accent",COLOR_GLOWS[biome])
+            bank_deck_paint.set_shader_parameter("theme",biome)
+    bank_surfaces = _instanced("RideableBankedApex_8",top,bank_stock,art_transforms)
     var lip := BoxMesh.new()
     lip.size = Vector3(BANK_WIDTH-0.3,0.014,0.13)
     apex_inlays = _instanced("ApexCrestInlays_4",lip,
@@ -187,7 +233,6 @@ func _banked_racing_apexes() -> void:
     apex_inlay_roots = inlays.duplicate()
 
 func _world_passage_vaults() -> void:
-    var pillars: Array[Transform3D] = []
     var highlights: Array[Transform3D] = []
     var trim_transforms: Array[Transform3D] = []
     var forge := biome == 2
@@ -280,7 +325,7 @@ func _world_passage_vaults() -> void:
                         Vector3(center_x+side*crest_x,crest_y+0.14,z)))
                 var origin := Vector3(center_x+side*flank_rib_x,rib_y,z)
                 vault_rib_roots.append(Transform3D(roof_basis.scaled_local(roof_scale),origin))
-                pillars.append(Transform3D(Basis().scaled(
+                vault_post_roots.append(Transform3D(Basis().scaled(
                     Vector3(0.76,support_height,0.75)),
                     Vector3(center_x+side*post_x,
                     floor_y+support_height*0.5,z)))
@@ -288,21 +333,23 @@ func _world_passage_vaults() -> void:
                 highlights.append(Transform3D(Basis(),
                     Vector3(center_x,crest_y+0.08,z)))
     vault_posts = _instanced("NineGatewayPillarPairs",ARCHITECTURE.pier(biome),
-        ARCHITECTURE.material(biome),pillars)
+        ARCHITECTURE.bridge_material(biome),vault_post_roots)
     var rib_width := FORGE_RIB_LENGTH if forge else VAULT_HALF_WIDTH+0.29
-    var rib_paint := _material(COLOR_BODIES[biome].lightened(0.27))
-    rib_paint.vertex_color_use_as_albedo = true
-    rib_paint.vertex_color_is_srgb = true
+    var rib_tint: Color = COLOR_BODIES[biome].lightened(0.27)
+    rib_stock = _material(rib_tint)
+    rib_stock.vertex_color_use_as_albedo = true
+    rib_stock.vertex_color_is_srgb = true
+    rib_tooling = _tooling(rib_tint,1)
+    rib_tooling.set_shader_parameter("gallery_width",rib_width)
     vault_roofs = _instanced("NineSculptedGatewayRidges",ARCHITECTURE.vault_rib(biome,rib_width),
-        rib_paint,vault_rib_roots)
+        rib_stock,vault_rib_roots)
     var neon := BoxMesh.new()
     neon.size = Vector3(FORGE_LIGHT_WIDTH if forge else 1.4,0.08,0.74)
     vault_highlights = _instanced("NineGatewayCrestLights",neon,
-        _material(COLOR_GLOWS[biome],1.15),highlights)
+        _tooling(COLOR_GLOWS[biome],2),highlights)
     var bay_width := FORGE_CANOPY_WIDTH if forge else 2.90
-    var canopy_paint := _material(COLOR_BODIES[biome].lightened(0.28 if biome == 1 else 0.12))
-    canopy_paint.vertex_color_use_as_albedo = true
-    canopy_paint.vertex_color_is_srgb = true
+    var canopy_paint := _tooling(COLOR_BODIES[biome].lightened(0.28 if biome == 1 else 0.12),3)
+    canopy_paint.set_shader_parameter("gallery_width",bay_width)
     canopy_panels = _instanced("TwelveOpenSkyCanopyBays",ARCHITECTURE.canopy_bay(biome,bay_width),
         canopy_paint,canopy_roots)
     var line_mesh := BoxMesh.new()
@@ -336,20 +383,24 @@ func tick(racers: Array[RigidBody3D], net: Node) -> void:
         if not position.is_finite() or (
                 marble.linear_velocity.z > -APEX_MIN_FORWARD_SPEED):
             continue
-        for index in range(BANK_SECTIONS.size()):
-            var z: float = bank_z(BANK_SECTIONS[index],variation)
-            if absf(position.z-z) > APEX_Z_WINDOW:
+        # Cached double-precision anchors are identical to the layout
+        # formula. They descend in track order, so an unreached bank
+        # excludes every later bank without more lookups.
+        for index in range(_apex_probe_z.size()):
+            var distance: float = position.z-_apex_probe_z[index]
+            if distance > APEX_Z_WINDOW:
+                break
+            if distance < -APEX_Z_WINDOW:
+                continue
+            var x: float = game.track_center_at(position.z)+_apex_probe_offsets[index]
+            if absf(position.x-x) > APEX_LANE_WINDOW:
                 continue
             var key: String = "%d:%d" % [index,marble.racer_id]
             if earned_apex.has(key):
                 continue
-            var x: float = game.track_center_at(position.z)+(
-                bank_side(BANK_SECTIONS[index],biome,variation)*BANK_OFFSET)
-            if absf(position.x-x) > APEX_LANE_WINDOW:
-                continue
             # Cheap geometric height rejection before querying physics.
-            if position.y < game.height_at(position.z)+0.20 or (
-                    position.y > game.height_at(position.z)+1.1):
+            var floor_y: float = game.height_at(position.z)
+            if position.y < floor_y+0.20 or position.y > floor_y+1.1:
                 continue
             var query := PhysicsRayQueryParameters3D.create(
                 position+Vector3(0.0,0.08,0.0),
@@ -393,28 +444,39 @@ func flash_local_apex(z: float) -> bool:
         if absf(z-bank_z(BANK_SECTIONS[i],variation)) <= (
                 APEX_Z_WINDOW+0.55):
             apex_flash[i] = APEX_FLASH_SECONDS
+            bank_pulse[i] = 1.0
+            if quality > 0 and is_instance_valid(bank_deck_paint):
+                bank_deck_paint.set_shader_parameter("bank_pulse",bank_pulse)
             return true
     return false
 
 func advance_visuals(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
+    var updated := false
     for i in range(apex_flash.size()):
         if apex_flash[i] <= 0.0:
             continue
         apex_flash[i] = maxf(0.0,apex_flash[i]-delta)
+        var pulse: float = apex_flash[i]/APEX_FLASH_SECONDS
+        bank_pulse[i] = pulse
+        updated = true
         if quality == 0 or not is_instance_valid(apex_inlays):
             continue
-        var pulse: float = apex_flash[i]/APEX_FLASH_SECONDS
         var original: Transform3D = apex_inlay_roots[i]
         apex_inlays.multimesh.set_instance_transform(i,Transform3D(
             original.basis.scaled(Vector3(1.0+0.42*pulse,1.0,
                 1.0+0.42*pulse)),original.origin))
+    if updated and quality > 0 and is_instance_valid(bank_deck_paint):
+        bank_deck_paint.set_shader_parameter("bank_pulse",bank_pulse)
 
 func reset_round() -> void:
     earned_apex.clear()
     validated_apex_hits = 0
     last_ray_queries = 0
+    bank_pulse = Vector4.ZERO
+    if is_instance_valid(bank_deck_paint):
+        bank_deck_paint.set_shader_parameter("bank_pulse",bank_pulse)
     for i in range(apex_flash.size()):
         apex_flash[i] = 0.0
         if is_instance_valid(apex_inlays):
@@ -427,10 +489,20 @@ func set_quality(value: int) -> void:
     # Small glow inlays and gateway accents are optional, not gameplay.
     if is_instance_valid(bank_surfaces):
         bank_surfaces.visible = true
+        bank_surfaces.material_override = bank_stock
+        if quality > 0:
+            bank_surfaces.material_override = bank_deck_paint if is_instance_valid(bank_deck_paint) else bank_tooling
+            if is_instance_valid(bank_deck_paint):
+                bank_deck_paint.set_shader_parameter("use_relief",quality == 2)
+                bank_deck_paint.set_shader_parameter("bank_pulse",bank_pulse)
     if is_instance_valid(vault_posts):
         vault_posts.visible = true
+        var post_mesh := ARCHITECTURE.pier(biome) if quality == 0 else ARCHITECTURE.vault_column(biome)
+        if vault_posts.multimesh.mesh != post_mesh:
+            vault_posts.multimesh.mesh = post_mesh
     if is_instance_valid(vault_roofs):
         vault_roofs.visible = true
+        vault_roofs.material_override = rib_tooling if quality > 0 else rib_stock
     if is_instance_valid(apex_inlays):
         apex_inlays.visible = quality >= 1
         if quality >= 1:

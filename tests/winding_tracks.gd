@@ -1,6 +1,7 @@
 extends SceneTree
 ## Winding v1.15 scene regression: physical segments, seam rails, AI and gameplay zones.
 const Path = preload("res://scripts/track_path.gd")
+const TrackSurface = preload("res://scripts/track_surface.gd")
 func _initialize() -> void:
     call_deferred("_run")
 
@@ -12,6 +13,7 @@ func _run() -> void:
     game.career.unlocked = 3
     assert(is_zero_approx(Path.center_at(12.0,0)))
     assert(absf(Path.center_at(-198.0,2)) < 0.001)
+    var previous_plank: BoxShape3D
     for course in range(3):
         # The same relief drives collision modules, visual planks and AI.
         # Both endpoints must retain the original safe starting/finish grade.
@@ -32,6 +34,9 @@ func _run() -> void:
         assert(max_grade > 0.08)
         assert(game.set_track(course))
         assert(game.board.get_meta("track_index") == course)
+        var plank_resource := _verify_course_shape_sharing(game.board)
+        assert(plank_resource != previous_plank,"A new board owns its own shape resources")
+        previous_plank = plank_resource
         var farthest := 0.0
         var drift_max := 0.0
         for section in range(18):
@@ -79,7 +84,35 @@ func _run() -> void:
             assert(absf(marble.position.x-game.track_center_at(marble.position.z)) < 6.1,
                 "Starting grid may not spawn outside the bends")
         game.return_to_menu()
+    print("ROAD_SHAPE_SHARING_PASS: two board-local resources, independent bodies on all three circuits")
     print("WINDING_TRACKS_PASS:")
     game.queue_free()
     await process_frame
     quit()
+
+func _verify_course_shape_sharing(board: Node3D) -> BoxShape3D:
+    var plank: BoxShape3D
+    var straight_rail: BoxShape3D
+    var planks := 0
+    var rails := 0
+    for section in range(18):
+        var module := board.get_node("Course_%02d" % section) as Node3D
+        for child in module.get_children():
+            if not child is StaticBody3D or child.get_child_count() == 0:
+                continue
+            var collision := child.get_child(0) as CollisionShape3D
+            if collision == null or not collision.shape is BoxShape3D:
+                continue
+            var box := collision.shape as BoxShape3D
+            if child.has_meta(TrackSurface.ROAD_FLOOR) and box.size == TrackSurface.PLANK:
+                if plank == null:
+                    plank = box
+                assert(box == plank and not collision.disabled)
+                planks += 1
+            elif box.size == TrackSurface.RAIL:
+                if straight_rail == null:
+                    straight_rail = box
+                assert(box == straight_rail and not collision.disabled)
+                rails += 1
+    assert(planks == 180 and rails >= 105 and rails <= 108 and plank != straight_rail)
+    return plank

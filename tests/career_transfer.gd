@@ -142,6 +142,10 @@ func _run() -> void:
     var game = load("res://scenes/main.tscn").instantiate()
     root.add_child(game)
     await process_frame
+    # Isolate the simulated installed career from user:// progress left
+    # by earlier integration scenarios. Resetting only starts/finishes
+    # would retain unrelated medals and make the rollback baseline invalid.
+    game.career = Career.new()
     game.career.save_path = RESTORE_PATH
     game.career.starts = 1
     game.career.finishes = 0
@@ -150,6 +154,11 @@ func _run() -> void:
     assert(game.ui.backup_layer.visible and not game.ui.menu_layer.visible)
     assert(game.ui.backup_confirm_button.disabled,
         "A backup must be previewed before the destructive restore button enables")
+    if not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+        game.ui._copy_backup_code()
+        assert(game.ui.backup_input.text.begins_with("MARBLE-CAREER-V1.") and
+            game.ui.backup_status.text.contains("Copy not confirmed") and game.ui.backup_confirm_button.disabled,
+            "An unavailable clipboard must show the exact code, never announce a successful copy")
     game.ui.backup_input.text = "not-a-career"
     game.ui._check_backup_code()
     assert(game.ui.backup_confirm_button.disabled,
@@ -159,9 +168,23 @@ func _run() -> void:
     assert(not game.ui.backup_confirm_button.disabled)
     assert(game.ui.backup_status.text.contains("14 RACES"),
         "Display backup provenance before user explicitly confirms overwrite")
+    var before_live := FileAccess.get_file_as_bytes(RESTORE_PATH)
+    var before_undo := FileAccess.get_file_as_bytes(RESTORE_PATH+".before_import")
+    var unreviewed: String = str(Transfer.export_career(game.career)["code"])
+    game.ui.backup_input.text = unreviewed
+    game.ui.backup_input.text_changed.emit()
+    assert(game.ui.backup_confirm_button.disabled,
+        "Replacing the shown code invalidates its prior confirmation")
+    game.ui._confirm_restore_backup()
+    assert(game.career.starts == 1 and FileAccess.get_file_as_bytes(RESTORE_PATH) == before_live and
+        FileAccess.get_file_as_bytes(RESTORE_PATH+".before_import") == before_undo,
+        "A stale action may change neither career nor its rollback copy")
+    game.ui.backup_input.text = code
+    game.ui._check_backup_code()
+    assert(not game.ui.backup_confirm_button.disabled, "Only a fresh preview unlocks confirmation")
     game.ui._confirm_restore_backup()
     assert(game.ui.backup_confirm_button.disabled)
-    assert(game.career.starts == 14 and game.career.league_points == 453)
+    assert(game.career.starts == 14 and game.career.league_points == 453,game.ui.backup_status.text)
     assert(not game.ui.backup_previous_button.disabled,
         "A successful import should expose reversible previous save")
     game.ui._preview_previous_import()

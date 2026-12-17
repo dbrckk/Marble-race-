@@ -3,10 +3,20 @@ extends Node3D
 ## Android-friendly: no downloaded textures, no runtime network, GLES3 compatibility.
 
 const Racer = preload("res://scripts/marble.gd")
+const MarbleReflections = preload("res://scripts/marble_reflections.gd")
 const HUD = preload("res://scripts/hud.gd")
 const WOOD_SHADER = preload("res://shaders/wood.gdshader")
 const OAK = preload("res://assets/textures/oak_albedo.png")
 const OAK_NORMAL = preload("res://assets/textures/oak_normal.png")
+const ROAD_SURFACES := [null,preload("res://assets/textures/glacier_frost.png"),
+    preload("res://assets/textures/forge_brush.png")]
+const BAKED_DECK_SURFACES := [
+    preload("res://assets/textures/woodworks_deck_baked.png"),
+    preload("res://assets/textures/glacier_deck_baked.png"),
+    preload("res://assets/textures/forge_main_deck_baked.png")
+]
+const SHOWROOM_WALL_SHADER = preload("res://shaders/showroom_wall.gdshader")
+const ShowroomArt = preload("res://scripts/showroom_art.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Visuals = preload("res://scripts/visuals.gd")
 const TrackFX = preload("res://scripts/track_fx.gd")
@@ -17,10 +27,21 @@ const LACQUER_MICRO = preload("res://assets/textures/lacquer_micro.png")
 const MechanismArt = preload("res://scripts/mechanism_art.gd")
 const CourseDressing = preload("res://scripts/course_dressing.gd")
 const ObstacleFinish = preload("res://scripts/obstacle_finish.gd")
+const MainObstacleArt = preload("res://scripts/main_obstacle_art.gd")
 const OpeningObstacles = preload("res://scripts/opening_obstacles.gd")
 const TrackSurface = preload("res://scripts/track_surface.gd")
 const StartGate = preload("res://scripts/start_gate.gd")
 const FinishLine = preload("res://scripts/finish_line.gd")
+const FinishTrophy = preload("res://scripts/finish_trophy.gd")
+const PendantAtmosphere = preload("res://scripts/pendant_atmosphere.gd")
+const SECTOR_PYLONS := [
+    preload("res://assets/models/sector_woodworks.glb"),
+    preload("res://assets/models/sector_glacier.glb"),
+    preload("res://assets/models/sector_forge.glb")
+]
+const SECTOR_PAINT = preload("res://shaders/sector_paint.gdshader")
+static var sector_pylon_meshes: Dictionary = {}
+static var sector_pylon_paint: ShaderMaterial
 const TrackPath = preload("res://scripts/track_path.gd")
 const PracticeTiming = preload("res://scripts/practice_timing.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
@@ -28,11 +49,19 @@ const RaceMoments = preload("res://scripts/race_moments.gd")
 const TemporarySkins = preload("res://scripts/temporary_skins.gd")
 const MonetizationBridge = preload("res://scripts/monetization_bridge.gd")
 const PremiumSkinVisuals = preload("res://scripts/premium_skin_visuals.gd")
+const PlayerWake = preload("res://scripts/player_wake.gd")
 const Slipstream = preload("res://scripts/slipstream.gd")
 const PerformanceBudget = preload("res://scripts/performance_budget.gd")
 const RaceDirector = preload("res://scripts/race_director.gd")
 const ShortcutRoute = preload("res://scripts/shortcut_route.gd")
 const Career = preload("res://scripts/career.gd")
+const RaceChallenge = preload("res://scripts/race_challenge.gd")
+const FriendDuelSlot = preload("res://scripts/friend_duel_slot.gd")
+var friend_duel_slot := FriendDuelSlot.new()
+var friend_challenge: Dictionary = {}
+var challenge_return_track := -1
+var challenge_return_variation := 0
+
 const BestGhost = preload("res://scripts/best_ghost.gd")
 const InternetSession = preload("res://scripts/internet_session.gd")
 const StudioPolish = preload("res://scripts/studio_polish.gd")
@@ -70,6 +99,16 @@ const CHECKPOINT_Z := [-46.0,-106.0,-166.0]
 const RACE_TIMEOUT := 155.0
 const TRACK_NAMES := ["WOODWORKS","SWITCHBACK","GAUNTLET"]
 const SHOWROOM_ROOF_HEIGHT := 14.0
+const SHOWROOM_ROOF_CENTER_Z := -80.0
+const SHOWROOM_PENDANT_FIRST := 7.5
+const SHOWROOM_PENDANT_STEP := 25.0
+const SHOWROOM_PENDANT_COUNT := 8
+const SHOWROOM_PROJECTION_PATHS := [
+    "res://assets/textures/overhead_gobo_woodworks.png",
+    "res://assets/textures/overhead_gobo_glacier.png",
+    "res://assets/textures/overhead_gobo_forge.png"
+]
+const SHOWROOM_DECK_LIGHT := [Color("#ffc180"),Color("#bee9ff"),Color("#ffc092")]
 const SHOWROOM_ROOF_THICKNESS := 0.8
 const BALANCED_SHADOW_RANGES := [36.0,47.0,33.0]
 const TRACK_SUBTITLES := [
@@ -124,6 +163,7 @@ var steer_target := 0.0
 var selected_perk := ""
 var cam_mode := 0
 var world_time := 0.0
+var menu_intro_clock := 0.0
 var finish_announced := false
 var camera_shake := 0.0
 var camera_impact_axis := Vector3.ZERO
@@ -145,6 +185,9 @@ var practice_passage := 0
 var practice_previous_time := NAN
 var practice_previous_passages := PackedFloat64Array()
 var practice_timing := PracticeTiming.new()
+# Ephemeral comparisons must not trust an unversioned career or ghost.
+# At most 3 tracks × 3 layouts × 6 perks; nothing is written to a save.
+var session_replay_splits: Dictionary = {}
 var course_flash := 0.0
 var trail: CPUParticles3D
 var impact_sparks: CPUParticles3D
@@ -154,8 +197,33 @@ var starting_camera_target := Vector3(0, 0, 0)
 var contact_shadows: Node3D
 var rival_render: Node3D
 var workshop_lamps: Array[OmniLight3D] = []
+var _pendant_gobos: Dictionary = {}
+const ROAD_EDGE_MAPS := [
+    "res://assets/textures/road_edge/road_edge_inlay_woodworks.png",
+    "res://assets/textures/road_edge/road_edge_inlay_glacier.png",
+    "res://assets/textures/road_edge/road_edge_inlay_forge.png",
+]
+const ROAD_EDGE_INK := [Color("#ebd29c"),Color("#e7f2ef"),Color("#ddba94")]
+var _road_edge_maps: Dictionary = {}
+var _road_edge_centers: Dictionary = {}
 var showroom_roof: MeshInstance3D
-var secondary_showroom_art: Array[MeshInstance3D] = []
+var showroom_wall_material: ShaderMaterial
+var showroom_ceiling_material: ShaderMaterial
+var hanging_fixtures: Node3D
+var pendant_atmosphere: PendantAtmosphere
+var secondary_showroom_art: Array[GeometryInstance3D] = []
+const ShowroomChamber = preload("res://scripts/showroom_chamber.gd")
+const ShowroomWallBatches = preload("res://scripts/showroom_wall_batches.gd")
+var midcourse_chamber: ShowroomChamber
+var midcourse_reliefs: Array[MeshInstance3D] = []
+# Animate only the two existing materials, independent of physics and lamps.
+const SHOWROOM_MOTION_PERIOD := 32.0
+const SHOWROOM_MOTION_STEP := 0.05
+var showroom_motion_clock := 0.0
+var showroom_motion_accumulator := 0.0
+var woodworks_water_material: ShaderMaterial
+var forge_molten_material: ShaderMaterial
+var scenic_flow_clock := 0.0
 var lamp_refresh := 0.0
 var kinetic_time := 0.0
 var obstacle_finish: Node3D
@@ -168,17 +236,33 @@ var shortcut_route: Node3D
 var track_surface: Node3D
 var start_gate: Node3D
 var finish_origin := Vector3.ZERO
+var finish_backdrop_material: ShaderMaterial
+var finish_trophy: FinishTrophy
+var finish_line_art: MeshInstance3D
+var finish_stage_clock := -1.0
+var finish_camera_seconds := -1.0
+var finish_camera_eye := Vector3.ZERO
+var finish_camera_focus := Vector3.ZERO
+var finish_camera_lens := 66.0
+var finish_camera_target_eye := Vector3.ZERO
+var finish_camera_target_focus := Vector3.ZERO
+const FINISH_STAGE_LENGTH := 1.45
 var track_physics_material: PhysicsMaterial
 var primary_light: DirectionalLight3D
 var world_environment: Environment
 var graphics_quality := 1
 var marble_detail_refresh := 0.0
 var graphics_setting := 1 # 0 economy, 1 balanced, 2 ultra, 3 auto
+var auto_previous_frame_us := -1
 var auto_fps_seconds := 0.0
 var auto_frame_count := 0
 var auto_slow_frames := 0
 var auto_slow_seconds := 0.0
 var auto_fast_seconds := 0.0
+# A fast Economy pass is evidence to try Balanced at the next safe
+# start, not proof that Balanced is fast enough during this race.
+var auto_recovery_track := -1
+var auto_recovery_tried := false
 var show_fps := false
 var career: RefCounted
 var best_ghost: Node3D
@@ -202,6 +286,7 @@ func _ready() -> void:
     evasion_probe.radius = Racer.RADIUS
     career = Career.new()
     career.load_save()
+    friend_duel_slot.load_slot()
     skins = TemporarySkins.new()
     skins.name = "TemporaryCosmeticPass"
     add_child(skins)
@@ -307,6 +392,7 @@ func _save_visual_preferences() -> void:
 
 func set_graphics_quality(next_quality: int) -> void:
     graphics_setting = clampi(next_quality,0,3)
+    auto_recovery_tried = false
     _reset_auto_quality_sampling()
     graphics_quality = 1 if graphics_setting == 3 else graphics_setting
     _apply_graphics_quality()
@@ -317,7 +403,10 @@ func graphics_mode_label() -> String:
         return "AUTO (%s)" % QUALITY_NAMES[graphics_quality]
     return QUALITY_NAMES[graphics_setting]
 
-func _reset_auto_quality_sampling() -> void:
+func _reset_auto_quality_sampling(keep_recovery := false) -> void:
+    if not keep_recovery:
+        auto_recovery_track = -1
+    auto_previous_frame_us = -1
     auto_fps_seconds = 0.0
     auto_frame_count = 0
     auto_slow_frames = 0
@@ -335,42 +424,67 @@ func _auto_quality_sample(fps: float, seconds: float, slow_fraction := 0.0) -> v
     if fps < 39.0 or slow_fraction >= 0.20:
         auto_slow_seconds += seconds
         auto_fast_seconds = 0.0
+        auto_recovery_track = -1
     elif fps > 55.0 and slow_fraction <= 0.03:
-        auto_fast_seconds += seconds
+        auto_fast_seconds = minf(28.0,auto_fast_seconds+seconds)
         auto_slow_seconds = 0.0
     else:
         auto_fast_seconds = 0.0
         auto_slow_seconds = 0.0
+        auto_recovery_track = -1
     if auto_slow_seconds >= 12.0 and graphics_quality > 0:
         graphics_quality -= 1
         _reset_auto_quality_sampling()
         _apply_graphics_quality()
-    elif auto_fast_seconds >= 28.0 and graphics_quality < 1:
-        graphics_quality += 1
-        _reset_auto_quality_sampling()
-        _apply_graphics_quality()
+    elif auto_fast_seconds >= 28.0 and graphics_quality == 0 and not auto_recovery_tried:
+        auto_recovery_track = selected_track
+        # The production sampler runs only during RACING; a settings/
+        # diagnostic request outside a race can apply the change directly.
+        if race_state not in ["RACING","COUNTDOWN"] and _take_auto_recovery():
+            _apply_graphics_quality()
     # AUTO will not enable Ultra automatically: prioritize stable frame pacing.
 
-func _tick_auto_quality(delta: float) -> void:
+func _take_auto_recovery() -> bool:
+    var promote := graphics_setting == 3 and graphics_quality == 0 and (
+        auto_recovery_track == selected_track and not auto_recovery_tried)
+    _reset_auto_quality_sampling()
+    if promote:
+        graphics_quality = 1
+        auto_recovery_tried = true
+    return promote
+
+func _tick_auto_quality() -> void:
     if graphics_setting != 3 or not OS.has_feature("mobile"):
         return
-    if race_state != "RACING":
-        # Discard partial windows at countdown, results and menu boundaries.
-        auto_fps_seconds = 0.0
-        auto_frame_count = 0
-        auto_slow_frames = 0
+    if race_state != "RACING" or not is_instance_valid(player) or player.finished or player.eliminated:
+        # Partial streaks never cross races. Only already-earned headroom
+        # can survive to the next start on this same circuit.
+        if auto_previous_frame_us >= 0:
+            _reset_auto_quality_sampling(true)
         return
-    _accumulate_auto_frame(delta)
+    _observe_auto_frame(Time.get_ticks_usec())
 
-func _accumulate_auto_frame(delta: float) -> void:
-    # Count delivered foreground frames directly rather than averaging
-    # the engine's lagged FPS estimate a second time.
-    if not is_finite(delta) or delta <= 0.0 or delta > 0.25:
+func _observe_auto_frame(now_us: int) -> void:
+    if auto_previous_frame_us < 0:
+        auto_previous_frame_us = now_us
+        return
+    var interval_us := now_us-auto_previous_frame_us
+    auto_previous_frame_us = now_us
+    _accumulate_auto_frame(float(interval_us)/1000000.0)
+
+func _accumulate_auto_frame(interval: float) -> void:
+    # _process delta may be shortened when the physics step limit is hit.
+    # Measure delivered frames on the monotonic clock. A real foreground
+    # hitch contributes bad evidence but can never count as a whole streak.
+    # Explicit pause/background handling resets the timestamp separately.
+    if not is_finite(interval) or interval < 0.0:
         _reset_auto_quality_sampling()
         return
-    auto_fps_seconds += delta
+    if interval == 0.0:
+        return
+    auto_fps_seconds += minf(interval,1.0)
     auto_frame_count += 1
-    auto_slow_frames += int(delta > 1.0/30.0)
+    auto_slow_frames += int(interval > 1.0/30.0)
     if auto_fps_seconds >= 1.0:
         var window := auto_fps_seconds
         var measured := float(auto_frame_count)/window
@@ -391,22 +505,96 @@ func toggle_fps_overlay() -> bool:
     _save_visual_preferences()
     return show_fps
 
+func android_frame_cap() -> int:
+    # Auto must sample actual headroom while using Economy rendering. A 30
+    # FPS software cap would make its >55 FPS recovery gate unreachable.
+    # Explicit Economy remains the battery-saving, 30 FPS option.
+    return 30 if graphics_setting == 0 else 60
+
+func suspend_frame_sampling() -> void:
+    performance_budget.suspend()
+    _reset_auto_quality_sampling()
+
+func _update_showroom_lamps(view_z: float) -> void:
+    # Fade each of the existing lamps before its culling edge. No extra
+    # active lights, shadow maps or per-frame light animation in Economy.
+    var reach: float = [0.0,29.0,42.0][graphics_quality]
+    # Strengthen the existing key pools, not the global exposure. Objects
+    # crossing the pool pick up the same tone as the projected floor detail.
+    var intensity: float = [0.99,0.86,1.08][selected_track]
+    for i in workshop_lamps.size():
+        var lamp := workshop_lamps[i]
+        if not is_instance_valid(lamp) or not lamp.is_inside_tree():
+            continue
+        var distance := absf(lamp.global_position.z-view_z)
+        lamp.visible = reach > 0.0 and distance < reach
+        if lamp.visible:
+            # Alternating long/short practical pools, stable in time. Keep
+            # every light in its existing slot and fade it before culling.
+            var fixture: float = [1.0,0.82,0.92][i%3]
+            lamp.light_energy = intensity*float(fixture)*(1.0-smoothstep(reach-12.0,reach,distance))
+
+func _advance_showroom_motion(delta: float) -> void:
+    if graphics_quality == 0:
+        return
+    showroom_motion_clock = fposmod(showroom_motion_clock+delta,SHOWROOM_MOTION_PERIOD)
+    var animate_scenic_flow: bool = not ui.reduced_motion and (
+        is_instance_valid(woodworks_water_material) or is_instance_valid(forge_molten_material))
+    if animate_scenic_flow:
+        scenic_flow_clock = fposmod(scenic_flow_clock+delta,SHOWROOM_MOTION_PERIOD)
+    showroom_motion_accumulator += delta
+    if showroom_motion_accumulator < SHOWROOM_MOTION_STEP:
+        return
+    showroom_motion_accumulator = fposmod(showroom_motion_accumulator,SHOWROOM_MOTION_STEP)
+    var phase := showroom_motion_clock/SHOWROOM_MOTION_PERIOD
+    if is_instance_valid(showroom_wall_material):
+        showroom_wall_material.set_shader_parameter("ambient_phase",phase)
+    if is_instance_valid(showroom_ceiling_material):
+        showroom_ceiling_material.set_shader_parameter("ambient_phase",phase)
+    if animate_scenic_flow:
+        var flow_phase := scenic_flow_clock/SHOWROOM_MOTION_PERIOD
+        if is_instance_valid(woodworks_water_material):
+            woodworks_water_material.set_shader_parameter("mill_water_phase",flow_phase)
+        elif is_instance_valid(forge_molten_material):
+            forge_molten_material.set_shader_parameter("forge_molten_phase",flow_phase)
+
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
-    # Reuse existing light and material instances across track and quality
-    # changes. No additional light, shadow map, or render pass.
+    if is_instance_valid(ui):
+        ui.refresh_race_console()
+    if is_instance_valid(showroom_wall_material):
+        showroom_wall_material.set_shader_parameter("visual_quality",float(graphics_quality))
+    if is_instance_valid(showroom_ceiling_material):
+        showroom_ceiling_material.set_shader_parameter("visual_quality",float(graphics_quality))
+    if is_instance_valid(pendant_atmosphere):
+        pendant_atmosphere.set_quality(graphics_quality)
+    if is_instance_valid(hanging_fixtures):
+        var mesh: ArrayMesh = ShowroomArt.kit(selected_track)["lamp"] if graphics_quality <= 0 else (
+            ShowroomArt.detailed_lamp(selected_track))
+        for fixture: MeshInstance3D in hanging_fixtures.get_children():
+            if fixture.mesh != mesh:
+                fixture.mesh = mesh
+    # Existing lights form a directional key and a softer, contrasting
+    # bounce so track paint stays legible while silhouettes gain volume.
     var fill := get_node_or_null("CoolFill") as DirectionalLight3D
     if is_instance_valid(fill):
-        fill.light_color = [Color("#cee6ce"),Color("#c5eaff"),Color("#bdc6e5")][selected_track]
-        fill.light_energy = [0.34,0.42,0.38][selected_track]
-        fill.light_energy *= 0.88 if graphics_quality == 0 else 1.0
+        fill.light_color = [Color("#bfdcbb"),Color("#accdf9"),Color("#acbad8")][selected_track]
+        fill.rotation_degrees = [
+            Vector3(-26.0,142.0,0.0),Vector3(-39.0,208.0,0.0),Vector3(-27.0,126.0,0.0)
+        ][selected_track]
+        fill.light_energy = [0.39,0.37,0.36][selected_track]*0.92 if (
+            graphics_quality == 0) else [0.34,0.40,0.33][selected_track]
     for key in render_materials:
         if str(key).begins_with("lacquer_"):
             _configure_lacquer(render_materials[key] as ShaderMaterial)
         elif str(key).begins_with("wood_") or str(key).begins_with("road_"):
-            (render_materials[key] as ShaderMaterial).set_shader_parameter("visual_quality",float(graphics_quality))
+            var finish := render_materials[key] as ShaderMaterial
+            finish.set_shader_parameter("visual_quality",float(graphics_quality))
+            if str(key).begins_with("road_%d_" % selected_track):
+                _bind_deck_projection(finish)
+                _bind_road_edge(finish)
     if is_instance_valid(primary_light):
-        primary_light.light_color = [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][selected_track]
+        primary_light.light_color = [Color("#ffdfb4"),Color("#ebf7ff"),Color("#ffcca4")][selected_track]
         # Each biome gets its own physically consistent studio key direction.
         # Rotate the existing light only: no extra shadow map or draw pass.
         primary_light.rotation_degrees = [
@@ -414,7 +602,8 @@ func _apply_graphics_quality() -> void:
             Vector3(-55.0,18.0,-5.0),
             Vector3(-43.0,-48.0,-10.0)
         ][selected_track]
-        primary_light.light_energy = [1.13,1.10,1.15][selected_track]
+        primary_light.light_energy = [1.11,1.02,1.10][selected_track] if (
+            graphics_quality == 0) else [1.17,0.99,1.15][selected_track]
         primary_light.shadow_enabled = graphics_quality > 0
         if balanced:
             primary_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -428,13 +617,18 @@ func _apply_graphics_quality() -> void:
         balanced and selected_track != 1) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     for art in secondary_showroom_art:
         art.cast_shadow = secondary_shadows
+    if is_instance_valid(midcourse_chamber):
+        midcourse_chamber.set_quality(graphics_quality)
+        for relief in midcourse_reliefs:
+            relief.visible = graphics_quality <= 0
     if is_instance_valid(camera):
         camera.far = [85.0,115.0,155.0][graphics_quality]
     if world_environment != null:
         # Distinct key/fill palettes keep depth while preserving readable
         # track contrast, including when fog and glow are disabled.
-        world_environment.ambient_light_color = [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][selected_track]
-        world_environment.ambient_light_energy = [0.46,0.49,0.47][selected_track]
+        world_environment.ambient_light_color = [Color("#dadccc"),Color("#d6e5f4"),Color("#d5d9eb")][selected_track]
+        world_environment.ambient_light_energy = ([0.42,0.43,0.42] if graphics_quality == 0 else (
+            [0.31,0.37,0.32]))[selected_track]
         world_environment.fog_light_color = [Color("#30352c"),Color("#263b4c"),Color("#392b31")][selected_track]
         world_environment.background_color = [Color("#191d19"),Color("#151f2c"),Color("#21191f")][selected_track]
         world_environment.glow_enabled = graphics_quality > 0
@@ -461,22 +655,41 @@ func _apply_graphics_quality() -> void:
     if is_instance_valid(contact_shadows):
         contact_shadows.visible = graphics_quality > 0
         contact_shadows.set_update_rate(60 if graphics_quality == 2 else 30)
+        if is_instance_valid(primary_light):
+            contact_shadows.set_key_direction(-primary_light.global_basis.z)
     if is_instance_valid(obstacle_finish):
         obstacle_finish.visible = graphics_quality > 0
+        obstacle_finish.set_post_quality(graphics_quality)
+    if is_instance_valid(opening_obstacle_art):
+        opening_obstacle_art.call("set_post_quality",graphics_quality)
+    if is_instance_valid(final_obstacle_art) and final_obstacle_art.has_method("set_post_quality"):
+        final_obstacle_art.call("set_post_quality",graphics_quality)
     if is_instance_valid(arcade_bumpers):
         arcade_bumpers.set_quality(graphics_quality)
     if is_instance_valid(course_sculptures):
         course_sculptures.set_quality(graphics_quality)
+    if is_instance_valid(race_director):
+        race_director.set_quality(graphics_quality)
     if is_instance_valid(airtime):
         airtime.set_quality(graphics_quality)
+    if is_instance_valid(jump_guides):
+        jump_guides.set_quality(graphics_quality)
     if is_instance_valid(race_items):
         race_items.set_quality(graphics_quality)
     if is_instance_valid(track_surface):
         track_surface.set_detail_quality(graphics_quality)
+    if is_instance_valid(shortcut_route):
+        shortcut_route.set_art_quality(graphics_quality)
+    if is_instance_valid(start_gate):
+        start_gate.set_art_quality(graphics_quality)
+    if is_instance_valid(finish_line_art):
+        finish_line_art.call("set_art_quality",graphics_quality)
+    _apply_finish_art_quality()
     if is_instance_valid(board):
-        var dressing := board.get_node_or_null("ModularBrassAndSilkDressing")
+        var dressing := board.get_node_or_null("ModularBrassAndSilkDressing") as CourseDressing
         if is_instance_valid(dressing):
             dressing.visible = graphics_quality > 0
+            dressing.set_station_quality(graphics_quality)
         var floor_details := board.get_node_or_null("StudioTrackGuides")
         if is_instance_valid(floor_details):
             floor_details.set_quality(graphics_quality)
@@ -494,15 +707,22 @@ func _apply_graphics_quality() -> void:
     var viewport := get_viewport()
     viewport.msaa_3d = Viewport.MSAA_2X if graphics_quality == 2 else Viewport.MSAA_DISABLED
     if OS.has_feature("mobile"):
-        Engine.max_fps = 30 if graphics_quality == 0 else 60
+        Engine.max_fps = android_frame_cap()
     if is_instance_valid(trail):
         trail.amount = [12,22,36][graphics_quality]
+        trail.visible = graphics_quality > 0
         if graphics_quality == 0:
             trail.emitting = false
+    if is_instance_valid(impact_sparks):
+        impact_sparks.visible = graphics_quality > 0
     for marble in racers:
         if is_instance_valid(marble):
             marble.set_render_quality(graphics_quality)
     rival_render.set_quality(graphics_quality)
+    _bind_player_reflection()
+    if is_instance_valid(ui) and is_instance_valid(ui.skin_preview):
+        ui.skin_preview.set_reflection_quality(graphics_quality)
+    _update_showroom_lamps(player.global_position.z if is_instance_valid(player) and race_state != "MENU" else -3.0)
 
 func set_track(index: int) -> bool:
     if index < 0 or index >= TRACK_NAMES.size() or not career.is_unlocked(index):
@@ -531,9 +751,9 @@ func upcoming_hazard_distance(at_z: float) -> float:
             found = true
     var result: float = float(maxi(0,int(round(nearest)))) if found else -1.0
     if is_instance_valid(race_director):
-        var event: Dictionary = race_director.event_ahead(at_z)
-        if not event.is_empty() and float(event["distance"]) < nearest:
-            result = float(event["distance"])
+        var gate_distance: float = race_director.event_ahead_distance(at_z)
+        if gate_distance >= 0.0 and gate_distance < nearest:
+            result = gate_distance
     return result
 
 func upcoming_hazard(at_z: float, downstream_limit := INF) -> Dictionary:
@@ -736,18 +956,26 @@ func _predicted_obstacle_contact(obstacle: Dictionary, from: Vector2, to: Vector
     var rate: float = spinner.get_meta("spin_speed")
     var intervals := maxi(1,ceili((last-first)/0.08))
     var padding := extent.x*absf(rate)*(last-first)/(2.0*intervals)
+    # The current pose and physical arm dimensions stay fixed throughout
+    # a single forecast. Do not query child nodes anew for every chord.
+    var phase_zero := spinner.rotation.y
+    var arms := PackedVector3Array()
+    for child in spinner.get_children():
+        if child is CollisionShape3D and child.shape is BoxShape3D:
+            var size: Vector3 = child.shape.size
+            var half_size := Vector2(size.x,size.z)*0.5+Vector2.ONE*padding
+            arms.append(Vector3(half_size.x,half_size.y,child.rotation.y))
     for part in range(intervals):
         var a := float(part)/intervals
         var b := float(part+1)/intervals
-        var phase := spinner.rotation.y+rate*lerpf(first,last,(a+b)*0.5)
+        var phase := phase_zero+rate*lerpf(first,last,(a+b)*0.5)
+        var chord_from := from.lerp(to,a)
+        var chord_to := from.lerp(to,b)
         var hit := INF
-        for child in spinner.get_children():
-            if child is CollisionShape3D and child.shape is BoxShape3D:
-                var angle: float = phase+child.rotation.y
-                var size: Vector3 = child.shape.size
-                var half_size := Vector2(size.x,size.z)*0.5+Vector2.ONE*padding
-                hit = minf(hit,_exit_obstacle_contact(
-                    from.lerp(to,a).rotated(angle),from.lerp(to,b).rotated(angle),half_size,false))
+        for arm in arms:
+            var angle := phase+arm.z
+            hit = minf(hit,_exit_obstacle_contact(chord_from.rotated(angle),
+                chord_to.rotated(angle),Vector2(arm.x,arm.y),false))
         if is_finite(hit):
             return lerpf(a,b,hit)
     return INF
@@ -1090,6 +1318,45 @@ func _configure_lacquer(finish: ShaderMaterial) -> void:
     finish.set_shader_parameter("surface_style",selected_track)
     finish.set_shader_parameter("visual_quality",float(graphics_quality))
 
+func _bind_deck_projection(material: ShaderMaterial) -> void:
+    if graphics_quality <= 0:
+        material.set_shader_parameter("has_pendant_projection",false)
+        return
+    if not _pendant_gobos.has(selected_track):
+        _pendant_gobos[selected_track] = load(SHOWROOM_PROJECTION_PATHS[selected_track]) as Texture2D
+    var gobo := _pendant_gobos[selected_track] as Texture2D
+    if gobo == null:
+        return
+    material.set_shader_parameter("has_pendant_projection",true)
+    material.set_shader_parameter("pendant_projection",gobo)
+    material.set_shader_parameter("pendant_tint",SHOWROOM_DECK_LIGHT[selected_track])
+    material.set_shader_parameter("pendant_stations",Vector3(SHOWROOM_PENDANT_FIRST,
+        SHOWROOM_PENDANT_STEP,SHOWROOM_PENDANT_COUNT-1))
+
+func _bind_road_edge(material: ShaderMaterial) -> void:
+    if graphics_quality <= 0:
+        material.set_shader_parameter("has_race_edge",false)
+        return
+    if not _road_edge_maps.has(selected_track):
+        var path: String = ROAD_EDGE_MAPS[selected_track]
+        if ResourceLoader.exists(path,"Texture2D"):
+            _road_edge_maps[selected_track] = load(path) as Texture2D
+    var mask := _road_edge_maps.get(selected_track) as Texture2D
+    if mask == null:
+        return
+    if not _road_edge_centers.has(selected_track):
+        var centers := PackedFloat32Array()
+        for section in range(SEGMENTS):
+            centers.append(TrackPath.section_center(section,selected_track))
+        _road_edge_centers[selected_track] = centers
+    material.set_shader_parameter("race_edge_map",mask)
+    material.set_shader_parameter("race_edge_ink",ROAD_EDGE_INK[selected_track])
+    material.set_shader_parameter("race_edge_centers",_road_edge_centers[selected_track])
+    material.set_shader_parameter("race_edge_protection",Vector4(
+        float(ShortcutRoute.side_for(selected_track)),ShortcutRoute.ENTRY_PORTAL_Z,
+        ShortcutRoute.EXIT_Z,FINISH_Z))
+    material.set_shader_parameter("has_race_edge",true)
+
 func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     var key: String = ("road_%d_" % selected_track if road else "wood_")+color.to_html()
     if render_materials.has(key):
@@ -1101,25 +1368,39 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     m.set_shader_parameter("oak_normal", OAK_NORMAL)
     m.set_shader_parameter("grain_offset", float(render_materials.size() % 8)*0.13)
     m.set_shader_parameter("surface_finish",selected_track if road else 0)
+    if road and selected_track > 0:
+        m.set_shader_parameter("road_surface",ROAD_SURFACES[selected_track])
+    if road:
+        m.set_shader_parameter("has_baked_deck",true)
+        m.set_shader_parameter("baked_deck",BAKED_DECK_SURFACES[selected_track])
+        _bind_deck_projection(m)
+        _bind_road_edge(m)
     m.set_shader_parameter("visual_quality",float(graphics_quality))
     render_materials[key] = m
     return m
 
-func _box(parent: Node3D, location: Vector3, dimensions: Vector3, material: Material, solid := true, tilt := false, show_art := true) -> Node3D:
+func _box(parent: Node3D, location: Vector3, dimensions: Vector3, material: Material,
+        solid := true, tilt := false, show_art := true, known_grade := NAN,
+        shared_shape: BoxShape3D = null) -> Node3D:
     var holder: Node3D
     if solid:
         holder = StaticBody3D.new()
         var collision = CollisionShape3D.new()
-        var shape = BoxShape3D.new()
-        shape.size = dimensions
-        collision.shape = shape
+        if shared_shape == null:
+            var shape := BoxShape3D.new()
+            shape.size = dimensions
+            collision.shape = shape
+        else:
+            assert(shared_shape.size == dimensions)
+            collision.shape = shared_shape
         holder.add_child(collision)
         (holder as StaticBody3D).physics_material_override = track_physics_material
     else:
         holder = Node3D.new()
     holder.position = location
     if tilt:
-        holder.rotation.x = -atan(track_grade_at(location.z))
+        var grade := track_grade_at(location.z) if is_nan(known_grade) else known_grade
+        holder.rotation.x = -atan(grade)
     if show_art:
         var art := MeshInstance3D.new()
         var bevel := minf(0.11, minf(dimensions.x, minf(dimensions.y, dimensions.z)) * 0.12)
@@ -1145,29 +1426,8 @@ func _cylinder(parent: Node3D, location: Vector3, radius: float, tall: float, co
     hitbox.shape = cylinder
     body.add_child(hitbox)
     _register_exit_obstacle(body,Vector2.ONE*radius,"PEG",true)
-    if batched_art:
-        return body
-    var art = MeshInstance3D.new()
-    var mesh = CylinderMesh.new()
-    mesh.top_radius = radius
-    mesh.bottom_radius = radius
-    mesh.height = tall
-    mesh.radial_segments = 24
-    art.mesh = mesh
-    # Neutral molded bodies; color is reserved for safety rings and cap.
-    # Avoids dozens of equally saturated rainbow poles competing for attention.
-    art.material_override = _mat(Color("#85756a").lerp(color,0.16),0.43,0.08)
-    body.add_child(art)
-    var cap = MeshInstance3D.new()
-    var cap_mesh = SphereMesh.new()
-    cap_mesh.radius = radius * 0.99
-    cap_mesh.height = radius * 0.30
-    cap_mesh.radial_segments = 16
-    cap_mesh.rings = 4
-    cap.mesh = cap_mesh
-    cap.position.y = tall * 0.5
-    cap.material_override = _mat(color.lightened(0.17), 0.19)
-    body.add_child(cap)
+    # End modules bake their art beside the route markings. All other pegs
+    # are drawn by ObstacleFinish in two instance batches for the whole race.
     return body
 
 func _make_course() -> void:
@@ -1180,6 +1440,8 @@ func _make_course() -> void:
     woodworks_return_obstacles.clear()
     workshop_lamps.clear()
     secondary_showroom_art.clear()
+    midcourse_chamber = null
+    midcourse_reliefs.clear()
     opening_obstacle_art = null
     first_obstacle_entry_z = INF
     board = Node3D.new()
@@ -1203,6 +1465,7 @@ func _make_course() -> void:
     kinetic_time = 0.0
     TrackUniverses.apply_atmosphere(world_environment,primary_light,selected_track)
     obstacle_finish = ObstacleFinish.new()
+    obstacle_finish.biome = selected_track
     obstacle_finish.name = "PremiumObstacleFinishes"
     board.add_child(obstacle_finish)
     track_surface = TrackSurface.new()
@@ -1211,26 +1474,47 @@ func _make_course() -> void:
     jump_guides = JumpGuides.new()
     jump_guides.game = self
     board.add_child(jump_guides)
+    var woods: Array = []
+    # The road modules own independent bodies but never resize these
+    # identical shapes. Keep resource sharing local to one course build.
+    var road_plank := BoxShape3D.new()
+    road_plank.size = TrackSurface.PLANK
+    var straight_rail := BoxShape3D.new()
+    straight_rail.size = TrackSurface.RAIL
     for section in range(SEGMENTS):
-        var center_z = 8.0 - float(section) * SEGMENT_LENGTH
-        var section_node = Node3D.new()
+        var center_z := 8.0-float(section)*SEGMENT_LENGTH
+        var section_node := Node3D.new()
         section_node.name = "Course_%02d" % section
         section_node.position.x = track_center_at(center_z)
         board.add_child(section_node)
+        if section == 0:
+            # All the finishes were first encountered in palette order in
+            # this section. Preserve that initialization (grain phase uses
+            # material insertion order); don't look them up per collider.
+            for color in WOOD_COLORS:
+                woods.append(_wood_mat(_themed_wood(color),true))
+        var plank_y := height_at(center_z)-0.34
+        var plank_grade := track_grade_at(center_z)
+        var groove_front_z := center_z-2.2
+        var groove_back_z := center_z+2.2
+        var groove_front_y := height_at(groove_front_z)+0.005
+        var groove_back_y := height_at(groove_back_z)+0.005
+        var groove_front_grade := track_grade_at(groove_front_z)
+        var groove_back_grade := track_grade_at(groove_back_z)
         for lane in range(PLANK_COUNT):
-            var x := (float(lane) - (PLANK_COUNT-1)*0.5) * PLANK_SPACING
-            var material_index := (lane + section * 3) % WOOD_COLORS.size()
-            var shade: Color = _themed_wood(WOOD_COLORS[material_index])
-            var plank_at := Vector3(x,height_at(center_z)-0.34,center_z)
+            var x := (float(lane)-(PLANK_COUNT-1)*0.5)*PLANK_SPACING
+            var material_index := (lane+section*3)%WOOD_COLORS.size()
+            var plank_at := Vector3(x,plank_y,center_z)
             # Render-only planks share GPU draw calls by material. Each keeps
-            # the exact original independent tilted BoxShape3D collider.
+            # its original independent tilted collider body and contact geometry.
             var floor_body := _box(section_node,plank_at,
-                TrackSurface.PLANK,_wood_mat(shade,true),true,true,false)
+                TrackSurface.PLANK,null,true,true,false,plank_grade,road_plank)
             floor_body.set_meta(TrackSurface.ROAD_FLOOR,true)
-            track_surface.register_plank(plank_at+section_node.position,material_index,track_grade_at(center_z))
-            for j in range(2):
-                var z: float = center_z+(float(j)-0.5)*4.4
-                track_surface.register_groove(Vector3(x-0.34+(j%2)*0.31+section_node.position.x,height_at(z)+0.005,z),track_grade_at(z))
+            track_surface.register_plank(plank_at+section_node.position,material_index,plank_grade)
+            track_surface.register_groove(Vector3(x-0.34+section_node.position.x,
+                groove_front_y,groove_front_z),groove_front_grade)
+            track_surface.register_groove(Vector3(x-0.34+0.31+section_node.position.x,
+                groove_back_y,groove_back_z),groove_back_grade)
         for side in [-1,1]:
             for rail_piece in range(3):
                 # Physical fork and merger through two full-width portals.
@@ -1239,7 +1523,7 @@ func _make_course() -> void:
                     continue
                 var z: float = center_z+(rail_piece-1)*4.02
                 var pos := Vector3(side*6.84,height_at(z)+0.58,z)
-                _box(section_node,pos,TrackSurface.RAIL,null,true,true,false)
+                _box(section_node,pos,TrackSurface.RAIL,null,true,true,false,NAN,straight_rail)
                 track_surface.register_rail(pos+section_node.position,track_grade_at(z))
         if section in [3, 9, 14]:
             _terrain_ramp(section_node,center_z,section)
@@ -1288,9 +1572,6 @@ func _make_course() -> void:
         var shape: BoxShape3D = ramp.get_child(0).shape
         jump_guides.add_ramp(ramp,shape.size,true)
     obstacle_finish.rebuild()
-    var woods: Array = []
-    for color in WOOD_COLORS:
-        woods.append(_wood_mat(_themed_wood(color),true))
     track_surface.finish(woods,selected_track,_mat(Color("#82563d")))
     _make_start_gate()
     _make_finish_line()
@@ -1299,6 +1580,9 @@ func _make_course() -> void:
     _showroom()
     var universe := TrackUniverses.new()
     universe.setup(selected_track,self)
+    woodworks_water_material = universe.woodworks_water_material
+    forge_molten_material = universe.forge_molten_material
+    scenic_flow_clock = 0.0
     board.add_child(universe)
     # Three batched hero silhouettes and ambient atmosphere for each biome.
     # These are off-track, purely cosmetic and share no live physics logic.
@@ -1322,6 +1606,7 @@ func _make_course() -> void:
     var cosmetic = TrackFX.new()
     cosmetic.name = "PolishedToyDetails"
     board.add_child(cosmetic)
+    MechanismArt.batch_floor_mounts(board)
     var dressing := CourseDressing.new()
     dressing.name = "ModularBrassAndSilkDressing"
     board.add_child(dressing)
@@ -1339,7 +1624,7 @@ func _connect_winding_sections() -> void:
         var drift: float = after-before
         var mid: float = (before+after)*0.5
         var seam := _box(board,Vector3(mid,height_at(seam_z)-0.34,seam_z),
-            Vector3(13.2+absf(drift),0.66,2.8),_wood_mat(_themed_wood(WOOD_COLORS[section%WOOD_COLORS.size()]),true),true,true,false)
+            Vector3(13.2+absf(drift),0.66,2.8),null,true,true,false)
         seam.name = "ContinuousBendFloor_%02d" % section
         seam.set_meta(TrackSurface.ROAD_FLOOR,true)
         for side in [-1.0,1.0]:
@@ -1364,9 +1649,9 @@ func _obstacle_layout(section: int) -> int:
 
 func _themed_wood(base: Color) -> Color:
     if selected_track == 1:
-        return base.lerp(Color("#83b6c8"),0.34)
+        return base.lerp(Color("#91c6db"),0.86)
     if selected_track == 2:
-        return base.lerp(Color("#aa6353"),0.29)
+        return base.lerp(Color("#68737e"),0.87)
     return base
 
 func _uses_solo_course_clearance(layout: int) -> bool:
@@ -1410,6 +1695,8 @@ func _terrain_ramp(parent: Node3D, center_z: float, section: int) -> void:
     var ramp := _box(parent,Vector3(lane,height_at(z)+0.12,z),
         size,_lacquer(TRACK_COLORS[selected_track].lightened(0.20)),true,true)
     ramp.name = "RideableCrest_%02d" % section
+    MainObstacleArt.apply(ramp,TRACK_COLORS[selected_track].lightened(0.20),
+        selected_track,MainObstacleArt.Profile.CREST)
     ramp.rotation.x += -0.09 if selected_track == 1 else -0.16
     jump_guides.add_ramp(ramp,size)
 
@@ -1438,6 +1725,7 @@ func _edge_baffles(parent: Node3D, center_z: float, section: int, glacier_return
             "final":section == FINAL_OBSTACLE_SECTION,"body":node,"half_width":size.x*0.5})
         _register_exit_obstacle(node,Vector2(size.x,size.z)*0.5,"EDGE BLOCK")
         if not batched_art:
+            MainObstacleArt.apply(node,material_color,selected_track,MainObstacleArt.Profile.FENDER)
             obstacle_finish.register_block(node.global_transform,size,material_color)
     if not glacier_return and selected_track >= 1 and section % 3 == 0:
         # This diagonal gate reaches further into the lane but leaves a
@@ -1452,6 +1740,7 @@ func _edge_baffles(parent: Node3D, center_z: float, section: int, glacier_return
         gate.name = "Chicane_%02d" % section
         if selected_track == 2:
             _register_exit_obstacle(gate,Vector2(wide.x,wide.z)*0.5,"CHICANE")
+        MainObstacleArt.apply(gate,tint,selected_track,MainObstacleArt.Profile.FENDER)
         obstacle_finish.register_block(gate.global_transform,wide,tint)
 
 func _glacier_return_obstacles(parent: Node3D, center_z: float, section: int) -> void:
@@ -1463,6 +1752,7 @@ func _glacier_return_obstacles(parent: Node3D, center_z: float, section: int) ->
         var block := _box(parent,Vector3(4.82,height_at(center_z)+0.37,center_z),
             size,_lacquer(tint),true,true)
         block.name = "Chicane_%02d" % section
+        MainObstacleArt.apply(block,tint,selected_track,MainObstacleArt.Profile.FENDER)
         obstacle_finish.register_block(block.global_transform,size,tint)
         return
     for flank in [-1.0,1.0]:
@@ -1477,6 +1767,7 @@ func _glacier_return_obstacles(parent: Node3D, center_z: float, section: int) ->
             var block := _box(parent,Vector3(x,height_at(z)+0.40,z),
                 size,_lacquer(tint),true,true)
             block.name = "GlacierShoulderBlock_%02d_%s" % [section,"L" if flank < 0 else "R"]
+            MainObstacleArt.apply(block,tint,selected_track,MainObstacleArt.Profile.FENDER)
             obstacle_finish.register_block(block.global_transform,size,tint)
 
 func _pegs(parent: Node3D, center_z: float, n: int) -> void:
@@ -1576,6 +1867,7 @@ func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
             block.name = "GatePost_%02d_%02d_%02d" % [n,row,i]
             _register_exit_obstacle(block,Vector2(size.x,size.z)*0.5,"GATE POST")
             if not batched_art:
+                MainObstacleArt.apply(block,gate_color,selected_track,MainObstacleArt.Profile.GATE)
                 obstacle_finish.register_block(block.global_transform,size,gate_color)
     _add_spinner(parent, center_z, n)
     # Reduce overlap with the Forge paddle so a marble can roll out from
@@ -1596,6 +1888,17 @@ func _swing_hammer(parent: Node3D, z: float, n: int) -> void:
     hit.shape = shape
     hit.position.y = -0.45
     hinge.add_child(hit)
+    # The visible front pivot cap sits above and ahead of the striker.
+    # Fit the metal disk only; the arm support and floor paint stay open.
+    var cap_contact := CollisionShape3D.new()
+    cap_contact.name = "HammerPivotCapContact"
+    cap_contact.position.z = 0.445
+    cap_contact.rotation.x = PI * 0.5
+    var cap_shape := CylinderShape3D.new()
+    cap_shape.radius = 0.27
+    cap_shape.height = 0.23
+    cap_contact.shape = cap_shape
+    hinge.add_child(cap_contact)
     if selected_track == 2:
         var reach := Vector2(size.x*0.5,absf(hit.position.y)+size.y*0.5).length()
         _register_exit_obstacle(hinge,Vector2(reach,size.z*0.5),"HAMMER SWEEP",false,true)
@@ -1641,6 +1944,7 @@ func _slalom(parent: Node3D, center_z: float, n: int) -> void:
         block.name = "SlalomBlock_%02d_%02d" % [n,i]
         _register_exit_obstacle(block,Vector2(size.x,size.z)*0.5,"SLALOM BLOCK")
         if not batched_art:
+            MainObstacleArt.apply(block,slalom_color,selected_track,MainObstacleArt.Profile.FENDER)
             obstacle_finish.register_block(block.global_transform,size,slalom_color)
     for i in range(3):
         var z = center_z + 2.3 - i * 3.5
@@ -1807,6 +2111,17 @@ func _add_spinner(parent: Node3D, z: float, n: int) -> void:
         MechanismArt.stripe_arm(spoke,arm_size, _mat(Color("#242936"),0.37,0.24))
     if selected_track == 2:
         _register_exit_obstacle(pivot,Vector2.ONE*sweep_radius,"PADDLE SWEEP",true,true)
+    # The metal axle crown above the paddles is solid, unlike the
+    # painted sweep and its floor flange. Match only that upper section
+    # so jumps cannot clip the crown and ground contact stays unchanged.
+    var axle_contact := CollisionShape3D.new()
+    axle_contact.name = "SpinnerAxleContact"
+    axle_contact.position.y = 0.465
+    var axle_shape := CylinderShape3D.new()
+    axle_shape.radius = 0.43
+    axle_shape.height = 0.37
+    axle_contact.shape = axle_shape
+    pivot.add_child(axle_contact)
     var axle = MeshInstance3D.new()
     var cyl = CylinderMesh.new()
     cyl.height = 1.3
@@ -1836,6 +2151,8 @@ func _make_start_gate() -> void:
     start_gate.name = "StartGate"
     start_gate.position = Vector3(track_center_at(z),height_at(z),z)
     start_gate.setup(selected_track)
+    start_gate.display_stage_changed.connect(track_surface.set_start_signal)
+    start_gate.set_art_quality(graphics_quality)
     board.add_child(start_gate)
 
 func _make_finish_line() -> void:
@@ -1850,6 +2167,7 @@ func _make_finish_line() -> void:
     finish.position = finish_origin
     finish.setup(selected_track,grade)
     board.add_child(finish)
+    finish_line_art = finish
 
 func finish_crossing_fraction(previous: Vector3, current: Vector3) -> float:
     if previous.z < FINISH_Z or current.z >= FINISH_Z:
@@ -1859,24 +2177,28 @@ func finish_crossing_fraction(previous: Vector3, current: Vector3) -> float:
     return fraction if absf(crossing.x) <= FINISH_HALF_WIDTH and (
         crossing.y >= 0.0 and crossing.y <= FINISH_AIR_CLEARANCE) else -1.0
 
+static func _sector_pylon_mesh(theme: int) -> Mesh:
+    if sector_pylon_meshes.has(theme):
+        return sector_pylon_meshes[theme]
+    # The Blender exports each contain a single identity-transform mesh.
+    # Cache only that resource; never instance a full asset scene on track.
+    var kit: Node = SECTOR_PYLONS[theme].instantiate()
+    var model := kit as MeshInstance3D
+    if model == null:
+        model = kit.find_child("SectorPylon",true,false) as MeshInstance3D
+    assert(model != null and model.mesh.get_surface_count() == 1)
+    var mesh: Mesh = model.mesh
+    kit.free()
+    sector_pylon_meshes[theme] = mesh
+    return mesh
+
 func _edge_checkpoint_markers() -> void:
     var forge := selected_track == 2
     var biome_name: String = ["Woodworks","Glacier","Forge"][selected_track]
-    var shell := _mat([Color("#564233"),Color("#315266"),Color("#51383b")][selected_track],0.34,0.62)
     var enamel := _mat([Color("#efc487"),Color("#a8efff"),Color("#f0b56a")][selected_track],0.41,0.18)
     var post_x := CourseSculptures.EDGE_SECTOR_POST_OFFSET
     var sign_y := CourseSculptures.EDGE_SECTOR_SIGN_HEIGHT
-    var pillar := BoxMesh.new()
-    pillar.size = Vector3(0.28,2.2,0.42)
-    var plaque := BoxMesh.new()
-    plaque.size = Vector3(1.28,0.88,0.26)
-    var lip := BoxMesh.new()
-    lip.size = Vector3(1.42,0.095,0.33)
-    var assembly := SurfaceTool.new()
-    assembly.append_from(pillar,0,Transform3D(Basis(),Vector3.UP*1.10))
-    assembly.append_from(plaque,0,Transform3D(Basis(),Vector3.UP*sign_y))
-    assembly.append_from(lip,0,Transform3D(Basis(),Vector3.UP*(sign_y+0.43)))
-    var mesh := assembly.commit()
+    var mesh := _sector_pylon_mesh(selected_track)
     var posts := MultiMesh.new()
     posts.transform_format = MultiMesh.TRANSFORM_3D
     posts.mesh = mesh
@@ -1884,7 +2206,10 @@ func _edge_checkpoint_markers() -> void:
     var post_art := MultiMeshInstance3D.new()
     post_art.name = biome_name+"SectorPostBatch"
     post_art.multimesh = posts
-    post_art.material_override = shell
+    if sector_pylon_paint == null:
+        sector_pylon_paint = ShaderMaterial.new()
+        sector_pylon_paint.shader = SECTOR_PAINT
+    post_art.material_override = sector_pylon_paint
     post_art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     board.add_child(post_art)
     for sector in range(CHECKPOINT_Z.size()):
@@ -1900,9 +2225,9 @@ func _edge_checkpoint_markers() -> void:
             posts.set_instance_transform(sector*2+flank,Transform3D(
                 Basis(),marker.position+Vector3(side*post_x,0,0)))
             var number := _floating_sign("SECTOR %02d" % (sector+1),
-                Vector3(side*post_x,sign_y,0.148),marker)
+                Vector3(side*post_x,sign_y,0.215),marker)
             number.font_size = 32
-            number.pixel_size = 0.0085
+            number.pixel_size = 0.00785
             number.billboard = BaseMaterial3D.BILLBOARD_DISABLED
             var stripe := _box(marker,Vector3(side*5.35,0.055,0),
                 Vector3(0.98,0.02,0.32),enamel,false)
@@ -1923,75 +2248,141 @@ func _floating_sign(message: String, location: Vector3, parent: Node3D = null) -
     holder.add_child(label)
     return label
 
-func _secondary_showroom_box(location: Vector3, dimensions: Vector3,
-        material: Material, tilt := false) -> void:
-    var holder := _box(board,location,dimensions,material,false,tilt)
-    secondary_showroom_art.append(holder.get_child(0) as MeshInstance3D)
-
 func _decorations() -> void:
-    # Cleaner studio: keep real structural supports, omit the bright unrelated
-    # carton towers that previously obscured obstacles in the distance.
-    for k in range(12):
-        var z = 5.0 - k * 17.0
-        for side in [-1,1]:
-            var x = side * 5.0
-            _secondary_showroom_box(Vector3(x+track_center_at(z),height_at(z)-2.6,z),
-                Vector3(0.6,4.4,0.65),_mat(Color("#79523b")))
+    track_surface.install_supports(self,board)
 
 func _showroom() -> void:
-    # Warm miniature workshop: walnut workbench, paneled walls, lit windows and
-    # hanging display lamps. Deliberately sparse near the play area for 60fps.
-    for i in range(SEGMENTS):
-        var z = 8.0 - i * SEGMENT_LENGTH
-        _secondary_showroom_box(Vector3(0,height_at(z)-3.7,z),
-            Vector3(35.0,0.75,SEGMENT_LENGTH+0.12),_wood_mat(Color("#604535")),true)
+    # Each world uses a distinct studio set. Reuse the wall geometry and
+    # one opaque material for every section; only its surface changes.
+    var wall := ShaderMaterial.new()
+    wall.shader = SHOWROOM_WALL_SHADER
+    showroom_wall_material = wall
+    var chamber := ShowroomChamber.new()
+    var chamber_y := height_at(ShowroomChamber.ANCHOR_Z)
+    if chamber.install(selected_track,chamber_y):
+        midcourse_chamber = chamber
+        board.add_child(chamber)
+        wall.set_shader_parameter("chamber_frame",Vector3(
+            ShowroomChamber.SPAN.x,ShowroomChamber.SPAN.y,chamber_y))
+    else:
+        chamber.free()
+    wall.set_shader_parameter("theme",selected_track)
+    wall.set_shader_parameter("courtyard_view",[
+        preload("res://assets/textures/opening/opening_woodworks.png"),
+        preload("res://assets/textures/opening/opening_glacier.png"),
+        preload("res://assets/textures/opening/opening_forge.png")
+    ][selected_track])
+    wall.set_shader_parameter("ambient_phase",showroom_motion_clock/SHOWROOM_MOTION_PERIOD)
+    wall.set_shader_parameter("case_color",[Color("#40342a"),Color("#223448"),Color("#30262b")][selected_track])
+    wall.set_shader_parameter("inset_color",[Color("#614230"),Color("#245779"),Color("#4e3a37")][selected_track])
+    wall.set_shader_parameter("trim_color",[Color("#a47c51"),Color("#6599b4"),Color("#936051")][selected_track])
+    wall.set_shader_parameter("glow_color",[Color("#efbe78"),Color("#7bd7fc"),Color("#ed762e")][selected_track])
+    var footing: Material = _wood_mat(Color("#604535"))
+    if selected_track == 1:
+        footing = _mat(Color("#314c61"),0.84,0.07)
+    elif selected_track == 2:
+        footing = _mat(Color("#403431"),0.78,0.25)
+    var sill_material := _mat([Color("#957052"),Color("#63849d"),Color("#815b4b")][selected_track],0.64)
+    secondary_showroom_art.append_array(
+        ShowroomWallBatches.install_footings_and_sills(board,self,footing,sill_material))
+    ShowroomWallBatches.install(board,self,wall)
+    hanging_fixtures = Node3D.new()
+    hanging_fixtures.name = "WorkshopFixtures"
+    board.add_child(hanging_fixtures)
+    var kit := ShowroomArt.kit(selected_track)
+    for i in range(SHOWROOM_PENDANT_COUNT):
+        var z := SHOWROOM_PENDANT_FIRST-float(i)*SHOWROOM_PENDANT_STEP
         for side in [-1.0,1.0]:
-            var base_x = side * 17.0
-            _box(board,Vector3(base_x,height_at(z)+4.5,z),
-                Vector3(1.3,19.0,SEGMENT_LENGTH+0.05),_mat(Color("#37353a")),false)
-            if i%2==0:
-                _secondary_showroom_box(Vector3(base_x-side*0.73,height_at(z)+0.5,z),
-                    Vector3(0.2,0.28,SEGMENT_LENGTH-0.6),_mat(Color("#957052"),0.64))
-    # Exposed beams, side shelves and colored toy cartons.
-    for i in range(8):
-        var z = 7.5-i*25.0
-        for side in [-1.0,1.0]:
-            var x=side*15.5
-            _secondary_showroom_box(Vector3(x,height_at(z)+3.9,z),Vector3(2.5,0.28,8.5),
-                _wood_mat(Color("#91715a")))
-            # One restrained branded trophy block per shelf (rather than
-            # two random bright boxes) reduces clutter and draw calls.
-            var trophy_color: Color = TRACK_COLORS[selected_track].darkened(0.34)
-            _secondary_showroom_box(Vector3(x-side*0.25,height_at(z)+4.5,z),
-                Vector3(0.80,0.85,1.15),_mat(trophy_color,0.37,0.22))
+            for part in ["shell","emblem"]:
+                var relief := MeshInstance3D.new()
+                relief.name = "CircuitInsignia_"+part
+                relief.mesh = kit[part]
+                relief.material_override = kit["paint"]
+                relief.rotation.y = -side*PI*0.5
+                relief.position = Vector3(side*(16.16 if part == "shell" else 15.75),height_at(z)+4.45,z)
+                board.add_child(relief)
+                secondary_showroom_art.append(relief)
+                if is_instance_valid(midcourse_chamber) and ShowroomChamber.owns_relief_at(z):
+                    midcourse_reliefs.append(relief)
         var lamp=OmniLight3D.new()
         lamp.name="PendantLight_%02d" % i
         lamp.position=Vector3(0,height_at(z)+10.5,z)
-        lamp.light_color=Color("#ffe3b4")
-        lamp.light_energy=0.22
+        lamp.light_color = [Color("#ffe0a6"),Color("#b9e8ff"),Color("#ffae76")][selected_track]
+        lamp.light_energy = 0.0
+        lamp.visible = false
         lamp.omni_range=19
         lamp.shadow_enabled=false
         board.add_child(lamp)
         workshop_lamps.append(lamp)
-        var glass=MeshInstance3D.new()
-        var globe=SphereMesh.new()
-        globe.radius=0.45
-        globe.height=0.9
-        glass.mesh=globe
-        var mat=StandardMaterial3D.new()
-        mat.albedo_color=Color("#f5d39b")
-        mat.emission_enabled=true
-        mat.emission=Color("#e9b96d")
-        mat.emission_energy_multiplier=0.75
-        glass.material_override=mat
-        glass.position=lamp.position
-        board.add_child(glass)
-        secondary_showroom_art.append(glass)
-    # Deep charcoal overhead beam frames the miniature track without glare.
-    var roof := _box(board,Vector3(0,SHOWROOM_ROOF_HEIGHT,-80),
-        Vector3(38,SHOWROOM_ROOF_THICKNESS,192),_mat(Color("#343339")),false)
+        var fixture := MeshInstance3D.new()
+        fixture.name = "WorkshopFixture_%02d" % i
+        fixture.mesh = kit["lamp"]
+        fixture.material_override = kit["paint"]
+        fixture.position = lamp.position
+        hanging_fixtures.add_child(fixture)
+        secondary_showroom_art.append(fixture)
+    var atmosphere := PendantAtmosphere.new()
+    if atmosphere.setup(workshop_lamps,selected_track,graphics_quality):
+        pendant_atmosphere = atmosphere
+        board.add_child(atmosphere)
+    else:
+        pendant_atmosphere = null
+        atmosphere.free()
+    # Recessed ceiling panels give the track a vanishing point without
+    # another prop, material pass, shadow silhouette or light.
+    var ceiling := ShaderMaterial.new()
+    ceiling.shader = preload("res://shaders/showroom_ceiling.gdshader")
+    showroom_ceiling_material = ceiling
+    ceiling.set_shader_parameter("visual_quality",float(graphics_quality))
+    ceiling.set_shader_parameter("theme",selected_track)
+    ceiling.set_shader_parameter("fixture_layout",Vector3(
+        SHOWROOM_PENDANT_FIRST-SHOWROOM_ROOF_CENTER_Z,
+        SHOWROOM_PENDANT_STEP,SHOWROOM_PENDANT_COUNT-1))
+    ceiling.set_shader_parameter("ambient_phase",showroom_motion_clock/SHOWROOM_MOTION_PERIOD)
+    ceiling.set_shader_parameter("main_color",[Color("#3b3830"),Color("#304761"),Color("#352b32")][selected_track])
+    ceiling.set_shader_parameter("recess_color",[Color("#252723"),Color("#263749"),Color("#2b232b")][selected_track])
+    ceiling.set_shader_parameter("band_color",[Color("#8c684f"),Color("#577f99"),Color("#754b38")][selected_track])
+    var roof := _box(board,Vector3(0,SHOWROOM_ROOF_HEIGHT,SHOWROOM_ROOF_CENTER_Z),
+        Vector3(38,SHOWROOM_ROOF_THICKNESS,192),ceiling,false)
     roof.name = "ShowroomRoofBeam"
     showroom_roof = roof.get_child(0) as MeshInstance3D
+    # Opaque stage graphics behind the end of the runway; no collision
+    # or lighting and no overlap with the actual finish timing corridor.
+    var backwall := MeshInstance3D.new()
+    backwall.name = "FinishBackdrop"
+    var panel := QuadMesh.new()
+    panel.size = Vector2(30.0,12.0)
+    backwall.mesh = panel
+    var silk := ShaderMaterial.new()
+    silk.shader = preload("res://shaders/finish_backdrop.gdshader")
+    silk.set_shader_parameter("theme",selected_track)
+    silk.set_shader_parameter("bezel",[Color("#282821"),Color("#24394e"),Color("#2b2329")][selected_track])
+    silk.set_shader_parameter("panel_color",[Color("#544031"),Color("#345774"),Color("#50353b")][selected_track])
+    silk.set_shader_parameter("accent",[Color("#d49c60"),Color("#81c3dd"),Color("#d68457")][selected_track])
+    backwall.material_override = silk
+    finish_backdrop_material = silk
+    backwall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var back_z := 8.0-(SEGMENTS-0.18)*SEGMENT_LENGTH
+    backwall.position = Vector3(0.0,height_at(back_z)+3.7,back_z)
+    board.add_child(backwall)
+    var trophy := FinishTrophy.new()
+    if trophy.install(selected_track):
+        finish_trophy = trophy
+        backwall.add_child(trophy)
+    else:
+        finish_trophy = null
+        trophy.free()
+    _apply_finish_art_quality()
+
+func _apply_finish_art_quality() -> void:
+    if not is_instance_valid(finish_backdrop_material):
+        return
+    var has_relief := is_instance_valid(finish_trophy)
+    var detailed := graphics_quality > 0
+    if has_relief:
+        finish_trophy.visible = detailed
+    finish_backdrop_material.set_shader_parameter("gallery_detail",detailed)
+    finish_backdrop_material.set_shader_parameter("relief_mode",detailed and has_relief)
 
 func _spawn_racers() -> void:
     marble_detail_refresh = 0.0
@@ -2042,6 +2433,12 @@ func _spawn_racers() -> void:
         contact_shadows.bind_racers(racers)
     if net.role != "server":
         rival_render.refresh(racers,camera)
+    _bind_player_reflection()
+
+func _bind_player_reflection() -> void:
+    if is_instance_valid(player):
+        MarbleReflections.bind(player.glass_material,selected_track,
+            graphics_quality > 0 and not net.is_active())
 
 func _add_player_trail(m: RigidBody3D) -> void:
     trail = CPUParticles3D.new()
@@ -2075,6 +2472,7 @@ func _add_player_trail(m: RigidBody3D) -> void:
     trail.scale_amount_curve = dust_scale
     trail.mesh = dust
     trail.emitting = false
+    trail.visible = graphics_quality > 0
     m.add_child(trail)
 
 func _add_player_impact_sparks(m: RigidBody3D) -> void:
@@ -2099,12 +2497,6 @@ func _add_player_impact_sparks(m: RigidBody3D) -> void:
     impact_sparks.particle_flag_align_y = true
     impact_sparks.scale_amount_min = 0.72
     impact_sparks.scale_amount_max = 1.18
-    var spark_mesh := SphereMesh.new()
-    spark_mesh.radius = 0.022
-    spark_mesh.height = 0.17
-    spark_mesh.radial_segments = 4
-    spark_mesh.rings = 2
-    PremiumSkinVisuals.particle_material(spark_mesh)
     var spark_ramp := Gradient.new()
     spark_ramp.offsets = PackedFloat32Array([0.0,0.18,0.60,1.0])
     spark_ramp.colors = PackedColorArray([
@@ -2115,14 +2507,16 @@ func _add_player_impact_sparks(m: RigidBody3D) -> void:
     spark_scale.add_point(Vector2(0.28,0.83))
     spark_scale.add_point(Vector2(1.0,0.08))
     impact_sparks.scale_amount_curve = spark_scale
-    impact_sparks.mesh = spark_mesh
+    impact_sparks.mesh = PlayerWake.impact_mesh(false)
     impact_sparks.emitting = false
+    impact_sparks.visible = graphics_quality > 0
     m.add_child(impact_sparks)
 
 
 func _refresh_premium_skin() -> void:
     if is_instance_valid(player):
         PremiumSkinVisuals.apply(self)
+        player.refresh_inclusions()
     if is_instance_valid(ui):
         ui.refresh_skin_shop()
 
@@ -2166,6 +2560,18 @@ func _camera_bump(body: Node) -> void:
                 impact_sparks.direction = (away+Vector3.UP*0.55).normalized()
                 impact_sparks.spread = 65.0
                 impact_sparks.global_position = player.global_position-away*0.22
+        var crystal := ice_impact or contact_kind == "glass"
+        var forge_strike: bool = selected_track == 2 and contact_kind == "mechanism" and (
+            not crystal and not ui.reduced_motion and intensity >= 0.45)
+        var shape: PrimitiveMesh = PlayerWake.forge_impact_mesh() if forge_strike else (
+            PlayerWake.impact_mesh(crystal))
+        if impact_sparks.mesh != shape:
+            impact_sparks.mesh = shape
+        if forge_strike:
+            # Lift the short metal streaks out of the contact silhouette.
+            # Their source stays between the piston and the local marble.
+            impact_sparks.global_position += Vector3.UP*0.18
+            impact_sparks.direction = (impact_sparks.direction+Vector3.UP*0.38).normalized()
         if ice_impact:
             impact_sparks.color = Color("#b9edff")
         elif contact_kind == "glass":
@@ -2174,8 +2580,8 @@ func _camera_bump(body: Node) -> void:
             impact_sparks.color = Color("#ffb565")
         else:
             impact_sparks.color = TRACK_COLORS[selected_track]
-        # Distinguish a glancing tap from a hard hit without new emitters,
-        # materials or draw calls. A narrow, faster directional burst
+        # Distinguish a glancing tap from a hard hit on the same emitter.
+        # A narrow, faster directional burst
         # makes mechanisms feel heavier than rolling floor contacts.
         var hard_contact: float = smoothstep(0.28,0.88,intensity)
         if contact_kind == "mechanism":
@@ -2184,7 +2590,7 @@ func _camera_bump(body: Node) -> void:
             impact_sparks.spread = lerpf(75.0,105.0,hard_contact)
         impact_sparks.initial_velocity_min = lerpf(0.8,2.1,intensity)
         impact_sparks.initial_velocity_max = lerpf(2.0,5.2,intensity)
-        impact_sparks.lifetime = lerpf(0.14,0.29,intensity)
+        impact_sparks.lifetime = lerpf(0.16,0.32,intensity) if crystal else lerpf(0.14,0.29,intensity)
         # Hard metal strikes produce sharp, brief streaks; glass taps remain
         # lighter and wider. Reuse the same nine pooled particles.
         if contact_kind == "mechanism":
@@ -2209,9 +2615,46 @@ func _camera_bump(body: Node) -> void:
 func sector_entry_z(sector: int) -> float:
     return race_start_z if sector == 0 else CHECKPOINT_Z[sector-1]
 
+func start_friend_challenge(code: String) -> bool:
+    if net.is_active() or race_state != "MENU" or not friend_challenge.is_empty():
+        return false
+    var target := RaceChallenge.parse(code)
+    if target.is_empty() or target.get("compatibility") not in ["current","legacy"]:
+        return false
+    # An unversioned invitation opens the route for training but must
+    # never evict a saved invitation or update its historical record.
+    if target["compatibility"] == "current" and not friend_duel_slot.accept(code):
+        return false
+    challenge_return_track = selected_track
+    challenge_return_variation = race_variation
+    friend_challenge = target
+    selected_track = int(target["track"])
+    race_variation = int(target["layout"])
+    start_race(str(target["perk"]))
+    return true
+
+func is_comparable_friend_challenge() -> bool:
+    return friend_challenge.get("compatibility","") == "current"
+
+func friend_challenge_code() -> String:
+    if race_state != "RESULTS" or net.is_active() or not bool(last_result.get("finished",false)) or (
+        not friend_challenge.is_empty() and not is_comparable_friend_challenge()):
+        return ""
+    if not is_instance_valid(player) or not player.finished:
+        return ""
+    return RaceChallenge.make(selected_track,built_variation,selected_perk,
+        checkpoint_splits,player.finish_time)
+
+func needs_course_setup_for_layout(layout: int) -> bool:
+    return not is_instance_valid(board) or layout != built_variation or (
+        int(board.get_meta("track_index",-1)) != selected_track or
+        board.get_meta("solo_course_clearance") != _uses_solo_course_clearance(layout) or
+        board.get_meta("solo_late_variants") != _uses_solo_late_variants(layout))
+
 func start_race(perk_name: String, sector_to_practice := -1, previous_sector_time := NAN,
         previous_passages := PackedFloat64Array(), passage_to_practice := 0) -> void:
     selected_perk = perk_name
+    var promote_at_grid := _take_auto_recovery()
     practice_sector = sector_to_practice if (
         not net.is_active() and sector_to_practice >= 0 and sector_to_practice <= CHECKPOINT_Z.size()) else -1
     practice_passage = passage_to_practice if practice_sector >= 0 and (
@@ -2220,20 +2663,23 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
         practice_sector >= 0 and is_finite(previous_sector_time) and previous_sector_time > 0.0) else NAN
     practice_previous_passages = previous_passages if is_finite(practice_previous_time) else PackedFloat64Array()
     if not net.is_active():
-        career.begin()
+        kinetic_time = 0.0 # Same timed-hazard opening for offline attempts.
+        if friend_challenge.is_empty():
+            career.begin()
     result_saved = false
     last_result = {}
     # Alternating geometry order on repeat attempts avoids an identical course
     # without changing the course identity or difficulty.
-    if not is_instance_valid(board) or race_variation != built_variation or (
-        int(board.get_meta("track_index",-1)) != selected_track or
-        board.get_meta("solo_course_clearance") != _uses_solo_course_clearance(race_variation) or
-        board.get_meta("solo_late_variants") != _uses_solo_late_variants(race_variation)):
+    if needs_course_setup_for_layout(race_variation):
         _make_course()
         audio.bind_mechanisms(moving_obstacles)
         audio.set_track_theme(selected_track)
         _apply_graphics_quality()
+    elif promote_at_grid:
+        # A same-layout restart also has a safe boundary before READY.
+        _apply_graphics_quality()
     race_variation = (race_variation+1)%3
+    _reset_finish_stage()
     race_state = "COUNTDOWN"
     race_time = 0.0
     countdown = 3.3
@@ -2278,8 +2724,12 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     var checkpoint_art := board.get_node_or_null("PolishedToyDetails")
     if is_instance_valid(checkpoint_art):
         checkpoint_art.reset_round()
+    var guide_art := board.get_node_or_null("StudioTrackGuides")
+    if is_instance_valid(guide_art):
+        guide_art.reset_round()
     _reset_vane_skill()
-    best_ghost.begin(selected_track,built_variation,selected_perk,not net.is_active())
+    best_ghost.begin(selected_track,built_variation,selected_perk,
+        not net.is_active() and friend_challenge.is_empty())
     audio.bind_marble(player)
     player.body_entered.connect(_camera_bump)
     audio.begin_race()
@@ -2290,6 +2740,9 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     _update_camera(0.1, true)
 
 func restart_race() -> void:
+    if not friend_challenge.is_empty():
+        retry_current_layout()
+        return
     start_race(selected_perk)
 
 func retry_current_layout(sector_to_practice := -1) -> void:
@@ -2318,7 +2771,23 @@ func retry_current_layout(sector_to_practice := -1) -> void:
             obstacle.rotation = Vector3.ZERO
     start_race(selected_perk,sector_to_practice,previous_time,passages,target_passage)
 
+func restore_solo_after_network(track: int, layout: int) -> void:
+    steer = 0.0
+    change_steer(0.0)
+    change_boost(false)
+    if race_state != "MENU":
+        return_to_menu()
+    # Online runs can visit circuits the solo career hasn't unlocked.
+    # Restore the player's pre-room choice, not the last server circuit.
+    if track >= 0:
+        if not set_track(track):
+            set_track(0)
+            layout = 0
+        race_variation = clampi(layout,0,2)
+        ui.show_menu()
+
 func return_to_menu() -> void:
+    _reset_finish_stage()
     practice_sector = -1
     practice_passage = 0
     practice_previous_time = NAN
@@ -2345,11 +2814,15 @@ func return_to_menu() -> void:
     rival_render.clear()
     start_gate.set_signal(-1)
     race_state = "MENU"
+    if not friend_challenge.is_empty():
+        friend_challenge.clear()
+        set_track(challenge_return_track)
+        race_variation = challenge_return_variation
+        challenge_return_track = -1
     audio.menu_music()
     ui.show_menu()
 
 func _process(delta: float) -> void:
-    _tick_auto_quality(delta)
     # Expiry works in menus, races and following Android resume.
     if is_instance_valid(skins):
         skins.remaining()
@@ -2361,7 +2834,8 @@ func _process(delta: float) -> void:
         course_sculptures.advance_visuals(delta)
     if show_fps and is_instance_valid(player) and not player.finished and not player.eliminated:
         if race_state == "COUNTDOWN" and countdown <= PerformanceBudget.GRID_SECONDS:
-            performance_budget.record_frame(Time.get_ticks_usec(),-1,PerformanceBudget.Focus.GRID)
+            performance_budget.record_frame(Time.get_ticks_usec(),-1,PerformanceBudget.Focus.GRID,
+                PerformanceBudget.Focus.NONE,graphics_quality)
         elif race_state == "RACING":
             var z := player.position.z
             var phase := 2 if z <= CHECKPOINT_Z[-1] else int(z <= CHECKPOINT_Z[0])
@@ -2372,7 +2846,15 @@ func _process(delta: float) -> void:
             elif is_instance_valid(shortcut_route) and shortcut_route.in_forge_jump_timing_window(
                     player.global_position):
                 course_focus = PerformanceBudget.Focus.FORGE_BRIDGE_JUMP
-            performance_budget.record_frame(Time.get_ticks_usec(),phase,focus,course_focus)
+            var bridge_overlap := focus == PerformanceBudget.Focus.LAUNCH and (
+                absf(z-ShortcutRoute.EXIT_Z) <= PerformanceBudget.BRIDGE_RETURN_HALF_LENGTH)
+            performance_budget.record_frame(Time.get_ticks_usec(),phase,focus,course_focus,
+                graphics_quality,bridge_overlap)
+    _tick_auto_quality()
+    if show_fps:
+        performance_budget.current_quality = graphics_quality
+    _update_finish_stage(delta)
+    _advance_showroom_motion(delta)
     world_time += delta
     var replica_speed := -1.0
     var replica_velocity := Vector3.ZERO
@@ -2382,10 +2864,7 @@ func _process(delta: float) -> void:
     if lamp_refresh <= 0.0:
         lamp_refresh = 0.25
         var view_z := player.global_position.z if is_instance_valid(player) and race_state != "MENU" else -3.0
-        for lamp in workshop_lamps:
-            if is_instance_valid(lamp) and lamp.is_inside_tree():
-                var illumination_range := 0.0 if graphics_quality == 0 else (42.0 if graphics_quality == 2 else 29.0)
-                lamp.visible = absf(lamp.global_position.z - view_z) < illumination_range
+        _update_showroom_lamps(view_z)
     if race_state == "COUNTDOWN":
         countdown -= delta
         if countdown > 0.0:
@@ -2423,35 +2902,7 @@ func _process(delta: float) -> void:
                 Vector2(player.linear_velocity.x,player.linear_velocity.z).length())
             if not is_finite(speed):
                 speed = 0.0
-            # Hysteresis prevents the premium dust trail from flickering when
-            # physics speed oscillates around the activation threshold.
-            # Keep Economy mode particle-free and retain the existing pool.
-            var trail_threshold := 3.3 if trail.emitting else 4.5
-            trail.emitting = graphics_quality > 0 and (
-                speed > trail_threshold and not player.finished and not player.eliminated)
-            if trail.emitting and player.global_position.is_finite():
-                # The wake follows actual travel through drifts and curves.
-                # Online uses the same validated replica velocity as audio.
-                var travel: Vector3 = replica_velocity if net.is_client() else player.linear_velocity
-                var planar := Vector3(travel.x,0.0,travel.z)
-                var wake := -planar.normalized() if planar.is_finite() and planar.length_squared() > 0.1 else Vector3.BACK
-                trail.global_transform = Transform3D(Basis.IDENTITY,
-                    player.global_position+wake*0.12)
-                trail.direction = wake
-            # Keep the existing pooled dust lightweight, but lengthen its
-            # motion signature during genuine fast runs and boost. Only
-            # the local player owns this emitter; no extra particle system.
-            var velocity_weight := smoothstep(7.0,24.0,maxf(0.0,speed))
-            trail.lifetime = lerpf(0.34,0.55,velocity_weight)
-            trail.spread = lerpf(23.0,11.0,velocity_weight) if boosting else lerpf(27.0,17.0,velocity_weight)
-            trail.initial_velocity_max = 2.6 if boosting else lerpf(
-                0.45,0.95,smoothstep(4.5,24.0,maxf(0.0,speed)))
-            trail.color = PremiumSkinVisuals.trail_tint(self,boosting)
-            if is_instance_valid(airtime) and not boosting and (
-                    not is_instance_valid(skins) or skins.active_id() < 0):
-                var tint_weight := maxf(0.32 if airtime.bridge_grounded else 0.0,0.62*airtime.ice_skid)
-                tint_weight = maxf(tint_weight,0.78*airtime.ice_entry_weight())
-                trail.color = trail.color.lerp(AirtimeDirector.BRIDGE_TINTS[selected_track],tint_weight)
+            _update_player_wake(speed,replica_velocity if net.is_client() else player.linear_velocity)
             var cp := -1
             for sector in range(CHECKPOINT_Z.size()-1,-1,-1):
                 if player.position.z < float(CHECKPOINT_Z[sector]):
@@ -2478,11 +2929,20 @@ func _process(delta: float) -> void:
                     var ghost_delta: float = NAN
                     if not net.is_active() and checkpoint_splits.size() == sector+1:
                         ghost_delta = best_ghost.crossing_delta(sector,race_time)
-                    ui.show_checkpoint(sector+1,duration,prior_best,ghost_delta)
+                    var comparable_duel := is_comparable_friend_challenge()
+                    if not friend_challenge.is_empty():
+                        prior_best = 0.0
+                    if comparable_duel:
+                        var targets: PackedInt32Array = friend_challenge["targets"]
+                        ghost_delta = float(roundi(race_time*1000.0)-targets[sector])/1000.0
+                    ui.show_checkpoint(sector+1,duration,prior_best,ghost_delta,comparable_duel)
                     audio.tone("checkpoint")
                     var cosmetics := board.get_node_or_null("PolishedToyDetails")
                     if is_instance_valid(cosmetics):
                         cosmetics.pulse_checkpoint(sector)
+                    var guide_art := board.get_node_or_null("StudioTrackGuides")
+                    if is_instance_valid(guide_art):
+                        guide_art.pulse_checkpoint(sector)
                     _burst(player.global_position, false)
                     last_checkpoint = cp
         # Only an actual offline human owns this meter. A disconnected
@@ -2541,6 +3001,73 @@ func _process(delta: float) -> void:
         audio.set_drive_context(drive_audio and boosting and boost_energy > 0.0,
             race_moments.turn_weight if drive_audio and race_moments != null else 0.0,
             race_moments.exit_speed_weight() if drive_audio and race_moments != null else 0.0)
+
+func _update_player_wake(speed: float, travel: Vector3) -> void:
+    # Preserve the original hysteresis and cosmetic budget. The wake is
+    # behind actual horizontal motion (including a validated online replica).
+    var threshold := 3.3 if trail.emitting else 4.5
+    trail.emitting = graphics_quality > 0 and speed > threshold and (
+        not player.finished and not player.eliminated)
+    if not trail.emitting or not player.global_position.is_finite():
+        return
+    var planar := Vector3(travel.x,0.0,travel.z)
+    var direction := -planar.normalized() if planar.is_finite() and planar.length_squared() > 0.1 else Vector3.BACK
+    var boost_fx := boosting and boost_energy > 0.0
+    var skin: bool = is_instance_valid(skins) and skins.active_id() >= 0
+    var frost := 0.0
+    if is_instance_valid(airtime) and not skin:
+        frost = maxf(airtime.ice_skid*0.80,airtime.ice_entry_weight()*0.88)
+    var flow := PlayerWake.Flow.ROLL
+    if not skin:
+        flow = PlayerWake.Flow.BOOST if boost_fx else (
+            PlayerWake.Flow.ICE if frost > 0.11 else PlayerWake.Flow.ROLL)
+        if flow != PlayerWake.Flow.ROLL:
+            var ramp := PlayerWake.tint_ramp(flow)
+            if trail.color_ramp != ramp:
+                trail.color_ramp = ramp
+        elif trail.color_ramp == PlayerWake.ramps.get(PlayerWake.Flow.BOOST) or (
+                trail.color_ramp == PlayerWake.ramps.get(PlayerWake.Flow.ICE)):
+            trail.color_ramp = PlayerWake.tint_ramp(PlayerWake.Flow.ROLL)
+        trail.spread = 11.0 if flow == PlayerWake.Flow.BOOST else (
+            lerpf(25.0,56.0,frost) if flow == PlayerWake.Flow.ICE else 20.0)
+        trail.gravity = Vector3(0,0.46,0) if flow == PlayerWake.Flow.BOOST else (
+            Vector3(0,-0.75,0) if flow == PlayerWake.Flow.ICE else Vector3(0,-0.12,0))
+    # Use the local room's warm foil only where its world / HUD share the
+    # palette; network replicas keep the common cyan boost language.
+    PlayerWake.apply_particle_form(trail,flow,skin,ui.reduced_motion,
+        -1 if net.is_active() else selected_track)
+    # Resolve the boost wake at phone scale without increasing the pool.
+    # Premium skins retain their authored radius, falloff and spread.
+    var wake_min := 1.18 if flow == PlayerWake.Flow.BOOST else (
+        0.82 if flow == PlayerWake.Flow.ICE else 1.0)
+    var wake_max := 1.82 if flow == PlayerWake.Flow.BOOST else (
+        1.37 if flow == PlayerWake.Flow.ICE else 1.0)
+    if trail.scale_amount_min != wake_min:
+        trail.scale_amount_min = wake_min
+    if trail.scale_amount_max != wake_max:
+        trail.scale_amount_max = wake_max
+    var origin := player.global_position+direction*(0.28 if boost_fx and not skin else 0.12)
+    if flow == PlayerWake.Flow.ICE:
+        origin.y -= 0.19
+    trail.global_transform = Transform3D(Basis.IDENTITY,origin)
+    trail.direction = direction
+    if flow == PlayerWake.Flow.ICE:
+        var lateral := Vector3(travel.x,0,0)*0.27 if is_finite(travel.x) else Vector3.ZERO
+        trail.direction = (direction+lateral+Vector3.UP*0.19).normalized()
+    # Keep main's speed-dependent trail length for stock materials;
+    # premium skin lifetimes remain owned by the equipped cosmetic.
+    if not skin:
+        var wake_speed := smoothstep(7.0,24.0,maxf(0.0,speed))
+        trail.lifetime = lerpf(0.34,0.55,wake_speed)
+    trail.initial_velocity_min = 1.6 if flow == PlayerWake.Flow.BOOST else 0.2
+    trail.initial_velocity_max = (3.4 if not skin else 2.6) if boost_fx else lerpf(
+        0.45,0.95,smoothstep(4.5,24.0,maxf(0.0,speed)))
+    if flow == PlayerWake.Flow.ICE:
+        trail.initial_velocity_max = lerpf(1.1,2.4,frost)
+    trail.color = PremiumSkinVisuals.trail_tint(self,boost_fx)
+    if is_instance_valid(airtime) and not boost_fx and not skin:
+        var tint_weight := maxf(0.32 if airtime.bridge_grounded else 0.0,frost)
+        trail.color = trail.color.lerp(AirtimeDirector.BRIDGE_TINTS[selected_track],tint_weight)
 
 func _physics_process(delta: float) -> void:
     steer = move_toward(steer,steer_target,delta*8.5)
@@ -2631,6 +3158,8 @@ func _physics_process(delta: float) -> void:
         finish_crossings.sort_custom(_finisher_precedes)
         for m in finish_crossings:
             racer_finish_order.append(m.display_name)
+        if not net.is_active() and finish_crossings.has(player):
+            _trigger_finish_stage(player_rank())
         if not net.is_active() and race_moments != null and is_instance_valid(player) and player.finished:
             race_moments.on_finish()
     if selected_perk == "Sticky Magnet" and is_instance_valid(player) and not player.finished:
@@ -2676,11 +3205,9 @@ func _update_camera(delta: float, force := false) -> void:
         camera_previous_racer_z = NAN
         camera.set_meta("previous_jitter",Vector3.ZERO)
         camera.set_meta("smoothed_bank",0.0)
-        camera.set_meta("smoothed_fov",64.0)
         camera.set_meta("lens_speed",NAN)
         camera.set_meta("speed_lens",0.0)
-        camera.fov = 64.0
-        _position_intro_camera(force)
+        _position_intro_camera(force,delta)
         _update_roof_visibility()
         return
     # A corrupt physics sample during Android resume must not reach the
@@ -2692,13 +3219,15 @@ func _update_camera(delta: float, force := false) -> void:
         camera.set_meta("lens_speed",NAN)
         camera.set_meta("speed_lens",0.0)
         return
+    var calm_motion: bool = ui.reduced_motion
+    if _update_finish_camera(delta):
+        return
     # Use the centerline ahead so the racer can see approaching turns.
     # Pure math; multiplayer does not need camera replication.
     var racer_z := player.global_position.z
     var ahead_x: float = track_center_at(racer_z-12.0)
     var behind_x: float = track_center_at(racer_z+5.0)
-    var next_gate: Dictionary = upcoming_hazard(racer_z)
-    var distance: float = float(next_gate.get("distance",-1.0))
+    var distance := upcoming_hazard_distance(racer_z)
     var airborne_weight: float = airtime.camera_weight() if is_instance_valid(airtime) else 0.0
     var jump_preview: Dictionary = airtime.jump_preview if cam_mode == 0 and race_state == "RACING" and (
         not player.finished and not player.eliminated and is_instance_valid(airtime)) else {}
@@ -2765,17 +3294,18 @@ func _update_camera(delta: float, force := false) -> void:
         previous_lens = 0.0
     var lens_target := 0.0
     var live_chase: bool = cam_mode == 0 and race_state == "RACING" and not player.finished and not player.eliminated
-    if live_chase and not force and absf(racer_z-camera_previous_racer_z) <= 1.5+30.0*minf(delta,0.12):
+    if not calm_motion and live_chase and not force and (
+            absf(racer_z-camera_previous_racer_z) <= 1.5+30.0*minf(delta,0.12)):
         var draft: float = slipstream.strength if slipstream != null and not net.is_active() else 0.0
         lens_target = RaceFeedback.speed_lens_target(forward_speed,previous_speed,delta,
             draft,float(pose["pace"]),float(pose["risk"]),airborne_weight)
     var lens := lerpf(previous_lens,lens_target,
         RaceFeedback.smooth_factor(delta,14.0 if lens_target > previous_lens else 5.0)) if (
-            live_chase and not force) else 0.0
+            not calm_motion and live_chase and not force) else 0.0
     camera.set_meta("lens_speed",forward_speed if live_chase else NAN)
     camera.set_meta("speed_lens",lens)
     target_fov = minf(RaceFeedback.FOV_MAX,target_fov+lens)
-    if cam_mode == 0 and race_state == "RACING" and not player.finished and (
+    if not calm_motion and cam_mode == 0 and race_state == "RACING" and not player.finished and (
             not player.eliminated and is_instance_valid(race_items)):
         target_fov = minf(RaceFeedback.FOV_MAX,target_fov+RaceFeedback.pickup_lens_surge(
             race_items.active_speed_item(),race_items.activation_remaining,
@@ -2822,6 +3352,46 @@ func _update_camera(delta: float, force := false) -> void:
             focus.x = lerpf(focus.x,reading_x,weight*0.65)
             focus.z = lerpf(focus.z,minf(focus.z,FINISH_Z),finish_weight*weight*0.56)
             target_fov = minf(RaceFeedback.FOV_MAX,target_fov+weight*(1.25 if has_pair else 0.45))
+    # Keep both the marble and the next corner in frame. Main-course
+    # anticipation gives way to authored hazard, jump, bridge and finish cues.
+    var turn_level := 0.0
+    var alongside: bool = race_moments != null and race_moments.side_by_side_active
+    if live_chase and graphics_quality > 0 and not force and not alongside and (
+            jump_preview.is_empty() and airborne_weight < 0.30 and (
+            racer_z > final_straight_z+13.0 and racer_z < -9.0)) and (
+            race_moments == null or not race_moments.evasion_target.is_finite()):
+        var corridor := smoothstep(0.0,5.0,-9.0-racer_z) * (
+            smoothstep(0.0,7.0,racer_z-final_straight_z-13.0))
+        if is_instance_valid(shortcut_route):
+            corridor *= maxf(smoothstep(3.0,10.0,racer_z-ShortcutRoute.ENTRY_Z),
+                smoothstep(7.0,15.0,ShortcutRoute.EXIT_Z-racer_z))
+        var grounded := 1.0-smoothstep(0.0,0.30,airborne_weight)
+        if corridor > 0.0:
+            var reveal := _course_reading_preview(
+                racer_z,forward_speed,float(pose["risk"]))*corridor*grounded
+            # At the outside rail, keep the marble in the normal chase
+            # region instead of panning fully onto the next apex.
+            var lane_offset := absf(player.global_position.x-track_center_at(racer_z))
+            var safe_pan := 1.0-0.76*smoothstep(2.85,5.65,lane_offset)
+            desired.y += reveal.y
+            focus.x += reveal.x*safe_pan
+            focus.z -= reveal.z
+            # Lifting reveals the shoulders; don't compound this with an
+            # extra wide lens pulse that would shrink their markings.
+            turn_level = clampf(reveal.z*0.52,0.0,0.70)
+    # Establish the three arenas during the existing solo countdown.
+    # Return to normal chase before the gate opens; no second timer.
+    if not calm_motion and graphics_quality > 0 and race_state == "COUNTDOWN" and cam_mode == 0 and (
+            not net.is_active()):
+        var reveal := smoothstep(1.38,3.30,countdown)
+        var grid_eye: Vector3 = [
+            Vector3(-3.75,-1.15,0.95),
+            Vector3(2.90,2.60,1.40),
+            Vector3(3.90,-2.05,1.35)
+        ][selected_track]
+        desired += grid_eye*reveal
+        focus += Vector3(grid_eye.x*0.15,0.85,-0.65)*reveal
+        target_fov = minf(RaceFeedback.FOV_MAX,target_fov+2.6*reveal)
     # Match the camera to the real 3D grade without per-frame raycasts.
     focus = RaceFeedback.terrain_safe_focus(focus,height_at(focus.z))
     desired = RaceFeedback.terrain_safe_camera(desired,height_at(desired.z))
@@ -2867,10 +3437,16 @@ func _update_camera(delta: float, force := false) -> void:
         camera_impact_axis = Vector3.ZERO
         camera.set_meta("speed_lens",0.0)
         target_fov = maxf(RaceFeedback.FOV_MIN,target_fov-lens)
-    camera_shake *= exp(-clampf(delta,0.0,0.12)*9.5)
-    var oscillation := Vector3(sin(world_time*52.0),cos(world_time*47.0),0.0)*0.45
-    var recoil := camera_impact_axis*0.70
-    var jitter := (oscillation+recoil).limit_length(1.0)*camera_shake if cam_mode == 0 else Vector3.ZERO
+    var jitter := Vector3.ZERO
+    if calm_motion:
+        camera_shake = 0.0
+        camera_impact_axis = Vector3.ZERO
+    else:
+        camera_shake *= exp(-clampf(delta,0.0,0.12)*9.5)
+        if cam_mode == 0:
+            var oscillation := Vector3(sin(world_time*52.0),cos(world_time*47.0),0.0)*0.45
+            var recoil := camera_impact_axis*0.70
+            jitter = (oscillation+recoil).limit_length(1.0)*camera_shake
     camera.global_position += jitter
     camera.set_meta("previous_jitter",jitter)
     # look_at() requires a distinct target. Guard pathological camera
@@ -2888,6 +3464,9 @@ func _update_camera(delta: float, force := false) -> void:
     # than the local proxy rigidbody, which may have no useful velocity.
     var target_bank: float = RaceFeedback.camera_roll(
         velocity.x,-velocity.z,curve_delta,cam_mode)
+    # A calmer horizon during quick successive bends makes direction
+    # changes readable. Bank easing below also smooths this restraint.
+    target_bank *= 1.0-turn_level*0.68
     # Smooth steering-induced banking to prevent one-frame twitching when
     # lateral velocity flips on mobile. Keep alternate views level.
     var previous_bank: float = float(camera.get_meta("smoothed_bank",0.0))
@@ -2895,7 +3474,9 @@ func _update_camera(delta: float, force := false) -> void:
         previous_bank = 0.0
     var bank: float = lerpf(previous_bank,target_bank,
         RaceFeedback.smooth_factor(delta,9.0))
-    if force or snap_camera or cam_mode != 0 or not is_finite(bank):
+    if calm_motion:
+        bank = 0.0
+    elif force or snap_camera or cam_mode != 0 or not is_finite(bank):
         bank = target_bank
     camera.set_meta("smoothed_bank",bank)
     camera.rotate_object_local(Vector3.FORWARD,bank)
@@ -2907,13 +3488,52 @@ func _update_camera(delta: float, force := false) -> void:
     var fov_rate: float = 8.5 if target_fov > previous_fov else 3.8
     var smoothed_fov: float = target_fov if snap_camera else lerpf(
         previous_fov,target_fov,RaceFeedback.smooth_factor(delta,fov_rate))
-    camera.fov = clampf(smoothed_fov,63.0,78.0)
+    # Fixed chase lens retains the driving view without speed/impact zoom.
+    camera.fov = 69.0 if calm_motion and cam_mode == 0 else clampf(smoothed_fov,63.0,78.0)
     camera.set_meta("smoothed_fov",camera.fov)
     _update_roof_visibility()
+
+func _course_reading_preview(z: float, forward_speed: float, hazard_weight: float) -> Vector3:
+    var pace := smoothstep(8.5,23.0,forward_speed)
+    if pace <= 0.0:
+        return Vector3.ZERO
+    # Look roughly a second ahead at race speed. Middle deviation from
+    # the chord separates a real bend from an angled but straight segment.
+    var reach := lerpf(15.0,25.0,pace)
+    var middle := z-reach*0.5
+    var far := z-reach
+    var now_x := track_center_at(z)
+    var middle_x := track_center_at(middle)
+    var far_x := track_center_at(far)
+    var turn_departure := middle_x-0.5*(now_x+far_x)
+    var grade_delta := height_at(middle)-0.5*(height_at(z)+height_at(far))
+    var crest := smoothstep(0.055,0.29,maxf(0.0,grade_delta))
+    var winding := smoothstep(0.075,0.42,absf(turn_departure))
+    var restraint := (1.0-0.68*clampf(hazard_weight,0.0,1.0))*pace
+    # Use the middle of the visible turn, not the far end of an S-bend
+    # (where the track may have already swung in the other direction).
+    var drift := (middle_x-now_x)*0.63+turn_departure*0.54
+    var emphasis := maxf(crest*0.70,winding)
+    return Vector3(clampf(drift,-1.30,1.30)*emphasis*restraint,
+        minf(1.05,crest*0.91+winding*0.72)*restraint,
+        (crest*0.85+winding*1.35)*restraint)
 
 func _update_roof_visibility() -> void:
     if not is_instance_valid(showroom_roof):
         return
+    # The rail-spanning lamps hang below the roof. Cut them away as a
+    # group before either elevated view crosses their plane. Use the
+    # local road height so the same guard works at the downhill finish.
+    if is_instance_valid(hanging_fixtures):
+        var eye := camera.global_position
+        var below_lamps := eye.y-height_at(eye.z) < 9.5
+        if hanging_fixtures.visible != below_lamps:
+            hanging_fixtures.visible = below_lamps
+        if is_instance_valid(pendant_atmosphere) and pendant_atmosphere.below_lamps != below_lamps:
+            pendant_atmosphere.set_ceiling_cutaway(below_lamps)
+    if is_instance_valid(midcourse_chamber):
+        var eye := camera.global_position
+        midcourse_chamber.update_cutaway(eye.y-height_at(eye.z))
     # Cut away the ceiling for elevated viewpoints while keeping its
     # cast shadow. Use the actual eye so the transition is safe as well.
     var underside := showroom_roof.global_position.y-SHOWROOM_ROOF_THICKNESS*0.5
@@ -2924,11 +3544,37 @@ func _update_roof_visibility() -> void:
         showroom_roof.cast_shadow = roof_mode
 
 
-func _position_intro_camera(force: bool) -> void:
-    var target = Vector3(6.5, 12.6, 22.0)
-    var focus = Vector3(0, 0, -9)
-    camera.global_position = target if force else camera.global_position.lerp(target, 0.035)
-    camera.look_at(focus, Vector3.UP)
+func _position_intro_camera(force: bool, delta := 0.0) -> void:
+    # Keep the launch card over the quieter left side. Woodworks looks
+    # diagonally past its clockwork tower; Switchback looks down onto the
+    # frozen road; Gauntlet sits beside the starting grid from a low angle.
+    var eye: Vector3
+    var focus: Vector3
+    var lens: float
+    match selected_track:
+        1:
+            eye = Vector3(-8.2,11.9,22.0)
+            focus = Vector3(-3.5,0.1,-13.0)
+            lens = 54.0
+        2:
+            eye = Vector3(-9.0,4.0,18.0)
+            focus = Vector3(-3.0,1.6,-7.0)
+            lens = 57.0
+        _:
+            eye = Vector3(-10.2,8.0,18.0)
+            focus = Vector3(-4.15,0.5,-8.0)
+            lens = 57.0
+    if graphics_quality > 0 and not ui.reduced_motion:
+        menu_intro_clock = fposmod(menu_intro_clock+clampf(delta,0.0,0.1),16.0)
+        var phase := TAU*menu_intro_clock/16.0
+        var slide := sin(phase)
+        eye += Vector3(slide*0.52,(cos(phase)-1.0)*0.13,slide*0.33)
+        focus.x += slide*0.18
+    var blend := 1.0 if force else RaceFeedback.smooth_factor(delta,5.2)
+    camera.global_position = camera.global_position.lerp(eye,blend)
+    camera.look_at(focus,Vector3.UP)
+    camera.fov = lerpf(camera.fov,lens,blend)
+    camera.set_meta("smoothed_fov",camera.fov)
 
 static func _finisher_precedes(a: RigidBody3D, b: RigidBody3D) -> bool:
     return a.racer_id < b.racer_id if a.finish_time == b.finish_time else a.finish_time < b.finish_time
@@ -2958,6 +3604,8 @@ func remaining() -> int:
     return result
 
 func cycle_camera() -> void:
+    # A deliberate view change always takes precedence over the photo move.
+    finish_camera_seconds = -1.0
     cam_mode = (cam_mode + 1) % 3
 
 func change_steer(value: float) -> void:
@@ -3046,6 +3694,133 @@ func _burst(where: Vector3, finale: bool, place := 0) -> void:
     n.finished.connect(n.queue_free)
     n.emitting = true
 
+func _reset_finish_stage() -> void:
+    finish_stage_clock = -1.0
+    finish_camera_seconds = -1.0
+    _clear_finish_ribbons()
+
+func _clear_finish_ribbons() -> void:
+    if is_instance_valid(finish_backdrop_material):
+        finish_backdrop_material.set_shader_parameter("arrival",0.0)
+        finish_backdrop_material.set_shader_parameter("reveal",0.0)
+    if is_instance_valid(finish_trophy):
+        finish_trophy.clear()
+
+func _trigger_finish_stage(finish_place: int) -> void:
+    if graphics_quality <= 0 or finish_place <= 0 or not is_instance_valid(finish_backdrop_material):
+        return
+    var palette: Color = TRACK_COLORS[selected_track]
+    if friend_challenge.is_empty(): # a duel finish alone is not a win
+        if finish_place == 1:
+            palette = Color("#ffcd75")
+        elif finish_place <= 3:
+            palette = Color("#b5eadc")
+    finish_backdrop_material.set_shader_parameter("arrival_tint",palette)
+    if is_instance_valid(finish_trophy):
+        finish_trophy.set_ceremony_tint(palette)
+    finish_stage_clock = 0.0
+    _begin_finish_camera()
+
+func _begin_finish_camera() -> void:
+    # Triggered only by the genuine local crossing. No recap wait, score
+    # change, artificial motion, takeover of alternate views or GPU pass.
+    if ui.reduced_motion or cam_mode != 0 or graphics_quality <= 0 or not is_instance_valid(camera) or (
+            not is_instance_valid(player) or not player.finished or not player.global_position.is_finite()):
+        return
+    var at := player.global_position
+    var eye := camera.global_position
+    # A teleported/developer race pose is not a continuous camera move.
+    if not eye.is_finite() or eye.distance_squared_to(at) > 24.0*24.0 or (
+            not camera_lookahead.is_finite()):
+        return
+    finish_camera_eye = eye
+    finish_camera_focus = camera_lookahead
+    finish_camera_lens = camera.fov
+    var local_x := at.x-finish_origin.x
+    var side := -1.0 if local_x >= 0.0 else 1.0
+    var dolly := Vector3(at.x+side*2.7,at.y+3.20,FINISH_Z+6.9)
+    dolly.x = finish_origin.x+clampf(dolly.x-finish_origin.x,-5.7,5.7)
+    finish_camera_target_eye = RaceFeedback.terrain_safe_camera(dolly,height_at(dolly.z))
+    finish_camera_target_focus = Vector3(lerpf(at.x,finish_origin.x,0.28),
+        finish_origin.y+1.02,FINISH_Z-2.20)
+    finish_camera_seconds = 0.0
+
+func _update_finish_camera(delta: float) -> bool:
+    if finish_camera_seconds < 0.0:
+        return false
+    if ui.reduced_motion or cam_mode != 0 or graphics_quality <= 0 or race_state not in ["RACING","RESULTS"] or (
+            not player.finished or player.eliminated):
+        finish_camera_seconds = -1.0
+        return false
+    finish_camera_seconds = minf(1.34,finish_camera_seconds+minf(delta,0.12))
+    var progress := smoothstep(0.0,1.34,finish_camera_seconds)
+    var eye := finish_camera_eye.lerp(finish_camera_target_eye,progress)
+    camera.global_position = RaceFeedback.terrain_safe_camera(eye,height_at(eye.z))
+    camera_lookahead = finish_camera_focus.lerp(finish_camera_target_focus,progress)
+    if camera.global_position.distance_squared_to(camera_lookahead) > 0.0001:
+        camera.look_at(camera_lookahead,Vector3.UP)
+    camera.fov = lerpf(finish_camera_lens,63.0,progress)
+    camera.set_meta("previous_jitter",Vector3.ZERO)
+    camera.set_meta("smoothed_bank",0.0)
+    camera.set_meta("smoothed_fov",camera.fov)
+    camera.set_meta("speed_lens",0.0)
+    camera_shake = 0.0
+    camera_previous_racer_z = player.global_position.z
+    _update_roof_visibility()
+    return true
+
+func _update_finish_stage(delta: float) -> void:
+    if finish_stage_clock < 0.0 or not is_instance_valid(finish_backdrop_material):
+        return
+    if graphics_quality <= 0 or not is_finite(delta):
+        _reset_finish_stage()
+        return
+    finish_stage_clock = minf(FINISH_STAGE_LENGTH,finish_stage_clock+maxf(0.0,delta))
+    var progress := finish_stage_clock/FINISH_STAGE_LENGTH
+    # A single soft reveal and fade on the existing stage mesh, no flashes.
+    var amplitude := smoothstep(0.0,0.12,progress)*(1.0-smoothstep(0.48,1.0,progress))
+    var reveal := smoothstep(0.0,0.58,progress)
+    finish_backdrop_material.set_shader_parameter("arrival",amplitude)
+    finish_backdrop_material.set_shader_parameter("reveal",reveal)
+    if is_instance_valid(finish_trophy):
+        finish_trophy.set_ceremony(amplitude,reveal)
+    if progress >= 1.0:
+        finish_stage_clock = -1.0
+        _clear_finish_ribbons()
+
+func _capture_replay_guidance(finish_time: float) -> Dictionary:
+    if net.is_active() or not friend_challenge.is_empty() or practice_sector >= 0:
+        return {}
+    var perk_id := RaceChallenge.PERKS.find(selected_perk)
+    if perk_id < 0 or selected_track < 0 or selected_track >= TRACK_NAMES.size() or (
+            built_variation < 0 or built_variation >= 3):
+        return {}
+    var current := RaceChallenge.completed_times(checkpoint_splits,finish_time)
+    if current.is_empty():
+        return {}
+    var key := Vector3i(selected_track,built_variation,perk_id)
+    var previous: PackedInt32Array = session_replay_splits.get(key,PackedInt32Array())
+    session_replay_splits[key] = current
+    var recap: Dictionary = {"has_reference":previous.size() == current.size(),
+        "current_total_ms":current[-1]}
+    if not recap["has_reference"]:
+        return recap
+    recap["previous_total_ms"] = previous[-1]
+    var last_current := 0
+    var last_previous := 0
+    var biggest_loss := PracticeTiming.MIN_LOSS_CENTISECONDS*10-1
+    for i in current.size():
+        # End-to-end split deltas are cumulative. Compare independently
+        # timed sections rather than blaming every section after a mistake.
+        var loss := (current[i]-last_current)-(previous[i]-last_previous)
+        if loss > biggest_loss:
+            biggest_loss = loss
+            recap["sector"] = i+1
+            recap["loss_ms"] = loss
+        last_current = current[i]
+        last_previous = previous[i]
+    return recap
+
 func _end_race() -> void:
     if race_state == "RESULTS":
         return
@@ -3053,8 +3828,11 @@ func _end_race() -> void:
     ui.hide_countdown()
     var finish_place := player_rank() if is_instance_valid(player) and player.finished else 0
     if finish_place > 0 and net.role != "server":
-        _burst(player.global_position,true,finish_place)
+        # The crossing effect is neutral in a timed duel; the recap decides the result.
+        _burst(player.global_position,true,finish_place if friend_challenge.is_empty() else 4)
     race_state = "RESULTS"
+    if is_instance_valid(race_director):
+        race_director.clear_presentation_focus()
     if slipstream != null:
         slipstream.reset_round()
     if is_instance_valid(race_items):
@@ -3090,13 +3868,34 @@ func _end_race() -> void:
                 ghost_deltas.append(best_ghost.crossing_delta(CHECKPOINT_Z.size(),player.finish_time))
             ghost_record = best_ghost.finish(player.finish_time if completed else race_time,
                 completed,PackedFloat64Array(checkpoint_splits))
-        if net.is_active():
-            # Network races have physical results but never rewrite solo career.
+        var career_race: bool = not net.is_active() and friend_challenge.is_empty()
+        if not career_race:
+            # Network and friendly time targets never rewrite solo career.
             last_result = {"finished":completed,"stars":0,"record":false,"unlocked":false}
         else:
             last_result = career.complete(selected_track,player_rank(),
                 player.finish_time if completed else race_time,completed,built_variation)
         last_result["outcome"] = outcome
+        if not friend_challenge.is_empty():
+            var targets: PackedInt32Array = friend_challenge["targets"]
+            var splits := PackedInt32Array()
+            for crossing in checkpoint_splits:
+                splits.append(roundi(crossing*1000.0))
+            var times := RaceChallenge.completed_times(checkpoint_splits,player.finish_time) if (
+                completed) else PackedInt32Array()
+            var valid_time := not times.is_empty()
+            var comparable_duel := is_comparable_friend_challenge()
+            # Only a checked four-passage finish on the current rules can
+            # beat a target. An old code can still open a neutral practice run.
+            last_result["duel_legacy"] = not comparable_duel
+            last_result["duel_valid_time"] = comparable_duel and valid_time
+            last_result["duel_splits"] = PackedInt32Array() if completed and not valid_time else splits
+            var finish_ms := times[-1] if valid_time else 0
+            last_result["duel_time_ms"] = finish_ms
+            last_result["duel_target_ms"] = targets[targets.size()-1] if comparable_duel else 0
+            last_result["duel_best_before_ms"] = friend_duel_slot.best_ms if comparable_duel else 0
+            last_result["duel_new_best"] = comparable_duel and friend_duel_slot.record(finish_ms)
+            last_result["duel_best_ms"] = friend_duel_slot.best_ms if comparable_duel else 0
         last_result["ghost_record"] = ghost_record
         last_result["ghost_deltas"] = ghost_deltas
         last_result["clean_passes"] = race_director.clean_pass_count(player.racer_id) if (
@@ -3130,7 +3929,11 @@ func _end_race() -> void:
         last_result["overtakes"] = race_moments.unique_overtakes if (
             not net.is_active() and race_moments != null) else 0
         last_result["sector_times"] = durations
-        last_result["sector_records"] = career.record_sectors(selected_track,durations) if completed and not net.is_active() else [false,false,false,false]
+        if completed and career_race:
+            var replay_guidance := _capture_replay_guidance(player.finish_time)
+            if not replay_guidance.is_empty():
+                last_result["replay_guidance"] = replay_guidance
+        last_result["sector_records"] = career.record_sectors(selected_track,durations) if completed and career_race else [false,false,false,false]
         if completed and complete_sectors and not net.is_active():
             var passage_times: Array[PackedFloat64Array] = []
             for sector in durations.size():
@@ -3148,7 +3951,7 @@ func _end_race() -> void:
                         practice_previous_passages,current_passages)}
         # An offline, genuinely finished race is the only source of mastery.
         # Client snapshots and server online races must never modify career.
-        if not net.is_active():
+        if career_race:
             var clean_count: int = race_director.clean_pass_count(player.racer_id) if (
                 is_instance_valid(race_director) and is_instance_valid(player)) else 0
             var used_bypass: bool = is_instance_valid(shortcut_route) and (
@@ -3176,7 +3979,13 @@ func _end_race() -> void:
             last_result["league_next"] = league["next"]
     if net.is_host():
         net.on_host_finish()
-    audio.finish_fanfare(finish_place)
+    var fanfare_place := finish_place
+    if not friend_challenge.is_empty() and finish_place > 0:
+        var duel_ms := int(last_result.get("duel_time_ms",0))
+        var target_ms := int(last_result.get("duel_target_ms",0))
+        fanfare_place = 1 if bool(last_result.get("duel_valid_time",false)) and (
+            duel_ms > 0 and duel_ms < target_ms) else 4
+    audio.finish_fanfare(fanfare_place)
     audio.menu_music()
     var recorded_time: float = player.finish_time if is_instance_valid(player) and player.finished else race_time
     var rankings := get_rankings()

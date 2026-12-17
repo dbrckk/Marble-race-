@@ -61,10 +61,10 @@ func _run() -> void:
     assert(not Budget.near_first_obstacle(-10.01,-6.0))
     assert(not Budget.near_first_obstacle(0.0,INF))
     model.reset()
-    model.record_frame(0,-1,Budget.Focus.GRID)
-    model.record_frame(32000,-1,Budget.Focus.GRID)
-    model.record_frame(48000,0,Budget.Focus.LAUNCH,Budget.Focus.FIRST_OBSTACLE)
-    model.record_frame(95000,0,Budget.Focus.LAUNCH)
+    model.record_frame(0,-1,Budget.Focus.GRID,Budget.Focus.NONE,0)
+    model.record_frame(32000,-1,Budget.Focus.GRID,Budget.Focus.NONE,1)
+    model.record_frame(48000,0,Budget.Focus.LAUNCH,Budget.Focus.FIRST_OBSTACLE,1)
+    model.record_frame(95000,0,Budget.Focus.LAUNCH,Budget.Focus.NONE,1)
     model.record_frame(110000,0)
     measurements = model.race_summary()
     assert(measurements.contains("GRID LAST 1.15s | 2 frames | P95 32 ms"))
@@ -72,12 +72,47 @@ func _run() -> void:
     assert(measurements.contains("FIRST 5s | 2 frames | P95 47 ms") and
         measurements.contains("START | 2 frames | P95 47 ms"),
         "Grid stays separate and the obstacle window overlaps the launch")
+    var rows := measurements.split("\n")
+    assert(rows[0].ends_with("PROFILE BALANCED") and rows[3].ends_with("PROFILE BALANCED") and
+        rows[5].ends_with("PROFILE MIXED (ECONOMY / BALANCED)"),
+        "Each overlapping timing window must describe the profiles that actually rendered its intervals")
     assert(not measurements.contains("GAUNTLET BRIDGE JUMP"))
     assert(model.race_summary(true).contains("GAUNTLET BRIDGE JUMP | NO SAMPLES"))
     model.record_frame(125000,1,Budget.Focus.NONE,Budget.Focus.FORGE_BRIDGE_JUMP)
     model.record_frame(165000,1)
     assert(model.race_summary(true).contains("GAUNTLET BRIDGE JUMP | 1 frames | P95 40 ms"))
     assert(model.focus_windows[Budget.Focus.FORGE_BRIDGE_JUMP].monitor_samples == 1)
+
+    # Fixed 30 FPS has normal timer rounding across the nominal budget.
+    # This trace must show zero serious stalls, not fail a handset audit.
+    model.reset()
+    var now := 0
+    for i in range(61):
+        model.record_frame(now,0,Budget.Focus.LAUNCH,Budget.Focus.NONE,0,true)
+        now += 33334 if i%3 == 2 else 33333
+    assert(model.focus_windows[Budget.Focus.LAUNCH].frames == 60 and
+        model.focus_windows[Budget.Focus.BRIDGE_RETURN].frames == 60,
+        "An overlapping launch and merge sample must serve both windows once")
+    var capped_report: String = model.race_summary()
+    assert(capped_report.contains(">33.3 ms 33.3%") and
+        capped_report.contains(">50 ms 0/60 (0.0%)"),
+        "Nominal-cap jitter is not a long foreground stall")
+    assert(capped_report.contains("NO SAMPLES") and not capped_report.contains("BRIEF WINDOW"))
+    model.reset()
+    model.record_frame(0,0,Budget.Focus.LAUNCH)
+    model.record_frame(50000,0,Budget.Focus.LAUNCH)
+    model.record_frame(100001,0,Budget.Focus.LAUNCH)
+    model.record_frame(550001,0,Budget.Focus.LAUNCH)
+    model.suspend()
+    model.suspend()
+    model.record_frame(10000000,1,Budget.Focus.BRIDGE_RETURN)
+    model.record_frame(10016000,1)
+    var stalls: String = model.race_summary()
+    assert(stalls.contains(">50 ms 2/3 (66.7%) | MAX 450.0 ms") and
+        stalls.contains("BRIEF WINDOW") and stalls.contains("SAMPLING GAPS 1"),
+        "Keep foreground hitches, exact threshold, thin samples and excluded gaps separate")
+    assert(stalls.contains("BRIDGE RETURN ±8 m | 1 frames | P95 16 ms"),
+        "A pause does not contaminate the next sampled window")
 
     var game = load("res://scenes/main.tscn").instantiate()
     root.add_child(game)
@@ -88,10 +123,18 @@ func _run() -> void:
     # durations, not the host machine's headless FPS estimate.
     var original_quality: int = game.graphics_setting
     game.set_graphics_quality(3)
+    assert(game.android_frame_cap() == 60)
     for window in range(13):
         for frame in range(24):
             game._accumulate_auto_frame(1.0/24.0)
     assert(game.graphics_quality == 0,"Sustained low frame delivery selects Economy")
+    assert(game.android_frame_cap() == 60,
+        "An Auto fallback must not cap its own recovery evidence at 30 FPS")
+    game.set_graphics_quality(0)
+    assert(game.android_frame_cap() == 30,"Manual Economy remains the low-power setting")
+    game.set_graphics_quality(3)
+    game._auto_quality_sample(25.0,12.0,0.3)
+    assert(game.graphics_quality == 0)
     for frame in range(60*29):
         game._accumulate_auto_frame(1.0/60.0)
     assert(game.graphics_quality == 1,"Sustained smooth delivery restores Balanced")
@@ -101,9 +144,25 @@ func _run() -> void:
             game._accumulate_auto_frame(0.010)
         game._accumulate_auto_frame(0.040)
     assert(game.graphics_quality == 0,"Repeated stutter must trigger Economy even with high mean FPS")
-    game._accumulate_auto_frame(0.8)
-    assert(game.auto_frame_count == 0 and game.auto_fast_seconds == 0.0,
-        "Resume spikes cannot carry stale quality evidence")
+    game.set_graphics_quality(3)
+    var wall_us := 1000000
+    game._observe_auto_frame(wall_us)
+    game._observe_auto_frame(wall_us+9000000)
+    assert(game.graphics_quality == 1 and game.auto_slow_seconds <= 1.0,
+        "A single foreground hitch cannot stand in for sustained load")
+    game.suspend_frame_sampling()
+    wall_us += 40000000
+    game._observe_auto_frame(wall_us)
+    assert(game.auto_frame_count == 0 and game.auto_slow_seconds == 0.0,
+        "The first frame after a real pause must discard background time")
+    for block in range(25):
+        wall_us += 500000
+        game._observe_auto_frame(wall_us)
+        for frame in range(12):
+            wall_us += 16667
+            game._observe_auto_frame(wall_us)
+    assert(game.graphics_quality == 0,
+        "Recurring slow foreground frames must never erase the downgrade evidence")
     game.set_graphics_quality(original_quality)
     var originally_visible: bool = game.show_fps
     if not game.show_fps:
@@ -137,7 +196,7 @@ func _run() -> void:
         game.performance_budget.tick(1.0/60.0)
     game.ui.label_timer = 0.5
     game.ui.update_hud()
-    assert(game.ui.performance_label.text.contains("SLOW") and
+    assert(game.ui.performance_label.text.contains("SLOW >50") and
         game.ui.performance_label.text.contains("P95") and
         game.ui.performance_label.text.contains("PHYS") and
         game.ui.performance_label.text.contains("DRAW"),
@@ -185,11 +244,17 @@ func _run() -> void:
     game.set_graphics_quality(1)
     var previous_layout: int = game.built_variation
     var previous_perk: String = game.selected_perk
-    game.performance_budget.record_frame(1000,0)
-    game.performance_budget.record_frame(17667,0)
+    # The report should show both profiles when rendering changed. Do
+    # not count a profile if it was selected but never measured.
+    game.performance_budget.record_frame(1000,0,Budget.Focus.NONE,Budget.Focus.NONE,0)
+    game.performance_budget.record_frame(17667,0,Budget.Focus.NONE,Budget.Focus.NONE,1)
+    game.suspend_frame_sampling()
+    game.performance_budget.record_frame(10017667,0,Budget.Focus.NONE,Budget.Focus.NONE,1)
+    game.performance_budget.record_frame(10034334,0,Budget.Focus.NONE,Budget.Focus.NONE,2)
     game._end_race()
     assert(game.ui.performance_actions.is_visible_in_tree() and
-        game.ui.performance_text.contains("BALANCED") and
+        game.ui.performance_text.contains("MODE BALANCED | RENDERED ECONOMY / BALANCED") and
+        game.ui.performance_text.contains("START | 2 frames") and
         game.ui.performance_text.contains("FINAL SECTOR | NO SAMPLES") and
         game.ui.performance_text.contains("BRIDGE RETURN ±8 m | NO SAMPLES"),
         "Results identify the measured profile and distinguish an unreached phase")

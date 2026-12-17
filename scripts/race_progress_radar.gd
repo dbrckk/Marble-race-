@@ -25,6 +25,7 @@ var updates := 0
 var practice_progress := NAN
 var passage_progress := Vector2.ZERO
 var inside_passage := false
+var course_ink := TRACK_PROGRESS
 
 func configure(owner: Node3D) -> void:
     stage = owner
@@ -47,6 +48,11 @@ func reset() -> void:
     passage_progress = Vector2.ZERO
     inside_passage = false
     queue_redraw()
+
+func set_course_tint(tint: Color) -> void:
+    if course_ink != tint:
+        course_ink = tint
+        queue_redraw()
 
 static func progress_at(z: float) -> float:
     return clampf(-z / -FINISH_Z,0.0,1.0)
@@ -101,9 +107,10 @@ func _draw() -> void:
     draw_rect(rail,TRACK_INK)
     draw_rect(rail,TRACK_RIM,false,1.0)
     var progress := positions[player_id] if player_id >= 0 and player_id < positions.size() else 0.0
-    draw_rect(Rect2(3.0,baseline-1.0,maxf(0.0,(width_px-6.0)*progress),2.0),TRACK_PROGRESS)
-    for tick in range(1,4):
-        var marker_x := lerpf(3.0,width_px-3.0,float(tick)*0.25)
+    draw_rect(Rect2(3.0,baseline-1.0,maxf(0.0,(width_px-6.0)*progress),2.0),course_ink)
+    # Anchor the tick marks to the three true timing planes, not quarters.
+    for z: float in stage.CHECKPOINT_Z:
+        var marker_x := lerpf(3.0,width_px-3.0,progress_at(z))
         draw_line(Vector2(marker_x,baseline-3.0),Vector2(marker_x,baseline+3.0),
             Color(TRACK_TICK,0.35),1.0)
     if passage_progress.y > passage_progress.x:
@@ -128,7 +135,7 @@ func _draw() -> void:
     if player_id >= 0 and player_id < positions.size():
         var x: float = lerpf(3.0,width_px-3.0,positions[player_id])
         draw_circle(Vector2(x,baseline),4.5,Color(0.04,0.09,0.13,0.95))
-        draw_circle(Vector2(x,baseline),3.2,PLAYER_COLOR)
+        draw_circle(Vector2(x,baseline),3.2,course_ink.lightened(0.34))
     if is_finite(practice_progress):
         var entry_x := lerpf(3.0,width_px-3.0,practice_progress)
         draw_colored_polygon(PackedVector2Array([Vector2(entry_x-5.0,0.0),

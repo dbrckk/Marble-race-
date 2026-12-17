@@ -30,9 +30,13 @@ func _verify() -> void:
     var game = load("res://scenes/main.tscn").instantiate()
     root.add_child(game)
     await process_frame
+    # The preceding simulated race in CI writes the default career save.
+    # This fixture represents a fresh career with a compatible ghost, so
+    # switching only the save path after _ready() is not enough.
+    game.career = Career.new()
     game.career.save_path = "user://test_live_splits_v14.cfg"
-    game.career.sector_best.fill(0.0)
     game.best_ghost.save_path = "user://test_live_ghost_splits.cfg"
+    game.best_ghost.legacy_save_path = "user://test_live_ghost_splits_unused_legacy.cfg"
     game.race_variation = 1
     var ghost_key: String = game.best_ghost.storage_key(0,game.race_variation,"Grip Tape")
     var ghost := ConfigFile.new()
@@ -71,6 +75,20 @@ func _verify() -> void:
     assert(absf(float(splits[3])-19.0) < 0.05,"Finish sector must use actual finish time")
     assert(game.career.best_sector(0,3) > 18.9)
     var hud = game.ui
+    assert(hud.result_focus.is_visible_in_tree() and not hud.results_scroll.visible)
+    assert(hud.result_next_title.text == "FIRST FINISH" and not hud.result_map_shortcut.visible,
+        "A compatible ghost supplies split gaps but cannot direct first-session coaching")
+    result["replay_guidance"] = {"has_reference":true,"sector":3,"loss_ms":130}
+    hud.show_results(game.player_rank(),98.0,game.get_rankings())
+    assert(hud.result_next_title.text == "PRACTICE SECTOR 3" and
+        hud.result_next_hint.text == "+0.13s vs your previous run")
+    assert(hud.replay_button_ref.visible and hud.result_map_shortcut.text == "MAP: SECTOR 3")
+    hud.result_map_shortcut.pressed.emit()
+    assert(hud.sector_map_panel.visible and hud.sector_map.focused_sector == 2,
+        "The recap map follows the comparable run, not the compatible ghost's sector 2")
+    hud.sector_map_back.pressed.emit()
+    result.erase("replay_guidance")
+    hud.result_details_button.pressed.emit()
     assert(hud.sector_results.is_visible_in_tree() and hud.sector_result_row.is_visible_in_tree())
     assert(hud.sector_result_times[0].text == "20.02s ★")
     assert(hud.sector_result_times[3].text == "18.98s ★")
@@ -82,7 +100,7 @@ func _verify() -> void:
         hud.sector_result_hint.text.contains("SECTOR 2  +2.00s"))
     assert(hud.sector_result_header.text.contains("FINISH -2.00s VS GHOST"),
         "Show the old ghost difference even after replacing it")
-    var summary := hud.results_scroll.get_node("Summary") as Label
+    var summary := hud.results_scroll.find_child("Summary",true,false) as Label
     assert(summary.text.contains("S1 -0.98s  •  S2 +1.02s  •  S3 -0.98s"),
         "The detailed report should retain cumulative checkpoint gaps")
     assert(bool(result["ghost_record"]) and is_equal_approx(game.best_ghost.best_time,98.0))
@@ -93,13 +111,14 @@ func _verify() -> void:
     game.performance_budget.record_frame(1000000,0)
     game.performance_budget.record_frame(1016000,0)
     hud.show_results(game.player_rank(),98.0,game.get_rankings())
+    hud.result_details_button.pressed.emit()
     for frame in range(4):
         await process_frame
     assert(hud.performance_actions.is_visible_in_tree() and hud.next_course_button.is_visible_in_tree())
     var sectors_rect: Rect2 = hud.sector_results.get_global_rect()
     var report_rect: Rect2 = hud.results_scroll.get_global_rect()
-    assert(sectors_rect.end.y <= report_rect.position.y and report_rect.size.y > 70.0,
-        "Pinned sectors must leave the report scrollable with all actions visible")
+    assert(sectors_rect.position.y >= report_rect.position.y and report_rect.size.y > 70.0,
+        "Splits belong to the scrollable report, above the fixed race actions")
     assert(hud.replay_button_ref.get_global_rect().end.y <= hud.next_course_button.get_global_rect().position.y)
     game.show_fps = false
 
@@ -141,13 +160,17 @@ func _verify() -> void:
     assert(hud.sector_result_hint.text == "VIEW MAP  →  CHOOSE A SECTOR" and hud.sector_result_gaps[3].text == "0.00s")
     result["ghost_deltas"] = [NAN,NAN,NAN,-0.25]
     hud.show_results(game.player_rank(),98.0,game.get_rankings())
+    hud.result_details_button.pressed.emit()
     assert(hud.sector_result_row.is_visible_in_tree() and
         hud.sector_result_header.text.contains("FINISH -0.25s VS GHOST"))
     for gap_label in hud.sector_result_gaps:
-        assert(not gap_label.visible, "Legacy ghosts only supply a finish gap")
+        assert(not gap_label.visible, "Incomplete delta fixtures must not fabricate sector gaps")
     result["ghost_deltas"] = []
     hud.show_results(game.player_rank(),98.0,game.get_rankings())
     assert(hud.sector_result_header.text == "SECTOR TIMES" and hud.sector_result_hint.visible)
+    assert(not hud.result_map_shortcut.visible and hud.replay_button_ref.visible,
+        "Without a measured target the recap focuses on replaying the same layout")
+    hud.result_details_button.pressed.emit()
     hud.sector_result_hint.pressed.emit()
     assert(hud.sector_map.focused_sector == 0 and not hud.sector_map_title.text.contains("VS GHOST"))
     hud.sector_map_buttons[1].pressed.emit()
@@ -221,6 +244,7 @@ func _verify() -> void:
     game.player.finished = true
     game.player.finish_time = 96.0
     game._end_race()
+    hud.result_details_button.pressed.emit()
     assert(hud.sector_retry_comparison.is_visible_in_tree())
     assert(hud.sector_retry_comparison.text == "SECTOR 4 VS LAST TRY   18.98s → 18.00s   •   0.98s FASTER")
     assert(hud.sector_result_header.text.contains("FINISH -2.00s VS GHOST"))
@@ -249,6 +273,7 @@ func _verify() -> void:
     game.performance_budget.record_frame(1000000,0)
     game.performance_budget.record_frame(1016000,0)
     hud.show_results(game.player_rank(),98.9,game.get_rankings())
+    hud.result_details_button.pressed.emit()
     for frame in range(4):
         await process_frame
     assert(hud.performance_actions.is_visible_in_tree() and hud.sector_result_hint.is_visible_in_tree())
@@ -303,6 +328,11 @@ func _verify() -> void:
     assert(game.career.best_sector(0,0) == first_best,"DNF must retain previous record")
     assert(game.last_result["ghost_deltas"].is_empty() and not hud.sector_results.visible)
     await _verify_passage_loss(game)
+    await _verify_split_art(game)
+    if not await _verify_replay_guidance(game):
+        push_error("The replay recap compared unrelated, invalid or legacy result data")
+        quit(1)
+        return
     DirAccess.remove_absolute(ProjectSettings.globalize_path(game.best_ghost.save_path))
     DirAccess.remove_absolute(ProjectSettings.globalize_path(c.save_path))
     DirAccess.remove_absolute(ProjectSettings.globalize_path(game.career.save_path))
@@ -311,6 +341,106 @@ func _verify() -> void:
     for k in range(4):
         await process_frame
     quit(0)
+
+
+func _replay_fixture(game: Node3D, perk: String, layout: int,
+        splits: Array[float], finish: float, practice := -1) -> Dictionary:
+    game.return_to_menu()
+    assert(game.set_track(0))
+    game.race_variation = layout
+    game.start_race(perk,practice)
+    game.race_state = "RACING"
+    game.checkpoint_splits.assign(splits)
+    game.player.finished = finish > 0.0
+    game.player.finish_time = maxf(0.0,finish)
+    game._end_race()
+    await process_frame
+    return game.last_result.get("replay_guidance",{})
+
+func _verify_replay_guidance(game: Node3D) -> bool:
+    # First valid standard attempt has no same-session reference, even if a
+    # faster ghost is installed. Other layouts or perks never share a slot.
+    var first := await _replay_fixture(game,"Head Start",2,[8.0,17.0,26.0],35.0)
+    var other_layout := await _replay_fixture(game,"Head Start",1,[8.0,16.0,25.0],34.0)
+    var other_perk := await _replay_fixture(game,"Lead Core",2,[7.0,14.0,24.0],32.0)
+    if first != {"has_reference":false,"current_total_ms":35000} or (
+            other_layout.get("has_reference",true) or other_perk.get("has_reference",true)):
+        return false
+    var dnf := await _replay_fixture(game,"Head Start",2,[7.0,14.0],-1.0)
+    var invalid := await _replay_fixture(game,"Head Start",2,[7.0,6.0,25.0],34.0)
+    var practice := await _replay_fixture(game,"Head Start",2,[7.0,14.0,21.0],28.0,1)
+    if not dnf.is_empty() or not invalid.is_empty() or not practice.is_empty():
+        return false
+    # Overall faster, with one measured deficit in sector 2 only.
+    var paired := await _replay_fixture(game,"Head Start",2,[7.0,18.0,26.0],34.0)
+    if paired != {"has_reference":true,"current_total_ms":34000,
+            "previous_total_ms":35000,"sector":2,"loss_ms":2000}:
+        return false
+    var tied := await _replay_fixture(game,"Head Start",2,[7.003,18.004,26.005],34.006)
+    if tied.get("previous_total_ms",-1) != 34000 or tied.has("sector"):
+        return false
+    print("SAME_SESSION_REPLAY_PASS: valid prior standard run, layout/perk isolation, no legacy ghost")
+    return true
+
+func _verify_split_art(game: Node3D) -> void:
+    game.career.unlocked = 3
+    for theme in range(3):
+        game.return_to_menu()
+        assert(game.set_track(theme))
+        game.race_variation = theme
+        game.set_graphics_quality(1)
+        game.start_race("Grip Tape")
+        game.countdown = 0.01
+        await process_frame
+        for marble in game.racers:
+            marble.freeze = true
+        var guides: Node3D = game.board.get_node("StudioTrackGuides")
+        var new_deck: MultiMeshInstance3D = guides.split_deck
+        var old_deck := guides.get_node("PrecisionSplitStripe_3") as MultiMeshInstance3D
+        assert(new_deck.visible and not old_deck.visible)
+        assert(new_deck.multimesh.instance_count == 3)
+        assert(new_deck.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+        var sculpt: ArrayMesh = new_deck.multimesh.mesh
+        var arrays: Array = sculpt.surface_get_arrays(0)
+        assert(sculpt.get_surface_count() == 1 and arrays[Mesh.ARRAY_INDEX].size() <= 1800)
+        assert(arrays[Mesh.ARRAY_COLOR].size() == arrays[Mesh.ARRAY_VERTEX].size())
+        var bounds := sculpt.get_aabb()
+        assert(bounds.size.x <= 10.80 and bounds.size.y < 0.032 and bounds.size.z < 0.68)
+        var z: float = game.CHECKPOINT_Z[0]-0.18
+        var center: float = game.track_center_at(z)
+        var player_y: float = game.height_at(z)+0.65
+        game.player.position = Vector3(center+7.40,player_y,z)
+        game.race_time = 18.0
+        game._process(0.016)
+        assert(game.last_checkpoint == -1 and guides.active_split == -1,
+            "An off-course pass cannot light a timing strip")
+        game.player.position = Vector3(center,player_y,z)
+        game._process(0.016)
+        assert(game.last_checkpoint == 0 and guides.active_split == 0)
+        assert(is_equal_approx(guides.split_pulse,guides.SPLIT_DURATION))
+        assert(guides.split_material.get_shader_parameter("active_split") == 0)
+        guides._process(0.25)
+        var remaining: float = guides.split_pulse
+        game._process(0.016)
+        assert(guides.split_pulse == remaining,"An already accepted split must not flash again")
+        var skipped_z: float = game.CHECKPOINT_Z[2]-0.18
+        game.player.position = Vector3(game.track_center_at(skipped_z),
+            game.height_at(skipped_z)+0.65,skipped_z)
+        game._process(0.016)
+        assert(game.last_checkpoint == 2 and guides.active_split == 0)
+        assert(game.checkpoint_splits.is_empty(),"A skipped sector cannot create a timing cue")
+        guides._process(1.0)
+        assert(guides.active_split == -1 and not guides.is_processing())
+        game.set_graphics_quality(0)
+        guides.pulse_checkpoint(0)
+        assert(old_deck.visible and not new_deck.visible and guides.active_split == -1)
+        game.set_graphics_quality(2)
+        assert(new_deck.visible and not old_deck.visible and guides.active_split == -1)
+        guides.pulse_checkpoint(1)
+        assert(guides.active_split == 1)
+        guides.reset_round()
+        assert(guides.active_split == -1 and guides.split_pulse == 0.0)
+    print("SPLIT_DECK_ART_PASS: 3 themes, authority-only pulse, off-track and skip rejection, Economy fallback")
 
 
 func _verify_passage_loss(game: Node3D) -> void:
@@ -374,6 +504,7 @@ func _verify_passage_loss(game: Node3D) -> void:
     game.performance_budget.record_frame(1000000,0)
     game.performance_budget.record_frame(1016000,0)
     hud.show_results(game.player_rank(),98.9,game.get_rankings())
+    hud.result_details_button.pressed.emit()
     for frame in range(4):
         await process_frame
     assert(hud.passage_retry_comparison.is_visible_in_tree() and hud.performance_actions.is_visible_in_tree())

@@ -6,11 +6,18 @@ extends Node3D
 # All offsets are bounded away from shortcut entry and exit portals.
 const EVENT_Z := [-34.0,-118.0,-154.0]
 const HAZARD_ART = preload("res://scripts/timed_obstacle_art.gd")
+const HAZARD_PRESENTATION = preload("res://scripts/reactive_gate_presentation.gd")
 const VISUALS = preload("res://scripts/visuals.gd")
 const FEEDBACK = preload("res://scripts/race_feedback.gd")
 const LAYOUT_OFFSETS := [[0.0,0.0,0.0],[-4.0,5.0,-4.0],[4.0,-5.0,4.0]]
 const BIOME_OFFSETS := [[0.0,0.0,0.0],[2.0,-2.0,3.0],[-2.0,3.0,-2.0]]
 const EVENT_NAMES := ["SWEEPING ARM","ICE SHUTTER","FORGE PISTON"]
+const FRENCH_SIGN_NAMES := ["BRAS MOBILE","BARRIÈRE","PISTON"]
+const SIGN_CUES := {
+    "OPEN":"OUVERT", "GET READY":"ATTENTION", "RISING":"MONTE",
+    "BLOCKED":"BLOQUÉ", "FALLING":"DESCEND", "SWEEP LEFT":"VERS GAUCHE",
+    "SWEEP RIGHT":"VERS DROITE", "REVERSING":"DEMI-TOUR"
+}
 const EVENT_COLORS := [Color("#edbe72"),Color("#a5ecf4"),Color("#ff9c63")]
 const OPEN_COLOR := Color("#91f4cd")
 const MOVING_COLOR := Color("#ffcf79")
@@ -42,13 +49,23 @@ const URGENT_GATE_SECONDS := 1.45
 const PISTON_PREPARE_PHASE := 0.78
 const VERTICAL_DUTY := 0.47
 
+# Per-course, double-precision geometry shared by live and predicted poses.
+var _anchor_z := PackedFloat64Array()
+var _anchor_center := PackedFloat64Array()
+var _anchor_height := PackedFloat64Array()
+
 var game: Node3D
 var biome := 0
 var variation := 0
 var obstacles: Array[AnimatableBody3D] = []
+# Position-only scratch: a gate reward changes velocity, never position.
+# The same live poses can serve every active gate in this physics tick.
+var _near_miss_positions := PackedVector3Array()
 var warning_rings: Array[MeshInstance3D] = []
 var signs: Array[Label3D] = []
+var _sign_captions: Array[Dictionary] = []
 var forge_approach_paint: Array[MultiMeshInstance3D] = []
+var _forge_approach_decks: Array[Transform3D] = []
 var awarded: Dictionary = {}
 var clock := 0.0
 var collisions_enabled := true
@@ -59,12 +76,15 @@ var last_award_grade: Dictionary = {}
 var ring_flash_end: Array[float] = []
 var ring_flash_strength: Array[float] = []
 var flash_events := 0
+var hazard_art := HAZARD_PRESENTATION.new()
 
 func setup(owner: Node3D, track: int, layout: int) -> void:
     game = owner
     biome = clampi(track,0,2)
     variation = posmod(layout,3)
     name = "ReactiveRaceDirector"
+    var french := TranslationServer.get_locale().begins_with("fr")
+    var sign_name: String = FRENCH_SIGN_NAMES[biome] if french else EVENT_NAMES[biome]
     var metal := StandardMaterial3D.new()
     metal.vertex_color_use_as_albedo = true
     metal.vertex_color_is_srgb = true
@@ -78,6 +98,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
     glow.emission_energy_multiplier = 0.65
     var dimensions := Vector3(BODY_WIDTH,BODY_HEIGHT,BODY_DEPTH)
     var obstacle_meshes := HAZARD_ART.build(biome,dimensions)
+    hazard_art.setup(self,biome,obstacle_meshes,metal)
     var floor_plate := BoxMesh.new()
     floor_plate.size = Vector3.ONE
     var floor_paint := StandardMaterial3D.new()
@@ -100,15 +121,23 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
             piston_signals.append(_forge_piston_frame(floor_plate,true,side))
         steel.albedo_color = Color("#797d80")
         steel.metallic = 0.54
+    _anchor_z.clear()
+    _anchor_center.clear()
+    _anchor_height.clear()
     for i in range(EVENT_Z.size()):
         var z: float = event_z(i)
+        var center: float = game.track_center_at(z)
+        var height: float = game.height_at(z)
+        _anchor_z.append(z)
+        _anchor_center.append(center)
+        _anchor_height.append(height)
         var side: float = side_at(i)
-        var x: float = game.track_center_at(z)+side*(3.26 if biome == 2 else 3.22)
+        var x: float = center+side*(3.26 if biome == 2 else 3.22)
         var flank := int(side > 0.0)
         var body := AnimatableBody3D.new()
         body.name = "ReactiveHazard_%02d" % i
         body.sync_to_physics = true
-        body.position = Vector3(x,game.height_at(z)+0.42,z)
+        body.position = Vector3(x,height+0.42,z)
         var contact := PhysicsMaterial.new()
         contact.friction = 0.30
         contact.bounce = 0.24 if biome == 2 else 0.12
@@ -131,6 +160,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
         detail.material_override = metal
         detail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         body.add_child(detail)
+        hazard_art.register(art,detail)
         if biome == 2:
             var socket := MeshInstance3D.new()
             socket.name = "PistonSocket_%02d" % i
@@ -149,7 +179,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
         if biome == 2:
             marker.transform = _forge_deck_frame(z,x)
         else:
-            marker.position = Vector3(x,game.height_at(z)+0.10,z)
+            marker.position = Vector3(x,height+0.10,z)
         marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         add_child(marker)
         warning_rings.append(marker)
@@ -159,20 +189,48 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
             _mark_gate_approach(i,floor_plate,floor_paint)
         var notice := Label3D.new()
         notice.name = "TimedHazardSign_%02d" % i
-        notice.text = EVENT_NAMES[biome]
+        notice.text = sign_name
         notice.font_size = 30
         notice.pixel_size = 0.009
         notice.outline_size = 8
         notice.modulate = EVENT_COLORS[biome]
         notice.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-        notice.position = Vector3(x,game.height_at(z)+2.25,z)
-        if biome == 2 and i == FORGE_EXIT_GATE:
+        notice.position = Vector3(x,height+2.25,z)
+        var shoulder := biome == 2 and i == FORGE_EXIT_GATE
+        var separator := "\n" if shoulder else " / "
+        var captions := {}
+        for cue: String in SIGN_CUES:
+            captions[cue] = sign_name+separator+(String(SIGN_CUES[cue]) if french else cue)
+        if shoulder:
             _forge_exit_telegraph(notice,z,side,steel)
+            # Fit the longest line and its outline on the existing metal
+            # plaque without shrinking cap height or adding a second label.
+            var font := ThemeDB.fallback_font
+            var widest := font.get_string_size(sign_name,HORIZONTAL_ALIGNMENT_LEFT,
+                -1,notice.font_size).x
+            for cue: String in ["OPEN","GET READY","RISING","BLOCKED","FALLING"]:
+                var phase_text: String = SIGN_CUES[cue] if french else cue
+                widest = maxf(widest,font.get_string_size(phase_text,
+                    HORIZONTAL_ALIGNMENT_LEFT,-1,notice.font_size).x)
+            notice.scale.x = minf(1.0,1.82/((widest+2.0*notice.outline_size)*notice.pixel_size))
+        _sign_captions.append(captions)
         add_child(notice)
         signs.append(notice)
     ring_flash_end.resize(obstacles.size())
     ring_flash_strength.resize(obstacles.size())
+    set_quality(game.graphics_quality)
     reset_round()
+
+func set_quality(quality: int) -> void:
+    hazard_art.set_quality(quality)
+    if quality <= 0:
+        clear_presentation_focus()
+
+func clear_presentation_focus() -> void:
+    hazard_art.hide_stamp()
+    for marker in warning_rings:
+        if is_instance_valid(marker) and not marker.visible:
+            marker.visible = true
 
 func _forge_piston_frame(unit: Mesh, illuminated: bool, shoulder: float) -> Mesh:
     # The deck brackets and shoulder beacon share a surface and phase.
@@ -264,6 +322,7 @@ func _mark_forge_approach(index: int, x: float, side: float,
     for row in range(3):
         var at_z := approach_row_z(event_z(index),row,biome)
         var deck := _forge_deck_frame(at_z,x)
+        _forge_approach_decks.append(deck)
         batch.set_instance_transform(row*4,deck*Transform3D(
             Basis.from_scale(Vector3(2.58,0.018,0.61)),Vector3(0,0.052,0)))
         batch.set_instance_color(row*4,Color("#26212b"))
@@ -279,6 +338,28 @@ func _mark_forge_approach(index: int, x: float, side: float,
     marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(marks)
     forge_approach_paint.append(marks)
+
+func _paint_forge_phase(index: int, tint: Color) -> void:
+    # The exact phase already used by the signal also changes the silhouette.
+    # Across = blocked, diagonal = moving, separated dashes = retracted.
+    # Marks identify the piston footprint only, never a guaranteed safe line.
+    var profile := Vector3(0.155,0.018,0.54)
+    var lean := 0.0
+    if tint == BLOCKED_COLOR:
+        # Join the three strokes into a single transverse block.
+        profile = Vector3(0.75,0.018,0.33)
+    elif tint == MOVING_COLOR:
+        profile = Vector3(0.24,0.018,0.48)
+        lean = side_at(index)*0.67
+    var stamp := Basis(Vector3.UP,lean).scaled_local(profile)
+    var batch := forge_approach_paint[index].multimesh
+    for row in range(3):
+        var deck := _forge_approach_decks[index*3+row]
+        for stripe in range(3):
+            var slot := row*4+stripe+1
+            batch.set_instance_color(slot,tint)
+            batch.set_instance_transform(slot,deck*Transform3D(stamp,
+                Vector3((stripe-1)*0.75,0.069,0)))
 
 static func precision_grade(lateral: float, forward_speed: float) -> float:
     if not is_finite(lateral) or not is_finite(forward_speed) or (
@@ -354,9 +435,12 @@ func position_at(index: int, elapsed: float) -> Vector3:
 
 func _gate_position(index: int, phase: float, extension: float) -> Vector3:
     var z: float = event_z(index)
-    var center: float = game.track_center_at(z)
+    # Edited/test layouts or partially initialized nodes use the original
+    # curve, never a cached anchor belonging to a different longitudinal key.
+    var cached := index >= 0 and index < _anchor_z.size() and _anchor_z[index] == z
+    var center: float = _anchor_center[index] if cached else game.track_center_at(z)
     var x := _gate_x(index,center,phase)
-    var height: float = game.height_at(z)
+    var height: float = _anchor_height[index] if cached else game.height_at(z)
     if biome == 2:
         # Fully buried below the track when inactive. The circular warning
         # stays visible so competitors understand the timing of the piston.
@@ -510,9 +594,16 @@ func animate(elapsed: float) -> void:
     # than colliders. Never index parallel presentation arrays past their end.
     var cue_count: int = mini(obstacles.size(),
         mini(warning_rings.size(),mini(signs.size(),ring_flash_end.size())))
+    cue_count = mini(cue_count,_sign_captions.size())
     cue_count = mini(cue_count,ring_flash_strength.size())
     if biome == 2:
         cue_count = mini(cue_count,forge_approach_paint.size())
+    var target := -1
+    var best := HAZARD_PRESENTATION.REACH+1.0
+    var pilot_z := INF
+    if hazard_art.enabled and game.race_state == "RACING" and (
+        is_instance_valid(game.player) and not game.player.finished and not game.player.eliminated):
+        pilot_z = game.player.position.z
     for i in range(cue_count):
         # Scene transitions and interrupted Android frames can invalidate a
         # presentation node before its last scheduled animation update.
@@ -534,6 +625,7 @@ func animate(elapsed: float) -> void:
                 ring_flash_end[i]-clock)/PRECISION_FLASH_SECONDS
         var motion: float
         var preparing := false
+        var signal_tint: Color
         if biome == 2:
             preparing = phase > PISTON_PREPARE_PHASE or (phase < 0.10 and extension < 0.15)
             motion = piston_extension(i,clock+0.08)-extension
@@ -544,15 +636,12 @@ func animate(elapsed: float) -> void:
             else:
                 tint = OPEN_COLOR
             var signal_material := warning_rings[i].material_override as StandardMaterial3D
-            var signal_tint := tint.lerp(Color.WHITE,0.50*earned_flash)
+            signal_tint = tint.lerp(Color.WHITE,0.50*earned_flash)
             if signal_material.albedo_color != signal_tint:
                 signal_material.albedo_color = signal_tint
                 signal_material.emission = signal_tint
             if signs[i].modulate != tint:
-                var markings := forge_approach_paint[i].multimesh
-                for row in range(3):
-                    for stripe in range(1,4):
-                        markings.set_instance_color(row*4+stripe,tint)
+                _paint_forge_phase(i,tint)
         else:
             warning_rings[i].position = Vector3(point.x,
                 game.height_at(event_z(i))+0.10,event_z(i))
@@ -562,18 +651,44 @@ func animate(elapsed: float) -> void:
             # At the reversal the gate still occupies its physical lane.
             # Highlight the turning point without suggesting it is open.
             var signal_material := warning_rings[i].material_override as StandardMaterial3D
-            var signal_tint := tint.lerp(MOVING_COLOR,0.65*(1.0-smoothstep(0.02,0.24,absf(motion))))
+            signal_tint = tint.lerp(MOVING_COLOR,0.65*(1.0-smoothstep(0.02,0.24,absf(motion))))
             signal_tint = signal_tint.lerp(Color.WHITE,0.50*earned_flash)
             if signal_material.albedo_color != signal_tint:
                 signal_material.albedo_color = signal_tint
                 signal_material.emission = signal_tint
         var cue := "GET READY" if preparing else hazard_phase_cue(biome,extension,motion)
-        var separator := "\n" if biome == 2 and i == FORGE_EXIT_GATE else " / "
-        var sign_text: String = EVENT_NAMES[biome]+separator+cue
+        var sign_text: String = _sign_captions[i][cue]
         if signs[i].text != sign_text:
             signs[i].text = sign_text
         if signs[i].modulate != tint:
             signs[i].modulate = tint
+        # Paint reads the already evaluated state; it neither forecasts a
+        # "safe lane" nor generates a new race/physics event.
+        if hazard_art.enabled:
+            var strength := 0.62 if biome != 2 else (
+                1.0 if extension > PISTON_BLOCKING_EXTENSION else (
+                0.67 if preparing or extension >= 0.15 else 0.13))
+            hazard_art.apply_signal(i,signal_tint,strength)
+            var distance: float = pilot_z-point.z
+            if distance <= HAZARD_PRESENTATION.REACH and distance >= -HAZARD_PRESENTATION.TAIL and (
+                absf(distance) < best):
+                best = absf(distance)
+                target = i
+                var pose := _forge_deck_frame(point.z,point.x)
+                pose.origin.y += 0.102
+                var stamp_tint: Color = signal_tint if strength >= 0.2 else EVENT_COLORS[biome]
+                hazard_art.set_stamp(i,pose,stamp_tint,strength,
+                    clampf(motion/2.0,-1.0,1.0) if biome != 2 else 0.0)
+    if target < 0:
+        hazard_art.hide_stamp()
+    if hazard_art.enabled and biome < 2:
+        # Keep distant rings as landmarks and the earned precision flash in
+        # place. Only the focused ring gives its floor space to the footprint.
+        for i in range(cue_count):
+            var marker := warning_rings[i]
+            var show_ring := i != target or clock < ring_flash_end[i]
+            if is_instance_valid(marker) and marker.visible != show_ring:
+                marker.visible = show_ring
 
 func reset_round() -> void:
     awarded.clear()
@@ -587,28 +702,42 @@ func reset_round() -> void:
         ring_flash_strength[i] = 0.0
     animate(0.0)
 
-func event_ahead(z: float, downstream_limit := INF, reach := HAZARD_LOOKAHEAD) -> Dictionary:
+func _nearest_event_index(z: float, downstream_limit: float, reach: float) -> int:
     if not is_finite(z) or is_nan(downstream_limit) or not is_finite(reach) or reach <= 0.0:
-        return {}
-    var nearest: float = reach
-    var result: Dictionary = {}
+        return -1
+    var nearest := reach
+    var result := -1
     for i in range(EVENT_Z.size()):
         var gate_z: float = event_z(i)
         var distance := z-gate_z
         if gate_z > downstream_limit or distance <= 0.0 or distance >= nearest:
             continue
         nearest = distance
-        result = {"distance":maxi(0,int(round(distance))),
-            "side":"LEFT" if side_at(i) < 0 else "RIGHT",
-            "kind":EVENT_NAMES[biome],
-            "index":i, "z":gate_z,
-            "active":piston_up(i,clock),
-            "phase":phase_at(i,clock)}
+        result = i
     return result
+
+func event_ahead_distance(z: float, downstream_limit := INF, reach := HAZARD_LOOKAHEAD) -> float:
+    # Chase framing only needs the same rounded distance, never visual
+    # piston phase or hunt-direction data.
+    var index := _nearest_event_index(z,downstream_limit,reach)
+    return float(maxi(0,roundi(z-event_z(index)))) if index >= 0 else -1.0
+
+func event_ahead(z: float, downstream_limit := INF, reach := HAZARD_LOOKAHEAD) -> Dictionary:
+    var index := _nearest_event_index(z,downstream_limit,reach)
+    if index < 0:
+        return {}
+    var gate_z: float = event_z(index)
+    return {"distance":maxi(0,roundi(z-gate_z)),
+        "side":"LEFT" if side_at(index) < 0 else "RIGHT",
+        "kind":EVENT_NAMES[biome],
+        "index":index, "z":gate_z,
+        "active":piston_up(index,clock),
+        "phase":phase_at(index,clock)}
 
 func tick(racers: Array[RigidBody3D], net: Node) -> void:
     if net.role == "client" or not collisions_enabled:
         return
+    var sampled := false
     for i in range(obstacles.size()):
         var event: AnimatableBody3D = obstacles[i]
         if not is_instance_valid(event) or not event.is_inside_tree():
@@ -621,25 +750,44 @@ func tick(racers: Array[RigidBody3D], net: Node) -> void:
         var event_position: Vector3 = event.global_position
         if not event_position.is_finite():
             continue
-        for marble in racers:
-            if not is_instance_valid(marble) or marble.finished or marble.eliminated or marble.freeze:
-                continue
-            var position: Vector3 = marble.global_position
-            if not position.is_finite() or not marble.linear_velocity.is_finite():
-                continue
+        # Woodworks and Glacier always evaluate their multiple moving
+        # gates. Forge often has only one extended piston, so keep its
+        # direct path and avoid a scratch write/read for a single visit.
+        var reuse := biome != 2
+        var cached := reuse and sampled
+        if reuse and not sampled:
+            sampled = true
+            _near_miss_positions.resize(racers.size())
+        for j in range(racers.size()):
+            var position := Vector3.INF
+            if cached:
+                position = _near_miss_positions[j]
+            else:
+                var candidate := racers[j]
+                if is_instance_valid(candidate) and not candidate.finished and (
+                        not candidate.eliminated and not candidate.freeze):
+                    var world := candidate.global_position
+                    if world.is_finite():
+                        position = world
+                if reuse:
+                    _near_miss_positions[j] = position
+            # The infinity sentinel is rejected by this same overlap test.
+            # Gate/reward order and live velocities are unchanged.
             var dz: float = position.z-event_position.z
             if dz > -0.35 or dz < -EVENT_LENGTH:
                 continue
             var lateral: float = absf(position.x-event_position.x)
             if lateral < 1.36 or lateral > 2.36 or absf(position.y-event_position.y) > 1.6:
                 continue
-            if marble.linear_velocity.z > -0.85:
+            var marble := racers[j]
+            var velocity := marble.linear_velocity
+            if not velocity.is_finite() or velocity.z > -0.85:
                 continue
             var key: String = "%d:%d" % [i,marble.racer_id]
             if awarded.has(key):
                 continue
             awarded[key] = true
-            var grade: float = precision_grade(lateral,-marble.linear_velocity.z)
+            var grade: float = precision_grade(lateral,-velocity.z)
             var precise: bool = grade >= PRECISION_THRESHOLD
             var streak := 1
             if precise:

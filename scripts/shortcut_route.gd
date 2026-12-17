@@ -2,6 +2,23 @@ extends Node3D
 ## v1.16: real, collidable alternate race road with two side-rail portals.
 ## Each course has a different exterior branch. Physics and rewards are
 ## evaluated by the offline game or authoritative dedicated server only.
+const BRIDGE_FINISH := preload("res://shaders/bridge_finish.gdshader")
+const BRIDGE_GRAIN := [
+    preload("res://assets/textures/oak_albedo.png"),
+    preload("res://assets/textures/glacier_frost.png"),
+    preload("res://assets/textures/forge_brush.png"),
+]
+const PACKED_DECKS := [
+    "res://assets/textures/woodworks_deck_baked.png",
+    "res://assets/textures/glacier_deck_baked.png",
+    "res://assets/textures/forge_deck_baked.png"
+]
+const GUARD_MODULES := [
+    "res://assets/models/bridge_guard_woodworks.glb",
+    "res://assets/models/bridge_guard_glacier.glb",
+    "res://assets/models/bridge_guard_forge.glb"
+]
+static var _guard_modules: Dictionary = {}
 const ARCHITECTURE = preload("res://scripts/course_architecture.gd")
 const TrackSurface = preload("res://scripts/track_surface.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
@@ -92,6 +109,17 @@ const TINTS := [Color("#f9bf79"),Color("#a3f5ff"),Color("#f89a6e")]
 
 var stage: Node3D
 var course_id := 0
+var _portal_rendering: MultiMeshInstance3D
+var _sign_plate_finish: ShaderMaterial
+var _sign_plate_rendering: MultiMeshInstance3D
+var _sign_post_stock: Array[Transform3D] = []
+var _sign_post_mounted: Array[Transform3D] = []
+var _sign_detail_applied := false
+var _deck_finish: ShaderMaterial
+var _guard_finish: ShaderMaterial
+var _guard_rendering: MultiMeshInstance3D
+var _guard_stock: Mesh
+var guard_render_roots: Array[Transform3D] = []
 var side := 1
 var decks: Array[StaticBody3D] = []
 var guards: Array[StaticBody3D] = []
@@ -151,7 +179,6 @@ func setup(owner: Node3D, track: int) -> void:
     edge_material.emission = edge_material.albedo_color
     edge_material.emission_energy_multiplier = 0.46
     var deck_art: Array[Transform3D] = []
-    var guard_art: Array[Transform3D] = []
     for i in range(SEGMENTS):
         var za: float = lerpf(ENTRY_Z,EXIT_Z,float(i)/float(SEGMENTS))
         var zb: float = lerpf(ENTRY_Z,EXIT_Z,float(i+1)/float(SEGMENTS))
@@ -192,9 +219,13 @@ func setup(owner: Node3D, track: int) -> void:
             var guard := _solid("BypassGuard_%02d_%s" % [
                 i,"L" if rail_side < 0 else "R"],guard_pos,basis,size,0.9)
             guards.append(guard)
-            guard_art.append(guard.transform.scaled_local(size))
-    _batch("BatchedBypassDeck",deck_art,deck_material)
-    _batch("BatchedBypassGuards",guard_art,edge_material)
+            guard_render_roots.append(guard.transform.scaled_local(size))
+    _deck_finish = _bridge_finish(deck_material.albedo_color,false)
+    _guard_finish = _bridge_finish(edge_material.albedo_color,true)
+    _batch("BatchedBypassDeck",deck_art,_deck_finish)
+    _batch("BatchedBypassGuards",guard_render_roots,_guard_finish)
+    _guard_rendering = get_node("BatchedBypassGuards") as MultiMeshInstance3D
+    _guard_stock = _guard_rendering.multimesh.mesh
     _bridge_structure()
     _launch_ramps(deck_material)
     _bridge_precision_corridor(edge_material)
@@ -204,12 +235,14 @@ func setup(owner: Node3D, track: int) -> void:
     var colors: Array[Color] = []
     _fork_signage(signs,paint,colors)
     _return_markings(signs,paint,colors)
-    var panel := StandardMaterial3D.new()
-    panel.albedo_color = [Color("#493224"),Color("#21374f"),Color("#422b29")][course_id]
-    panel.roughness = 0.52
-    panel.metallic = 0.28
+    var panel := _bridge_finish([
+        Color("#493224"),Color("#21374f"),Color("#422b29")][course_id],false)
+    panel.set_shader_parameter("wayfinding_plate",true)
     _batch("RouteSignPlates",signs,panel)
+    _sign_plate_rendering = get_node("RouteSignPlates") as MultiMeshInstance3D
+    _sign_plate_finish = panel
     _arrow_batch("RouteDirectionArrows",paint,colors)
+    set_art_quality(stage.graphics_quality)
     reset_round()
 
 func _physics_process(_delta: float) -> void:
@@ -271,6 +304,23 @@ func bridge_grade_at(z: float) -> float:
     # main-road slope. The twin samples share the physics path generator.
     return point_at(z+0.5).y-point_at(z-0.5).y
 
+func _bridge_finish(color: Color, guard: bool) -> ShaderMaterial:
+    # Main marker inks, contact materials and geometry stay untouched.
+    var finish := ShaderMaterial.new()
+    finish.shader = BRIDGE_FINISH
+    finish.set_shader_parameter("tint",color)
+    finish.set_shader_parameter("casing",[
+        Color("#50392d"),Color("#235069"),Color("#41303a")][course_id])
+    finish.set_shader_parameter("guard",guard)
+    finish.set_shader_parameter("theme",course_id)
+    finish.set_shader_parameter("edge_metal",[
+        Color("#f0c77c"),Color("#c4f5ff"),Color("#edb187")][course_id])
+    finish.set_shader_parameter("entry_exit",Vector2(ENTRY_Z,EXIT_Z))
+    finish.set_shader_parameter("stations",Vector3(
+        BRIDGE_POST_Z[0],BRIDGE_POST_Z[1],BRIDGE_POST_Z[2]))
+    finish.set_shader_parameter("grain",BRIDGE_GRAIN[course_id])
+    return finish
+
 func _bridge_structure() -> void:
     # Twelve piers and six transverse braces keep two render batches.
     var supports: Array[Transform3D] = []
@@ -278,19 +328,25 @@ func _bridge_structure() -> void:
     for index in range(4,SEGMENTS-3,4):
         var z: float = lerpf(ENTRY_Z,EXIT_Z,float(index)/float(SEGMENTS))
         var point: Vector3 = point_at(z)
-        var baseline: float = stage.height_at(z)-2.10
+        # Extend the feet to the actual section footing, instead of
+        # ending them in midair below the deck on the steep layouts.
+        var module_z := 8.0-roundf((8.0-z)/12.0)*12.0
+        var baseline: float = stage.height_at(module_z)-3.335
         var top: float = point.y-0.24
         var height: float = maxf(1.0,top-baseline)
-        var center_y: float = baseline+height*0.5
+        # Square the existing bent to the bridge tangent, not world X.
+        # This is visual-only: every pier and brace remains below deck.
+        var tangent := point_at(z-0.8)-point_at(z+0.8)
+        var frame := Basis(Vector3.UP,-atan2(tangent.x,-tangent.z))
         for cross_side in [-1.0,1.0]:
-            var support_x: float = point.x+cross_side*(WIDTH*0.5+0.38)
+            var center := Vector3(point.x,baseline+height*0.5,z)
+            center += frame.x*float(cross_side)*(WIDTH*0.5+0.38)
             supports.append(Transform3D(
-                Basis().scaled(Vector3(0.68,height,0.67)),
-                Vector3(support_x,center_y,z)))
+                frame.scaled_local(Vector3(0.68,height,0.67)),center))
         braces.append(Transform3D(
-            Basis().scaled(Vector3(WIDTH+1.10,0.38,0.61)),
+            frame.scaled_local(Vector3(WIDTH+1.10,0.38,0.61)),
             point+Vector3(0.0,-0.50,0.0)))
-    var paint := ARCHITECTURE.material(course_id)
+    var paint := ARCHITECTURE.bridge_material(course_id)
     _batch("BatchedBypassBridgePylons",supports,paint,ARCHITECTURE.pier(course_id))
     _batch("BatchedBypassBridgeTrusses",braces,paint,ARCHITECTURE.truss(course_id))
 
@@ -319,7 +375,7 @@ func _launch_ramps(material: StandardMaterial3D) -> void:
         paint.roughness = 0.55
     _batch("BatchedJumpTakeoff",[ramp.transform.scaled_local(LAUNCH_RAMP_SIZE)],paint)
 
-func _bridge_precision_corridor(material: Material) -> void:
+func _bridge_precision_corridor(material: StandardMaterial3D) -> void:
     # The six physical posts and three open decorative frames use one
     # batch each. The frame wings leave the chase camera's centre clear.
     var post_art: Array[Transform3D] = []
@@ -345,6 +401,7 @@ func _bridge_precision_corridor(material: Material) -> void:
     _batch("BypassPrecisionEdgePosts",post_art,material)
     _batch("BypassPrecisionPortalArches",arch_art,ARCHITECTURE.material(course_id),
         ARCHITECTURE.portal(course_id,BRIDGE_ARCH_HALF_SPAN))
+    _portal_rendering = get_node("BypassPrecisionPortalArches") as MultiMeshInstance3D
     # Three lightweight, noncolliding deck stripes identify the EXACT
     # physical crossing planes. The existing trim material is reused.
     var marks: Array[Transform3D] = []
@@ -372,7 +429,62 @@ func _bridge_precision_corridor(material: Material) -> void:
                         marks.append(edge.scaled_local(Vector3(0.15,0.014,0.86)))
         else:
             marks.append(Transform3D(Basis().scaled(Vector3(2.07,0.013,0.23)),point_at(z)+Vector3.UP*0.324))
-    _batch("BypassPrecisionSkillStripes",marks,material)
+    # Separate gate paint from decorative copper trim: warm ivory reads
+    # against lacquered wood, while Glacier and Forge keep their own glyph
+    # colors. This is the same instanced geometry, even in Economy.
+    var gate_paint := material.duplicate() as StandardMaterial3D
+    var cue_colors := [Color("#ffe0a2"),Color("#e8fdff"),Color("#ffd187")]
+    gate_paint.albedo_color = cue_colors[course_id]
+    gate_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    gate_paint.emission_enabled = false
+    _batch("BypassPrecisionSkillStripes",marks,gate_paint)
+
+static func _guard_module(biome: int) -> ArrayMesh:
+    if _guard_modules.has(biome):
+        return _guard_modules[biome]
+    var scene := load(GUARD_MODULES[biome]) as PackedScene
+    if scene == null:
+        return null
+    var shell := scene.instantiate()
+    var model := shell as MeshInstance3D
+    if model == null:
+        var meshes := shell.find_children("*","MeshInstance3D",true,false)
+        if meshes.size() == 1:
+            model = meshes.front() as MeshInstance3D
+    var art: ArrayMesh
+    if model != null and model.mesh is ArrayMesh and model.mesh.get_surface_count() == 1:
+        art = model.mesh
+    shell.free()
+    _guard_modules[biome] = art
+    return art
+
+func set_art_quality(quality: int) -> void:
+    if is_instance_valid(_deck_finish):
+        if quality > 0 and _deck_finish.get_shader_parameter("baked_deck") == null:
+            _deck_finish.set_shader_parameter("baked_deck",load(PACKED_DECKS[course_id]))
+        _deck_finish.set_shader_parameter("deck_detail",quality > 0)
+    if is_instance_valid(_guard_rendering):
+        var authored := _guard_module(course_id) if quality > 0 else null
+        var guard_mesh: Mesh = authored if authored != null else _guard_stock
+        if _guard_rendering.multimesh.mesh != guard_mesh:
+            _guard_rendering.multimesh.mesh = guard_mesh
+        _guard_finish.set_shader_parameter("guard_detail",authored != null)
+    if is_instance_valid(_sign_plate_finish):
+        _sign_plate_finish.set_shader_parameter("wayfinding_detail",quality > 0)
+        if _sign_detail_applied != (quality > 0):
+            _sign_detail_applied = quality > 0
+            var posts := _sign_post_mounted if _sign_detail_applied else _sign_post_stock
+            for i in range(posts.size()):
+                _sign_plate_rendering.multimesh.set_instance_transform(i*2+1,posts[i])
+    if not is_instance_valid(_portal_rendering):
+        return
+    var legacy := ARCHITECTURE.portal(course_id,BRIDGE_ARCH_HALF_SPAN)
+    var mesh := legacy if quality <= 0 else ARCHITECTURE.detailed_portal(course_id,BRIDGE_ARCH_HALF_SPAN)
+    if _portal_rendering.multimesh.mesh == mesh:
+        return
+    _portal_rendering.multimesh.mesh = mesh
+    _portal_rendering.material_override = ARCHITECTURE.material(course_id) if mesh == legacy else (
+        ARCHITECTURE.bridge_material(course_id))
 
 func _racing_line(material: Material) -> void:
     var marks: Array[Transform3D] = []
@@ -426,7 +538,8 @@ func _batch(label: String, instances: Array[Transform3D],
 func _fork_signage(signs: Array[Transform3D], paint: Array[Transform3D], colors: Array[Color]) -> void:
     var entry_z := ENTRY_PORTAL_Z+0.7
     var entry_x: float = point_at(entry_z).x+float(side)*1.65
-    var title := "↖  BRIDGE" if side < 0 else "BRIDGE  ↗"
+    var bridge := "PONT" if TranslationServer.get_locale().begins_with("fr") else "BRIDGE"
+    var title := "↖  "+bridge if side < 0 else bridge+"  ↗"
     _route_sign("ShortcutEntranceArrow",title,Vector3(
         entry_x,stage.height_at(entry_z)+2.08,entry_z),FORK_BRIDGE_COLOR,signs)
 
@@ -448,7 +561,14 @@ func _fork_signage(signs: Array[Transform3D], paint: Array[Transform3D], colors:
     colors.append(FORK_BRIDGE_COLOR)
 
 func _append_fork_arrow(paint: Array[Transform3D], colors: Array[Color], arrow: Transform3D, bridge: bool) -> void:
-    paint.append(arrow)
+    # Woodworks: the elevated path has a longer, fuller directional
+    # head; the narrower straight main arrow is its own silhouette.
+    # Preserve the authored world-space mark anchors and collision gap.
+    var stamp := arrow
+    if course_id == 0:
+        stamp.basis = arrow.basis.scaled_local(
+            Vector3(1.09,1.0,1.20) if bridge else Vector3(0.84,1.0,1.0))
+    paint.append(stamp)
     colors.append(FORK_BRIDGE_COLOR if bridge else FORK_MAIN_COLOR)
     var marks := fork_bridge_marks if bridge else fork_main_marks
     marks.append(arrow.origin)
@@ -467,7 +587,8 @@ func _return_markings(signs: Array[Transform3D], paint: Array[Transform3D],
         colors: Array[Color]) -> void:
     var tint := GLACIER_RETURN_COLOR
     var sign_z := EXIT_Z+3.1
-    _route_sign("ShortcutMergeArrow","MERGE  ↗" if side < 0 else "↖  MERGE",
+    var merge := "RETOUR" if TranslationServer.get_locale().begins_with("fr") else "MERGE"
+    _route_sign("ShortcutMergeArrow",merge+"  ↗" if side < 0 else "↖  "+merge,
         point_at(sign_z)+Vector3(side*1.58,1.52,0.0),tint,signs)
     # Follow the deck from its straight portion to the return lip.
     var returns: Array[Transform3D] = []
@@ -520,7 +641,18 @@ func _arrow_batch(batch_name: String, paint: Array[Transform3D], colors: Array[C
 func _route_sign(label_name: String, message: String, at: Vector3, color: Color,
         plates: Array[Transform3D]) -> void:
     plates.append(Transform3D(Basis().scaled(Vector3(2.18,0.60,0.19)),at))
-    plates.append(Transform3D(Basis().scaled(Vector3(0.17,1.43,0.24)),at-Vector3.UP*0.71))
+    var stock_post := Transform3D(Basis().scaled(Vector3(0.17,1.43,0.24)),at-Vector3.UP*0.71)
+    plates.append(stock_post)
+    _sign_post_stock.append(stock_post)
+    # Anchor the enhanced mount to the actual banked bridge surface under
+    # the sign: its original post ended part-way up the fork approach.
+    var index := clampi(int((ENTRY_Z-at.z)/(ENTRY_Z-EXIT_Z)*SEGMENTS),0,SEGMENTS-1)
+    var deck := decks[index]
+    var up := deck.basis.y
+    var foot := deck.position.y+(0.28-up.x*(at.x-deck.position.x)-up.z*(at.z-deck.position.z))/up.y-0.045
+    var post_height := maxf(0.45,at.y-foot)
+    var origin := at-Vector3.UP*(post_height*0.5)
+    _sign_post_mounted.append(Transform3D(Basis().scaled(Vector3(0.17,post_height,0.24)),origin))
     var title := Label3D.new()
     title.name = label_name
     title.text = message
@@ -584,8 +716,18 @@ func on_separate_deck(location: Vector3, end_z := OUTER_END) -> bool:
     # nearby marbles on the two paths are distinct competitors.
     if location.z < end_z or location.z > OUTER_START:
         return false
-    var deck := point_at(location.z)
-    return absf(location.x-deck.x) < WIDTH*0.5+0.65 and location.y >= deck.y-0.25
+    if location.z < OUTER_END or not is_instance_valid(stage):
+        # The extended Forge window can include the curved part of the merge.
+        var deck := point_at(location.z)
+        return absf(location.x-deck.x) < WIDTH*0.5+0.65 and location.y >= deck.y-0.25
+    # Most nearby marbles are on the main road. Test the fixed-offset
+    # span's width before evaluating its height and sinusoidal lift.
+    # Vector2 stores the same real_t as point_at's Vector3 coordinates.
+    var deck_x := Vector2(stage.track_center_at(location.z)+float(side)*OUTER_OFFSET,0.0).x
+    if not absf(location.x-deck_x) < WIDTH*0.5+0.65:
+        return false
+    var deck_y := Vector2(stage.height_at(location.z)-0.28+bridge_lift_at(location.z),0.0).x
+    return location.y >= deck_y-0.25
 
 func forge_camera_weight(location: Vector3) -> float:
     if course_id != 2 or location.z > OUTER_START or location.z < EXIT_Z:

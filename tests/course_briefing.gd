@@ -50,7 +50,9 @@ func _run() -> void:
         assert(scroll.get_global_rect().encloses(button.get_global_rect()),
             "All six perk choices must be visible on entry before scrolling")
         assert(button.get_theme_font_size("font_size") >= 20)
-    assert(overview.get_global_rect().position.y >= game.ui.select_buttons[-1].get_global_rect().end.y)
+    assert(not scroll.is_ancestor_of(overview) and
+        overview.get_global_rect().end.y <= scroll.get_global_rect().position.y,
+        "The real route preview must stay above the scroll and visible on entry")
     var last_perk: Button = game.ui.select_buttons[-1]
     var pointer := InputEventMouseMotion.new()
     pointer.position = last_perk.get_global_rect().get_center()

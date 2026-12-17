@@ -22,8 +22,14 @@ func _run() -> void:
     # recommendation and a deliberate alternate perk selection.
     hud.selected_name = ""
     hud.show_menu()
-    assert(hud.menu_race_button.text.contains(game.TRACK_NAMES[game.selected_track].to_upper()))
-    assert(hud.menu_race_button.text.contains("LAYOUT %d/3" % (game.race_variation+1)))
+    assert(hud.menu_quick_race_info.text.contains(game.TRACK_NAMES[game.selected_track].to_upper()))
+    assert(hud.menu_quick_race_info.text.contains("LAYOUT %d/3" % (game.race_variation+1)))
+    assert(hud.menu_quick_race_info.text.contains("GRIP TAPE"))
+    hud.menu_quick_race.pressed.emit()
+    assert(game.race_state == "COUNTDOWN" and game.selected_perk == "Grip Tape" and not hud.perks_layer.visible)
+    assert(game.racers.size() == 30 and hud.woodworks_guide_active)
+    game.return_to_menu()
+    game.race_variation = 0
     var saved_hand: bool = hud.left_handed
     hud.left_handed = true
     hud._refresh_menu_controls_hint()
@@ -41,9 +47,10 @@ func _run() -> void:
     hud.show_perks()
     assert(hud.selected_name == "Lead Core" and hud.start_button.text.contains("LEAD CORE"))
     hud._choose_perk("Grip Tape")
+    hud.show_menu()
     assert(hud.woodworks_guide_label.mouse_filter == Control.MOUSE_FILTER_IGNORE)
     assert(hud.woodworks_guide_label.get_parent().mouse_filter == Control.MOUSE_FILTER_IGNORE)
-    game.start_race("Grip Tape")
+    hud.menu_quick_race.pressed.emit()
     assert(game.racers.size() == game.MARBLE_COUNT and hud.woodworks_guide_active)
     assert(not hud.woodworks_guide_label.is_visible_in_tree(), "Countdown stays clear")
     game.race_state = "RACING"
@@ -187,11 +194,112 @@ func _run() -> void:
         "Clean approach, crossing and exit must earn a single skill reward")
     game.retry_current_layout()
     assert(game.late_vane_awarded.is_empty() and game.late_vane_samples.is_empty())
+    if not await _verify_spinner_contact(game):
+        push_error("The rotating spinner axle contact or open overflight regressed")
+        quit(1)
+        return
+    if not await _verify_hammer_cap_contact(game):
+        push_error("The swinging hammer pivot, striker or open trajectories regressed")
+        quit(1)
+        return
     game.queue_free()
     await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path("user://qa_woodworks_opening.cfg"))
     print("WOODWORKS_OPENING_PASS: controls, pickup handoff, occluded fork arrows, bridge camera, persistence, replay, network parity")
     quit()
+
+func _verify_spinner_contact(game: Node3D) -> bool:
+    game.return_to_menu()
+    game.race_variation = 0
+    game.start_race("Grip Tape")
+    # Keep the real mechanism and rigid-body physics, but prevent AI drive
+    # and scripted boosts from changing the three matched approaches.
+    var paddle := game.board.get_node_or_null("Course_02/KineticPaddle_02") as AnimatableBody3D
+    var human: RigidBody3D = game.player
+    if game.race_state != "COUNTDOWN" or paddle == null or human == null:
+        return false
+    for racer: RigidBody3D in game.racers:
+        racer.freeze = true
+        if racer != human:
+            racer.collision_layer = 0
+            racer.collision_mask = 0
+    human.contact_monitor = true
+    human.max_contacts_reported = 12
+    var impact: Array[Vector3] = []
+    human.body_entered.connect(func(body: Node):
+        if body == paddle:
+            impact.append(human.global_position-paddle.global_position))
+    for trial in [Vector3(24.0,1.015,1.0),Vector3(12.0,1.015,1.0),Vector3(24.0,1.31,0.0)]:
+        human.freeze = true
+        human.gravity_scale = trial.z
+        human.linear_damp = 0.0
+        human.global_position = paddle.global_position+Vector3(0,trial.y,1.24)
+        human.linear_velocity = Vector3.ZERO
+        await physics_frame
+        await physics_frame
+        impact.clear()
+        human.freeze = false
+        human.linear_velocity = Vector3(0,0,-trial.x)
+        for step in range(24):
+            game._physics_process(1.0/60.0)
+            await physics_frame
+        if trial.z > 0.0:
+            if impact.is_empty() or impact[0].z <= 0.0:
+                return false
+        elif not impact.is_empty() or human.global_position.z >= paddle.global_position.z-1.0:
+            return false
+    print("SPINNER_AXLE_CONTACT_PASS: rotating hub at 12 and 24 m/s; clean overflight")
+    return true
+
+func _verify_hammer_cap_contact(game: Node3D) -> bool:
+    var hammer := game.board.get_node_or_null("Course_02/SwingHammer_02") as AnimatableBody3D
+    var human: RigidBody3D = game.player
+    if game.race_state != "COUNTDOWN" or hammer == null or human == null:
+        return false
+    # The preceding spinner trial has isolated this race's one active
+    # physical player. Give the swinging phase one fixed production tick.
+    game.set_process(false)
+    game.set_physics_process(false)
+    var impacts: Array[Vector3] = []
+    human.body_entered.connect(func(body: Node):
+        if body == hammer:
+            impacts.append(hammer.to_local(human.global_position)))
+    # Crown at two plausible speeds with normal gravity, grounded
+    # striker, deliberate high overflight, and an open side route.
+    for trial in [
+        Vector4(24,0,.30,1), Vector4(12,0,.30,1), Vector4(24,.68,-.46,0),
+        Vector4(24,0,.93,0), Vector4(24,1.88,-.46,0)
+    ]:
+        human.freeze = true
+        human.gravity_scale = trial.w
+        var speed: float = hammer.get_meta("speed")
+        var phase: float = hammer.get_meta("phase")
+        game.kinetic_time = (TAU-phase)/speed
+        game._physics_process(1.0/60)
+        await physics_frame
+        await physics_frame
+        human.global_position = hammer.to_global(Vector3(trial.y,trial.z,1.29))
+        human.linear_velocity = Vector3.ZERO
+        await physics_frame
+        await physics_frame
+        impacts.clear()
+        human.freeze = false
+        human.linear_velocity = Vector3(0,0,-trial.x)
+        for step in range(24):
+            game._physics_process(1.0/60)
+            await physics_frame
+        if trial.w > 0.0:
+            # Front of the cap is .56 m ahead of the hinge; contact with
+            # the lower striker alone can never satisfy this approach.
+            if impacts.is_empty() or impacts[0].z < .85 or impacts[0].y <= .10:
+                return false
+        elif trial.y < 1.0 and trial.z < 0.0:
+            if impacts.is_empty() or impacts[0].y > -.20:
+                return false
+        elif not impacts.is_empty() or hammer.to_local(human.global_position).z >= -.45:
+            return false
+    print("HAMMER_PIVOT_CONTACT_PASS: moving crown at 12 and 24 m/s; striker and two open routes")
+    return true
 
 func _refresh(game: Node3D) -> void:
     # Teleporting scripted probes must sample the 30 Hz locator before

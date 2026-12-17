@@ -26,6 +26,7 @@ GODOT_BIN="${GODOT_BIN:-./Godot_v4.5.1-stable_linux.x86_64}"
 "$GODOT_BIN" --headless --path . --export-release "Android Play" \
   build/marble-race-play.aab
 test -s build/marble-race-play.aab
+python3 ci/verify_android_payload.py build/marble-race-play.aab --flavor play
 # Android App Bundles are ZIP/JAR-signed with an *upload certificate*,
 # normally self-signed, not with a public TLS CA chain. jarsigner -strict
 # incorrectly rejects legitimate self-signed Play upload keys. Verify all
@@ -41,14 +42,14 @@ aab_cert="$("$JAVA_HOME/bin/keytool" -printcert -jarfile \
   echo 'AAB signer certificate does not match the pinned upload key'
   exit 1
 }
+bundle_info="$(bash ci/inspect_play_bundle.sh build/marble-race-play.aab export_presets.cfg)"
 cat > build/play-release-info.txt <<EOF
 MARBLE RACE — Google Play internal-track candidate (not published automatically)
-Package: com.dbrckk.marble_race
-Version: 1.0.0 (code 100)
+$bundle_info
 AAB: marble-race-play.aab
 Signing certificate SHA-256: $expected
 Git revision: ${GITHUB_SHA:-unknown}
 Real-world AdMob reward, consent form and Google Play purchase tests
 must pass on the Play internal track before public rollout.
 EOF
-echo "PLAY_AAB_SIGNED: verified pinned certificate, API36 preflight and archive signature"
+echo "PLAY_AAB_SIGNED: verified pinned certificate and actual AAB package, version, API36 and SHA-256"

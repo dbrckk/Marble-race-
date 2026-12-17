@@ -17,6 +17,10 @@ const TRACK_COLORS := [
 const SIDE_COLORS := [
     Color("#ecd6a5"), Color("#9be7ff"), Color("#f7b188")]
 const BACKGROUND := Color(0.065,0.088,0.12,0.95)
+const SHEET_TONES := [Color("#271d1a"),Color("#132538"),Color("#2b1d27")]
+const SHEET_LINES := [Color("#f0ba7e"),Color("#8de2ef"),Color("#ff9972")]
+const SHEET_NAMES := ["WORKSHOP ROUTE DOSSIER","GLACIER ROUTE DOSSIER","FORGE ROUTE DOSSIER"]
+
 const SECTOR_ACCENT := Color("#ffc18d")
 const PracticeTiming = preload("res://scripts/practice_timing.gd")
 const RELIEF_TOP_RATIO := 0.752
@@ -29,6 +33,7 @@ var drawn_sections := 0
 var focused_sector := -1
 var passage_span := Vector2.ZERO
 var allow_sector_selection := false
+var preparation_fr := false
 var finish_z: float
 var sector_landmarks: Array[Dictionary] = []
 
@@ -38,8 +43,9 @@ func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP if allow_sector_selection else Control.MOUSE_FILTER_IGNORE
     clip_contents = true
 
-func configure(owner: Node3D, track: int, next_variation: int) -> void:
+func configure(owner: Node3D, track: int, next_variation: int, french := false) -> void:
     stage = owner
+    preparation_fr = french
     course = clampi(track,0,2)
     variation = posmod(next_variation,3)
     finish_z = stage.FINISH_Z
@@ -200,8 +206,7 @@ func _draw() -> void:
         return
     var full := Rect2(Vector2(1,1),Vector2(w-2,h-2))
     var chart_top := h*RELIEF_TOP_RATIO
-    draw_rect(full,BACKGROUND,true)
-    draw_rect(full,Color(0.50,0.67,0.70,0.30),false,1.0)
+    _draw_sheet(full,chart_top)
     var sector_span := Vector2.ZERO
     if focused_sector >= 0:
         var bounds := sector_bounds()
@@ -213,10 +218,6 @@ func _draw() -> void:
             var last := project(passage_span.y,0.0).x
             draw_rect(Rect2(first,26.0,last-first,chart_top-27.0),Color(PracticeTiming.PASSAGE_LOSS_COLOR,0.28))
             draw_line(Vector2(first,28.0),Vector2(last,28.0),PracticeTiming.PASSAGE_LOSS_COLOR,4.0)
-    if allow_sector_selection:
-        for checkpoint in stage.CHECKPOINT_Z:
-            var x := project(checkpoint,0.0).x
-            draw_line(Vector2(x,24.0),Vector2(x,chart_top),Color(0.65,0.77,0.80,0.31),1.0)
     var main := PackedVector2Array()
     var detour := PackedVector2Array()
     drawn_sections = 0
@@ -232,11 +233,16 @@ func _draw() -> void:
     var accent: Color = TRACK_COLORS[course]
     draw_polyline(main,Color(0.02,0.025,0.04,1.0),17.0,true)
     draw_polyline(main,accent.darkened(0.30),13.0,true)
-    draw_polyline(main,accent.lightened(0.20),1.3,true)
+    draw_polyline(main,accent.darkened(0.52),8.0,true)
+    for i in range(0,main.size()-1,3):
+        draw_line(main[i],main[mini(i+1,main.size()-1)],accent.lightened(0.34),1.6,true)
     draw_polyline(detour,Color(0.01,0.025,0.04,1.0),10.0,true)
     draw_polyline(detour,SIDE_COLORS[course],6.0,true)
+    draw_circle(detour[0],4.6,SIDE_COLORS[course])
+    draw_circle(detour[detour.size()-1],4.6,SIDE_COLORS[course])
     for checkpoint in stage.CHECKPOINT_Z:
         var dot: Vector2 = project(checkpoint,TRACK_PATH.center_at(checkpoint,course))
+        draw_circle(dot,5.25,Color("#152333"))
         draw_circle(dot,3.4,Color("#e5f4eb"))
     for index in range(DIRECTOR.EVENT_Z.size()):
         var hazard_z: float = hazard_z_at(index)
@@ -269,8 +275,11 @@ func _draw() -> void:
             position+Vector2(0.0,-4.8),position+Vector2(4.8,0.0),
             position+Vector2(0.0,4.8),position+Vector2(-4.8,0.0)]),color)
         # Color-independent item names at a phone-safe small-map scale.
-        draw_string(get_theme_default_font(),position+Vector2(7.0,3.0),
-            RARE_ITEMS.label_at(index,course,variation,offline),
+        var item_name: String = RARE_ITEMS.label_at(index,course,variation,offline)
+        if preparation_fr:
+            item_name = ["TURBO","SAUT","ONDE","ÉLAN STABLE","FRONDE","BOUCLIER"][
+                RARE_ITEMS.effect_at(index,course,variation,offline)]
+        draw_string(get_theme_default_font(),position+Vector2(7.0,3.0),item_name,
             HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#e5f1e9"))
     draw_circle(main[0],6.0,Color("#9bebcf"))
     draw_circle(main[main.size()-1],6.0,Color("#ffde85"))
@@ -281,13 +290,21 @@ func _draw() -> void:
     # A separate real terrain profile makes the biome's physical hills
     # visible before choosing a perk. This never changes race mechanics.
     draw_rect(Rect2(1.0,chart_top,w-2.0,h-chart_top-1.0),
-        Color(0.035,0.055,0.074,0.94),true)
+        SHEET_TONES[course].darkened(0.35),true)
     draw_line(Vector2(19.0,h*0.855),Vector2(w-19.0,h*0.855),
         Color(0.53,0.67,0.72,0.42),1.0)
     var relief := PackedVector2Array()
     for i in range(65):
         var z: float = lerpf(START_Z,finish_z,float(i)/64.0)
         relief.append(relief_point(z))
+    # Paint the measured terrain into its own strip. Build a single
+    # monotonic X polygon with a fixed floor, never crossing the plotted path.
+    var wash := PackedVector2Array()
+    for sample in relief:
+        wash.append(Vector2(sample.x,minf(sample.y,h-3.0)))
+    wash.append(Vector2(relief[relief.size()-1].x,h-2.0))
+    wash.append(Vector2(relief[0].x,h-2.0))
+    draw_colored_polygon(wash,Color(accent,0.13))
     draw_polyline(relief,accent.lightened(0.28),2.2,true)
     var raised_bridge := PackedVector2Array()
     for i in range(33):
@@ -295,8 +312,61 @@ func _draw() -> void:
         raised_bridge.append(shortcut_relief_point(z))
     draw_polyline(raised_bridge,SIDE_COLORS[course],2.2,true)
     draw_string(get_theme_default_font(),Vector2(9.0,h-5.0),
-        "PHYSICAL TERRAIN  •  RELIEF FROM BASE GRADE",
+        "RELIEF MESURÉ DU CIRCUIT" if preparation_fr else "PHYSICAL TERRAIN  •  RELIEF FROM BASE GRADE",
         HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color(0.69,0.83,0.85,0.84))
+
+func _draw_sheet(full: Rect2, chart_top: float) -> void:
+    var tone: Color = SHEET_TONES[course]
+    var accent: Color = SHEET_LINES[course]
+    draw_rect(full,tone)
+    draw_rect(full,Color(accent,0.38),false,1.0)
+    # Quiet engineering-paper motifs never cover map landmarks.
+    var middle := Rect2(2.0,23.0,size.x-4.0,chart_top-25.0)
+    var ink := Color(accent,0.09)
+    if course == 0:
+        for line in range(1,5):
+            var y := middle.position.y+middle.size.y*float(line)/5.0
+            draw_line(Vector2(middle.position.x,y),Vector2(middle.end.x,y),ink,1.0,true)
+    else:
+        var rise := minf(38.0,middle.size.y*0.47)
+        for column in range(0,maxi(0,int(middle.size.x-90.0)),58):
+            var x := 24.0+float(column)
+            var low := middle.end.y-3.0
+            if course == 1:
+                var upper := middle.position.y+4.0
+                draw_polyline(PackedVector2Array([Vector2(x-12.0,low),Vector2(x+5.0,upper),
+                    Vector2(x+25.0,low)]),ink,1.0,true)
+            else:
+                draw_line(Vector2(x,low),Vector2(x+rise,middle.position.y+3.0),ink,1.0,true)
+
+    var checkpoints: Array[float] = [START_Z]
+    for checkpoint in stage.CHECKPOINT_Z:
+        checkpoints.append(float(checkpoint))
+    checkpoints.append(finish_z)
+    for i in range(checkpoints.size()-1):
+        var first := project(checkpoints[i],0.0).x
+        var last := project(checkpoints[i+1],0.0).x
+        if i%2 == 0:
+            draw_rect(Rect2(first,23.0,last-first,chart_top-24.0),Color(accent,0.042))
+        if i > 0:
+            draw_dashed_line(Vector2(first,23.0),Vector2(first,chart_top-1.0),
+                Color(accent,0.30),1.0,5.0)
+        if focused_sector < 0 and size.x >= 410.0:
+            draw_string(get_theme_default_font(),Vector2(first,chart_top-5.0),
+                ("SECTEUR %02d" if preparation_fr else "SECTOR %02d") % (i+1),
+                HORIZONTAL_ALIGNMENT_CENTER,last-first,10,Color(accent,0.77))
+    if focused_sector < 0:
+        draw_rect(Rect2(1.0,1.0,size.x-2.0,20.0),tone.darkened(0.30))
+        var font := get_theme_default_font()
+        var title: String = ["PLAN DE L’ATELIER","PLAN DU GLACIER","PLAN DE LA FORGE"][
+            course] if preparation_fr else SHEET_NAMES[course]
+        draw_string(font,Vector2(11.0,15.0),title,
+            HORIZONTAL_ALIGNMENT_LEFT,-1,12,accent.lightened(0.22))
+        if size.x >= 390.0:
+            var tag := ("TRACÉ %02d  /  PONT SURÉLEVÉ" if preparation_fr else (
+                "LAYOUT %02d  /  RAISED BRIDGE")) % (variation+1)
+            draw_string(font,Vector2(size.x*0.55,15.0),tag,
+                HORIZONTAL_ALIGNMENT_RIGHT,size.x*0.45-11.0,11,Color("#e2f1f5"))
 
 func _draw_sector_marker(x: float, caption: String) -> void:
     var font := get_theme_default_font()

@@ -67,7 +67,7 @@ The race checks where the marble crosses the finish plane between physics ticks.
 
 A completed solo run records four passages per sector. A same-layout practice retry compares the selected sector with the preceding run and highlights the passage with the largest time loss on the map. The comparison works along the main road and the elevated bridge. Missing measurements keep the normal sector summary available. Retrying that sector again marks the highlighted passage on the race radar. The driving panel shows the distance to its entry or exit when nearby, and clears it after crossing. Urgent hazard cues still take priority.
 
-Solo checkpoints show the cumulative lead or gap against a ghost recorded with the same layout and perk. The results pin all four sector times, the time gained or lost in each sector, and the sector with the greatest loss. The finish comparison uses the ghost you started with, including when the race sets a new record. Older ghosts supply a finish comparison and acquire sector times when a new record with valid checkpoints is saved.
+Solo checkpoints show the cumulative lead or gap against a ghost recorded on the same circuit and layout, with the same perk and compatible race physics. The finish compares against the ghost you started with, even when you set a new record. Runs from before the collision fixes stay on disk but do not appear on the track, generate time gaps, or prevent a new ghost. Career records are unchanged. See [the ghost compatibility policy](docs/P1_FANTOMES_FR.md).
 
 Open **View Map** after completing all four timed sectors. Tap a section of the map or use the four sector buttons to see its time, entry and exit alongside the physical course features. The greatest loss to the ghost is selected when available. **Retry Same Layout** from the map targets your selection with the same obstacles and perk.
 
@@ -169,7 +169,9 @@ godot --headless --editor --path . --quit
 godot --path .
 ```
 
-On Android: landscape orientation → **QUICK PLAY** → select perk → **START RACE**. Hold LEFT/RIGHT to steer, hold BOOST to accelerate, select CAMERA to switch angle. On PC: **A/D** or arrow keys, **Space**, **C**. Sound may be disabled in the main menu.
+On Android, hold the phone in landscape and tap **FIRST RACE / PREMIÈRE COURSE** to launch the first Woodworks race with the recommended perk. For a different perk, use **SETUP / PRÉPARER**. Drag the floating joystick to steer and hold the other thumb on **BOOST / TURBO**. The handedness option swaps these sides. **CAMERA / CAMÉRA** changes the view; **Pause** opens the solo pause screen. On PC: **A/D** or arrow keys, **Space**, **C**. Audio, vibration and stable camera can be set independently in the main menu.
+
+The [French audit](https://github.com/dbrckk/Marble-race-/blob/91fa07219472a2b6213bed1afbc97e7320d7e261/docs/AUDIT_MARBLE_RACE_FR.md) and [implementation plan](https://github.com/dbrckk/Marble-race-/blob/91fa07219472a2b6213bed1afbc97e7320d7e261/docs/PLAN_AMELIORATION_MARBLE_RACE_FR.md) describe the first-race and release criteria. See [the current P0 implementation receipt](docs/P0_PREMIERE_COURSE_FR.md) for what is implemented and which checks still require a handset or new players.
 
 ## Get a debug Android APK
 

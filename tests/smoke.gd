@@ -171,6 +171,39 @@ func _run_checks() -> void:
         "Regular racers should share the same immutable physics material")
     assert(is_instance_valid(race.player), "Missing controlled racer")
     assert(race.player.is_player, "Wrong player identity")
+    var hero: ShaderMaterial = race.player.glass_material
+    assert(hero.get_shader_parameter("race_hero") and hero.get_shader_parameter("has_inclusion_atlas"))
+    var glass_atlas: Texture2D = hero.get_shader_parameter("inclusion_atlas")
+    var inclusion_map := glass_atlas.get_image()
+    assert(inclusion_map.get_size() == Vector2i(256,128) and inclusion_map.has_mipmaps())
+    for y in range(inclusion_map.get_height()):
+        assert(inclusion_map.get_pixel(0,y) == inclusion_map.get_pixel(255,y))
+    var old_style: int = race.career.selected_style
+    var shell: CollisionShape3D = race.player.collision
+    var material := race.player.physics_material_override as PhysicsMaterial
+    for style in range(5):
+        race.player.apply_player_style(style)
+        assert(hero.get_shader_parameter("inclusion_atlas") == glass_atlas)
+        assert(hero.get_shader_parameter("earned_finish") == style)
+        assert(hero.get_shader_parameter("base_color") == race.player.PLAYER_STYLE_BASE[style])
+        assert(race.player.collision == shell and race.player.physics_material_override == material)
+    race.player.apply_player_style(old_style)
+    race.player.set_render_quality(0)
+    assert(not hero.get_shader_parameter("has_inclusion_atlas"))
+    assert(hero.get_shader_parameter("inclusion_atlas") == null)
+    race.player.set_render_quality(1)
+    assert(hero.get_shader_parameter("has_inclusion_atlas"))
+    hero.set_shader_parameter("skin_radiance",1.0)
+    race.player.refresh_inclusions()
+    assert(not hero.get_shader_parameter("has_inclusion_atlas"))
+    hero.set_shader_parameter("skin_radiance",0.0)
+    race.player.refresh_inclusions()
+    assert(hero.get_shader_parameter("has_inclusion_atlas"))
+    for batch: MultiMeshInstance3D in race.rival_render.get_children():
+        var rival_material := batch.material_override as ShaderMaterial
+        assert(rival_material.get_shader_parameter("instanced_rivals"))
+        assert(not rival_material.get_shader_parameter("has_inclusion_atlas"))
+    print("MARBLE_INCLUSIONS_PASS: one mipmapped hero atlas, five original palettes, no rival atlas or physics change")
     assert(race.contact_shadows.pool.visible_instance_count == race.MARBLE_COUNT, "One ground shadow per racer required")
     var first: RigidBody3D = race.racers[0]
     var original_pose := first.global_position

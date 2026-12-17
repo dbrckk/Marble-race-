@@ -1,9 +1,7 @@
-# Marble Race — Android 40-marble performance diagnosis
+# Marble Race — Android performance diagnosis
 
-The game simulates **40 real rigid bodies** at the original 60 Hz physics tick.
-The 1.33 update is an **algorithmic reduction** in unnecessary work rather
-than a reduction in marble count, physics precision, object detail, collision
-geometry or fidelity.
+The current race simulates **30 real rigid bodies** at 60 Hz regardless of
+render profile. The profile affects rendering only.
 
 ## Gameplay-preserving optimizations
 
@@ -20,11 +18,32 @@ geometry or fidelity.
   impulses and authority are unchanged.
 - **Rare items:** human eligibility is checked once per physics tick,
   reusing an array. Each of the four item positions tests only
-  eligible local/remote human racers, never the other 39 AI marbles.
+  eligible local/remote human racers, never the AI marbles.
   Dedicated server permissions are checked live on every tick.
+- **Rival glass:** the renderer reuses each opponent's global position
+  and uses typed bounds for the same two visible batches. Frustum plane
+  order, cull margin, colors and native transform updates are unchanged.
+  An isolated moving-pack comparison verifies instance and image parity;
+  its script time is not a measurement of Android frame time.
+- **Chase camera:** obtain the same rounded distance to the nearest
+  obstacle without constructing a forecast notice or evaluating its phase.
+  Full warnings preserve the same selected event and state. The local
+  lookup probe is not a device frame-rate result.
 - **Race HUD:** one actual standings sort now supplies both the
   player's rank and the top-three leaderboard instead of sorting
-  the 40 marbles twice.
+  the 30 marbles twice.
+
+- **Track curve calculations:** the same 11 constant tables use typed float
+  access. Paired Godot 4.5.1 headless runs over height, grade and centre
+  cut the lookup workload by about 16–18% (not whole-frame time).
+  All three curves matched exactly at 5,001 sampled positions per course.
+  A fixed-step before/after race trace captured 1,302 samples of all
+  30 marbles across all nine layouts (one reached recap); the position,
+  velocity, finish and elimination output was byte-identical.
+- **Under-deck supports:** the one existing trestle batch stops submitting
+  fully rearward pieces during the normal chase, without hiding any part
+  of the running surface. The countdown, alternate cameras and recap keep
+  the complete batch. See [the native comparison](VIEWPORT_BENCHMARK.md).
 
 ## Measure on a real Android device
 
@@ -39,7 +58,32 @@ geometry or fidelity.
    the other direction. The selected profile also becomes your graphics preference.
 5. Repeat on Woodworks, Glacier and Forge. Keep the same camera and follow a
    similar line on both runs. For sustained performance, repeat after 15 minutes
-   of play and record the phone model.
+   of play and record the phone model, exact build, battery/thermal conditions,
+   and whether the same refresh-rate setting was used. Keep the **FIRST 5s**
+   and **BRIDGE RETURN** rows separate. Run three clean attempts per
+   preset both cold and warm; save the reports together with the APK link.
+   Compare only matching observed return routes: **VIA UPPER DECK VERIFIED**
+   requires floor contact on the detached span, near the end of the upper
+   deck, then on the main road after the merge. **VIA MAIN OBSERVED** and
+   **MAIN / DROPPED FROM UPPER** are not upper-deck samples; **UNKNOWN** is
+   inconclusive. The fork-entry flag alone does not prove a route. The ±8 m
+   timing window is unchanged. A missing or brief window is not a pass;
+   cross the segment again rather than fill it from the overall average.
+
+### Auto and fixed profiles
+
+Fixed Economy caps the game at 30 FPS on Android to save power. Auto can
+render using Economy detail without that 30 FPS cap, so it can observe
+enough headroom to return to Balanced. A run can contain multiple render
+profiles: the report marks every profile sampled. Use fixed profiles for
+comparable measurements. Each sampled phase or focus window now names the
+profile that rendered it. Discard `PROFILE MIXED` or `PROFILE UNKNOWN` windows
+when comparing a fixed Economy/Balanced target. Auto uses monotonic foreground frame intervals,
+not the simulation delta, which can shorten when the physics step limit is
+reached. Recurring long stalls count toward a fallback instead of clearing
+the evidence. One interval contributes at most one second, and returning
+from a real pause or switching out of an active race clears stale evidence.
+Neither Auto nor the FPS display uploads any data.
 
 ### Metrics
 
@@ -47,7 +91,16 @@ geometry or fidelity.
 - **P95 ms:** 95th percentile of frame intervals. The live overlay uses its
   latest 120 frames. The report uses the whole phase, rounds up to whole
   milliseconds and displays **250+** for its highest bucket.
-- **>33.3 ms:** share of frames slower than a 30 FPS frame interval.
+- **>33.3 ms:** exact nominal 30 FPS interval budget. The 30 FPS cap
+  can alternate 33,333 and 33,334 μs during a perfectly steady run, so
+  do not call a capped run a failure based on this percentage alone.
+- **>50 ms / MAX:** count and share of longer foreground stalls, and the
+  actual worst interval (before histogram rounding). Compare alongside
+  P95, not only average FPS. The live overlay's **SLOW >50** uses this
+  threshold too. A **BRIEF WINDOW** has fewer than 20 samples
+  and should not be used on its own to accept a release.
+- **SAMPLING GAPS:** intentional sampling boundaries such as a resume.
+  A run with interruptions is not a clean like-for-like comparison.
 - **PHYS / DRAW:** mean of the sampled physics time in milliseconds and render
   draw calls for the phase. A zero value can indicate an unavailable engine
   monitor.
@@ -72,8 +125,52 @@ The feature is opt-in and copies to the clipboard on request.
 
 **Important:** Automated headless regression establishes that the
 optimization rejects irrelevant geometry and preserves core behaviors.
-It does **not** measure the actual GPU or frame rate of a Redmi 15 5G.
+It does **not** measure the actual GPU or frame rate of a Redmi 13C.
 The Android on-device overlay supplies that evidence.
 
 CI runs `tests/performance_budget.gd` plus existing course, full 120-second
 AI navigation, real server network, rare item and Android APK signing tests.
+
+### Release receipt (record per player-facing candidate)
+
+Use a physical device; do not fill this from an emulator or desktop GPU. Keep
+the raw reports in the release evidence, not in the Android package.
+
+| Build + device + Android version | Profile / thermal condition | Layout & route | First 5s N / P95 / >50ms | Bridge return N / P95 / >50ms | Max / gaps | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| Exact commit + APK identity | Economy, cold or after 15 min | Same layout, perk, camera and route | Fill from report | Fill from report | Fill from report | Pass / fail / rerun |
+
+For the low-end release gate, require three comparable runs in Economy, cold
+and after 15 minutes; each of the two intended windows must reach at least
+20 samples, have no gaps, a reported P95 at most 34 ms, and at most 1% of
+intervals above 50 ms. Use the actual count and N for the 1% comparison (the
+display percentage can be rounded). Compare Balanced on the same route as a
+diagnostic; a failed warm Balanced measurement is not a reason to degrade a
+passing Economy profile. An unreached bridge, paused app or mismatched route
+is a rerun, not a pass. Log whether the upper bridge was actually taken.
+
+### Check a collected series
+
+Paste each complete report into its own UTF-8 text file. For one route/layout,
+pass the three cold reports and the three reports collected after 15 minutes
+to the offline checker (Python 3.9+):
+
+```bash
+python3 tools/performance/android_release_gate.py \
+  --commit "$BUILD_COMMIT" --apk-sha256 "$APK_SHA256" --apk "$EXTRACTED_APK" \
+  --cold cold-{1,2,3}.txt --warm warm-{1,2,3}.txt
+```
+
+Record the SHA-256 of the extracted **APK**, not the downloadable ZIP, and
+keep the APK identity receipt with the six reports. The optional
+`--apk "$EXTRACTED_APK"` verifies that the local file is an extracted APK
+and that its digest matches the receipt before it reads any race reports;
+a mismatch exits 2. This does not inspect the phone or prove which commit
+built the supplied file. The checker distinguishes
+**threshold met** (0), **threshold missed** (1), and an **incomplete or
+incomparable series** (2). It rejects missing rows, brief samples, interrupted
+runs, obvious emulator reports, duplicate text, and mismatched routes or
+settings. It compares exact stall counts, not rounded percentages. Repeat
+separately for another course or route. An operator still has to attest the
+physical handset, build, camera and temperature; a pasted text file cannot
+prove any of those on its own. No report is sent anywhere.

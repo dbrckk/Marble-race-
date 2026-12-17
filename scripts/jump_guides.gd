@@ -13,6 +13,8 @@ const BANK_MARK_MIN_DISTANCE := 3.2
 const TAKEOFF_INK := [Color("#ffd084"),Color("#ffe098"),Color("#ffd187")]
 const LANDING_INK := [Color("#c5ffba"),Color("#a9faff"),Color("#aaf5e4")]
 const BACKING := Color("#25282b")
+const FORGE_TAKEOFF := Color("#ffe4aa")
+const FORGE_TOUCHDOWN := Color("#c1fae8")
 
 var game: Node3D
 var ramps: Array[Dictionary] = []
@@ -22,6 +24,10 @@ var final_bank_marks: Array[Vector3] = []
 var paint: MultiMeshInstance3D
 var physics_frames := 0
 var baked := false
+# Slot -> original transform/color, and their higher-detail visual equivalents.
+# Work is done only at bake/tier change; no changes to physical route windows.
+var enhanced_strokes: Dictionary[int,Array] = {}
+var applied_enhancement := false
 
 func add_ramp(body: StaticBody3D, size: Vector3, bridge := false) -> void:
     ramps.append({"body":body,"size":size,"bridge":bridge})
@@ -42,6 +48,7 @@ func _bake() -> void:
             ignored.append(marble.get_rid())
     var marks: Array[Transform3D] = []
     var inks: Array[Color] = []
+    var forge: bool = game.selected_track == 2
     for ramp in ramps:
         var body: StaticBody3D = ramp["body"]
         var size: Vector3 = ramp["size"]
@@ -56,11 +63,13 @@ func _bake() -> void:
         # Broken threshold and two forward chevrons glazed onto the ramp.
         for side in [-1.0,1.0]:
             var threshold := lip+top*Vector3(side*size.x*0.27,0.027,0.16)
-            _stroke(marks,inks,threshold,top,Vector2(size.x*0.39,0.19),warm)
+            _stroke(marks,inks,threshold,top,Vector2(size.x*0.39,0.19),warm,
+                Vector2(size.x*0.39,0.25) if forge else Vector2.ZERO,FORGE_TAKEOFF)
             for row: float in rows:
                 var chevron := lip+top*Vector3(side*0.18*chevron_scale,0.027,row)
                 var diagonal := top*Basis(Vector3.UP,side*0.64)
-                _stroke(marks,inks,chevron,diagonal,Vector2(0.14,0.42)*chevron_scale,warm)
+                _stroke(marks,inks,chevron,diagonal,Vector2(0.14,0.42)*chevron_scale,warm,
+                    Vector2(0.23,0.51)*chevron_scale if forge else Vector2.ZERO,FORGE_TAKEOFF)
 
         var half_width := minf(1.10,size.x*0.40)
         var lane_offset: float = lip.x-game.shortcut_route.point_at(lip.z).x if bridge else 0.0
@@ -85,26 +94,41 @@ func _bake() -> void:
             var landing_plane := Basis(Quaternion(Vector3.UP,landing_normal))
             var touchdown: Vector3 = middle["position"]+landing_normal*0.032
             _stroke(marks,inks,touchdown,landing_plane,
-                Vector2(half_width*1.32,0.15),cool)
+                Vector2(half_width*1.32,0.15),cool,
+                Vector2(half_width*1.32,0.24) if forge else Vector2.ZERO,FORGE_TOUCHDOWN)
             for side in [-1.0,1.0]:
                 var arrow_plane := landing_plane*Basis(Vector3.UP,side*0.62)
                 var arrow_at := touchdown+landing_plane*Vector3(side*0.28,0.006,0.43)
-                _stroke(marks,inks,arrow_at,arrow_plane,Vector2(0.13,0.48),cool)
+                _stroke(marks,inks,arrow_at,arrow_plane,Vector2(0.13,0.48),cool,
+                    Vector2(0.22,0.53) if forge else Vector2.ZERO,FORGE_TOUCHDOWN)
             for contact in [left,right]:
                 var normal: Vector3 = contact["normal"]
                 var ground: Vector3 = contact["position"]+normal*0.028
                 var plane := Basis(Quaternion(Vector3.UP,normal))
                 var inward := 1.0 if contact == left else -1.0
-                _stroke(marks,inks,ground,plane,Vector2(0.16,0.72),cool)
+                _stroke(marks,inks,ground,plane,Vector2(0.16,0.72),cool,
+                    Vector2(0.24,0.78) if forge else Vector2.ZERO,FORGE_TOUCHDOWN)
                 _stroke(marks,inks,ground+plane*Vector3(inward*0.19,0.0,-0.26),
-                    plane,Vector2(0.45,0.15),cool)
+                    plane,Vector2(0.45,0.15),cool,
+                    Vector2(0.45,0.22) if forge else Vector2.ZERO,FORGE_TOUCHDOWN)
             break
     if game.selected_track == 1:
         _paint_shutter_center(marks,inks,ignored)
     if game.selected_track <= 1:
         _paint_final_bank(marks,inks,ignored)
     _make_batch(marks,inks)
+    set_quality(game.graphics_quality)
     baked = true
+
+func set_quality(quality: int) -> void:
+    var enhanced := quality > 0
+    if not is_instance_valid(paint) or enhanced == applied_enhancement:
+        return
+    applied_enhancement = enhanced
+    for slot: int in enhanced_strokes:
+        var stroke: Array = enhanced_strokes[slot]
+        paint.multimesh.set_instance_transform(slot,stroke[2] if enhanced else stroke[0])
+        paint.multimesh.set_instance_color(slot,stroke[3] if enhanced else stroke[1])
 
 func _paint_final_bank(marks: Array[Transform3D], inks: Array[Color], ignored: Array[RID]) -> void:
     # These four stripes lie on the actual two tilted halves of the bank.
@@ -204,11 +228,23 @@ func _floor(at: Vector3, bridge: bool, ignored: Array[RID]) -> Dictionary:
     return hit
 
 func _stroke(marks: Array[Transform3D], inks: Array[Color], at: Vector3,
-        plane: Basis, size: Vector2, ink: Color) -> void:
-    marks.append(Transform3D(plane.scaled_local(Vector3(size.x+0.08,1.0,size.y+0.08)),at))
+        plane: Basis, size: Vector2, ink: Color, enhanced_size := Vector2.ZERO,
+        enhanced_ink := Color.WHITE) -> void:
+    var slot := marks.size()
+    var face := at+plane.y*0.005
+    var original_back := Transform3D(plane.scaled_local(Vector3(size.x+0.08,1.0,size.y+0.08)),at)
+    var original_face := Transform3D(plane.scaled_local(Vector3(size.x,1.0,size.y)),face)
+    marks.append(original_back)
     inks.append(BACKING)
-    marks.append(Transform3D(plane.scaled_local(Vector3(size.x,1.0,size.y)),at+plane.y*0.005))
+    marks.append(original_face)
     inks.append(ink)
+    if enhanced_size != Vector2.ZERO:
+        var widened_back := Transform3D(plane.scaled_local(Vector3(enhanced_size.x+0.115,1.0,
+            enhanced_size.y+0.115)),at)
+        var widened_face := Transform3D(plane.scaled_local(Vector3(enhanced_size.x,1.0,
+            enhanced_size.y)),face)
+        enhanced_strokes[slot] = [original_back,BACKING,widened_back,BACKING]
+        enhanced_strokes[slot+1] = [original_face,ink,widened_face,enhanced_ink]
 
 func _make_batch(marks: Array[Transform3D], inks: Array[Color]) -> void:
     var tile := PlaneMesh.new()

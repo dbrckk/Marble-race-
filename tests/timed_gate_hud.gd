@@ -142,6 +142,8 @@ func _verify() -> void:
             assert(int(actual["index"]) == gate_index)
             assert(is_equal_approx(float(actual["z"]),gate_z))
             assert(str(actual["side"]) != "")
+            if biome == 2 and layout == 0:
+                _verify_music_only_warning(game,gate_index)
             var cue_channel: int = game.audio.current_channel
             game.ui.label_timer = 0.25
             game.ui.update_hud()
@@ -474,26 +476,28 @@ func _verify_forge_feedback(game: Node3D) -> void:
         game.race_moments.tick(0.12)
     ui.show_checkpoint(2,13.72,13.88)
     ui.show_race_moment("TURBO",0.65)
-    assert(card.visible and ui.checkpoint_label.visible and not ui.race_moment_label.visible,
-        "Sector timing has priority over a routine boost toast")
+    assert(not card.visible and not ui.checkpoint_label.visible and not ui.race_moment_label.visible,
+        "An active collision forecast keeps ordinary split and boost messages quiet")
     ui.show_overtake(2,"")
     ui.label_timer = 0.25
     ui.update_hud()
-    assert(ui.timed_gate_backdrop.visible and ui.duel_label.visible and ui.rival_marker.visible,
-        "An urgent piston, the real rival and their marker must survive a race notification")
-    assert(ui.race_moment_label.visible and ui.race_moment_label.text == "DOUBLE PASS!" and
+    assert(ui.timed_gate_backdrop.visible and not ui.duel_label.visible and ui.rival_marker.visible,
+        "The piston owns the caption, while the actual rival keeps its in-world marker")
+    assert(not ui.race_moment_label.visible and ui.race_moment_label.text == "DOUBLE PASS!" and
         not ui.checkpoint_label.visible and not ui.position_feedback.visible,
-        "A confirmed double pass gets the one performance slot")
+        "Keep valid overtake data, but do not show it over an active warning")
     assert(card.mouse_filter == Control.MOUSE_FILTER_IGNORE and
-        ui.race_moment_label.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-        "The performance card cannot swallow a swipe or tap")
-    assert(not card.get_global_rect().intersects(ui.duel_label.get_global_rect()) and
-        not ui.duel_label.get_global_rect().intersects(ui.timed_gate_label.get_global_rect()),
-        "Rendered regions must stay disjoint even when all three are visible")
+        ui.race_moment_label.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+    var actual: Vector3 = game.player.global_position
+    var actual_velocity: Vector3 = game.player.linear_velocity
+    _update_at(game,Vector3(game.track_center_at(6),game.height_at(6)+0.73,6),Vector3.ZERO)
+    assert(not ui.timed_gate_backdrop.visible and ui.race_moment_label.visible and not ui.checkpoint_label.visible,
+        "A still-current overtake can use the slot after the urgent cue clears")
     ui.moment_remaining = 0.0
     ui.update_hud()
     assert(ui.checkpoint_label.visible and not ui.race_moment_label.visible,
         "A still-current split can use the slot once the pass expires")
+    _update_at(game,actual,actual_velocity)
     ui.toast_remaining = 0.0
     ui.update_hud()
     assert(not card.visible, "The slot must clear after notifications expire")
@@ -608,9 +612,13 @@ func _verify_glacier_markings(game: Node3D, mechanics: Node3D) -> void:
         var shape := ice.get_child(0).shape as BoxShape3D
         var surface := zone.get_node("GlacierIceSurface") as MeshInstance3D
         var edge := zone.get_node("IceLaneEdgesAndChevrons") as MultiMeshInstance3D
-        var surface_box := surface.mesh as BoxMesh
-        assert(is_equal_approx(surface_box.size.x,shape.size.x) and
-            is_equal_approx(surface_box.size.z,shape.size.z) and
+        # Both the old box and the authored facets must keep the actual slab
+        # footprint and stay centred on its physics shape.
+        var visual_bounds := surface.mesh.get_aabb()
+        assert(is_equal_approx(visual_bounds.size.x,shape.size.x) and
+            is_equal_approx(visual_bounds.size.z,shape.size.z) and
+            is_zero_approx(visual_bounds.get_center().x) and
+            is_zero_approx(visual_bounds.get_center().z) and
             is_equal_approx(edge.rotation.x,ice.rotation.x) and
             is_equal_approx(surface.rotation.x,ice.rotation.x),
             "Visible boundaries and tilt must match the low-friction slab")
@@ -839,8 +847,8 @@ func _verify_glacier_bridge_return(game: Node3D) -> bool:
     _update_at(game,Vector3(blocked_x,game.height_at(z)+0.64,z),velocity)
     assert(not hud.bridge_approach_active and not hud.shortcut_label.visible and
         hud.timed_gate_label.visible and hud.timed_gate_label.text.contains("DODGE!"))
-    assert(hud.duel_label.visible and hud.rival_marker.visible,
-        "Restore the rival description after the bridge handoff")
+    assert(not hud.duel_label.visible and hud.rival_marker.visible,
+        "The real shutter warning owns the caption after the bridge handoff")
     game.race_moments.closest_rival = null
     assert(game.audio.warned_timed_gates.has(gate),
         "The real collision warning is still available after the join")
@@ -1038,8 +1046,8 @@ func _verify_forge_encounter_order(game: Node3D) -> void:
     assert(not hud.biome_lane_label.get_global_rect().intersects(hud.rare_item_label.get_global_rect()))
     pickup.position.z = approach_z-4.0
     _update_at(game,approach,velocity)
-    assert(hud.rare_item_label.visible and hud.biome_lane_label.visible,
-        "A reachable item before the vent remains visible below the warning")
+    assert(not hud.rare_item_label.visible and hud.biome_lane_label.visible,
+        "A vent under one reaction window owns the HUD, even with an earlier optional item")
     pickup.position.z = gate_z-2.0
     vent.position.z = gate_z-5.0
     _update_at(game,approach,velocity)
@@ -1049,8 +1057,12 @@ func _verify_forge_encounter_order(game: Node3D) -> void:
     var after_gate := Vector3(gate_x,game.height_at(gate_z-1.0)+0.73,gate_z-1.0)
     _update_at(game,after_gate,velocity)
     assert(hud.biome_lane_label.visible and not hud.timed_gate_label.visible and
-        hud.rare_item_label.visible,
-        "Passing the piston restores the next vent and reachable item cues")
+        not hud.rare_item_label.visible,
+        "Passing the piston switches to the now-imminent vent without reviving the bonus prompt")
+    vent.position.z = gate_z-26.0
+    _update_at(game,after_gate,velocity)
+    assert(hud.rare_item_label.visible,
+        "The reachable bonus prompt returns once the next threat is outside the reaction window")
     vent.position = vent_origin
     preceding_vent.position = preceding_origin
     pickup.position = pickup_origin
@@ -1060,6 +1072,31 @@ func _update_at(game: Node3D, position: Vector3, velocity: Vector3) -> void:
     game.player.linear_velocity = velocity
     game.ui.label_timer = 0.25
     game.ui.update_hud()
+
+func _verify_music_only_warning(game: Node3D, gate_index: int) -> void:
+    # Same authoritative blocked-arrival pose as the normal-volume
+    # controller test. Effects muted must not mask the score or HUD.
+    var audio: Node3D = game.audio
+    var old_music: int = audio.music_percent
+    var old_effects: int = audio.effects_percent
+    var channel: int = audio.current_channel
+    var score: float = audio.music.volume_db
+    audio.set_audio_levels(45,0)
+    game.ui.label_timer = 0.25
+    game.ui.update_hud()
+    assert(game.ui.timed_gate_label.visible and game.ui.timed_gate_label.text.contains("DODGE!"))
+    assert(audio.warned_timed_gates.has(gate_index) and is_equal_approx(audio.hazard_cooldown,0.36))
+    assert(audio.current_channel == channel and is_equal_approx(audio.music.volume_db,score),
+        "A muted cue is tracked but must not play or lower the only audible score")
+    audio.set_audio_levels(old_music,old_effects)
+    game.ui.label_timer = 0.25
+    game.ui.update_hud()
+    assert(audio.current_channel == channel and audio.warned_timed_gates.has(gate_index),
+        "Raising effects must not replay an old warning")
+    # Resume the same pose under normal-volume regression checks below.
+    audio._reset_priority_mix()
+    audio.warned_timed_gates.clear()
+    print("MUSIC_ONLY_WARNING_PASS: real blocked piston HUD, no silent duck or replay")
 
 func _verify_audio_cues(audio: Node3D) -> void:
     var fingerprints: Array[int] = []

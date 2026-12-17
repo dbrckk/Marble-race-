@@ -3,8 +3,14 @@ name: Verify pinned Play Store native SDK dependencies
 on:
   push:
     paths:
+      - 'export_presets.cfg'
+      - 'ci/play_release_preflight.sh'
       - 'ci/install_play_dependencies.sh'
       - 'ci/build_play_release.sh'
+      - 'ci/inspect_play_bundle.sh'
+      - 'ci/inspect_play_manifest.py'
+      - 'ci/android_play_back.py'
+      - 'ci/verify_android_payload.py'
       - 'ci/verify_play_aab_dry_run.sh'
       - '.github/workflows/play-native-sdk-check.yml'
   workflow_dispatch:

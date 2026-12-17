@@ -4,13 +4,35 @@ extends Node3D
 const GOLD := Color("#d9b67b")
 const TRACK_LENGTH := 18
 const SCULPTURES = preload("res://scripts/course_sculptures.gd")
+const ZONE_FINISH = preload("res://shaders/track_zone_finish.gdshader")
+const ZONE_HARDWARE = preload("res://shaders/zone_hardware.gdshader")
+const ZONE_MODELS := [
+    "res://assets/models/zone_hardware/zone_body_woodworks.glb",
+    "res://assets/models/zone_hardware/zone_body_glacier.glb",
+    "res://assets/models/zone_hardware/zone_body_forge.glb",
+]
+static var _hardware_meshes: Dictionary = {}
+var hardware_finishes: Array[ShaderMaterial] = []
 var beacons: Array[Node3D] = []
 var pulsing_materials: Array[StandardMaterial3D] = []
+const RIVETS_PER_SECTION := 18
+const RIVET_BUFFER_STRIDE := 16 # 3x4 transform rows + RGBA; no custom data.
+const RIVET_CULL_MARGIN := 1.0
+var _rivet_art: MultiMeshInstance3D
+var _rivet_source: PackedFloat32Array = []
+var _rivet_rear: Array[AABB] = []
+var _rivet_far: Array[AABB] = []
+var _rivet_range := Vector2i(0,TRACK_LENGTH)
+
 var clock := 0.0
 var checkpoint_flashes := [0.0,0.0,0.0]
 const CHECKPOINT_FLASH_DURATION := 1.4
 var line_details: Array[Dictionary] = []
 var theme := 0
+var zone_finishes: Array[Dictionary] = []
+var finish_quality := -1
+static var _forge_jet_mesh: ArrayMesh
+static var _sector_lenses: Dictionary = {}
 
 func _ready() -> void:
     var stage := get_parent().get_parent() as Node3D
@@ -22,6 +44,160 @@ func _ready() -> void:
     _speed_readability_markings()
     _build_line_batches()
     _waypoint_lanterns()
+    _register_zone_finishes(stage.course_mechanics)
+    _apply_zone_quality(int(stage.graphics_quality))
+
+func _register_zone_finishes(mechanics: Node3D) -> void:
+    if not is_instance_valid(mechanics):
+        return
+    for index in range(mechanics.zones.size()):
+        var zone: Node3D = mechanics.zones[index]
+        if theme == 2:
+            _bind_zone_finish(zone.get_node_or_null("VentFootprint"),2,index)
+            _bind_zone_finish(zone.get_node_or_null("FlameWarning"),3,index)
+        elif theme == 1:
+            _bind_zone_finish(zone.get_node_or_null("GlacierIceSurface"),1,index)
+        else:
+            # Child zero is the speed surface, before its chevron batch.
+            _bind_zone_finish(zone.get_child(0) as MeshInstance3D,0,index)
+    if theme == 1:
+        _bind_zone_finish(mechanics.get_node_or_null("GlacierGripApproach"),4,0)
+
+func _bind_zone_finish(node: GeometryInstance3D, kind: int, station: int) -> void:
+    if not is_instance_valid(node):
+        return
+    var original := node.material_override as StandardMaterial3D
+    if original == null:
+        return
+    var lacquer := ShaderMaterial.new()
+    lacquer.shader = ZONE_FINISH
+    lacquer.set_shader_parameter("finish_kind",kind)
+    lacquer.set_shader_parameter("foundation",original.albedo_color)
+    lacquer.set_shader_parameter("station_phase",float(station)*1.31)
+    var entry := {"node":node,"original":original,"finish":lacquer}
+    if kind <= 2:
+        var premium := _zone_hardware(kind)
+        if premium != null:
+            var finish := ShaderMaterial.new()
+            finish.shader = ZONE_HARDWARE
+            finish.set_shader_parameter("kind",kind)
+            finish.set_shader_parameter("highlight",[Color("#ffe3a2"),Color("#c1efff"),Color("#ff8b48")][kind])
+            entry["finish"] = finish
+            entry["original_mesh"] = (node as MeshInstance3D).mesh
+            entry["finish_mesh"] = premium
+            hardware_finishes.append(finish)
+    if kind == 3:
+        var plume := node as MeshInstance3D
+        entry["original_mesh"] = plume.mesh
+        entry["finish_mesh"] = _vent_jet_asset()
+    zone_finishes.append(entry)
+
+func _apply_zone_quality(quality: int) -> void:
+    if finish_quality == quality:
+        return
+    finish_quality = quality
+    for entry in zone_finishes:
+        var node := entry["node"] as GeometryInstance3D
+        if not is_instance_valid(node):
+            continue
+        if quality > 0:
+            var finish := entry["finish"] as ShaderMaterial
+            finish.set_shader_parameter("detail_tier",float(quality))
+            node.material_override = finish
+        else:
+            node.material_override = entry["original"]
+        if entry.has("finish_mesh"):
+            (node as MeshInstance3D).mesh = (
+                entry["finish_mesh"] if quality > 0 else entry["original_mesh"])
+
+static func _zone_hardware(kind: int) -> ArrayMesh:
+    if _hardware_meshes.has(kind):
+        return _hardware_meshes[kind] as ArrayMesh
+    if not ResourceLoader.exists(ZONE_MODELS[kind],"PackedScene"):
+        return null
+    var packed := load(ZONE_MODELS[kind]) as PackedScene
+    if packed == null:
+        return null
+    var source := packed.instantiate()
+    var model := source as MeshInstance3D
+    if model == null:
+        var children := source.find_children("*","MeshInstance3D",true,false)
+        if children.size() == 1:
+            model = children[0] as MeshInstance3D
+    var sculpt: ArrayMesh
+    if model != null and model.transform == Transform3D.IDENTITY and model.mesh is ArrayMesh:
+        var candidate := model.mesh as ArrayMesh
+        if candidate.get_surface_count() == 1:
+            sculpt = candidate
+    source.free()
+    _hardware_meshes[kind] = sculpt
+    return sculpt
+
+func _sync_hardware(stage: Node3D, delta: float) -> void:
+    if hardware_finishes.is_empty() or not is_instance_valid(stage.course_mechanics):
+        return
+    var zones: Node3D = stage.course_mechanics
+    if theme == 0:
+        for i in hardware_finishes.size():
+            var previous: float = zones.speed_pulses[i]
+            if previous <= 0.0:
+                continue
+            var after := maxf(0.0,previous-delta)
+            zones.speed_pulses[i] = after
+            hardware_finishes[i].set_shader_parameter("surface_event",after/zones.PAD_VISUAL_LENGTH)
+    elif theme == 2 and finish_quality > 0:
+        var t: float = zones.vent_display_clock()
+        for i in hardware_finishes.size():
+            hardware_finishes[i].set_shader_parameter("surface_event",zones.vent_charge(i,t))
+            hardware_finishes[i].set_shader_parameter("vent_is_hot",t >= 0.0 and zones.vent_active(i,t))
+
+static func _vent_jet_asset() -> ArrayMesh:
+    if is_instance_valid(_forge_jet_mesh):
+        return _forge_jet_mesh
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    # Three asymmetrical short tongues fit inside the old sphere's maximum
+    # footprint. One opaque surface replaces the sphere, not an added pass.
+    _vent_jet(surface,Vector2.ZERO,0.42,0.52,Vector2(0.09,-0.05),1.0)
+    _vent_jet(surface,Vector2(-0.31,0.16),0.25,0.30,Vector2(-0.13,0.09),0.72)
+    _vent_jet(surface,Vector2(0.29,-0.19),0.24,0.19,Vector2(0.14,-0.13),0.61)
+    surface.index()
+    _forge_jet_mesh = surface.commit()
+    return _forge_jet_mesh
+
+static func _vent_jet(surface: SurfaceTool, center: Vector2, width: float,
+        tip_height: float, lean: Vector2, pigment: float) -> void:
+    var origin := Vector3(center.x,-0.52,center.y)
+    var summit := Vector3(center.x+lean.x,tip_height,center.y+lean.y)
+    var rings := PackedVector2Array([Vector2(width,0.0),
+        Vector2(width*0.82,0.35),Vector2(width*0.52,0.69)])
+    var sides := 7
+    for side in range(sides):
+        var a := TAU*float(side)/float(sides)
+        var b := TAU*float(side+1)/float(sides)
+        var d1 := Vector3(cos(a),0,sin(a))
+        var d2 := Vector3(cos(b),0,sin(b))
+        _vent_face(surface,origin,origin+d2*width,origin+d1*width,pigment)
+        for band in range(rings.size()-1):
+            var lower := origin.lerp(summit,rings[band].y)
+            var upper := origin.lerp(summit,rings[band+1].y)
+            var p := lower+d1*rings[band].x
+            var q := lower+d2*rings[band].x
+            var r := upper+d2*rings[band+1].x
+            var t := upper+d1*rings[band+1].x
+            _vent_face(surface,p,q,r,pigment)
+            _vent_face(surface,p,r,t,pigment)
+        var shoulder := origin.lerp(summit,rings[2].y)
+        _vent_face(surface,shoulder+d1*rings[2].x,
+            shoulder+d2*rings[2].x,summit,pigment*0.82)
+
+static func _vent_face(surface: SurfaceTool, a: Vector3,
+        b: Vector3, c: Vector3, pigment: float) -> void:
+    var normal := (c-a).cross(b-a).normalized()
+    for point in [a,b,c]:
+        surface.set_color(Color(pigment,0.46,0.20))
+        surface.set_normal(normal)
+        surface.add_vertex(point)
 
 func _center(z: float) -> float:
     var stage := get_parent().get_parent() as Node3D
@@ -66,6 +242,99 @@ func _rivet_instancing() -> void:
     node.multimesh=mm
     node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(node)
+    if DisplayServer.get_name() == "headless" or ProjectSettings.get_setting(
+            "physics/common/physics_interpolation",false):
+        return
+    if positions.size() != TRACK_LENGTH*RIVETS_PER_SECTION:
+        return
+    # Keep the engine's exact packed transform/tint bytes. Future changes
+    # to the layout or renderer must fall back rather than guess a stride.
+    _rivet_source = mm.buffer
+    if _rivet_source.size() != positions.size()*RIVET_BUFFER_STRIDE:
+        return
+    _rivet_art = node
+    var bounds := mesh.get_aabb()
+    var sections: Array[AABB] = []
+    for section in TRACK_LENGTH:
+        var start := section*RIVETS_PER_SECTION
+        var piece := AABB(bounds.position+positions[start],bounds.size)
+        for i in range(start+1,start+RIVETS_PER_SECTION):
+            piece = piece.merge(AABB(bounds.position+positions[i],bounds.size))
+        sections.append(piece)
+    for section in TRACK_LENGTH:
+        var rear := sections[section]
+        var far := sections[TRACK_LENGTH-1-section]
+        if section > 0:
+            rear = rear.merge(_rivet_rear[section-1])
+            far = far.merge(_rivet_far[section-1])
+        _rivet_rear.append(rear)
+        _rivet_far.append(far)
+    # Padded (unrendered) slots in clipped buffers cannot change this
+    # exact original spatial registration of the single existing batch.
+    mm.custom_aabb = _rivet_rear.back()
+
+
+func _update_rivet_visibility(stage: Node3D) -> void:
+    if not is_instance_valid(_rivet_art):
+        return
+    if stage.race_state != "RACING" or stage.cam_mode != 0 or stage.net.role == "server" or (
+            _rivet_art.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF):
+        _set_rivet_range(0,TRACK_LENGTH)
+        return
+    var camera := stage.camera as Camera3D
+    var player := stage.player as RigidBody3D
+    if not is_instance_valid(camera) or not is_instance_valid(player) or (
+            player.finished or player.eliminated or not camera.current or (
+            camera.projection != Camera3D.PROJECTION_PERSPECTIVE)):
+        _set_rivet_range(0,TRACK_LENGTH)
+        return
+    var eye := camera.get_camera_transform()
+    var origin := _rivet_art.to_local(eye.origin)
+    var normal := _rivet_art.global_basis.transposed()*(-eye.basis.z)
+    if not origin.is_finite() or not normal.is_finite() or normal.z >= -0.5:
+        _set_rivet_range(0,TRACK_LENGTH)
+        return
+    var distance := normal.dot(origin)
+    var first := _outside_rivet_sections(_rivet_rear,normal,distance-RIVET_CULL_MARGIN)
+    var end := TRACK_LENGTH-_outside_rivet_sections(
+        _rivet_far,-normal,-distance-camera.far-RIVET_CULL_MARGIN)
+    _set_rivet_range(first,maxi(end,first))
+
+
+static func _outside_rivet_sections(groups: Array[AABB], normal: Vector3,
+        depth: float) -> int:
+    var direction := normal.abs()
+    var lo := 0
+    var hi := groups.size()
+    # Cumulative AABBs make each rejected prefix contiguous and safe even
+    # through course curves. Find the longest envelope outside the plane.
+    while lo < hi:
+        var mid: int = (lo+hi)/2
+        var box := groups[mid]
+        var edge := normal.dot(box.get_center())+direction.dot(box.size)*0.5
+        if edge < depth:
+            lo = mid+1
+        else:
+            hi = mid
+    return lo
+
+
+func _set_rivet_range(first: int, end: int) -> void:
+    var next := Vector2i(first,end)
+    if next == _rivet_range:
+        return
+    var mm := _rivet_art.multimesh
+    var count := (end-first)*RIVETS_PER_SECTION
+    if first == 0 and end == TRACK_LENGTH:
+        mm.buffer = _rivet_source
+    elif count > 0:
+        var stride := RIVETS_PER_SECTION*RIVET_BUFFER_STRIDE
+        var visible := _rivet_source.slice(first*stride,end*stride)
+        visible.resize(_rivet_source.size())
+        mm.buffer = visible
+    mm.visible_instance_count = count
+    _rivet_range = next
+
 
 func _thin_line(location: Vector3, size: Vector3, color: Color, emission := 0.0, angle := 0.0) -> void:
     line_details.append({
@@ -181,10 +450,10 @@ func _biome_route_signatures() -> void:
 # sector exit. All geometry joins the existing two instanced paint batches.
 # No collision, new material, animation or per-frame CPU cost.
 func _speed_readability_markings() -> void:
-    var main := [
+    var main: Color = [
         Color("#f3d9a8"), Color("#c8f2ff"), Color("#ffcd9b")
     ][theme]
-    var accent := [
+    var accent: Color = [
         Color("#8ab9a0"), Color("#7db7d3"), Color("#e78b70")
     ][theme]
     for section in range(3,TRACK_LENGTH-2):
@@ -195,7 +464,7 @@ func _speed_readability_markings() -> void:
             # Spacing shortens in the direction of travel (-Z).
             var zz := center_z+4.0-float(stripe)*1.12+float(stripe*stripe)*0.065
             for side in [-1.0,1.0]:
-                var x := _center(zz)+side*5.45
+                var x := _center(zz)+float(side)*5.45
                 var tint: Color = main if stripe%2 == 0 else accent
                 _thin_line(Vector3(x,_height(zz)+0.063,zz),
                     Vector3(0.52,0.016,0.095),tint,0.05,side*0.32)
@@ -225,6 +494,22 @@ func _checkpoint_approach_markings() -> void:
             _thin_line(Vector3(_center(exit_z)+side*5.25,_height(exit_z)+0.062,exit_z),
                 Vector3(0.16,0.016,1.20),colors[theme][1],0.05)
 
+static func _sector_lens(theme_id: int) -> ArrayMesh:
+    if _sector_lenses.has(theme_id):
+        return _sector_lenses[theme_id]
+    var lens := CylinderMesh.new()
+    lens.top_radius = 0.079
+    lens.bottom_radius = 0.137
+    lens.height = 0.24
+    lens.radial_segments = 8 if theme_id == 1 else 12
+    var art := SurfaceTool.new()
+    # Seat the original pulse above the modeled crown while retaining
+    # the exact sector-anchor transform and timing/scale contract.
+    art.append_from(lens,0,Transform3D(Basis(),Vector3(0,0.245,0)))
+    var mesh := art.commit()
+    _sector_lenses[theme_id] = mesh
+    return mesh
+
 func _waypoint_lanterns() -> void:
     # Metallic brass-ringed checkpoint light, glowing but not adding per-pixel light sources.
     var stage := get_parent().get_parent() as Node3D
@@ -245,12 +530,7 @@ func _waypoint_lanterns() -> void:
             m.roughness=0.25
             var bulb=MeshInstance3D.new()
             bulb.name="CheckpointBeacon_%d" % n
-            var lens := CylinderMesh.new()
-            lens.top_radius = 0.09
-            lens.bottom_radius = 0.15
-            lens.height = 0.30
-            lens.radial_segments = 8 if theme == 1 else 12
-            bulb.mesh = lens
+            bulb.mesh = _sector_lens(theme)
             bulb.material_override=m
             bulb.position=Vector3(pole_x+_center(z),y,z)
             bulb.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -260,6 +540,10 @@ func _waypoint_lanterns() -> void:
 
 func reset_round() -> void:
     clock = 0.0
+    for finish in hardware_finishes:
+        finish.set_shader_parameter("surface_event",0.0)
+        if theme == 2:
+            finish.set_shader_parameter("vent_is_hot",false)
     for i in range(checkpoint_flashes.size()):
         checkpoint_flashes[i] = 0.0
     for i in range(pulsing_materials.size()):
@@ -273,6 +557,10 @@ func pulse_checkpoint(index: int) -> void:
 func _process(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
+    var stage := get_parent().get_parent() as Node3D
+    _apply_zone_quality(int(stage.graphics_quality))
+    _update_rivet_visibility(stage)
+    _sync_hardware(stage,delta)
     clock = fposmod(clock+delta,TAU/3.2)
     for i in range(checkpoint_flashes.size()):
         checkpoint_flashes[i] = maxf(0.0,checkpoint_flashes[i]-delta)

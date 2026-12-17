@@ -8,6 +8,7 @@ run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/description="Physics-driven 30-marble toy-table racing game."
 config/icon="res://assets/textures/icon.png"
+config/quit_on_go_back=false
 
 [display]
 window/size/viewport_width=1280

@@ -35,6 +35,22 @@ func _run() -> void:
         assert(arrays[Mesh.ARRAY_VERTEX].size() < 5000,
             "Cached landmarks must remain within the low-poly mobile budget")
         assert(art.hero.material_override.vertex_color_use_as_albedo)
+        assert(art.featured is MultiMeshInstance3D)
+        assert(art.featured.multimesh.instance_count == SIGNATURE.FEATURED_COUNT)
+        assert(art.featured.multimesh.use_colors)
+        assert(art.featured.material_override.shader == SIGNATURE.SCULPT_PAINT)
+        assert(art.featured.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+        var sculpt: ArrayMesh = SIGNATURE.featured_mesh(track)
+        assert(sculpt == art.featured.multimesh.mesh and sculpt.get_surface_count() == 1)
+        var sculpture: Array = sculpt.surface_get_arrays(0)
+        assert(sculpture[Mesh.ARRAY_INDEX].size() in range(3,3601))
+        assert(sculpture[Mesh.ARRAY_COLOR].size() == sculpture[Mesh.ARRAY_VERTEX].size())
+        assert(sculpture[Mesh.ARRAY_NORMAL].size() == sculpture[Mesh.ARRAY_VERTEX].size())
+        for vertex: Vector3 in sculpture[Mesh.ARRAY_VERTEX]:
+            # The existing safety envelope reserves 2.7m for the swept rotor;
+            # keep the new static shells comfortably within that footprint.
+            assert(vertex.is_finite() and Vector2(vertex.x,vertex.z).length() < 1.83)
+            assert(vertex.y >= -6.50 and vertex.y <= 3.16)
         if track == 0:
             assert(art.details.multimesh.mesh == SIGNATURE.windmill_blade())
             assert(art.details.multimesh.mesh.get_surface_count() == 1)
@@ -68,6 +84,10 @@ func _run() -> void:
         for level in range(3):
             game.set_graphics_quality(level)
             assert(art.hero.visible, "Strong biome silhouettes survive economy mode")
+            assert(art.featured.visible == (level >= 1))
+            var old_count: int = art.hero.multimesh.visible_instance_count
+            assert(old_count + (SIGNATURE.FEATURED_COUNT if art.featured.visible else 0) == 12,
+                "Quality never drops or duplicates the nearest pair")
             assert(art.details.visible == (level >= 1))
             assert(art.motes.visible == (level >= 1),
                 "Budget-friendly quality tiers should hide glowing motes")
@@ -103,7 +123,18 @@ func _run() -> void:
         assert(game.racers.size() == game.MARBLE_COUNT)
         assert(game.board.get_node("TrackSignatureLandmarks").hero.visible)
         game.return_to_menu()
-    print("BIOME_SIGNATURE_PASS: 3 distinct scenes, 3 GPU batches, safe course geometry")
+        for variation in range(3):
+            game.race_variation = variation
+            game.start_race("Grip Tape")
+            assert(game.built_variation == variation and game.racers.size() == 30)
+            var landmarks: Node3D = game.board.get_node("TrackSignatureLandmarks")
+            assert(landmarks.featured.multimesh.mesh == sculpt)
+            for i in SIGNATURE.FEATURED_COUNT:
+                var origin: Vector3 = landmarks.landmark_positions[i]
+                assert(origin.is_finite() and absf(origin.x-game.track_center_at(origin.z)) > 13.0)
+                assert(not (landmarks.featured is CollisionObject3D))
+            game.return_to_menu()
+    print("BIOME_SIGNATURE_PASS: 9 layouts, 12 visible landmarks per world, authored pairs and unchanged Economy budget")
     game.queue_free()
     await process_frame
     quit(0)

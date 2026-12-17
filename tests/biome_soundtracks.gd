@@ -52,6 +52,9 @@ func _run() -> void:
         var player: AudioStreamPlayer = stage.audio.music
         var score: AudioStreamWAV = AUDIO.THEME_SCORES[index]
         assert(stage.audio.track_theme == index and player.stream == score)
+        assert(stage.audio.rolling.stream == AUDIO.ROAD_ROLLS[index] and
+            stage.audio.mechanism.stream == AUDIO.MECHANISM_LOOPS[index],
+            "Main roadway and nearby mechanism must use this biome's own original Foley")
         assert(score.loop_mode == AudioStreamWAV.LOOP_FORWARD and
             score.loop_begin == 0 and
             score.loop_end == int(round(score.get_length()*score.mix_rate)),
@@ -89,6 +92,7 @@ func _run() -> void:
         stage.return_to_menu()
         assert(not stage.audio.race_active,
             "Rematches and menus must reset only audio energy, not track identity")
+    _verify_audio_levels(stage)
     stage.queue_free()
     for n in range(4):
         await process_frame
@@ -96,3 +100,42 @@ func _run() -> void:
         "user://qa_original_music_career.cfg"))
     print("BIOME_SCORES_PASS: three original 12-bar masters, 112 BPM alignment, native QOA, decoded-frame looping, crossfades and 30 marbles")
     quit(0)
+
+func _verify_audio_levels(stage: Node3D) -> void:
+    var settings_path := "user://marble_settings.cfg"
+    var initial := FileAccess.get_file_as_bytes(settings_path)
+    var existed := FileAccess.file_exists(settings_path)
+    var sound: Node3D = stage.audio
+    var hud: CanvasLayer = stage.ui
+    var sound_button: Button = hud.find_child("SoundPreference",true,false)
+    assert(is_instance_valid(sound_button))
+    sound_button.pressed.emit()
+    assert(hud.audio_settings_dialog.visible)
+    var music_index := AudioServer.get_bus_index(AUDIO.MUSIC_BUS)
+    var effects_index := AudioServer.get_bus_index(AUDIO.EFFECTS_BUS)
+    assert(music_index > 0 and effects_index > 0 and music_index != effects_index)
+    assert(sound.music.bus == AUDIO.MUSIC_BUS and sound.music_previous.bus == AUDIO.MUSIC_BUS and
+        sound.percussion.bus == AUDIO.MUSIC_BUS)
+    assert(sound.rolling.bus == AUDIO.EFFECTS_BUS and sound.channels[0].bus == AUDIO.EFFECTS_BUS and
+        sound.spatial_channels[0].bus == AUDIO.EFFECTS_BUS)
+    hud.audio_music_slider.value = 0
+    hud.audio_effects_slider.value = 55
+    assert(AudioServer.is_bus_mute(music_index) and not AudioServer.is_bus_mute(effects_index))
+    assert(is_equal_approx(AudioServer.get_bus_volume_db(effects_index),linear_to_db(0.55)))
+    hud.audio_master_button.pressed.emit()
+    assert(AudioServer.is_bus_mute(music_index) and AudioServer.is_bus_mute(effects_index))
+    hud.audio_master_button.pressed.emit()
+    assert(AudioServer.is_bus_mute(music_index) and not AudioServer.is_bus_mute(effects_index))
+    hud._system_back()
+    assert(not hud.audio_settings_dialog.visible)
+    var check := ConfigFile.new()
+    assert(check.load(settings_path) == OK and
+        int(check.get_value("audio","music_percent",-1)) == 0 and
+        int(check.get_value("audio","effects_percent",-1)) == 55)
+    if existed:
+        var file := FileAccess.open(settings_path,FileAccess.WRITE)
+        file.store_buffer(initial)
+        file.close()
+    else:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(settings_path))
+    print("AUDIO_MIX_CONTROLS_PASS: real menu dialog, independent buses, hard master mute, Back and persisted mix")

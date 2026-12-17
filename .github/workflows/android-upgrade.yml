@@ -11,6 +11,15 @@ on:
       - 'scripts/best_ghost.gd'
       - 'scripts/game.gd'
       - 'scripts/hud.gd'
+      - 'scripts/airtime_director.gd'
+      - 'scripts/race_director.gd'
+      - 'scripts/shortcut_route.gd'
+      - 'scripts/finish_line.gd'
+      - 'shaders/marble.gdshader'
+      - 'shaders/landing_front.gdshader'
+      - 'shaders/forge_impact_spark.gdshader'
+      - 'shaders/wood.gdshader'
+      - 'assets/textures/*deck_baked.png'
       - 'project.godot'
   workflow_dispatch:
 

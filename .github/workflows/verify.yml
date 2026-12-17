@@ -56,6 +56,7 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --path . --script res://tests/adaptive_graphics.gd 2>&1 | tee adaptive-graphics.log
           grep -Fq "ADAPTIVE_GRAPHICS_PASS:" adaptive-graphics.log
+          grep -Fq "AUTO_RACE_STABILITY_PASS:" adaptive-graphics.log
       - name: Bounded Android frame telemetry and 30-marble spatial broad-phase
         shell: bash
         run: |
@@ -94,6 +95,8 @@ jobs:
           set -euo pipefail
           XDG_DATA_HOME="$(mktemp -d)" timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --fixed-fps 60 --quit-after 600 --path . --script res://tests/woodworks_opening.gd 2>&1 | tee woodworks-opening.log
           grep -Fq "WOODWORKS_OPENING_PASS:" woodworks-opening.log
+          grep -Fq "SPINNER_AXLE_CONTACT_PASS:" woodworks-opening.log
+          grep -Fq "HAMMER_PIVOT_CONTACT_PASS:" woodworks-opening.log
       - name: Nine race layouts, starting signal and opening obstacle guidance
         shell: bash
         run: |
@@ -127,6 +130,7 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 320 --path . --script res://tests/pause_lifecycle.gd 2>&1 | tee pause-lifecycle.log
           grep -Fq "PAUSE_LIFECYCLE_PASS:" pause-lifecycle.log
+          grep -Fq "PAUSE_AUDIO_SETTINGS_PASS:" pause-lifecycle.log
       - name: Secure Internet protocol validation
         shell: bash
         run: |
@@ -158,12 +162,14 @@ jobs:
           set -euo pipefail
           timeout 105s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1050 --path . --script res://tests/biome_soundtracks.gd 2>&1 | tee biome-scores.log
           grep -Fq "BIOME_SCORES_PASS:" biome-scores.log
+          grep -Fq "AUDIO_MIX_CONTROLS_PASS:" biome-scores.log
       - name: Predictive camera, realistic contact feedback and obstacle ETA
         shell: bash
         run: |
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 520 --path . --script res://tests/race_feedback.gd 2>&1 | tee race-feedback.log
           grep -Fq "RACE_FEEL_PASS:" race-feedback.log
+          grep -Fq "MUSIC_ONLY_IMPACT_PASS:" race-feedback.log
       - name: Touch-safe 30-marble live course radar
         shell: bash
         run: |
@@ -253,6 +259,7 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 520 --path . --script res://tests/winding_tracks.gd 2>&1 | tee winding-tracks.log
           grep -Fq "WINDING_TRACKS_PASS:" winding-tracks.log
+          grep -Fq "ROAD_SHAPE_SHARING_PASS:" winding-tracks.log
       - name: Four genuine physics apex jumps per course and fair server-owned skill bonuses
         shell: bash
         run: |
@@ -320,6 +327,7 @@ jobs:
           timeout 95s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1150 --path . --script res://tests/timed_gate_hud.gd 2>&1 | tee timed-gate-hud.log
           if grep -Eq 'SCRIPT ERROR|Parse Error' timed-gate-hud.log; then exit 1; fi
           grep -Fq "TIMED_HUD_PASS:" timed-gate-hud.log
+          grep -Fq "MUSIC_ONLY_WARNING_PASS:" timed-gate-hud.log
       - name: Glacier bridge return, queue recovery, ten-marble traffic and shutter phases
         shell: bash
         run: |
@@ -421,6 +429,7 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/sector_timing.gd 2>&1 | tee sector-timing.log
           grep -Fq "SECTOR_TIMING_PASS:" sector-timing.log
+          grep -Fq "SAME_SESSION_REPLAY_PASS:" sector-timing.log
       - name: Portable Android career copy and restore with integrity checks
         shell: bash
         run: |
@@ -512,6 +521,7 @@ jobs:
         run: |
           set -euo pipefail
           ./Godot_v4.5.1-stable_linux.x86_64 --headless --path . --export-debug Android build/marble-race-debug.apk 2>&1 | tee godot-export.log
+          python3 ci/verify_android_payload.py build/marble-race-debug.apk --flavor debug
       - name: Verify Android debug APK signature
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/marble-race-debug.apk

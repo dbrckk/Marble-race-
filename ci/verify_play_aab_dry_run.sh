@@ -31,6 +31,8 @@ export MARBLE_PLAY_VERIFY_URL="https://not-a-real-purchase-server.invalid/verify
 export GODOT_BIN
 bash ci/build_play_release.sh
 test -s build/marble-race-play.aab
+grep -Fxq "System Back: legacy callback on the Play launcher activity" build/play-release-info.txt
+echo "PLAY_BACK_MANIFEST_PASS: API36 merged launcher explicitly keeps legacy Back"
 # The temporary certificate and bundle are both deleted by trap, and no
 # artifact is uploaded. A real release requires the owner's permanent key.
 echo "PLAY_AAB_DRY_RUN_PASS: real Gradle AAB compiled and verified with disposable CI key; NOT publishable"

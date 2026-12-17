@@ -13,6 +13,16 @@ grep -Fq 'gradle_build/export_format=1' export_presets.cfg ||
   say_no "Store releases must use AAB, not debug APK"
 grep -Fq 'package/unique_name="com.dbrckk.marble_race"' export_presets.cfg ||
   say_no "The package identifier is not pinned"
+# Installing SDK 36 or editing config.gradle does not override the
+# exporter's preset. Godot otherwise passes its SDK 35 default to Gradle.
+python3 - <<'PYCFG' || say_no 'Android Play must explicitly target API 36 in its export preset'
+import configparser
+cfg = configparser.ConfigParser(interpolation=None)
+cfg.read("export_presets.cfg", encoding="utf-8")
+play = [section for section in cfg.sections() if cfg[section].get("name") == '"Android Play"']
+if len(play) != 1 or cfg[play[0] + ".options"].get("gradle_build/target_sdk") != '"36"':
+    raise SystemExit(1)
+PYCFG
 test -d addons/admob || say_no "Poing Studios AdMob Godot addon is missing"
 test -f addons/GodotGooglePlayBilling/BillingClient.gd ||
   say_no "First-party Play Billing addon is missing"
@@ -43,6 +53,12 @@ assert all(re.search(r"(?m)^\s*"+k+r"\s*:\s*36",s) for k in ("compileSdk","targe
 PY
 test -d "${ANDROID_HOME:?}/platforms/android-36" ||
   say_no "Android SDK platform 36 not installed"
+# 4.5.1 forwards legacy onBackPressed to GodotLib.back(), not the predictive
+# callback required by target 36. Scope Google's temporary opt-out to the
+# game's launcher; do not override callbacks for SDK-provided activities.
+test -f android/build/AndroidManifest.xml ||
+  say_no "Could not locate Godot Gradle application manifest"
+python3 ci/android_play_back.py android/build/AndroidManifest.xml
 ad_unit="${MARBLE_ADMOB_REWARDED_UNIT_ID:-}"
 verify_url="${MARBLE_PLAY_VERIFY_URL:-}"
 [[ "$ad_unit" =~ ^ca-app-pub-[0-9]+/[0-9]+$ ]] ||

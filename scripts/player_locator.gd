@@ -5,6 +5,7 @@ const Racer = preload("res://scripts/marble.gd")
 const FONT = preload("res://assets/fonts/Rajdhani-Bold.ttf")
 const INK := Color("#111722")
 const ACCENT := Color("#fff1b2")
+const BADGE_TEXT := Color("#fff8ef")
 const FONT_SIZE := 23
 const BADGE_HEIGHT := 27.0
 const GRID_HANDOFF := 0.5
@@ -55,7 +56,7 @@ func configure(stage: Node3D) -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     badge.bg_color = Color(INK,0.95)
-    badge.border_color = Color(ACCENT,0.88)
+    badge.border_color = Color(BADGE_TEXT,0.88)
     badge.set_border_width_all(1)
     badge.set_corner_radius_all(7)
     bracket_mesh = _make_brackets()
@@ -78,7 +79,7 @@ func begin_round() -> void:
     fork_bridge_center = Vector2.INF
     merge_rival_center = Vector2.INF
     bank_center = Vector2.INF
-    badge_text = "YOU"
+    badge_text = "TOI" if TranslationServer.get_locale().begins_with("fr") else "YOU"
     if not game.net.is_active() and game.career.league_tier() >= 1:
         badge_text += "  •  "+game.career.league_name()
     badge_width = maxf(58.0,FONT.get_string_size(badge_text,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE).x+18.0)
@@ -300,11 +301,16 @@ func _draw() -> void:
     if ice_arrow_center.is_finite():
         var axis := ice_arrow_axis
         var cross := axis.orthogonal()
-        var tip := ice_arrow_center+axis*8.0
-        var heel := ice_arrow_center-axis*4.0
-        var chevron := PackedVector2Array([heel+cross*7.0,tip,heel-cross*7.0])
-        draw_polyline(chevron,INK,6.0,true)
-        draw_polyline(chevron,ICE_ACCENT,3.0,true)
+        # Parallel skid strokes describe existing lateral motion. Unlike
+        # the route/evasion chevrons, neither stroke has an arrowhead.
+        var h := ice_arrow_center
+        var traces := PackedVector2Array([
+            h-axis*7.0+cross*6.0,h+axis*2.0+cross*5.0,
+            h+axis*2.0+cross*5.0,h+axis*10.0+cross*1.5,
+            h-axis*7.0-cross*2.0,h+axis*2.0-cross*3.0,
+            h+axis*2.0-cross*3.0,h+axis*10.0-cross*6.5])
+        draw_multiline(traces,INK,6.0,true)
+        draw_multiline(traces,ICE_ACCENT,3.0,true)
     if evasion_center.is_finite():
         var h := evasion_center
         var upper := PackedVector2Array([h+Vector2(-13,2),h+Vector2(0,-8),h+Vector2(13,2)])
@@ -340,7 +346,7 @@ func _draw() -> void:
     # Keep the confirmation on the existing player badge, inside its usual bounds.
     var effect: int = game.race_items.active_speed_item() if game.race_state == "RACING" and (
         is_instance_valid(game.race_items)) else -1
-    var accent: Color = ITEMS.COLORS[effect] if effect >= 0 else ACCENT
+    var accent: Color = ITEMS.COLORS[effect] if effect >= 0 else BADGE_TEXT
     var pointer := Vector2(clampf(screen_center.x,label_rect.position.x+7.0,label_rect.end.x-7.0),label_rect.end.y)
     if pointer.y < screen_center.y-screen_radius:
         draw_colored_polygon(PackedVector2Array([pointer+Vector2(-6.0,-1.0),
@@ -367,11 +373,19 @@ func _draw() -> void:
         glyph_width = 18.0
     var baseline := (BADGE_HEIGHT+FONT.get_ascent(FONT_SIZE)-FONT.get_descent(FONT_SIZE))*0.5
     draw_string(FONT,label_rect.position+Vector2(glyph_width,baseline),badge_text,
-        HORIZONTAL_ALIGNMENT_CENTER,badge_width-glyph_width,FONT_SIZE,ACCENT)
+        HORIZONTAL_ALIGNMENT_CENTER,badge_width-glyph_width,FONT_SIZE,BADGE_TEXT)
 
     if bracket_strength > 0.0:
         var scale := Vector2.ONE*(screen_radius+5.0)
-        draw_mesh(bracket_mesh,null,Transform2D(0.0,scale,0.0,screen_center),
+        var center := screen_center
+        if game.race_state == "RACING" and game.cam_mode == 0:
+            # A 2D bracket around the body looks like an X-ray when a rival
+            # or course object covers the sphere. Emphasize the identity
+            # plaque instead; the actual body's opaque shader owns its rim.
+            # Keep the arcs inside the existing five-pixel cue clearance.
+            scale = Vector2((label_rect.size.x*0.5+4.0)/1.20,BADGE_HEIGHT*0.83)
+            center = label_rect.get_center()
+        draw_mesh(bracket_mesh,null,Transform2D(0.0,scale,0.0,center),
             Color(1.0,1.0,1.0,bracket_strength))
 
 func _draw_pickup_marker() -> void:

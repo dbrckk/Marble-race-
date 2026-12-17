@@ -4,10 +4,12 @@ extends Node3D
 ## are written by it. Floor probes and Super Jump prediction run at ~20 Hz
 ## for the local human, using an exclusion list built once per race.
 ## No lights, postprocess, skeletal animations or per-marble VFX.
+const LANDING_FRONT = preload("res://shaders/landing_front.gdshader")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const SHORTCUT = preload("res://scripts/shortcut_route.gd")
 const SCULPTURE = preload("res://scripts/course_sculptures.gd")
 const TrackSurface = preload("res://scripts/track_surface.gd")
+const PerformanceBudget = preload("res://scripts/performance_budget.gd")
 
 const SAMPLE_PERIOD := 0.050
 const RADIUS := 0.39
@@ -54,6 +56,7 @@ var ripple_lifetime: Array[float] = []
 var ripple_strength: Array[float] = []
 var ripple_grade: Array[String] = []
 var ripple_position: Array[Vector3] = []
+var ripple_rear: Array[Vector3] = []
 var ripple_normal: Array[Vector3] = []
 var ripple_transition: Array[int] = []
 var ripple_head := 0
@@ -105,27 +108,18 @@ var super_jump_launched := false
 var super_jump_launch_frame := -1.0
 var super_jump_target: MeshInstance3D
 var landing_query := PhysicsShapeQueryParameters3D.new()
+var _floor_query := PhysicsRayQueryParameters3D.new()
 var gravity := Vector3.ZERO
 var world_damping := 0.0
 
 func _ready() -> void:
-    var loop := TorusMesh.new()
-    loop.inner_radius = 0.41
-    loop.outer_radius = 0.54
-    loop.rings = 28
-    loop.ring_segments = 6
-    var material := StandardMaterial3D.new()
-    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    material.vertex_color_use_as_albedo = true
-    material.albedo_color = Color.WHITE
-    material.emission_enabled = true
-    material.emission = Color("#93e7ff")
-    material.emission_energy_multiplier = 0.38
+    var material := ShaderMaterial.new()
+    material.shader = LANDING_FRONT
     var geometry := MultiMesh.new()
     geometry.transform_format = MultiMesh.TRANSFORM_3D
     geometry.use_colors = true
-    geometry.mesh = loop
+    geometry.use_custom_data = true
+    geometry.mesh = _ripple_annulus()
     geometry.instance_count = RIPPLE_POOL
     ripple = MultiMeshInstance3D.new()
     ripple.name = "TrueTouchdownRipples_OneDrawBatch"
@@ -139,10 +133,26 @@ func _ready() -> void:
         ripple_strength.append(0.5)
         ripple_grade.append("")
         ripple_position.append(Vector3.ZERO)
+        ripple_rear.append(Vector3.ZERO)
         ripple_normal.append(Vector3.UP)
         ripple_transition.append(0)
         _hide_ripple(i)
     _build_super_jump_target()
+
+func _ripple_annulus() -> Mesh:
+    # Planar annulus aligned to actual contacted normal. One pooled draw
+    # as before, 64 triangles total per instance instead of a solid torus.
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for i in range(32):
+        var first := float(i)/32.0
+        var last := float(i+1)/32.0
+        for uv: Vector2 in [Vector2(first,0),Vector2(last,0),Vector2(last,1),
+                Vector2(first,0),Vector2(last,1),Vector2(first,1)]:
+            var direction := Vector3(cos(uv.x*TAU),0.0,sin(uv.x*TAU))
+            surface.set_uv(uv)
+            surface.add_vertex(direction*lerpf(0.365,0.565,uv.y))
+    return surface.commit()
 
 func _build_super_jump_target() -> void:
     var material := StandardMaterial3D.new()
@@ -164,6 +174,15 @@ func _build_super_jump_target() -> void:
             var b: Vector3 = diamond[(i+1)%diamond.size()]
             for vertex: Vector3 in [a*band.x,b*band.x,b*band.y,a*band.x,b*band.y,a*band.y]:
                 geometry.add_vertex(vertex+lift)
+    # Four small inboard bearings distinguish the existing predicted
+    # target from the outward ground-contact front. Nothing is shown on
+    # a failed prediction, and the original high-contrast frame remains.
+    geometry.set_color(gold.lightened(0.44))
+    for tip: Vector3 in diamond:
+        var skew := Vector3(-tip.z,0.0,tip.x).normalized()*0.10
+        var mark := tip*0.49+Vector3.UP*0.016
+        for point: Vector3 in [mark,mark-tip*0.15+skew,mark-tip*0.15-skew]:
+            geometry.add_vertex(point)
     super_jump_target = MeshInstance3D.new()
     super_jump_target.name = "SuperJumpLandingTarget"
     super_jump_target.mesh = geometry.commit()
@@ -180,6 +199,7 @@ func configure(owner: Node3D) -> void:
     sphere.radius = RADIUS
     landing_query.shape = sphere
     landing_query.collision_mask = 1
+    _floor_query.collision_mask = 1
     set_quality(owner.graphics_quality)
 
 func set_quality(value: int) -> void:
@@ -253,6 +273,7 @@ func reset_round() -> void:
             if is_instance_valid(marble):
                 ignored_rids.append(marble.get_rid())
     landing_query.exclude = ignored_rids
+    _floor_query.exclude = ignored_rids
     for i in range(RIPPLE_POOL):
         ripple_age[i] = 0.0
         ripple_lifetime[i] = PULSE_LIFETIME
@@ -342,19 +363,20 @@ func sample_motion(dt: float, touching: bool, clearance: float,
 func probe_floor(marble: RigidBody3D) -> Dictionary:
     if not is_instance_valid(game) or not is_instance_valid(marble):
         return {}
-    var start: Vector3 = marble.global_position+Vector3.UP*0.12
-    var query := PhysicsRayQueryParameters3D.create(
-        start,start+Vector3.DOWN*3.2,1)
-    query.exclude = ignored_rids
+    var at := marble.global_position
+    var start := at+Vector3.UP*0.12
+    # Reuse the same query and racer exclusions for the whole round.
+    # The origin/end, mask and contact thresholds remain unchanged.
+    _floor_query.from = start
+    _floor_query.to = start+Vector3.DOWN*3.2
     physics_probes += 1
-    var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(
-        query)
+    var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(_floor_query)
     if hit.is_empty() or not (hit.get("collider") is StaticBody3D) or (
             (hit["normal"] as Vector3).y < 0.55):
         return {"touching":false,"clearance":maxf(0.0,
-            marble.global_position.y-game.height_at(marble.global_position.z)-RADIUS)}
+            at.y-game.height_at(at.z)-RADIUS)}
     var ground: Vector3 = hit["position"]
-    var separation: float = marble.global_position.y-ground.y
+    var separation: float = at.y-ground.y
     var collider: StaticBody3D = hit["collider"]
     var material := collider.physics_material_override
     return {
@@ -645,6 +667,13 @@ func tick_physics(delta: float) -> void:
         return
     course_grounded = bool(hit["touching"]) and (
         hit.get("bridge",false) or is_finite(hit.get("bank_exit",NAN)) or _is_main_road(hit["ground"]))
+    if game.show_fps and not game.net.is_active() and hit["touching"] and (
+            position.z <= SHORTCUT.OUTER_START and
+            position.z >= SHORTCUT.EXIT_Z-PerformanceBudget.BRIDGE_RETURN_HALF_LENGTH):
+        var on_bridge: bool = hit.get("bridge",false)
+        game.performance_budget.observe_bridge_floor(position.z,SHORTCUT.EXIT_Z,velocity.z < -0.5,
+            on_bridge,on_bridge and game.shortcut_route.on_separate_deck(position),
+            not on_bridge and _is_main_road(hit["ground"]))
     var event := sample_motion(dt,bool(hit["touching"]),float(hit["clearance"]),position,velocity,not replica)
     _sample_super_jump(hit,position,velocity)
     if game.cam_mode == 0 and (hit["touching"] or airborne):
@@ -659,7 +688,9 @@ func tick_physics(delta: float) -> void:
         _show_landing(event,not replica)
         if quality > 0 and course_grounded:
             _emit_ripple(hit["ground"],event["grade"],0,hit["normal"],
-                landing_impact_weight(float(event["impact"])))
+                landing_impact_weight(float(event["impact"])),
+                velocity if not replica and float(event["forward"]) >= 12.0 and (
+                    not game.ui.reduced_motion) else Vector3.ZERO)
     var control := sample_control_contact(dt,hit,position,velocity)
     if control != 0:
         if control == BANK_EXIT:
@@ -713,7 +744,7 @@ func _show_landing(event: Dictionary, announce := true) -> void:
     game.camera_shake = maxf(game.camera_shake,shake)
 
 func _emit_ripple(ground_point: Vector3, grade: String, transition := 0,
-        normal := Vector3.UP, strength := 0.5) -> void:
+        normal := Vector3.UP, strength := 0.5, travel := Vector3.ZERO) -> void:
     var index: int = ripple_head
     ripple_head = (ripple_head+1)%RIPPLE_POOL
     ripple_transition[index] = transition
@@ -724,6 +755,13 @@ func _emit_ripple(ground_point: Vector3, grade: String, transition := 0,
     ripple_strength[index] = clampf(strength,0.0,1.0) if is_finite(strength) else 0.5
     ripple_grade[index] = grade
     ripple_normal[index] = normal
+    ripple_rear[index] = Vector3.ZERO
+    if transition == 0 and travel.is_finite() and travel != Vector3.ZERO:
+        # Project onto the real contact plane. Lean the imprint behind the
+        # direction of travel, never toward a hazard or a predicted path.
+        var planar := travel-normal*travel.dot(normal)
+        if planar.length_squared() >= 64.0:
+            ripple_rear[index] = -planar.normalized()
     ripple_position[index] = ground_point+normal*0.065
     _animate_ripple(index)
 
@@ -740,7 +778,11 @@ func _animate_ripple(index: int) -> void:
     var radius: float = 0.75+expansion*(2.4 if quality == 2 else 1.7)*lerpf(0.65,1.35,strength)
     if transition != 0:
         radius = 0.77+expansion*0.94
-    var floor_plane := Basis(Quaternion(Vector3.UP,ripple_normal[index]))
+    var normal := ripple_normal[index]
+    var rear := ripple_rear[index]
+    var directional: bool = rear != Vector3.ZERO and not game.ui.reduced_motion
+    var floor_plane := Basis(normal.cross(rear),normal,rear) if directional else (
+        Basis(Quaternion(Vector3.UP,normal)))
     var pose := Transform3D(floor_plane.scaled_local(Vector3(radius,1.0,radius)),ripple_position[index])
     ripple.multimesh.set_instance_transform(index,pose)
     var biome := clampi(game.selected_track,0,TRACK_TINTS.size()-1)
@@ -761,6 +803,10 @@ func _animate_ripple(index: int) -> void:
     # Preserve the event's biome color and avoid long-lived screen clutter.
     var fade: float = ratio*ratio*(0.78+0.22*smoothstep(0.0,0.14,progress))
     tint.a = (0.89 if transition != 0 else lerpf(0.45,0.88,strength))*fade
+    # Pass event progress and biome into the existing MultiMesh slot.
+    # No wall-clock blinking and no independent presentation event.
+    ripple.multimesh.set_instance_custom_data(index,Color(
+        progress,float(transition),float(biome),strength+(2.0 if directional else 0.0)))
     ripple.multimesh.set_instance_color(index,tint)
 
 func advance_visuals(delta: float) -> void:

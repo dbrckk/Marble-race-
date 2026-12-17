@@ -1,5 +1,29 @@
 extends SceneTree
 ## End-to-end scene regression for human-only arcade pickups and themed courses.
+const Items = preload("res://scripts/race_items.gd")
+const Art = preload("res://scripts/rare_item_art.gd")
+
+func _verify_crafted_tokens() -> void:
+    for effect in 6:
+        var legacy: ArrayMesh = Art.build(effect,Items.COLORS[effect])
+        var crafted: ArrayMesh = Art.crafted(effect,Items.COLORS[effect])
+        assert(crafted != null and crafted != legacy and crafted.get_surface_count() == 1)
+        var old_envelope := legacy.get_aabb().grow(0.001)
+        assert(old_envelope.encloses(crafted.get_aabb()))
+        assert(crafted.get_faces().size() <= 200*3 and crafted.surface_get_array_len(0) <= 420)
+        var data: Array = crafted.surface_get_arrays(0)
+        var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+        var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+        var faces := [0,0]
+        for i in vertices.size():
+            if colors[i].a < 0.1:
+                assert(is_equal_approx(absf(vertices[i].z),0.394))
+                faces[0 if vertices[i].z < 0.0 else 1] += 1
+            else:
+                assert(absf(vertices[i].z) <= 0.3881,
+                    "The authored shell cannot cross the original glyph planes")
+        assert(faces[0] >= 3 and faces[0] == faces[1])
+
 func _initialize() -> void:
     call_deferred("_run")
 
@@ -9,6 +33,8 @@ func _run() -> void:
     await process_frame
     game.career.save_path = "user://test_arcade_items.cfg"
     game.career.unlocked = 3
+    _verify_crafted_tokens()
+    game.set_graphics_quality(1)
     for track in range(3):
         assert(game.set_track(track),"Course selection must succeed")
         assert(game.race_items.items.size() == 4,"Each race needs exactly four sparse pickups")
@@ -27,6 +53,18 @@ func _run() -> void:
         var pickup: Node3D = game.race_items.items[0]
         var authored_center: Vector3 = pickup.global_position
         var shell := pickup.get_node("EffectCrystal") as MeshInstance3D
+        var art: ArrayMesh = shell.mesh
+        var item_label: Label3D = pickup.get_node("ImmediateEffectLabel")
+        var label_text := item_label.text
+        assert(shell.material_override is ShaderMaterial and pickup.get_child_count() == 2)
+        assert(shell.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+        game.set_graphics_quality(0)
+        assert(shell.mesh != art and shell.material_override is StandardMaterial3D)
+        game.set_graphics_quality(2)
+        assert(shell.mesh == art and item_label.text == label_text and
+            pickup.global_position.is_equal_approx(authored_center))
+        game.set_graphics_quality(1)
+
         game.race_items._animate_pickup(pickup,0,0.5)
         assert(pickup.global_position.is_equal_approx(authored_center) and absf(shell.position.y) > 0.05,
             "The moving jewel must not move its physical collection sphere")
@@ -34,7 +72,17 @@ func _run() -> void:
         var human: RigidBody3D = game.player
         ai.global_position = pickup.global_position
         human.global_position = Vector3(0.0,game.height_at(10.0)+0.7,10.0)
+        var held_shell := shell.transform
         game.race_items.tick(0.016,game.racers,game.net)
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(shell.transform == held_shell,
+            "Repeated physics ticks no longer push an invisible intermediate pose")
+        game.race_state = "RACING"
+        game.race_items._process(0.032)
+        assert(is_equal_approx(shell.position.y,sin(game.race_items.clock*2.5)*0.16) and
+            is_equal_approx(shell.rotation.y,sin(game.race_items.clock*1.65)*0.52) and
+            pickup.global_position == authored_center,
+            "Render samples the latest completed physics phase at the unchanged pickup location")
         assert(game.race_items.used.is_empty(),"AI may not collect rare items")
         assert(game.race_items.activation_remaining == 0.0 and not game.race_items.pulse_ring.visible)
         human.global_position = pickup.global_position

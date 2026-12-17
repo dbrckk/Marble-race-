@@ -70,6 +70,8 @@ func _run() -> void:
         assert(quad.material == stage.ui.speed_streak_material and quad.material is ShaderMaterial,
             "All four streaks share one lightweight material")
     var locator: Control = stage.ui.player_locator
+    # Exercise race rivalry outside the first-launch coaching state.
+    stage.ui.woodworks_guide_active = false
     var camera_pose: Transform3D = stage.camera.global_transform
     stage.race_state = "COUNTDOWN"
     locator.refresh(0.2)

@@ -253,6 +253,8 @@ func _run() -> void:
         stage._update_camera(0.016,true)
         assert(stage.camera.global_position.is_finite())
         assert(stage.camera.global_transform.basis.is_finite())
+        assert(stage.hanging_fixtures.visible == (mode == 0),
+            "Cross-track fixtures must be visible in chase and clear both high modes")
         assert(stage.camera.fov >= 60.0 and stage.camera.fov <= 80.0)
         assert(stage.camera_shake <= strength_before)
         strength_before = stage.camera_shake
@@ -322,6 +324,21 @@ func _run() -> void:
         stage.ui.hazard_label.text.contains("s"),
         "Time-to-impact hazard hint must be visible before a gate")
     stage.return_to_menu()
+    stage.set_graphics_quality(0)
+    stage._update_camera(0.1,true)
+    var still_menu: Vector3 = stage.camera.global_position
+    stage._update_camera(0.1,false)
+    assert(stage.camera.global_position.is_equal_approx(still_menu),
+        "Economy must not drift the menu camera")
+    assert(stage.camera.fov >= 54.0 and stage.camera.fov <= 57.0)
+    stage.set_graphics_quality(1)
+    stage._update_camera(0.1,true)
+    var orbit_start: Vector3 = stage.camera.global_position
+    for i in range(10):
+        stage._update_camera(0.1,false)
+    var orbit_delta: float = stage.camera.global_position.distance_to(orbit_start)
+    assert(orbit_delta > 0.02 and orbit_delta < 0.85,
+        "An idle menu move must remain gentle and confined to the showroom")
     ground.free()
     wall.free()
     peg.free()
@@ -343,7 +360,7 @@ func _verify_race_mix(stage: Node3D, opponent: RigidBody3D, hammer: Node3D) -> b
         var landing_channel: int = sound.current_channel
         sound.touchdown("LANDING",3.0)
         var landing: AudioStreamPlayer = sound.channels[landing_channel]
-        assert(landing.stream == [sound.WOOD_HITS[1],sound.GLASS_HITS[1],sound.METAL_HITS[0]][theme],
+        assert(landing.stream == sound.LANDINGS[theme],
             "A normal landing uses the current biome's actual Foley")
     sound.track_theme = original_theme
     sound.enabled = false
@@ -394,7 +411,33 @@ func _verify_race_mix(stage: Node3D, opponent: RigidBody3D, hammer: Node3D) -> b
     assert(absf(sound.air.volume_db-crowded_wind) < 0.1 and sound.pass_mix_seconds == 0.0)
     sound.set_pack_pressure(0.0)
     assert(stage.player.linear_velocity == Vector3(0,0,-18))
+    _verify_muted_impact(stage,hammer)
     return true
+
+func _verify_muted_impact(stage: Node3D, hammer: Node3D) -> void:
+    var sound: Node3D = stage.audio
+    var old_music: int = sound.music_percent
+    var old_effects: int = sound.effects_percent
+    var old_haptics: bool = sound.haptics_enabled
+    var score: float = sound.music.volume_db
+    var haptic_before: int = sound.haptic_events
+    sound.haptics_enabled = true
+    sound.haptic_cooldown = 0.0
+    sound.set_audio_levels(60,0)
+    sound._on_marble_collision(hammer)
+    assert(sound.last_impact_intensity > 0.8 and sound.collision_duck > 2.0 and
+        sound.haptic_events == haptic_before+1, "Muted effects must not drop physical or haptic feedback")
+    sound._process(0.10)
+    assert(is_equal_approx(sound.music.volume_db,score), "A muted hit cannot duck audible music")
+    sound.set_audio_levels(old_music,old_effects)
+    sound._process(0.10)
+    assert(is_equal_approx(sound.music.volume_db,score), "An old muted impact cannot revive after unmute")
+    for voice: AudioStreamPlayer3D in sound.spatial_channels:
+        assert(not voice.playing,"Old spatial audio cannot leak after re-enabling effects")
+    sound._reset_priority_mix()
+    sound.haptics_enabled = old_haptics
+    sound.haptic_cooldown = 0.0
+    print("MUSIC_ONLY_IMPACT_PASS: hit and haptic kept, no duck or stale sound")
 
 func _verify_drive_transition(stage: Node3D) -> bool:
     var sound: Node3D = stage.audio
@@ -418,7 +461,19 @@ func _verify_drive_transition(stage: Node3D) -> bool:
     for frame in range(18):
         sound._process(0.05)
     assert(sound.air.volume_db < clean_wind-3.0 and sound.rolling.volume_db > rotation_roll+1.9)
+    var pre_warning_music: float = sound.music.volume_db
+    var pre_warning_air: float = sound.air.volume_db
+    var warning_channel: int = sound.current_channel
     sound.warn_timed_gate(1,true)
+    assert(sound.music.volume_db <= pre_warning_music-2.7 and sound.air.volume_db <= pre_warning_air-3.9,
+        "An accepted warning needs headroom in the onset buffer, before the next process tick")
+    assert(is_equal_approx(sound.channels[warning_channel].volume_db,-14.0),
+        "The original alert level is unchanged")
+    var held_air: float = sound.air.volume_db
+    var held_music: float = sound.music.volume_db
+    sound.warn_timed_gate(1,true)
+    assert(sound.air.volume_db == held_air and sound.music.volume_db == held_music,
+        "Duplicate warnings cannot stack attenuation")
     assert(ignition.volume_db <= sound.WARNED_BOOST_DB,"Warnings lower any turbo sound already playing")
     sound._process(0.05)
     assert(sound.air.volume_db < clean_wind-5.0)
@@ -459,4 +514,5 @@ func _verify_drive_transition(stage: Node3D) -> bool:
     sound._process(0.05)
     assert(sound.air.volume_db < clean_wind and is_equal_approx(sound.air.pitch_scale,wind_pitch),
         "An active obstacle warning overrides the speed release")
+    print("WARNING_MIX_ONSET_PASS: immediate music and wind headroom, unchanged cue gain, duplicate suppression")
     return true

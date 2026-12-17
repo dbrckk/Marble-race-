@@ -19,6 +19,7 @@ const RESULTS_DURATION := 15.0
 const CONNECT_TIMEOUT := 90.0
 const JOIN_TIMEOUT := 18.0
 const SNAPSHOT_TIMEOUT := 12.0
+const IDLE_ROOM_TIMEOUT := 20.0
 const PING_INTERVAL := 2.5
 const MIN_PING_INTERVAL_MS := 800
 const COMMAND_TIMEOUT_MS := 650 # Dead-man switch: stop stale steering/boost after packet loss.
@@ -58,7 +59,12 @@ var snapshot_velocities := PackedVector3Array()
 var snapshot_interval := 0.0
 var ping_ms := -1.0
 var snapshot_age_seconds := 0.0
+var _client_controls_suspended := false
+var _last_snapshot_arrival_ms := -1
 var _join_elapsed := 0.0
+var _idle_server_age := 0.0
+var _solo_track := -1
+var _solo_layout := 0
 var _ping_elapsed := 0.0
 var _ping_sequence := 0
 var _pending_ping := -1
@@ -79,12 +85,30 @@ func is_client() -> bool:
 func is_host() -> bool:
     return role == "server" and match_running
 
+func client_controls_ready() -> bool:
+    # Begin-round creates replicas, not a live depiction. Only a recent,
+    # successfully validated snapshot authorizes what the driver is seeing.
+    return is_client() and targets_received and _last_snapshot_arrival_ms >= 0 and (
+        snapshot_age_seconds <= PRESENTATION_MAX_AGE and
+        Time.get_ticks_msec()-_last_snapshot_arrival_ms <= roundi(PRESENTATION_MAX_AGE*1000.0))
+
+func _update_client_control_hold(ready: bool) -> void:
+    var suspended := not ready
+    if _client_controls_suspended == suspended:
+        return
+    _client_controls_suspended = suspended
+    # Release both when suspension starts and when views recover. A touch
+    # acquired during the outage must not replay old steer or turbo.
+    if is_instance_valid(game.ui) and is_instance_valid(game.ui.touch_controls):
+        game.ui.touch_controls.release_all()
+    game.change_steer(0.0)
+    game.change_boost(false)
+
 func local_replica_velocity() -> Vector3:
     return replica_velocity(game.player)
 
 func replica_velocity(racer: RigidBody3D) -> Vector3:
-    if not is_client() or not targets_received or snapshot_age_seconds > PRESENTATION_MAX_AGE or (
-            not is_instance_valid(racer)):
+    if not client_controls_ready() or not is_instance_valid(racer):
         return Vector3.INF
     var slot: int = racer.racer_id
     if slot < 0 or slot >= snapshot_velocities.size():
@@ -106,6 +130,8 @@ func _clear_snapshots() -> void:
     last_frame_time = -1.0
     snapshot_interval = 0.0
     snapshot_age_seconds = 0.0
+    _client_controls_suspended = false
+    _last_snapshot_arrival_ms = -1
 
 func can_host_start() -> bool:
     # Dedicated server automatically starts a room after minimum attendance.
@@ -117,14 +143,36 @@ func online_url() -> String:
         var setting := str(config.get_value("online","server","")).strip_edges()
         if setting != "":
             return setting
+    return bundled_online_url()
+
+func bundled_online_url() -> String:
     if FileAccess.file_exists("res://config/online_server.txt"):
         return FileAccess.get_file_as_string("res://config/online_server.txt").strip_edges()
     return ""
 
-func set_online_url(text_url: String) -> void:
+func restore_online_url() -> Error:
     var cfg := ConfigFile.new()
-    cfg.load("user://marble_settings.cfg")
-    cfg.set_value("online","server",text_url.strip_edges())
+    var result := cfg.load("user://marble_settings.cfg")
+    if result == ERR_FILE_NOT_FOUND:
+        return OK
+    if result != OK:
+        return result
+    if not cfg.has_section_key("online","server"):
+        return OK
+    cfg.erase_section_key("online","server")
+    return cfg.save("user://marble_settings.cfg")
+
+func _remember_admitted_server() -> void:
+    if _endpoint.is_empty() or _endpoint == online_url():
+        return
+    if _endpoint == bundled_online_url():
+        restore_online_url()
+        return
+    var cfg := ConfigFile.new()
+    var result := cfg.load("user://marble_settings.cfg")
+    if result != OK and result != ERR_FILE_NOT_FOUND:
+        return # Never overwrite unrelated options in an unreadable file.
+    cfg.set_value("online","server",_endpoint)
     cfg.save("user://marble_settings.cfg")
 
 func connect_server(raw_url: String, mode: String = "public", invite_code: String = "") -> String:
@@ -150,6 +198,9 @@ func connect_server(raw_url: String, mode: String = "public", invite_code: Strin
     desired_mode = normalized_mode
     desired_code = room
     _endpoint = address
+    _solo_track = game.selected_track
+    _solo_layout = game.race_variation
+    _idle_server_age = 0.0
     _connect_elapsed = 0.0
     _join_elapsed = 0.0
     _ping_elapsed = 0.0
@@ -297,9 +348,12 @@ func _accepted(slot: int, visibility: String, code: String, track: int) -> void:
     local_slot = clampi(slot,SLOT_FIRST-MAX_PLAYERS+1,SLOT_FIRST)
     _join_elapsed = 0.0
     _ping_elapsed = PING_INTERVAL # probe immediately after room acceptance
+    _idle_server_age = 0.0
     room_mode = visibility
     room_code = code
     game.selected_track = clampi(track,0,2)
+    # A queued socket, successful handshake, or rejected room is not enough.
+    _remember_admitted_server()
     lobby_changed.emit(("PRIVATE ROOM: %s   |   " % code) if code != "" else "PUBLIC MATCH FOUND")
 
 @rpc("authority","call_remote","reliable")
@@ -332,6 +386,7 @@ func _broadcast_lobby_status() -> void:
 @rpc("authority","call_remote","reliable")
 func _lobby_state(message: String, count: int) -> void:
     if role == "client":
+        _idle_server_age = 0.0
         room_player_count = clampi(count,0,MAX_PLAYERS)
         lobby_changed.emit(message)
 
@@ -359,6 +414,7 @@ func _latency_reply(sequence: int) -> void:
         return
     ping_ms = float(measured) if ping_ms < 0.0 else lerpf(ping_ms,float(measured),0.35)
     _pending_ping = -1
+    _idle_server_age = 0.0
 
 func quality_text() -> String:
     if role != "client" or not connected:
@@ -406,6 +462,16 @@ func _process(delta: float) -> void:
             if _join_elapsed >= JOIN_TIMEOUT:
                 leave_room("The server did not admit you to a room. Retry matchmaking.")
         else:
+            # Keep the existing stricter snapshot deadline for a live race.
+            # Outside a race, validated room messages and latency replies
+            # prove the server is still responding over the same socket.
+            if not match_running:
+                _idle_server_age += delta
+                if _idle_server_age >= IDLE_ROOM_TIMEOUT:
+                    leave_room("The next race stopped responding. Return online to try again." if (
+                        game.race_state == "RESULTS") else (
+                        "The room stopped responding. Return online to try again."))
+                    return
             _ping_elapsed += delta
             if _ping_elapsed >= PING_INTERVAL:
                 _ping_elapsed = 0.0
@@ -419,9 +485,16 @@ func _process(delta: float) -> void:
                     leave_room("Connection to the race was lost. Try another match.")
                     return
                 input_clock += delta
-                if input_clock >= INPUT_PERIOD and game.race_state == "RACING":
-                    input_clock = 0.0
-                    _send_controls.rpc_id(1,game.steer_target,game.boosting)
+                if game.race_state == "RACING":
+                    var ready := client_controls_ready()
+                    _update_client_control_hold(ready)
+                    if input_clock >= INPUT_PERIOD:
+                        input_clock = 0.0
+                        # The upstream socket may still work while the
+                        # race picture is frozen. Send neutral at our
+                        # normal cadence instead of repeating blind input.
+                        _send_controls.rpc_id(1,game.steer_target if ready else 0.0,
+                            ready and game.boosting)
                 if targets_received and game.racers.size() == targets.size():
                     var amount := clampf(delta*12.0,0.0,1.0)
                     for i in range(targets.size()):
@@ -463,6 +536,7 @@ func _begin_round(track: int, variant: int, slots: PackedInt32Array) -> void:
         return
     match_running = true
     results_seconds = 0.0
+    _idle_server_age = 0.0
     room_player_count = slots.size()
     game.selected_track = clampi(track,0,2)
     game.race_variation = clampi(variant,0,2)
@@ -567,6 +641,10 @@ func _receive_snapshot(floats: PackedFloat32Array, timestamp: float, energies: P
         var j := i*FLOATS_PER_RACER
         if not Vector3(floats[j],floats[j+1],floats[j+2]).is_finite():
             return
+    # After an app hitch the first network callback can occur before
+    # another process tick notices the stale view. Still drop old input.
+    if game.race_state == "RACING" and not client_controls_ready():
+        _update_client_control_hold(false)
     if targets.size() != RACE_CAPACITY:
         targets.resize(RACE_CAPACITY)
         snapshot_velocities.resize(RACE_CAPACITY)
@@ -595,6 +673,7 @@ func _receive_snapshot(floats: PackedFloat32Array, timestamp: float, energies: P
         marble.finish_time = maxf(0.0,floats[j+8])
     last_frame_time = timestamp
     snapshot_age_seconds = 0.0
+    _last_snapshot_arrival_ms = Time.get_ticks_msec()
     game.race_time = timestamp
     targets_received = true
     if local_slot >= SLOT_FIRST-MAX_PLAYERS+1 and local_slot <= SLOT_FIRST and energies.size() == 4:
@@ -696,6 +775,7 @@ func _show_results(finish_times: PackedFloat32Array, elapsed: float) -> void:
     game.race_time = elapsed
     match_running = false
     results_seconds = RESULTS_DURATION
+    _idle_server_age = 0.0
     game._end_race()
 
 func _reset_room() -> void:
@@ -718,12 +798,14 @@ func leave_room(message: String = "") -> void:
         return
     _closing = true
     var was_server := role == "server"
+    var was_client := role == "client"
     match_running = false
     connected = false
     results_seconds = 0.0
     room_player_count = 0
     _connect_elapsed = 0.0
     _join_elapsed = 0.0
+    _idle_server_age = 0.0
     _ping_elapsed = 0.0
     _pending_ping = -1
     _sent_ping_ms = 0
@@ -740,6 +822,11 @@ func leave_room(message: String = "") -> void:
     room_code = ""
     room_mode = ""
     _closing = false
-    if is_instance_valid(game) and game.race_state != "MENU":
-        game.return_to_menu()
+    if is_instance_valid(game):
+        if was_client:
+            game.restore_solo_after_network(_solo_track,_solo_layout)
+        elif game.race_state != "MENU":
+            game.return_to_menu()
+    _solo_track = -1
+    _solo_layout = 0
     session_closed.emit(message)

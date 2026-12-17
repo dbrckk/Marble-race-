@@ -108,6 +108,7 @@ func _run() -> void:
         game.start_race("Grip Tape")
         game.race_state = "RACING"
         director = game.race_director
+        assert(_check_gate_presentation(game,director,course))
         var player: RigidBody3D = game.player
         var bot: RigidBody3D = game.racers[0]
         player.freeze = false
@@ -159,7 +160,58 @@ func _run() -> void:
         game.net.role = "offline"
         game.net.match_running = false
         game.return_to_menu()
+    print("REACTIVE_GATE_ART_PASS: two original render slots, true paint anchors, no Economy overlay")
     print("RACE_DIRECTOR_PASS: 3 timed physical obstacles/course, authority, near-miss and telegraph")
     game.queue_free()
     await process_frame
     quit()
+
+
+func _check_gate_presentation(game: Node3D, director: Node3D, biome: int) -> bool:
+    game.set_graphics_quality(1)
+    var visuals: RefCounted = director.hazard_art
+    var shell := director.obstacles[1].get_node("TimedObstacleArt") as MeshInstance3D
+    var shape := director.obstacles[1].get_node("ActiveObstacleCollider") as CollisionShape3D
+    var original_shape := shape.shape
+    var original_rings: Array = director.warning_rings.duplicate()
+    assert(visuals.enabled and shell.mesh != visuals.original[0])
+    var parts: Array = visuals.mesh_kit(biome)
+    for part in parts:
+        var data: Array = part.surface_get_arrays(0)
+        assert(data[Mesh.ARRAY_COLOR].size() == data[Mesh.ARRAY_VERTEX].size())
+        assert(data[Mesh.ARRAY_INDEX].size() <= 1500)
+    var stamp: MeshInstance3D = visuals.stamp
+    assert(stamp.get_child_count() == 0 and
+        stamp.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+    var gate_z: float = director.event_z(1)
+    game.player.position.z = gate_z+10.0
+    var first: float = director.period()*(1.2 if biome == 2 else 1.25)-1.71-float(director.variation)*1.29
+    var second: float = director.period()*(1.6 if biome == 2 else 1.75)-1.71-float(director.variation)*1.29
+    director.animate(first)
+    var before := stamp.position
+    var active := float(visuals.stamp_paint.get_shader_parameter("engaging"))
+    assert(visuals.focus == 1 and stamp.visible)
+    assert(director.warning_rings[0].visible and director.warning_rings[2].visible)
+    assert(director.warning_rings[1].visible == (biome == 2))
+    assert(is_equal_approx(before.x,director.position_at(1,first).x))
+    assert(is_equal_approx(before.z,gate_z))
+    director.animate(second)
+    if biome == 2:
+        assert(active == 1.0 and float(visuals.stamp_paint.get_shader_parameter("engaging")) < 0.2)
+        assert(stamp.position == before and not director.piston_up(1,second))
+    else:
+        assert(absf(stamp.position.x-before.x)>1.3 and
+            is_equal_approx(stamp.position.x,director.position_at(1,second).x))
+    game.set_graphics_quality(0)
+    director.animate(first)
+    assert(not visuals.enabled and visuals.focus < 0 and not stamp.visible)
+    assert(shell.mesh == visuals.original[0] and shape.shape == original_shape)
+    assert(director.warning_rings == original_rings)
+    for ring in original_rings:
+        assert(ring.visible,"Economy keeps every original warning ring")
+    game.set_graphics_quality(2)
+    game.player.position.z = gate_z+29.0
+    director.animate(first)
+    assert(visuals.enabled and not stamp.visible and shape.shape == original_shape)
+    game.set_graphics_quality(1)
+    return true

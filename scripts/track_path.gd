@@ -6,27 +6,27 @@ const COURSE_START_Z := 12.0
 const COURSE_SPAN := 210.0
 # The geometry and physics share these relief curves, rather than drawing
 # a fake rollercoaster behind a perfectly flat racing surface.
-const AMPLITUDES := [1.1,1.9,2.65]
-const WAVELENGTHS := [32.0,28.0,26.0]
+const AMPLITUDES: Array[float] = [1.1,1.9,2.65]
+const WAVELENGTHS: Array[float] = [32.0,28.0,26.0]
 # Secondary, biome-specific turns produce recognizable sequences of chicanes
 # instead of three scaled versions of one sine-wave course. The smooth
 # endpoint envelope keeps the start grid and finish gate aligned.
 # The Forge chicane frequency/amplitude are bounded by real rail seam
 # overlap, not a visual-only spline. Stronger 4-cycle oscillations shifted
 # consecutive 12-metre modules by 2.52m and failed physical guard checks.
-const SECONDARY_AMPLITUDES := [0.36,0.78,0.60]
-const SECONDARY_CYCLES := [2.0,3.0,3.0]
-const SECONDARY_PHASES := [0.15,0.42,0.72]
+const SECONDARY_AMPLITUDES: Array[float] = [0.36,0.78,0.60]
+const SECONDARY_CYCLES: Array[float] = [2.0,3.0,3.0]
+const SECONDARY_PHASES: Array[float] = [0.15,0.42,0.72]
 const BASE_SLOPE := 0.085
-const RELIEF_AMPLITUDES := [0.55,1.10,1.45]
-const RELIEF_CYCLES := [1.45,2.0,2.5]
-const RELIEF_PHASES := [0.06,0.13,0.22]
+const RELIEF_AMPLITUDES: Array[float] = [0.55,1.10,1.45]
+const RELIEF_CYCLES: Array[float] = [1.45,2.0,2.5]
+const RELIEF_PHASES: Array[float] = [0.06,0.13,0.22]
 # Small biome-specific rolling crests. They are part of the authoritative
 # physical height function, not decorative meshes or hidden speed boosts.
 # Their smooth envelope keeps the grid, finish and joins unchanged.
-const MICRO_RELIEF := [0.10,0.17,0.24]
-const MICRO_CYCLES := [3.0,3.5,4.0]
-const MICRO_PHASES := [0.15,0.38,0.61]
+const MICRO_RELIEF: Array[float] = [0.10,0.17,0.24]
+const MICRO_CYCLES: Array[float] = [3.0,3.5,4.0]
+const MICRO_PHASES: Array[float] = [0.15,0.38,0.61]
 
 static func height_at(z: float, track: int) -> float:
     # A continuous smooth physical course profile. Fade to the original

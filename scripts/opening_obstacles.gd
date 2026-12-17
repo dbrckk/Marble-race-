@@ -3,6 +3,8 @@ extends MeshInstance3D
 ## Forge’s final module also paints local openings outside moving sweeps.
 const Racer = preload("res://scripts/marble.gd")
 const Visuals = preload("res://scripts/visuals.gd")
+const ObstacleFinish = preload("res://scripts/obstacle_finish.gd")
+const PegArt = preload("res://scripts/peg_art.gd")
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const CourseMechanics = preload("res://scripts/course_mechanics.gd")
 const ENTRY_DEPTH := 1.30
@@ -15,13 +17,13 @@ const ENTRY_TRAFFIC_CLEARANCE := Racer.RADIUS*2.0+0.16
 const LAYOUT_NAMES := ["SLALOM BLOCKS","PEG ROWS","POSTS & PADDLE"]
 const FORGE_PASS_INK := Color("#b5ffe6")
 const MARKING_OUTLINE := Color("#20252a")
+const GUIDE_FILLS := [Color("#77c29e"),Color("#7addf0"),Color("#55c7a6")]
+const STOP_FILLS := [Color("#865d33"),Color("#53667a"),Color("#884537")]
 const PALETTES := [
     [Color("#3d3029"),Color("#62472e"),Color("#ffbd5e"),Color("#b6ffdc")],
     [Color("#233848"),Color("#38566a"),Color("#ffc66e"),Color("#c4f9ff")],
     [Color("#322933"),Color("#5b3841"),Color("#ffae5e"),Color("#acffda")]
 ]
-const PEG_SIDES := [12,8,10]
-const PEG_SHOULDERS := [0.94,0.73,0.87]
 var entry_gaps: Array[Vector2] = []
 var layout_name := ""
 var entry_z := 0.0
@@ -33,9 +35,17 @@ var danger_footprints: Array[Rect2] = []
 var spinner_radius := 0.0
 var baffle_footprints: Array[Rect2] = []
 var spinner_center := Vector2.ZERO
+var _legacy_shell: ArrayMesh
+var _detailed_shell: ArrayMesh
+var _stamp_game: Node3D
+var _stamp_floor_z := 0.0
+var _peg_stamps: Array[Dictionary] = []
+var _passing_widths: Array[float] = []
 
 func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, layout: int) -> void:
     layout_name = LAYOUT_NAMES[layout]
+    _stamp_game = game
+    _stamp_floor_z = floor_z
     var palette: Array = PALETTES[game.selected_track]
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -48,7 +58,7 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
             continue
         if marker.shape is CylinderShape3D:
             var peg := marker.shape as CylinderShape3D
-            _peg(surface,body.transform,peg,palette,game.selected_track)
+            _peg(surface,body.transform,peg,game.selected_track)
             peg_count += 1
         elif marker.shape is BoxShape3D and (body.name.begins_with("AntiEdgeBaffle") or (
                 body.name.begins_with("GatePost") or body.name.begins_with("SlalomBlock"))):
@@ -63,19 +73,8 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
         if body.name.begins_with("AntiEdgeBaffle"):
             baffle_footprints.append(footprint)
         first_edge = maxf(first_edge,footprint.end.y)
-        # A dark apron separates the amber warning from bright floor seams.
-        var center := Vector2(footprint.get_center().x,footprint.end.y+0.22)
-        var half_width := Vector2(footprint.size.x*0.5,0)
-        _marked_strip(surface,game,floor_z,center-half_width,center+half_width,0.28,palette[2])
-        if footprint.size.x > 1.0:
-            var far_edge := center+Vector2(0,0.36)
-            _ground_strip(surface,game,floor_z,far_edge-half_width*0.78,
-                far_edge+half_width*0.78,0.11,MARKING_OUTLINE)
-            # A second thin amber stripe remains readable against both bright
-            # ice and dark timber at racing speed, without adding a draw call.
-            var warning_edge := center+Vector2(0,0.72)
-            _marked_strip(surface,game,floor_z,warning_edge-half_width*0.70,
-                warning_edge+half_width*0.70,0.12,palette[2])
+        _peg_stamps.append({"pose":body.transform,"shape":marker.shape,"footprint":footprint})
+        _obstacle_apron(surface,game,floor_z,footprint,palette[2])
 
     var spinner := section.get_node_or_null("KineticPaddle_%02d" % section_index) as AnimatableBody3D
     if spinner != null:
@@ -102,16 +101,10 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
     if section_index == 1:
         entry_gaps = _entry_gaps(danger_footprints,first_edge)
     for gap in entry_gaps:
-        var midpoint := (gap.x+gap.y)*0.5
-        var width := minf(0.68,(gap.y-gap.x)*0.51)
-        for flank in [-1.0,1.0]:
-            var tail := Vector2(midpoint+flank*width,entry_z+0.43)
-            var nose := Vector2(midpoint,entry_z-0.24)
-            _marked_strip(surface,game,floor_z,tail,nose,0.23,palette[3])
-            _marked_strip(surface,game,floor_z,
-                tail+Vector2(0.0,0.64),nose+Vector2(0.0,0.64),0.16,palette[3])
+        _entry_paint(surface,game,floor_z,gap,entry_z,palette[3])
     surface.index()
     mesh = surface.commit()
+    _legacy_shell = mesh as ArrayMesh
     var material := StandardMaterial3D.new()
     material.vertex_color_use_as_albedo = true
     material.vertex_color_is_srgb = true
@@ -121,6 +114,50 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
     material.emission_energy_multiplier = 0.24
     material_override = material
     cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func set_post_quality(quality: int) -> void:
+    if _legacy_shell == null or peg_count == 0:
+        return
+    if quality <= 0:
+        mesh = _legacy_shell
+        return
+    if _detailed_shell == null:
+        _detailed_shell = _bake_detailed_pegs()
+    if _detailed_shell != null:
+        mesh = _detailed_shell
+
+func _bake_detailed_pegs() -> ArrayMesh:
+    var game := _stamp_game
+    var biome: int = game.selected_track
+    var shell := PegArt.piece(biome,0)
+    var cap := PegArt.piece(biome,1)
+    if shell == null or cap == null:
+        return _legacy_shell
+    var colors: Array = PALETTES[biome]
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for recipe in _peg_stamps:
+        var pose: Transform3D = recipe["pose"]
+        var shape: Shape3D = recipe["shape"]
+        if shape is CylinderShape3D:
+            var size := Vector3(shape.radius,shape.height,shape.radius)
+            var stamp := pose.scaled_local(size)
+            PegArt.stamp(surface,shell,stamp)
+            PegArt.stamp(surface,cap,stamp)
+        else:
+            _block(surface,pose,(shape as BoxShape3D).size,colors)
+        _obstacle_apron(surface,game,_stamp_floor_z,recipe["footprint"],colors[2])
+    if spinner_radius > 0.0:
+        _sweep_arcs(surface,game,_stamp_floor_z,spinner_center,spinner_radius,colors[2])
+    for i in passing_marks.size():
+        _route_arrow(surface,game,_stamp_floor_z,passing_marks[i],
+            _passing_widths[i],FORGE_PASS_INK,biome)
+    for gap in entry_gaps:
+        _entry_paint(surface,game,_stamp_floor_z,gap,entry_z,colors[3])
+    surface.index()
+    var baked := surface.commit()
+    baked.resource_name = "AuthoredPegModule_%d" % biome
+    return baked
 
 func _forge_passing_marks(surface: SurfaceTool, section: Node3D, game: Node3D,
         floor_z: float, section_index: int) -> void:
@@ -169,11 +206,12 @@ func _forge_passing_marks(surface: SurfaceTool, section: Node3D, game: Node3D,
             if not best.is_finite():
                 continue
             var mark := Vector2(best_x,z)
-            var half_width := clampf(minf(best_x-best.x,best.y-best_x)+0.12,0.32,0.60)
-            for flank in [-1.0,1.0]:
-                _marked_strip(surface,game,floor_z,mark+Vector2(flank*half_width,0.42),
-                    mark-Vector2(0,0.30),0.24,FORGE_PASS_INK)
+            # Keep the new tapered paint wholly inside the selected opening,
+            # even if the preferred left/right lane is close to one boundary.
+            var half_width := minf(0.60,minf(best_x-best.x,best.y-best_x)*0.93)
+            _route_arrow(surface,game,floor_z,mark,half_width,FORGE_PASS_INK,2)
             passing_marks.append(mark)
+            _passing_widths.append(half_width)
 
 func passing_mark_ahead(game: Node3D, at: Vector3, velocity: Vector3) -> Vector3:
     if not at.is_finite() or not velocity.is_finite():
@@ -384,25 +422,12 @@ static func _block(surface: SurfaceTool, pose: Transform3D, size: Vector3, palet
             Vector3(x+width*0.23,y,front*0.20),
             Vector3(x+width,y,front*0.58),palette[2])
 
-static func _peg(surface: SurfaceTool, pose: Transform3D, shape: CylinderShape3D,
-        palette: Array, biome: int) -> void:
-    var shell := CylinderMesh.new()
-    shell.radial_segments = PEG_SIDES[biome]
-    shell.rings = 0
-    shell.top_radius = shape.radius*PEG_SHOULDERS[biome]
-    shell.bottom_radius = shape.radius
-    shell.height = shape.height
-    _mesh_with_paint(surface,shell,pose,palette[0])
-    var collar := CylinderMesh.new()
-    collar.radial_segments = PEG_SIDES[biome]
-    collar.rings = 0
-    collar.top_radius = shell.top_radius
-    collar.bottom_radius = shape.radius*1.02
-    collar.height = 0.16
-    _mesh_with_paint(surface,collar,
-        pose.translated_local(Vector3.UP*(shape.height*0.5-0.06)),palette[2])
-    _mesh_with_paint(surface,collar,pose.translated_local(
-        Vector3.DOWN*(shape.height*0.5-0.12)),palette[1])
+static func _peg(surface: SurfaceTool, pose: Transform3D,
+        shape: CylinderShape3D, biome: int) -> void:
+    var shell := pose * Transform3D(
+        Basis().scaled(Vector3(shape.radius,shape.height,shape.radius)),Vector3.ZERO)
+    ObstacleFinish.append_post(surface,shell,biome,0)
+    ObstacleFinish.append_post(surface,shell,biome,1)
 
 static func _mesh_with_paint(surface: SurfaceTool, source: Mesh,
         pose: Transform3D, paint: Color) -> void:
@@ -415,16 +440,119 @@ static func _mesh_with_paint(surface: SurfaceTool, source: Mesh,
         surface.set_normal(pose.basis*normals[index])
         surface.add_vertex(pose*vertices[index])
 
+static func _obstacle_apron(surface: SurfaceTool, game: Node3D,
+        floor_z: float, footprint: Rect2, warning: Color) -> void:
+    var half := footprint.size.x*0.5
+    var center := Vector2(footprint.get_center().x,footprint.end.y+0.20)
+    # Amber leading threshold, and an apron confined to the blocked footprint
+    # rather than spilling paint into the neighboring marble-size gap.
+    var across := Vector2(half,0)
+    _ground_strip(surface,game,floor_z,center-across,center+across,
+        0.39,MARKING_OUTLINE)
+    _ground_strip(surface,game,floor_z,center-across*0.94,center+across*0.94,
+        0.174,warning,0.013)
+    if footprint.size.x <= 1.0:
+        return
+    var band := center+Vector2(0,0.39)
+    _ground_strip(surface,game,floor_z,band-across*0.89,band+across*0.89,
+        0.31,MARKING_OUTLINE)
+    var theme := clampi(int(game.selected_track),0,2)
+    for i in range(3):
+        var x := band.x+float(i-1)*half*0.51
+        var wide := half*0.14
+        var shift: float = [wide*0.53,wide*0.24,-wide*0.50][theme]
+        _ground_quad(surface,game,floor_z,Vector2(x-wide,band.y-0.123),
+            Vector2(x+wide,band.y-0.123),Vector2(x+wide+shift,band.y+0.123),
+            Vector2(x-wide+shift,band.y+0.123),
+            warning if i == 1 else STOP_FILLS[theme],0.014)
+
+static func _entry_paint(surface: SurfaceTool, game: Node3D, floor_z: float,
+        gap: Vector2, entry: float, ink: Color) -> void:
+    var at := Vector2((gap.x+gap.y)*0.5,entry)
+    var half_gap := (gap.y-gap.x)*0.5
+    if game.selected_track != 0:
+        _route_arrow(surface,game,floor_z,at,minf(0.76,half_gap*0.96),ink,game.selected_track)
+        return
+    # A wider, high-contrast landing mark starts where the player can pick
+    # it out through the pack. End before the first obstruction: the paint
+    # indicates a geometric opening, not a way through a moving field.
+    # Same ten triangles as the old arrow, and no new surface or material.
+    var w := minf(1.05,half_gap*0.94)
+    var base := Color("#172421")
+    _ground_triangle(surface,game,floor_z,at+Vector2(0,-0.51),
+        at+Vector2(w,0.42),at+Vector2(-w,0.42),base)
+    _ground_quad(surface,game,floor_z,
+        at+Vector2(-w,0.42),at+Vector2(w,0.42),
+        at+Vector2(w*0.91,2.25),at+Vector2(-w*0.91,2.25),base)
+    _ground_triangle(surface,game,floor_z,at+Vector2(0,-0.365),
+        at+Vector2(w*0.79,0.53),at+Vector2(-w*0.79,0.53),ink,0.015)
+    _ground_quad(surface,game,floor_z,
+        at+Vector2(-w*0.28,0.53),at+Vector2(w*0.28,0.53),
+        at+Vector2(w*0.28,1.96),at+Vector2(-w*0.28,1.96),
+        Color("#8feabc"),0.015)
+    # The shoulders suggest available width even when a rival hides the arrow.
+    for side: float in [-1.0,1.0]:
+        _ground_strip(surface,game,floor_z,
+            at+Vector2(side*w*0.66,0.81),at+Vector2(side*w*0.61,2.08),
+            w*0.19,Color("#5ca884"),0.015)
+
+static func _route_arrow(surface: SurfaceTool, game: Node3D, floor_z: float,
+        at: Vector2, width: float, paint: Color, theme: int) -> void:
+    # A filled head reads sooner than a wire-thin chevron in the chase
+    # camera. It marks this gap only, not a continuous guaranteed route.
+    var tip := at+Vector2(0,-0.51)
+    _ground_triangle(surface,game,floor_z,tip,
+        at+Vector2(width,0.27),at+Vector2(-width,0.27),MARKING_OUTLINE)
+    _ground_quad(surface,game,floor_z,
+        at+Vector2(-width*0.47,0.27),at+Vector2(width*0.47,0.27),
+        at+Vector2(width*0.47,0.82),at+Vector2(-width*0.47,0.82),MARKING_OUTLINE)
+    _ground_triangle(surface,game,floor_z,tip+Vector2(0,0.105),
+        at+Vector2(width*0.78,0.199),at+Vector2(-width*0.78,0.199),paint,0.015)
+    _ground_quad(surface,game,floor_z,
+        at+Vector2(-width*0.31,0.199),at+Vector2(width*0.31,0.199),
+        at+Vector2(width*0.31,0.724),at+Vector2(-width*0.31,0.724),
+        GUIDE_FILLS[theme],0.015)
+    var lead := at+Vector2(0,1.015)
+    var cross := Vector2(width*0.67,0)
+    _ground_strip(surface,game,floor_z,lead-cross,lead+cross,0.18,MARKING_OUTLINE)
+    _ground_strip(surface,game,floor_z,lead-cross*0.81,lead+cross*0.81,
+        0.075,GUIDE_FILLS[theme],0.013)
+
+static func _ground_triangle(surface: SurfaceTool, game: Node3D, floor_z: float,
+        a: Vector2, b: Vector2, c: Vector2, tint: Color,
+        lift: float = 0.0) -> void:
+    var offset := Vector3.UP*lift
+    var p := _ground_point(game,floor_z,a)+offset
+    var q := _ground_point(game,floor_z,b)+offset
+    var r := _ground_point(game,floor_z,c)+offset
+    if (r-p).cross(q-p).y < 0.0:
+        var temporary := q
+        q = r
+        r = temporary
+    var normal := (r-p).cross(q-p).normalized()
+    for vertex in [p,q,r]:
+        surface.set_color(tint)
+        surface.set_normal(normal)
+        surface.add_vertex(vertex)
+
+static func _ground_quad(surface: SurfaceTool, game: Node3D, floor_z: float,
+        a: Vector2, b: Vector2, c: Vector2, d: Vector2, tint: Color,
+        lift: float = 0.0) -> void:
+    var offset := Vector3.UP*lift
+    var pa := _ground_point(game,floor_z,a)+offset
+    var pb := _ground_point(game,floor_z,b)+offset
+    var pc := _ground_point(game,floor_z,c)+offset
+    var pd := _ground_point(game,floor_z,d)+offset
+    if (b-a).cross(c-a) > 0.0:
+        _quad(surface,Transform3D.IDENTITY,pa,pb,pc,pd,tint)
+    else:
+        _quad(surface,Transform3D.IDENTITY,pa,pd,pc,pb,tint)
+
 static func _ground_point(game: Node3D, floor_z: float, point: Vector2) -> Vector3:
     # Project onto the same tilted plank plane as the module physics.
     # Max also clears the overlapping seam at the top of this section.
     var height: float = game.height_at(floor_z)+(point.y-floor_z)*game.track_grade_at(floor_z)
     return Vector3(point.x,maxf(height,game.height_at(point.y))+0.072,point.y)
-
-static func _marked_strip(surface: SurfaceTool, game: Node3D, floor_z: float,
-        start: Vector2, end: Vector2, width: float, tint: Color) -> void:
-    _ground_strip(surface,game,floor_z,start,end,width+0.15,MARKING_OUTLINE)
-    _ground_strip(surface,game,floor_z,start,end,width,tint,0.012)
 
 static func _ground_strip(surface: SurfaceTool, game: Node3D, floor_z: float,
         start: Vector2, end: Vector2, width: float, tint: Color, lift := 0.0) -> void:
@@ -444,11 +572,18 @@ static func _sweep_radius(spinner: AnimatableBody3D) -> float:
 
 static func _sweep_arcs(surface: SurfaceTool, game: Node3D, floor_z: float,
         hub: Vector2, radius: float, tint: Color) -> void:
+    # The band's inner edge hugs the real furthest blade tip. The checked
+    # path remains governed by the real rotating box, never these marks.
     for index in range(12):
         var angle := TAU*float(index)/12.0
-        _marked_strip(surface,game,floor_z,
-            hub+Vector2.from_angle(angle)*radius,
-            hub+Vector2.from_angle(angle+0.34)*radius,0.12,tint)
+        var a := Vector2.from_angle(angle)
+        var b := Vector2.from_angle(angle+0.34)
+        _ground_quad(surface,game,floor_z,
+            hub+a*(radius-0.07),hub+a*(radius+0.24),
+            hub+b*(radius+0.24),hub+b*(radius-0.07),MARKING_OUTLINE)
+        _ground_quad(surface,game,floor_z,
+            hub+a*(radius+0.005),hub+a*(radius+0.14),
+            hub+b*(radius+0.14),hub+b*(radius+0.005),tint,0.013)
 
 static func _quad(surface: SurfaceTool, pose: Transform3D, a: Vector3,
         b: Vector3, c: Vector3, d: Vector3, tint: Color) -> void:
