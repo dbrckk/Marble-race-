@@ -33,6 +33,18 @@ render profile. The profile affects rendering only.
   player's rank and the top-three leaderboard instead of sorting
   the 30 marbles twice.
 
+- **Track curve calculations:** the same 11 constant tables use typed float
+  access. Paired Godot 4.5.1 headless runs over height, grade and centre
+  cut the lookup workload by about 16–18% (not whole-frame time).
+  All three curves matched exactly at 5,001 sampled positions per course.
+  A fixed-step before/after race trace captured 1,302 samples of all
+  30 marbles across all nine layouts (one reached recap); the position,
+  velocity, finish and elimination output was byte-identical.
+- **Under-deck supports:** the one existing trestle batch stops submitting
+  fully rearward pieces during the normal chase, without hiding any part
+  of the running surface. The countdown, alternate cameras and recap keep
+  the complete batch. See [the native comparison](VIEWPORT_BENCHMARK.md).
+
 ## Measure on a real Android device
 
 1. Install an APK using the safe update precautions in

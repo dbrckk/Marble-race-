@@ -64,3 +64,28 @@ were unchanged; Balanced submitted up to 1,188 more shadow primitives
 because of the larger spatial bounds. This favors fewer CPU submissions
 at a small geometry cost in the benchmark. Measure real frame intervals
 on the Redmi 13C before deciding whether to shrink the groups further.
+
+
+## Rear trestles in chase view
+
+Compared with `65877ee`: same Godot 4.5.1 Compatibility viewport,
+30 marbles, three biomes and Economy/Balanced at 960 × 540. The original
+one-draw trestle batch still uses identical geometry, placement and material;
+nothing changes in physics or lighting. Only the part completely behind
+the perspective eye plane is omitted, with a one-metre margin.
+
+| Matched pose | Fewer submitted triangles per frame |
+| --- | ---: |
+| Countdown | 0 |
+| First chase | 336 |
+| Bridge deck | 672 |
+| Return | 1,008 |
+| Late sector | 1,512 |
+
+Visible draw counts, shadow counters and canvas counters matched at all
+30 samples. All 15 Economy screenshots matched pixel-for-pixel; in the
+first Balanced comparison, 12 of 15 matched exactly and the other three
+differed by five pixels in total. The geometry probe also checked 279
+omitted trestle instances against the real camera plane across all nine
+layouts and restored the full batch in alternate and result views.
+These are render submissions, not an Android FPS or thermal result.

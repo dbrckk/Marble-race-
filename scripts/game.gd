@@ -2156,7 +2156,7 @@ func _secondary_showroom_box(location: Vector3, dimensions: Vector3,
     secondary_showroom_art.append(holder.get_child(0) as MeshInstance3D)
 
 func _decorations() -> void:
-    TrackSurface.install_supports(self,board)
+    track_surface.install_supports(self,board)
 
 func _showroom() -> void:
     # Each world uses a distinct studio set. Reuse the wall geometry and

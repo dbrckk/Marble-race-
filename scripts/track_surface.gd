@@ -55,6 +55,8 @@ var _section_has_bounds := PackedByteArray()
 var _rear_bounds: Array[AABB] = []
 var _section_counts: Array[PackedInt32Array] = []
 var _culled_through := -1
+var _support_batch: MultiMeshInstance3D
+var _support_rear_bounds: Array[AABB] = []
 
 func _basis(grade: float) -> Basis:
     return Basis(Vector3.RIGHT,-atan(grade))
@@ -209,23 +211,33 @@ static func _trim_material(biome: int) -> ShaderMaterial:
 
 # One shadow-free draw replaces the paired generic pedestal meshes. This
 # batch belongs beside (not inside) the ten closed-budget road/rail batches.
-static func install_supports(stage: Node3D, board: Node3D) -> void:
+func install_supports(stage: Node3D, board: Node3D) -> void:
     var biome := clampi(int(stage.selected_track),0,2)
     var assembly := MultiMesh.new()
     assembly.transform_format = MultiMesh.TRANSFORM_3D
     assembly.mesh = support_mesh(biome)
     assembly.instance_count = 12
+    var mesh_bounds := assembly.mesh.get_aabb()
+    _support_rear_bounds.clear()
     for station in range(assembly.instance_count):
         var z := 5.0-float(station)*17.0
         # The footing remains vertical while the bearing joins the true deck.
         var location := Vector3(stage.track_center_at(z),stage.height_at(z),z)
-        assembly.set_instance_transform(station,Transform3D(Basis.IDENTITY,location))
+        # Far-to-near order leaves a drawable prefix as solid trestles pass
+        # completely behind the moving eye. Board and road share local space.
+        assembly.set_instance_transform(assembly.instance_count-1-station,
+            Transform3D(Basis.IDENTITY,location))
+        var bounds := AABB(mesh_bounds.position+location,mesh_bounds.size)
+        if station > 0:
+            bounds = _support_rear_bounds[station-1].merge(bounds)
+        _support_rear_bounds.append(bounds)
     var art := MultiMeshInstance3D.new()
     art.name = "DeckTrestles_Instanced"
     art.multimesh = assembly
     art.material_override = _rail_material(biome)
     art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     board.add_child(art)
+    _support_batch = art
 
 static func support_mesh(biome: int) -> ArrayMesh:
     if _support_meshes.has(biome):
@@ -358,6 +370,7 @@ func _process(_delta: float) -> void:
     if not is_instance_valid(_chase_stage) or _chase_stage.race_state != "RACING" or (
             _chase_stage.cam_mode != 0 or _chase_stage.net.role == "server"):
         _set_culled_through(-1)
+        _set_support_cutoff(0)
         return
     var camera := _chase_stage.camera as Camera3D
     var player := _chase_stage.player as RigidBody3D
@@ -365,28 +378,44 @@ func _process(_delta: float) -> void:
             player.finished or player.eliminated or not camera.current or (
             camera.projection != Camera3D.PROJECTION_PERSPECTIVE)):
         _set_culled_through(-1)
+        _set_support_cutoff(0)
         return
     var eye := camera.get_camera_transform()
     var origin := to_local(eye.origin)
     var normal := global_basis.transposed()*(-eye.basis.z)
     if not origin.is_finite() or not normal.is_finite() or normal.z >= -0.5:
         _set_culled_through(-1)
+        _set_support_cutoff(0)
         return
     # A perspective camera cannot see anything behind its eye plane.
     # Cull only when every corner of all omitted instances is behind it,
     # including bevel, curvature, track slopes and a 1 m safety margin.
     var positive := Vector3(signf(normal.x),signf(normal.y),signf(normal.z))
+    _set_culled_through(_rear_cutoff(_rear_bounds,origin,normal,positive)-1)
+    if is_instance_valid(_support_batch):
+        _set_support_cutoff(_rear_cutoff(_support_rear_bounds,origin,normal,positive))
+
+static func _rear_cutoff(cumulative: Array[AABB], origin: Vector3,
+        normal: Vector3, positive: Vector3) -> int:
     var lo := 0
-    var hi := _rear_bounds.size()
+    var hi := cumulative.size()
     while lo < hi:
         var mid: int = (lo+hi)/2
-        var bounds := _rear_bounds[mid]
+        var bounds := cumulative[mid]
         var corner := bounds.get_center()+bounds.size*0.5*positive
         if normal.dot(corner-origin) < -1.0:
             lo = mid+1
         else:
             hi = mid
-    _set_culled_through(lo-1)
+    return lo
+
+func _set_support_cutoff(behind: int) -> void:
+    if is_instance_valid(_support_batch):
+        var pool := _support_batch.multimesh
+        var count := pool.instance_count-behind if behind > 0 and (
+            _support_batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF) else -1
+        if pool.visible_instance_count != count:
+            pool.visible_instance_count = count
 
 func set_detail_quality(quality: int) -> void:
     # Keep the main track visible in every preset, suppress only small etchings.
