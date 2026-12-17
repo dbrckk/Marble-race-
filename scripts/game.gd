@@ -259,6 +259,10 @@ var auto_frame_count := 0
 var auto_slow_frames := 0
 var auto_slow_seconds := 0.0
 var auto_fast_seconds := 0.0
+# A fast Economy pass is evidence to try Balanced at the next safe
+# start, not proof that Balanced is fast enough during this race.
+var auto_recovery_track := -1
+var auto_recovery_tried := false
 var show_fps := false
 var career: RefCounted
 var best_ghost: Node3D
@@ -388,6 +392,7 @@ func _save_visual_preferences() -> void:
 
 func set_graphics_quality(next_quality: int) -> void:
     graphics_setting = clampi(next_quality,0,3)
+    auto_recovery_tried = false
     _reset_auto_quality_sampling()
     graphics_quality = 1 if graphics_setting == 3 else graphics_setting
     _apply_graphics_quality()
@@ -398,7 +403,9 @@ func graphics_mode_label() -> String:
         return "AUTO (%s)" % QUALITY_NAMES[graphics_quality]
     return QUALITY_NAMES[graphics_setting]
 
-func _reset_auto_quality_sampling() -> void:
+func _reset_auto_quality_sampling(keep_recovery := false) -> void:
+    if not keep_recovery:
+        auto_recovery_track = -1
     auto_previous_frame_us = -1
     auto_fps_seconds = 0.0
     auto_frame_count = 0
@@ -417,29 +424,43 @@ func _auto_quality_sample(fps: float, seconds: float, slow_fraction := 0.0) -> v
     if fps < 39.0 or slow_fraction >= 0.20:
         auto_slow_seconds += seconds
         auto_fast_seconds = 0.0
+        auto_recovery_track = -1
     elif fps > 55.0 and slow_fraction <= 0.03:
-        auto_fast_seconds += seconds
+        auto_fast_seconds = minf(28.0,auto_fast_seconds+seconds)
         auto_slow_seconds = 0.0
     else:
         auto_fast_seconds = 0.0
         auto_slow_seconds = 0.0
+        auto_recovery_track = -1
     if auto_slow_seconds >= 12.0 and graphics_quality > 0:
         graphics_quality -= 1
         _reset_auto_quality_sampling()
         _apply_graphics_quality()
-    elif auto_fast_seconds >= 28.0 and graphics_quality < 1:
-        graphics_quality += 1
-        _reset_auto_quality_sampling()
-        _apply_graphics_quality()
+    elif auto_fast_seconds >= 28.0 and graphics_quality == 0 and not auto_recovery_tried:
+        auto_recovery_track = selected_track
+        # The production sampler runs only during RACING; a settings/
+        # diagnostic request outside a race can apply the change directly.
+        if race_state not in ["RACING","COUNTDOWN"] and _take_auto_recovery():
+            _apply_graphics_quality()
     # AUTO will not enable Ultra automatically: prioritize stable frame pacing.
+
+func _take_auto_recovery() -> bool:
+    var promote := graphics_setting == 3 and graphics_quality == 0 and (
+        auto_recovery_track == selected_track and not auto_recovery_tried)
+    _reset_auto_quality_sampling()
+    if promote:
+        graphics_quality = 1
+        auto_recovery_tried = true
+    return promote
 
 func _tick_auto_quality() -> void:
     if graphics_setting != 3 or not OS.has_feature("mobile"):
         return
     if race_state != "RACING" or not is_instance_valid(player) or player.finished or player.eliminated:
-        # A menu/countdown/recap cannot carry a partial streak to the next race.
+        # Partial streaks never cross races. Only already-earned headroom
+        # can survive to the next start on this same circuit.
         if auto_previous_frame_us >= 0:
-            _reset_auto_quality_sampling()
+            _reset_auto_quality_sampling(true)
         return
     _observe_auto_frame(Time.get_ticks_usec())
 
@@ -1350,7 +1371,8 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     render_materials[key] = m
     return m
 
-func _box(parent: Node3D, location: Vector3, dimensions: Vector3, material: Material, solid := true, tilt := false, show_art := true) -> Node3D:
+func _box(parent: Node3D, location: Vector3, dimensions: Vector3, material: Material,
+        solid := true, tilt := false, show_art := true, known_grade := NAN) -> Node3D:
     var holder: Node3D
     if solid:
         holder = StaticBody3D.new()
@@ -1364,7 +1386,8 @@ func _box(parent: Node3D, location: Vector3, dimensions: Vector3, material: Mate
         holder = Node3D.new()
     holder.position = location
     if tilt:
-        holder.rotation.x = -atan(track_grade_at(location.z))
+        var grade := track_grade_at(location.z) if is_nan(known_grade) else known_grade
+        holder.rotation.x = -atan(grade)
     if show_art:
         var art := MeshInstance3D.new()
         var bevel := minf(0.11, minf(dimensions.x, minf(dimensions.y, dimensions.z)) * 0.12)
@@ -1438,26 +1461,41 @@ func _make_course() -> void:
     jump_guides = JumpGuides.new()
     jump_guides.game = self
     board.add_child(jump_guides)
+    var woods: Array = []
     for section in range(SEGMENTS):
-        var center_z = 8.0 - float(section) * SEGMENT_LENGTH
-        var section_node = Node3D.new()
+        var center_z := 8.0-float(section)*SEGMENT_LENGTH
+        var section_node := Node3D.new()
         section_node.name = "Course_%02d" % section
         section_node.position.x = track_center_at(center_z)
         board.add_child(section_node)
+        if section == 0:
+            # All the finishes were first encountered in palette order in
+            # this section. Preserve that initialization (grain phase uses
+            # material insertion order); don't look them up per collider.
+            for color in WOOD_COLORS:
+                woods.append(_wood_mat(_themed_wood(color),true))
+        var plank_y := height_at(center_z)-0.34
+        var plank_grade := track_grade_at(center_z)
+        var groove_front_z := center_z-2.2
+        var groove_back_z := center_z+2.2
+        var groove_front_y := height_at(groove_front_z)+0.005
+        var groove_back_y := height_at(groove_back_z)+0.005
+        var groove_front_grade := track_grade_at(groove_front_z)
+        var groove_back_grade := track_grade_at(groove_back_z)
         for lane in range(PLANK_COUNT):
-            var x := (float(lane) - (PLANK_COUNT-1)*0.5) * PLANK_SPACING
-            var material_index := (lane + section * 3) % WOOD_COLORS.size()
-            var shade: Color = _themed_wood(WOOD_COLORS[material_index])
-            var plank_at := Vector3(x,height_at(center_z)-0.34,center_z)
+            var x := (float(lane)-(PLANK_COUNT-1)*0.5)*PLANK_SPACING
+            var material_index := (lane+section*3)%WOOD_COLORS.size()
+            var plank_at := Vector3(x,plank_y,center_z)
             # Render-only planks share GPU draw calls by material. Each keeps
             # the exact original independent tilted BoxShape3D collider.
             var floor_body := _box(section_node,plank_at,
-                TrackSurface.PLANK,_wood_mat(shade,true),true,true,false)
+                TrackSurface.PLANK,null,true,true,false,plank_grade)
             floor_body.set_meta(TrackSurface.ROAD_FLOOR,true)
-            track_surface.register_plank(plank_at+section_node.position,material_index,track_grade_at(center_z))
-            for j in range(2):
-                var z: float = center_z+(float(j)-0.5)*4.4
-                track_surface.register_groove(Vector3(x-0.34+(j%2)*0.31+section_node.position.x,height_at(z)+0.005,z),track_grade_at(z))
+            track_surface.register_plank(plank_at+section_node.position,material_index,plank_grade)
+            track_surface.register_groove(Vector3(x-0.34+section_node.position.x,
+                groove_front_y,groove_front_z),groove_front_grade)
+            track_surface.register_groove(Vector3(x-0.34+0.31+section_node.position.x,
+                groove_back_y,groove_back_z),groove_back_grade)
         for side in [-1,1]:
             for rail_piece in range(3):
                 # Physical fork and merger through two full-width portals.
@@ -1515,9 +1553,6 @@ func _make_course() -> void:
         var shape: BoxShape3D = ramp.get_child(0).shape
         jump_guides.add_ramp(ramp,shape.size,true)
     obstacle_finish.rebuild()
-    var woods: Array = []
-    for color in WOOD_COLORS:
-        woods.append(_wood_mat(_themed_wood(color),true))
     track_surface.finish(woods,selected_track,_mat(Color("#82563d")))
     _make_start_gate()
     _make_finish_line()
@@ -1570,7 +1605,7 @@ func _connect_winding_sections() -> void:
         var drift: float = after-before
         var mid: float = (before+after)*0.5
         var seam := _box(board,Vector3(mid,height_at(seam_z)-0.34,seam_z),
-            Vector3(13.2+absf(drift),0.66,2.8),_wood_mat(_themed_wood(WOOD_COLORS[section%WOOD_COLORS.size()]),true),true,true,false)
+            Vector3(13.2+absf(drift),0.66,2.8),null,true,true,false)
         seam.name = "ContinuousBendFloor_%02d" % section
         seam.set_meta(TrackSurface.ROAD_FLOOR,true)
         for side in [-1.0,1.0]:
@@ -2594,6 +2629,7 @@ func friend_challenge_code() -> String:
 func start_race(perk_name: String, sector_to_practice := -1, previous_sector_time := NAN,
         previous_passages := PackedFloat64Array(), passage_to_practice := 0) -> void:
     selected_perk = perk_name
+    var promote_at_grid := _take_auto_recovery()
     practice_sector = sector_to_practice if (
         not net.is_active() and sector_to_practice >= 0 and sector_to_practice <= CHECKPOINT_Z.size()) else -1
     practice_passage = passage_to_practice if practice_sector >= 0 and (
@@ -2616,6 +2652,9 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
         _make_course()
         audio.bind_mechanisms(moving_obstacles)
         audio.set_track_theme(selected_track)
+        _apply_graphics_quality()
+    elif promote_at_grid:
+        # A same-layout restart also has a safe boundary before READY.
         _apply_graphics_quality()
     race_variation = (race_variation+1)%3
     _reset_finish_stage()

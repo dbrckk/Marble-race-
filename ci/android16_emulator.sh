@@ -202,9 +202,31 @@ EOF
       echo "System window owns touch focus: $focus" >&2
       return 1
     }
+    retry_cutout_interrupted_launch() {
+      local log=build/android16-first-start-logcat.txt initial_pid old_log
+      # In slow CI boots, enabling the tall cutout can recreate the very
+      # first activity before its Godot render thread starts. Retry only
+      # that identified interruption, not an actual Back/test assertion.
+      adb logcat -d > "$log"
+      initial_pid="$(awk -v prefix="$pkg/" '$7=="Start" && $8=="proc" && split($9,s,":")==2 && index(s[2],prefix)==1 {print s[1]}' "$log" | head -1)"
+      [[ "$initial_pid" =~ ^[0-9]+$ ]] || return 1
+      [[ -z "$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true)" ]] || return 1
+      old_log="$(awk -v pid="$initial_pid" '$3==pid' "$log")"
+      grep -Eq 'assets added:.*DisplayCutoutEmulationTall' <<< "$old_log" || return 1
+      grep -Fq 'Condition "!_start_success" is true.' <<< "$old_log" || return 1
+      if grep -Eq 'FATAL EXCEPTION|SIGSEGV|SCRIPT ERROR|ERROR: MR36:|: MR36_START' <<< "$old_log"; then
+        return 1
+      fi
+      echo 'ANDROID36_CUTOUT_LAUNCH_RETRY: overlay recreated the activity before engine start' >&2
+      adb logcat -c
+      adb shell am start -W -n "$pkg/$activity" >&2
+    }
     tap_marker() {
       local x y extra point
-      point="$(wait_marker "$1")"
+      if ! point="$(wait_marker "$1")"; then
+        [[ "$1" == MR36_START ]] && retry_cutout_interrupted_launch || return 1
+        point="$(wait_marker "$1")" || return 1
+      fi
       read -r x y extra <<< "$point"
       [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ && -z "${extra:-}" ]]
       await_game_focus

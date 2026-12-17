@@ -56,6 +56,7 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --path . --script res://tests/adaptive_graphics.gd 2>&1 | tee adaptive-graphics.log
           grep -Fq "ADAPTIVE_GRAPHICS_PASS:" adaptive-graphics.log
+          grep -Fq "AUTO_RACE_STABILITY_PASS:" adaptive-graphics.log
       - name: Bounded Android frame telemetry and 30-marble spatial broad-phase
         shell: bash
         run: |

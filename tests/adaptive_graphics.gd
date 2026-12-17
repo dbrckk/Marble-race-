@@ -36,6 +36,7 @@ func _test() -> void:
     game._auto_quality_sample(48.0,1.0)
     game._auto_quality_sample(22.0,5.0)
     assert(game.graphics_quality == 1, "Borderline FPS must reset the downgrade countdown")
+    _check_active_auto_recovery(game)
     game.set_graphics_quality(2)
     game._auto_quality_sample(12.0,99.0)
     assert(game.graphics_quality == 2, "Manual profile must never be modified")
@@ -97,6 +98,47 @@ func _test() -> void:
     for i in range(4):
         await process_frame
     quit(0)
+
+
+func _check_active_auto_recovery(game: Node3D) -> void:
+    game.set_graphics_quality(3)
+    game.start_race("Grip Tape")
+    game.countdown = 0.001
+    game._process(1.0/60)
+    assert(game.race_state == "RACING")
+    var held_player: Node3D = game.player
+    var held_board: Node3D = game.board
+    var layout: int = game.built_variation
+    game._auto_quality_sample(27.0,12.0,0.28)
+    assert(game.graphics_quality == 0 and not game.primary_light.shadow_enabled)
+    for i in range(27):
+        game._auto_quality_sample(59.0,1.0)
+    assert(game.auto_recovery_track == -1)
+    game._auto_quality_sample(59.0,1.0)
+    assert(game.graphics_quality == 0 and game.auto_recovery_track == game.selected_track)
+    # A true pause invalidates stale headroom; Resume cannot apply it.
+    game.ui.pause_race()
+    assert(paused and game.auto_recovery_track == -1)
+    game.ui.resume_race()
+    for window in range(60):
+        game._auto_quality_sample(59.0,1.0)
+    assert(game.graphics_quality == 0 and game.player == held_player and game.board == held_board and
+        not game.primary_light.shadow_enabled and game.race_state == "RACING")
+    game.retry_current_layout()
+    assert(game.race_state == "COUNTDOWN" and game.built_variation == layout and
+        game.graphics_quality == 1 and game.primary_light.shadow_enabled and game.auto_recovery_tried)
+    game.countdown = 0.001
+    game._process(1.0/60)
+    game._auto_quality_sample(27.0,12.0,0.28)
+    for window in range(70):
+        game._auto_quality_sample(59.0,1.0)
+    assert(game.graphics_quality == 0 and game.auto_recovery_track == -1,
+        "An underpowered device must not repeat a failed trial indefinitely")
+    game.return_to_menu()
+    assert(game.graphics_setting == 3 and game.android_frame_cap() == 60)
+    game.set_graphics_quality(1)
+    assert(not game.auto_recovery_tried,"A deliberate manual selection resets automatic history")
+    print("AUTO_RACE_STABILITY_PASS: no in-race upgrade, one same-layout retry trial, pause freshness")
 
 
 func _check_showroom(game: Node3D, mode: GeometryInstance3D.ShadowCastingSetting) -> bool:

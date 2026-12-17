@@ -15,6 +15,15 @@ static var _hardware_meshes: Dictionary = {}
 var hardware_finishes: Array[ShaderMaterial] = []
 var beacons: Array[Node3D] = []
 var pulsing_materials: Array[StandardMaterial3D] = []
+const RIVETS_PER_SECTION := 18
+const RIVET_BUFFER_STRIDE := 16 # 3x4 transform rows + RGBA; no custom data.
+const RIVET_CULL_MARGIN := 1.0
+var _rivet_art: MultiMeshInstance3D
+var _rivet_source: PackedFloat32Array = []
+var _rivet_rear: Array[AABB] = []
+var _rivet_far: Array[AABB] = []
+var _rivet_range := Vector2i(0,TRACK_LENGTH)
+
 var clock := 0.0
 var checkpoint_flashes := [0.0,0.0,0.0]
 const CHECKPOINT_FLASH_DURATION := 1.4
@@ -233,6 +242,99 @@ func _rivet_instancing() -> void:
     node.multimesh=mm
     node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(node)
+    if DisplayServer.get_name() == "headless" or ProjectSettings.get_setting(
+            "physics/common/physics_interpolation",false):
+        return
+    if positions.size() != TRACK_LENGTH*RIVETS_PER_SECTION:
+        return
+    # Keep the engine's exact packed transform/tint bytes. Future changes
+    # to the layout or renderer must fall back rather than guess a stride.
+    _rivet_source = mm.buffer
+    if _rivet_source.size() != positions.size()*RIVET_BUFFER_STRIDE:
+        return
+    _rivet_art = node
+    var bounds := mesh.get_aabb()
+    var sections: Array[AABB] = []
+    for section in TRACK_LENGTH:
+        var start := section*RIVETS_PER_SECTION
+        var piece := AABB(bounds.position+positions[start],bounds.size)
+        for i in range(start+1,start+RIVETS_PER_SECTION):
+            piece = piece.merge(AABB(bounds.position+positions[i],bounds.size))
+        sections.append(piece)
+    for section in TRACK_LENGTH:
+        var rear := sections[section]
+        var far := sections[TRACK_LENGTH-1-section]
+        if section > 0:
+            rear = rear.merge(_rivet_rear[section-1])
+            far = far.merge(_rivet_far[section-1])
+        _rivet_rear.append(rear)
+        _rivet_far.append(far)
+    # Padded (unrendered) slots in clipped buffers cannot change this
+    # exact original spatial registration of the single existing batch.
+    mm.custom_aabb = _rivet_rear.back()
+
+
+func _update_rivet_visibility(stage: Node3D) -> void:
+    if not is_instance_valid(_rivet_art):
+        return
+    if stage.race_state != "RACING" or stage.cam_mode != 0 or stage.net.role == "server" or (
+            _rivet_art.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF):
+        _set_rivet_range(0,TRACK_LENGTH)
+        return
+    var camera := stage.camera as Camera3D
+    var player := stage.player as RigidBody3D
+    if not is_instance_valid(camera) or not is_instance_valid(player) or (
+            player.finished or player.eliminated or not camera.current or (
+            camera.projection != Camera3D.PROJECTION_PERSPECTIVE)):
+        _set_rivet_range(0,TRACK_LENGTH)
+        return
+    var eye := camera.get_camera_transform()
+    var origin := _rivet_art.to_local(eye.origin)
+    var normal := _rivet_art.global_basis.transposed()*(-eye.basis.z)
+    if not origin.is_finite() or not normal.is_finite() or normal.z >= -0.5:
+        _set_rivet_range(0,TRACK_LENGTH)
+        return
+    var distance := normal.dot(origin)
+    var first := _outside_rivet_sections(_rivet_rear,normal,distance-RIVET_CULL_MARGIN)
+    var end := TRACK_LENGTH-_outside_rivet_sections(
+        _rivet_far,-normal,-distance-camera.far-RIVET_CULL_MARGIN)
+    _set_rivet_range(first,maxi(end,first))
+
+
+static func _outside_rivet_sections(groups: Array[AABB], normal: Vector3,
+        depth: float) -> int:
+    var direction := normal.abs()
+    var lo := 0
+    var hi := groups.size()
+    # Cumulative AABBs make each rejected prefix contiguous and safe even
+    # through course curves. Find the longest envelope outside the plane.
+    while lo < hi:
+        var mid: int = (lo+hi)/2
+        var box := groups[mid]
+        var edge := normal.dot(box.get_center())+direction.dot(box.size)*0.5
+        if edge < depth:
+            lo = mid+1
+        else:
+            hi = mid
+    return lo
+
+
+func _set_rivet_range(first: int, end: int) -> void:
+    var next := Vector2i(first,end)
+    if next == _rivet_range:
+        return
+    var mm := _rivet_art.multimesh
+    var count := (end-first)*RIVETS_PER_SECTION
+    if first == 0 and end == TRACK_LENGTH:
+        mm.buffer = _rivet_source
+    elif count > 0:
+        var stride := RIVETS_PER_SECTION*RIVET_BUFFER_STRIDE
+        var visible := _rivet_source.slice(first*stride,end*stride)
+        visible.resize(_rivet_source.size())
+        mm.buffer = visible
+    mm.visible_instance_count = count
+    _rivet_range = next
+
 
 func _thin_line(location: Vector3, size: Vector3, color: Color, emission := 0.0, angle := 0.0) -> void:
     line_details.append({
@@ -457,6 +559,7 @@ func _process(delta: float) -> void:
         return
     var stage := get_parent().get_parent() as Node3D
     _apply_zone_quality(int(stage.graphics_quality))
+    _update_rivet_visibility(stage)
     _sync_hardware(stage,delta)
     clock = fposmod(clock+delta,TAU/3.2)
     for i in range(checkpoint_flashes.size()):

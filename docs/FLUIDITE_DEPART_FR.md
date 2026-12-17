@@ -37,3 +37,19 @@ godot --rendering-method gl_compatibility --audio-driver Dummy --path . \
 ```
 
 `MR_QUALITY=1` utilise le profil Équilibré ; les captures gardent une fenêtre 960×540 et isolent les sauvegardes. Une image figée ne mesure ni les images par seconde ni la température du téléphone.
+
+## Stabilité du profil automatique
+
+Le profil Auto peut encore alléger une course qui accumule les images trop lentes. En revanche, atteindre 60 FPS en Économie ne signifie pas que le même appareil tiendra ce rythme en Équilibré. Auto attend donc le **prochain départ sur le même circuit** pour réessayer Équilibré, une seule fois par session Auto. Un passage rapide suivi d’une période instable ou d’une pause n’arme pas cet essai. Si la tentative ne tient pas, Auto reste en Économie ; les trois profils fixes restent disponibles, et sélectionner de nouveau Auto repart d’un historique vide.
+
+Le scénario Godot démarre une vraie course et injecte le même calendrier de mesures aux deux versions : douze secondes faibles, vingt-huit bonnes, puis la même alternance. L’ancienne logique réactivait les ombres et le profil Équilibré au milieu de la course, puis les retirait à nouveau. La logique corrigée conserve une seule adaptation descendante dans la course, attend le prochain départ pour faire son essai et n’effectue pas de second essai automatique. Les choix enregistrés et limites d’images par seconde ne changent pas. Le calendrier de mesures est contrôlé, pas relevé sur un Redmi.
+
+## Rivets hors champ et préparation d’un nouveau tracé
+
+Les 324 rivets conservent leurs couleurs et transformations d’origine dans leur lot unique. Les sections entièrement devant le plan lointain ou derrière la caméra sont écartées en poursuite ; les autres caméras conservent le lot complet. Une seule mise à jour est envoyée au rendu lorsque la plage de sections change. Vérifié sur 1 296 positions caméra, les neuf tracés et les trois niveaux graphiques.
+
+Comparaison native supplémentaire, avant/après cette amélioration seule : **−6,0 à −8,3 % de triangles soumis en Économie**, sur six vues du premier obstacle et du retour de pont, toutes identiques pixel par pixel. En Équilibré, **−3,2 à −4,0 %** ; les appels de rendu, ombres et éléments d’interface mesurés restent les mêmes dans les deux profils.
+
+Lors de la construction d’un tracé, les planches partagent le résultat des calculs de hauteur et de pente d’une même section. Les huit matériaux gardent leur ordre d’origine, y compris les graines de veinage. Leurs colliders individuels et les rainures sont conservés.
+
+Le scénario Android 16 sait désormais relancer une fois son APK de test si le journal de **son propre processus** montre que l’encoche simulée a recréé l’activité avant le démarrage de Godot. Il ne relance pas une erreur de script, une erreur du scénario ou un arrêt après le premier repère de jeu. L’encoche, la navigation Retour et la reprise de la même course restent vérifiées.
