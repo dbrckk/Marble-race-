@@ -15,6 +15,58 @@ static func _cylinder(radius: float, height: float, material: Material, name_tex
     mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     return mi
 
+static func batch_floor_mounts(board: Node3D) -> void:
+    # Paired motors and pendulum bearings are immobile even when the
+    # arms swing. Reuse an identical cylinder at the original dimensions,
+    # grouped in short chunks so off-camera sections still cull.
+    var groups: Dictionary = {}
+    var unit := CylinderMesh.new()
+    unit.top_radius = 1.0
+    unit.bottom_radius = 1.0
+    unit.height = 1.0
+    unit.radial_segments = 24
+    for section: Node in board.get_children():
+        if not section.name.begins_with("Course_") or not (section is Node3D):
+            continue
+        for label in ["MotorMount","PendulumFloorBearing"]:
+            var part := section.get_node_or_null(label) as MeshInstance3D
+            if part == null or not (part.mesh is CylinderMesh):
+                continue
+            var cylinder := part.mesh as CylinderMesh
+            var pose: Transform3D = section.transform*part.transform
+            var chunk := floori((8.0-pose.origin.z)/36.0)
+            var key := "%d:%d" % [chunk,part.material_override.get_instance_id()]
+            if not groups.has(key):
+                groups[key] = {"chunk":chunk,"material":part.material_override,"poses":[],"parts":[]}
+            pose.basis = pose.basis.scaled_local(Vector3(cylinder.top_radius,
+                cylinder.height,cylinder.bottom_radius))
+            groups[key]["poses"].append(pose)
+            groups[key]["parts"].append(part)
+    for key in groups:
+        var group: Dictionary = groups[key]
+        var poses: Array = group["poses"]
+        if poses.size() < 2:
+            continue
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.mesh = unit
+        batch.instance_count = poses.size()
+        var unit_bounds := unit.get_aabb()
+        var bounds: AABB = poses[0]*unit_bounds
+        for i in range(poses.size()):
+            batch.set_instance_transform(i,poses[i])
+            bounds = bounds.merge(poses[i]*unit_bounds)
+        var art := MultiMeshInstance3D.new()
+        art.name = "StaticFloorMountBatch_%02d" % int(group["chunk"])
+        art.multimesh = batch
+        art.custom_aabb = bounds
+        art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        art.material_override = group["material"]
+        board.add_child(art)
+        for part: MeshInstance3D in group["parts"]:
+            part.get_parent().remove_child(part)
+            part.queue_free()
+
 static func _box(size: Vector3, material: Material, name_text: String) -> MeshInstance3D:
     var mi := MeshInstance3D.new()
     mi.name = name_text

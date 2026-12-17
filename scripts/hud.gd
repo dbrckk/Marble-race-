@@ -4156,6 +4156,17 @@ func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool
     # This quiet visual follows the existing handedness and uses no hitbox.
     touch_controls.set_coach_cue(coach if panel.visible else TOUCH_CONTROLS.CoachCue.NONE)
 
+static func _set_race_caption_color(caption: Label, color: Color) -> void:
+    # Control re-emits theme_changed even for an identical override. The
+    # live HUD samples cues many times per race; don't dirty its text and
+    # layout unless the actual override changes.
+    if caption.get(&"theme_override_colors/font_color") != color:
+        caption.add_theme_color_override(&"font_color",color)
+
+static func _set_race_caption_size(caption: Label, font_size: int) -> void:
+    if caption.get(&"theme_override_font_sizes/font_size") != font_size:
+        caption.add_theme_font_size_override(&"font_size",font_size)
+
 func update_hud() -> void:
     var elapsed: float = get_process_delta_time()
     # The 3D-to-screen locator performs several camera projections and
@@ -4267,7 +4278,7 @@ func update_hud() -> void:
         moment_priority != 2 or moment_remaining <= 0.0):
         var gain := last_seen_rank - place
         position_feedback.text = "+%d PLACES" % gain if gain > 0 else "-%d PLACES" % abs(gain)
-        position_feedback.add_theme_color_override("font_color",
+        _set_race_caption_color(position_feedback,
             Color("#9cf2cb") if gain > 0 else Color("#ffb19c"))
         rank_toast_seconds = 0.95
         _refresh_race_notification()
@@ -4317,7 +4328,7 @@ func update_hud() -> void:
                 _race_words("CHASE","RATTRAPE") if duel.closest_rival_ahead else (
                     _race_words("DEFEND","DÉFENDS"))),
             duel.closest_rival_name.left(16),gap_text]
-        duel_label.add_theme_color_override("font_color",
+        _set_race_caption_color(duel_label,
             Color("#fbdaa4") if duel.side_by_side_active else (
                 Color("#f6d8a3") if duel.closest_rival_ahead else Color("#a5e6e2")))
     if game.net.role == "client":
@@ -4325,19 +4336,19 @@ func update_hud() -> void:
     if game.show_fps:
         var measured := Engine.get_frames_per_second()
         fps_label.text = "FPS %d" % measured
-        fps_label.add_theme_color_override("font_color",
+        _set_race_caption_color(fps_label,
             Color("#ffb7a5") if measured < 30 else Color("#d4f8e3"))
         if game.performance_budget != null:
             performance_label.text = game.performance_budget.compact_text()
             if not game.performance_budget.report.is_empty():
-                performance_label.add_theme_color_override("font_color",
+                _set_race_caption_color(performance_label,
                     Color("#ffbd9c") if float(game.performance_budget.report[
                         "p95_ms"]) > 33.3 else Color("#a8dfd2"))
     course_progress.value = clampf((-game.player.global_position.z/absf(game.FINISH_Z))*100.0,0.0,100.0)
     if game.obstacle_notice > 0.0:
-        place_label.add_theme_color_override("font_color",Color("#ffb089"))
+        _set_race_caption_color(place_label,Color("#ffb089"))
     else:
-        place_label.add_theme_color_override("font_color",TEXT)
+        _set_race_caption_color(place_label,TEXT)
     var route_hint: Dictionary = game.shortcut_route.shortcut_hint(
         game.player.global_position,bridge_approach_active) if is_instance_valid(game.shortcut_route) else {}
     bridge_approach_active = game.race_state == "RACING" and route_hint.get("mode","") == "merge"
@@ -4364,7 +4375,7 @@ func update_hud() -> void:
             hazard_name,str(hazard["side"]),int(metres),minf(seconds_until,12.0)]
         if hazard.has("kind") and hazard_name == "FORGE PISTON":
             hazard_label.text += "  /  "+timing
-        hazard_label.add_theme_color_override("font_color",
+        _set_race_caption_color(hazard_label,
             Color("#ff9a85") if seconds_until < 1.1 else Color("#f9d49d"))
     # Predicted *arrival* timing uses the same deterministic physical hazard
     # timeline as the server, never the piston's misleading current state.
@@ -4530,7 +4541,7 @@ func update_hud() -> void:
                 action = dodge_action if has_marked_lane else "DODGE! AIM CENTER"
             var arrival := "NOW" if piston_contact_eta < 0.10 else "%.1fs" % piston_contact_eta
             timed_gate_label.text = "ICE SHUTTER  •  %s  •  %s" % [action,arrival]
-        timed_gate_label.add_theme_color_override("font_color",tint)
+        _set_race_caption_color(timed_gate_label,tint)
         # Keep the opening module readable. A real imminent interception
         # can preempt it; routine gate forecasts wait for the exit.
         if first_opening_gate and not is_finite(urgent_gate_eta) and (
@@ -4588,7 +4599,7 @@ func update_hud() -> void:
             if absf(direction) >= 0.25:
                 title += "  •  GAP "+("LEFT" if direction < 0.0 else "RIGHT")
         timed_gate_label.text = "%s  •  %s" % [title,"NOW" if return_eta < 0.10 else "%.1fs" % return_eta]
-        timed_gate_label.add_theme_color_override("font_color",Color("#ffd494") if bridge_approach_active else Color("#ffae91"))
+        _set_race_caption_color(timed_gate_label,Color("#ffd494") if bridge_approach_active else Color("#ffae91"))
         timed_gate_label.show()
         timed_gate_backdrop.show()
         hazard_label.hide()
@@ -4607,7 +4618,7 @@ func update_hud() -> void:
             if absf(gap_delta) >= 0.35:
                 title += "  •  GAP "+("LEFT" if gap_delta < 0.0 else "RIGHT")
         timed_gate_label.text = "%s  •  %s" % [title,timing]
-        timed_gate_label.add_theme_color_override("font_color",Color("#ffae91"))
+        _set_race_caption_color(timed_gate_label,Color("#ffae91"))
         timed_gate_label.show()
         timed_gate_backdrop.show()
         pickup_limit = exit_eta
@@ -4702,7 +4713,7 @@ func update_hud() -> void:
         else:
             rare_item_label.text = "RARE %s  •  %s  •  %dm" % [str(next_item["label"]),side,distance]
         var color_index: int = game.race_items.current_effect(int(next_item["index"]))
-        rare_item_label.add_theme_color_override("font_color",
+        _set_race_caption_color(rare_item_label,
             RARE_ITEMS.COLORS[color_index].lightened(0.20))
     if merge_traffic != 0 or final_danger_active or timed_gate_backdrop.visible:
         bridge_gate.clear()
@@ -4712,7 +4723,7 @@ func update_hud() -> void:
     if not bridge_gate.is_empty():
         shortcut_label.text = "GATE %d / %d  •  %s  •  %dm" % [bridge_gate["number"],
             SHORTCUT_ROUTE.BRIDGE_POST_Z.size(),bridge_gate["action"],bridge_gate["distance"]]
-        shortcut_label.add_theme_color_override("font_color",TIME_LOSS if bridge_gate.get("traffic",false) else (
+        _set_race_caption_color(shortcut_label,TIME_LOSS if bridge_gate.get("traffic",false) else (
             SHORTCUT_ROUTE.FORK_BRIDGE_COLOR))
         if seconds_until > 1.15:
             hazard_label.hide()
@@ -4742,14 +4753,14 @@ func update_hud() -> void:
                 shortcut_label.text = advice["traffic"] if danger_before_fork else advice["text"]
                 route_tint = SHORTCUT_ROUTE.FORK_BRIDGE_COLOR if danger_before_fork else advice["tint"]
                 duel_label.hide()
-        shortcut_label.add_theme_color_override("font_color",route_tint)
+        _set_race_caption_color(shortcut_label,route_tint)
     elif merge_traffic > 0 and not final_danger_active and not timed_gate_backdrop.visible:
         var bridge_side := "LEFT" if game.shortcut_route.side < 0 else "RIGHT"
         var bridge_traffic := "BRIDGE PACK" if game.race_moments.merge_threat_count > 1 else "BRIDGE TRAFFIC"
         shortcut_label.text = "%s %s" % [bridge_traffic,bridge_side]
         if seconds_until > 0.85:
             shortcut_label.text += "  •  SAVE BOOST" if game.race_moments.merge_threat_count > 1 else "  •  HOLD LINE"
-        shortcut_label.add_theme_color_override("font_color",SHORTCUT_ROUTE.MAIN_MERGE_INK)
+        _set_race_caption_color(shortcut_label,SHORTCUT_ROUTE.MAIN_MERGE_INK)
         shortcut_label.show()
     if merge_traffic != 0 and (shortcut_label.visible or glacier_return_panel):
         duel_label.hide()
@@ -4845,7 +4856,7 @@ func _update_network_quality() -> void:
         network_quality_label.text = network_quality_label.text.replace("NETWORK STALLED","SERVEUR MUET").replace(
             "CHECKING PING","LATENCE…").replace("CONNECTING","CONNEXION…").replace(
             "SLOW","LENT").replace("FAIR","MOYEN").replace("GOOD","BON")
-    network_quality_label.add_theme_color_override("font_color",
+    _set_race_caption_color(network_quality_label,
         Color("#ffac9b") if quality.contains("SLOW") or quality.contains("STALLED") else (
             Color("#ffe1a3") if quality.contains("FAIR") else Color("#b7f5d9")))
 
@@ -4855,7 +4866,7 @@ func _show_pending_race_data(had_snapshot: bool) -> void:
     network_quality_label.get_parent().show()
     network_quality_label.text = _race_words("LIVE DATA PAUSED","DONNÉES SUSPENDUES") if had_snapshot else (
         _race_words("SYNCING RACE…","SYNCHRONISATION…"))
-    network_quality_label.add_theme_color_override("font_color",Color("#ffce99"))
+    _set_race_caption_color(network_quality_label,Color("#ffce99"))
     var finish_known: bool = game.player.finished and is_finite(game.player.finish_time) and (
         game.player.finish_time > 0.0)
     remaining_label.text = _race_words("FINISH RECORDED","ARRIVÉE ENREGISTRÉE") if finish_known else (
@@ -4960,12 +4971,12 @@ func _show_opening_traffic(guidance: Dictionary) -> void:
         if race_ui_fr:
             var action := "RELÂCHE LE TURBO" if game.boosting or touch_controls.boost_pressed else "ATTENDS POUR LE TURBO"
             hazard_label.text = "PASSAGE OCCUPÉ  •  "+action
-        hazard_label.add_theme_color_override("font_color",TIME_LOSS)
+        _set_race_caption_color(hazard_label,TIME_LOSS)
     else:
         var movement: float = target.x-game.player.global_position.x
         var action := "HOLD LINE" if absf(movement) < 0.48 else ("LEFT" if movement < 0.0 else "RIGHT")
         hazard_label.text = "MINT GAP  •  "+action
-        hazard_label.add_theme_color_override("font_color",TIME_GAIN)
+        _set_race_caption_color(hazard_label,TIME_GAIN)
     hazard_label.show()
     duel_label.hide()
 
@@ -5034,7 +5045,7 @@ func _show_final_danger(gate_id: int, urgent_gate_eta: float, piston_contact_eta
         timed_gate_backdrop.show()
         if final_obstacle_eta < minf(final_gate_eta,final_surface_eta):
             timed_gate_label.text = "%s  •  %.1fs" % [final_warning["text"],final_obstacle_eta]
-            timed_gate_label.add_theme_color_override("font_color",Color("#ffae91"))
+            _set_race_caption_color(timed_gate_label,Color("#ffae91"))
             timed_gate_label.show()
             biome_lane_label.hide()
         elif final_surface_eta < final_gate_eta:
@@ -5113,7 +5124,7 @@ func _show_forge_piston_exit(threat: Dictionary, lane: Vector3, eta: float) -> v
     timed_gate_label.text = "AFTER PISTON  •  %s  •  %s  •  %s" % [
         threat["label"],action,"NOW" if eta < 0.10 else "%.1fs" % eta]
     var blocking: bool = threat.get("blocking",false)
-    timed_gate_label.add_theme_color_override("font_color",Color("#ffc39a") if blocking else Color("#a1edcc"))
+    _set_race_caption_color(timed_gate_label,Color("#ffc39a") if blocking else Color("#a1edcc"))
     timed_gate_label.show()
     timed_gate_backdrop.visible = blocking
     if blocking:
@@ -5175,7 +5186,7 @@ func _refresh_ice_status(grip: bool, impact: bool, drift: int, ice: bool, drivin
     panel.visible = not caption.is_empty()
     if panel.visible and ice_status_label.text != caption:
         ice_status_label.text = caption
-        ice_status_label.add_theme_color_override("font_color",ink)
+        _set_race_caption_color(ice_status_label,ink)
 
 func _update_biome_lane(hint: Dictionary, urgent_gate_eta: float, primary := false) -> void:
     biome_lane_label.hide()
@@ -5184,7 +5195,7 @@ func _update_biome_lane(hint: Dictionary, urgent_gate_eta: float, primary := fal
         biome_lane_label.anchor_right = timed_gate_label.anchor_right if primary else 0.715
         biome_lane_label.anchor_top = timed_gate_label.anchor_top if primary else SURFACE_CUE_TOP
         biome_lane_label.anchor_bottom = timed_gate_label.anchor_bottom if primary else SURFACE_CUE_BOTTOM
-        biome_lane_label.add_theme_font_size_override("font_size",19 if primary else 17)
+        _set_race_caption_size(biome_lane_label,19 if primary else 17)
     if hint.is_empty():
         return
     # A moving obstacle before the ice takes priority unless the player
@@ -5212,7 +5223,7 @@ func _update_biome_lane(hint: Dictionary, urgent_gate_eta: float, primary := fal
             cue = "LINE CLEAR" if hint["active"] else "EST. COOL"
         var timing := "%.1fs" % float(hint["contact_eta"]) if hint["on_line"] else "%dm" % int(hint["distance"])
         biome_lane_label.text = "VENT %s  •  %s  •  %s" % [hint["side"],cue,timing]
-    biome_lane_label.add_theme_color_override("font_color",tint)
+    _set_race_caption_color(biome_lane_label,tint)
     biome_lane_label.show()
 
 func _refresh_race_notification() -> void:

@@ -1552,6 +1552,7 @@ func _make_course() -> void:
     var cosmetic = TrackFX.new()
     cosmetic.name = "PolishedToyDetails"
     board.add_child(cosmetic)
+    MechanismArt.batch_floor_mounts(board)
     var dressing := CourseDressing.new()
     dressing.name = "ModularBrassAndSilkDressing"
     board.add_child(dressing)
