@@ -2934,7 +2934,7 @@ func _update_player_wake(speed: float, travel: Vector3) -> void:
             lerpf(25.0,56.0,frost) if flow == PlayerWake.Flow.ICE else 20.0)
         trail.gravity = Vector3(0,0.46,0) if flow == PlayerWake.Flow.BOOST else (
             Vector3(0,-0.75,0) if flow == PlayerWake.Flow.ICE else Vector3(0,-0.12,0))
-    PlayerWake.apply_particle_form(trail,flow,skin)
+    PlayerWake.apply_particle_form(trail,flow,skin,ui.reduced_motion)
     # Resolve the boost wake at phone scale without increasing the pool.
     # Premium skins retain their authored radius, falloff and spread.
     var wake_min := 1.18 if flow == PlayerWake.Flow.BOOST else (

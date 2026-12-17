@@ -200,7 +200,10 @@ void fragment() {
         // On transition bays, leave a readable dark silhouette instead of
         // showing the panorama in every module. The backdrop has no race cues.
         float scenic_glaze = smoothstep(0.30,1.0,scenery_focus);
-        if (window_mask > 0.001 && room < 0.995 && scenic_glaze > 0.0) {
+        // Glacier's chamber uses the alpha of this same panorama. Skip
+        // this RGB fetch on that path, including the narrow blend region.
+        if (window_mask > 0.001 && room < 0.995 && scenic_glaze > 0.0 &&
+                !(theme == 1 && room > 0.001)) {
             vec3 landscape = textureGrad(courtyard_view,plate_uv,plate_dx,plate_dy).rgb;
             // Color through glazing, not a practical light. Framing ribs,
             // safety paint and other materials stay intact.
@@ -245,16 +248,25 @@ void fragment() {
                 chamber = mix(oak,outdoors,opening);
                 pocket = forest*opening*0.14;
             } else if (theme == 1) {
-                // Large interlocking planes are painted behind the true ice ribs.
+                // Project the rolled strata across the existing wall
+                // bays in metres. Only the linear alpha of the same
+                // courtyard texture is read; the panorama RGB is unchanged.
+                vec2 frost_uv = vec2(z/19.6+(bay_origin.x > 0.0 ? 0.31 : 0.0),h/8.6);
+                vec2 grad = vec2(sign(-bay_origin.x)*(chamber_frame.y-chamber_frame.x)/19.6,
+                    -1.0/(0.075*8.6));
+                float compacted = textureGrad(courtyard_view,fract(frost_uv),
+                    gallery_dx*grad,gallery_dy*grad).a;
                 float strata = h+sin((z+68.0)*0.18)*1.45+z*0.087;
-                float shard_edge = abs(fract((z+h*0.68)/14.4+0.5)-0.5)*14.4;
-                float shard = 1.0-smoothstep(0.45,3.8,shard_edge);
                 float shelf = fill(strata+2.25,aa);
                 float snow = smoothstep(-5.0,4.0,strata);
-                vec3 dark = mix(case_color.rgb,inset_color.rgb,snow*0.63+0.14);
-                chamber = mix(dark,glow_color.rgb,0.16+0.16*snow+shard*0.22);
-                chamber = mix(chamber,case_color.rgb*0.48,max(shelf*0.59,falloff*0.34));
-                pocket = glow_color.rgb*(0.016+shard*0.038)*snow;
+                float milky = smoothstep(0.31,0.72,compacted);
+                vec3 dark = mix(case_color.rgb*0.73,inset_color.rgb,0.17+snow*0.43);
+                vec3 frost = mix(trim_color.rgb*0.86,glow_color.rgb,0.28);
+                chamber = mix(dark,frost,(0.18+0.64*milky)*(0.72+snow*0.21));
+                chamber = mix(chamber,case_color.rgb*0.47,max(shelf*0.73,falloff*0.37));
+                // No light or heat tell: only a small static blue bounce
+                // in the pale strata, high enough to leave the road clear.
+                pocket = glow_color.rgb*(0.012+milky*0.033)*snow;
             } else {
                 // Recessed casting service vaults share the three crane
                 // bays above the track. Only the backing plane is parallaxed:

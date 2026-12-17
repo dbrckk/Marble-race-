@@ -2,6 +2,7 @@ extends RefCounted
 ## Purely presentational presets on the already-existing local particle pools.
 ## Economy stays particle-free and temporary skin palettes stay authoritative.
 enum Flow { ROLL, BOOST, ICE }
+const FRACTURED_ICE := 3
 const WAKE_SHADER = preload("res://shaders/player_wake.gdshader")
 static var _wake_materials: Dictionary = {}
 static var ramps: Dictionary = {}
@@ -10,7 +11,7 @@ static var _forge_impact_mesh: CylinderMesh
 static var impact_material: StandardMaterial3D
 
 static func apply_particle_form(emitter: CPUParticles3D, flow: Flow,
-        premium: bool) -> void:
+        premium: bool, calm_motion := false) -> void:
     if not emitter.mesh is SphereMesh:
         return
     var shaped := flow != Flow.ROLL and not premium
@@ -18,7 +19,7 @@ static func apply_particle_form(emitter: CPUParticles3D, flow: Flow,
         emitter.particle_flag_align_y = shaped
     var bound := emitter.material_override as ShaderMaterial
     if shaped:
-        var finish := _particle_finish(flow)
+        var finish := _particle_finish(FRACTURED_ICE if flow == Flow.ICE and not calm_motion else int(flow))
         if bound != finish:
             # Touch only the already-existing emitter override. Its mesh
             # and underlying material stay available to all premium skins.
@@ -26,13 +27,13 @@ static func apply_particle_form(emitter: CPUParticles3D, flow: Flow,
     elif bound != null and bound.shader == WAKE_SHADER:
         emitter.material_override = null
 
-static func _particle_finish(flow: Flow) -> ShaderMaterial:
-    if _wake_materials.has(flow):
-        return _wake_materials[flow]
+static func _particle_finish(form: int) -> ShaderMaterial:
+    if _wake_materials.has(form):
+        return _wake_materials[form]
     var material := ShaderMaterial.new()
     material.shader = WAKE_SHADER
-    material.set_shader_parameter("wake_form",int(flow))
-    _wake_materials[flow] = material
+    material.set_shader_parameter("wake_form",form)
+    _wake_materials[form] = material
     return material
 
 static func tint_ramp(flow: Flow) -> Gradient:
