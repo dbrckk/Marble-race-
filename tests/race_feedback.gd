@@ -411,7 +411,33 @@ func _verify_race_mix(stage: Node3D, opponent: RigidBody3D, hammer: Node3D) -> b
     assert(absf(sound.air.volume_db-crowded_wind) < 0.1 and sound.pass_mix_seconds == 0.0)
     sound.set_pack_pressure(0.0)
     assert(stage.player.linear_velocity == Vector3(0,0,-18))
+    _verify_muted_impact(stage,hammer)
     return true
+
+func _verify_muted_impact(stage: Node3D, hammer: Node3D) -> void:
+    var sound: Node3D = stage.audio
+    var old_music: int = sound.music_percent
+    var old_effects: int = sound.effects_percent
+    var old_haptics: bool = sound.haptics_enabled
+    var score: float = sound.music.volume_db
+    var haptic_before: int = sound.haptic_events
+    sound.haptics_enabled = true
+    sound.haptic_cooldown = 0.0
+    sound.set_audio_levels(60,0)
+    sound._on_marble_collision(hammer)
+    assert(sound.last_impact_intensity > 0.8 and sound.collision_duck > 2.0 and
+        sound.haptic_events == haptic_before+1, "Muted effects must not drop physical or haptic feedback")
+    sound._process(0.10)
+    assert(is_equal_approx(sound.music.volume_db,score), "A muted hit cannot duck audible music")
+    sound.set_audio_levels(old_music,old_effects)
+    sound._process(0.10)
+    assert(is_equal_approx(sound.music.volume_db,score), "An old muted impact cannot revive after unmute")
+    for voice: AudioStreamPlayer3D in sound.spatial_channels:
+        assert(not voice.playing,"Old spatial audio cannot leak after re-enabling effects")
+    sound._reset_priority_mix()
+    sound.haptics_enabled = old_haptics
+    sound.haptic_cooldown = 0.0
+    print("MUSIC_ONLY_IMPACT_PASS: hit and haptic kept, no duck or stale sound")
 
 func _verify_drive_transition(stage: Node3D) -> bool:
     var sound: Node3D = stage.audio

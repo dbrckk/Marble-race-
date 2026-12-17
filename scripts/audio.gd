@@ -115,6 +115,7 @@ var mechanism_target_pitch := 1.0
 const MECHANISM_SWITCH_MARGIN := 2.4
 const MECHANISM_RANGE := 28.0
 var collision_duck := 0.0
+var _music_collision_duck := 0.0
 var last_impact_intensity := 0.0
 var pass_mix_seconds := 0.0
 # Play at most one predictive danger cue for each real timed gate per race.
@@ -122,6 +123,7 @@ var warned_timed_gates: Dictionary = {}
 var warned_vents: Dictionary = {}
 var hazard_cues: Array[AudioStreamWAV] = []
 var hazard_duck := 0.0
+var _warning_mix_audible := false
 var hazard_cooldown := 0.0
 var hazard_voice: AudioStreamPlayer
 var target_marble: RigidBody3D
@@ -297,7 +299,7 @@ func play_ice_impact(intensity: float) -> void:
     if hazard_cooldown <= 0.0:
         # Short glass attack, distinct from the brighter entry and the wood
         # contact of regained grip. Allow the next grip cue to stay audible.
-        collision_duck = maxf(collision_duck,1.2)
+        _offer_collision_duck(1.2)
         _voice(GLASS_HITS[0],lerpf(-22.0,-12.0,intensity),0.94)
 
 func play_bank_exit() -> void:
@@ -369,6 +371,7 @@ func _process(delta: float) -> void:
     boost_delay = maxf(0.0,boost_delay-elapsed)
     haptic_cooldown = maxf(0.0,haptic_cooldown-elapsed)
     collision_duck = move_toward(collision_duck,0.0,delta*9.0)
+    _music_collision_duck = move_toward(_music_collision_duck,0.0,delta*9.0)
     pass_mix_seconds = maxf(0.0,pass_mix_seconds-elapsed)
     hazard_cooldown = maxf(0.0,hazard_cooldown-elapsed)
     # Hold the gap in the mix through both syllables of the alert.
@@ -377,7 +380,8 @@ func _process(delta: float) -> void:
         hazard_duck = move_toward(hazard_duck,0.0,delta*19.0)
     var result_duck := RESULT_FOCUS_DB*smoothstep(0.0,0.42,result_focus)
     result_focus = maxf(0.0,result_focus-elapsed)
-    var priority_duck := maxf(maxf(collision_duck,hazard_duck),result_duck)
+    var audible_hazard := hazard_duck if _warning_mix_audible else 0.0
+    var priority_duck := maxf(maxf(_music_collision_duck,audible_hazard),result_duck) if effects_percent > 0 else 0.0
     var warning_active := hazard_cooldown > 0.0
     var turbo_target := 1.0 if turbo_requested and not warning_active else 0.0
     turbo_mix = lerpf(turbo_mix,turbo_target,RaceFeedback.smooth_factor(delta,9.0))
@@ -631,7 +635,7 @@ func _mix_mechanism_sound(delta: float) -> void:
         mechanism.stop()
 
 func _spatial_voice(stream: AudioStream, at: Vector3, loudness: float, pitch: float) -> void:
-    if not enabled or stream == null or not at.is_finite() or (
+    if not enabled or effects_percent == 0 or stream == null or not at.is_finite() or (
             not is_finite(loudness) or not is_finite(pitch) or pitch <= 0.0):
         return
     var channel: AudioStreamPlayer3D = null
@@ -655,7 +659,7 @@ func _spatial_voice(stream: AudioStream, at: Vector3, loudness: float, pitch: fl
     channel.play()
 
 func _voice(stream: AudioStream, loudness := -10.0, pitch := 1.0, priority := false) -> void:
-    if not enabled or stream == null or channels.is_empty() or (
+    if not enabled or effects_percent == 0 or stream == null or channels.is_empty() or (
             not is_finite(loudness) or not is_finite(pitch) or pitch <= 0.0):
         return
     var p := channels[current_channel]
@@ -760,12 +764,14 @@ func menu_music() -> void:
 func _reset_priority_mix() -> void:
     collision_delay = 0.0
     collision_duck = 0.0
+    _music_collision_duck = 0.0
     last_impact_intensity = 0.0
     pass_mix_seconds = 0.0
     if is_instance_valid(hazard_voice):
         hazard_voice.stop()
         hazard_voice = null
     hazard_duck = 0.0
+    _warning_mix_audible = false
     hazard_cooldown = 0.0
     turbo_requested = false
     turbo_mix = 0.0
@@ -785,7 +791,8 @@ func finish_fanfare(place := 1) -> void:
     # A non-finisher gets a quiet neutral close, not a victory fanfare.
     if enabled and effects_percent > 0 and place > 0:
         result_focus = RESULT_FOCUS_SECONDS
-        var dip := maxf(0.0,RESULT_FOCUS_DB-maxf(collision_duck,hazard_duck))
+        var audible_hazard := hazard_duck if _warning_mix_audible else 0.0
+        var dip := maxf(0.0,RESULT_FOCUS_DB-maxf(_music_collision_duck,audible_hazard))
         for layer: AudioStreamPlayer in [music,music_previous,percussion]:
             _prime_warning_layer(layer,dip)
     if place == 1:
@@ -831,19 +838,25 @@ func warn_vent(index: int) -> void:
 func _warn_hazard(played: Dictionary, index: int, cue: int) -> void:
     if not enabled or not race_active or index < 0 or played.has(index) or hazard_cooldown > 0.0:
         return
+    # Even silent cues keep the real encounter de-duplication and
+    # spacing. Turning effects back on must not replay a missed warning.
+    played[index] = true
+    var previous_hazard_duck := hazard_duck if _warning_mix_audible else 0.0
+    hazard_cooldown = 0.36
+    hazard_duck = 5.5
+    _warning_mix_audible = effects_percent > 0
+    if not _warning_mix_audible:
+        return
     if hazard_cues.is_empty():
         hazard_cues = HazardAudio.build()
-    played[index] = true
     # The warning can start before the next game frame. Prime part of
     # the existing duck now so its first syllable is not under full music.
     # Respect attenuation already underway and retain crossfade balance.
-    var score_headroom := maxf(0.0,WARNING_ONSET_SCORE_DB-maxf(collision_duck,hazard_duck))
-    var wind_headroom := maxf(0.0,WARNING_ONSET_WIND_DB-maxf(collision_duck*2.2,hazard_duck*1.8))
+    var score_headroom := maxf(0.0,WARNING_ONSET_SCORE_DB-maxf(_music_collision_duck,previous_hazard_duck))
+    var wind_headroom := maxf(0.0,WARNING_ONSET_WIND_DB-maxf(collision_duck*2.2,previous_hazard_duck*1.8))
     for layer: AudioStreamPlayer in [music,music_previous,percussion]:
         _prime_warning_layer(layer,score_headroom)
     _prime_warning_layer(air,wind_headroom)
-    hazard_cooldown = 0.36
-    hazard_duck = 5.5
     for voice in channels:
         if voice.playing and _ducks_for_hazard(voice.stream):
             voice.volume_db = minf(voice.volume_db,WARNED_BOOST_DB)
@@ -934,11 +947,18 @@ func _on_marble_collision(other: Node) -> void:
         # Frequent light contacts in a pack should sound like glass
         # chatter and leave room for real impacts and track warnings.
         loudness -= lerpf(1.5,5.0,pack_pressure)*(1.0-smoothstep(0.24,0.70,intensity))
-    collision_duck = maxf(collision_duck,3.5*smoothstep(0.18,1.0,intensity))
+    _offer_collision_duck(3.5*smoothstep(0.18,1.0,intensity))
     var theme_pitch: float = [1.0,1.07,0.91][track_theme] if contact != "glass" else 1.0
     _spatial_voice(samples[idx],target_marble.global_position,
         loudness,rng.randf_range(0.94,1.08)*theme_pitch*
         lerpf(1.08,0.90,intensity))
+
+func _offer_collision_duck(amount: float) -> void:
+    # Preserve the physical hit's original feedback state and haptics.
+    # Only a hit heard with effects on earns space in the audible score.
+    collision_duck = maxf(collision_duck,amount)
+    if effects_percent > 0:
+        _music_collision_duck = maxf(_music_collision_duck,amount)
 
 static func impact_pulse_ms(intensity: float) -> int:
     if not is_finite(intensity) or intensity <= 0.40:
@@ -1004,7 +1024,19 @@ static func _read_percent(value: Variant) -> int:
 
 func set_audio_levels(next_music: int, next_effects: int) -> void:
     music_percent = clampi(next_music,0,100)
+    var effects_were_on := effects_percent > 0
     effects_percent = clampi(next_effects,0,100)
+    if effects_were_on and effects_percent == 0:
+        _warning_mix_audible = false
+        _music_collision_duck = 0.0
+        result_focus = 0.0
+        # Do not let an old one-shot jump back into the mix on unmute.
+        # The continuous race beds keep their phase on the muted bus.
+        for voice in channels:
+            voice.stop()
+        for voice in spatial_channels:
+            voice.stop()
+        hazard_voice = null
     _apply_audio_buses()
 
 func save_audio_levels() -> Error:

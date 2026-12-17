@@ -142,6 +142,8 @@ func _verify() -> void:
             assert(int(actual["index"]) == gate_index)
             assert(is_equal_approx(float(actual["z"]),gate_z))
             assert(str(actual["side"]) != "")
+            if biome == 2 and layout == 0:
+                _verify_music_only_warning(game,gate_index)
             var cue_channel: int = game.audio.current_channel
             game.ui.label_timer = 0.25
             game.ui.update_hud()
@@ -1070,6 +1072,31 @@ func _update_at(game: Node3D, position: Vector3, velocity: Vector3) -> void:
     game.player.linear_velocity = velocity
     game.ui.label_timer = 0.25
     game.ui.update_hud()
+
+func _verify_music_only_warning(game: Node3D, gate_index: int) -> void:
+    # Same authoritative blocked-arrival pose as the normal-volume
+    # controller test. Effects muted must not mask the score or HUD.
+    var audio: Node3D = game.audio
+    var old_music: int = audio.music_percent
+    var old_effects: int = audio.effects_percent
+    var channel: int = audio.current_channel
+    var score: float = audio.music.volume_db
+    audio.set_audio_levels(45,0)
+    game.ui.label_timer = 0.25
+    game.ui.update_hud()
+    assert(game.ui.timed_gate_label.visible and game.ui.timed_gate_label.text.contains("DODGE!"))
+    assert(audio.warned_timed_gates.has(gate_index) and is_equal_approx(audio.hazard_cooldown,0.36))
+    assert(audio.current_channel == channel and is_equal_approx(audio.music.volume_db,score),
+        "A muted cue is tracked but must not play or lower the only audible score")
+    audio.set_audio_levels(old_music,old_effects)
+    game.ui.label_timer = 0.25
+    game.ui.update_hud()
+    assert(audio.current_channel == channel and audio.warned_timed_gates.has(gate_index),
+        "Raising effects must not replay an old warning")
+    # Resume the same pose under normal-volume regression checks below.
+    audio._reset_priority_mix()
+    audio.warned_timed_gates.clear()
+    print("MUSIC_ONLY_WARNING_PASS: real blocked piston HUD, no silent duck or replay")
 
 func _verify_audio_cues(audio: Node3D) -> void:
     var fingerprints: Array[int] = []

@@ -116,6 +116,7 @@ var pause_boost: Label
 var pause_progress_caption: Label
 var pause_notice_title: Label
 var pause_resume_button: Button
+var pause_audio_button: Button
 var pause_progress: ProgressBar
 var pause_obstacle_hint: Label
 var lan_layer: Control
@@ -426,6 +427,7 @@ var next_course_button: Button
 var backup_layer: Control
 var audio_settings_dialog: Control
 var audio_done_button: Button
+var audio_settings_opener: Button
 var menu_audio_button: Button
 var audio_master_button: Button
 var audio_music_slider: HSlider
@@ -466,7 +468,6 @@ func attach_game(owner_game: Node3D) -> void:
     root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(root)
     _build_menu()
-    _build_audio_settings()
     _build_skin_shop()
     _build_perks()
     _build_race_hud()
@@ -476,6 +477,8 @@ func attach_game(owner_game: Node3D) -> void:
     _build_online_lobby()
     _build_online_leave_dialog()
     _build_backup_dialog()
+    # This modal must cover both the main and paused-race menus.
+    _build_audio_settings()
     game.net.lobby_changed.connect(_lan_status_update)
     game.net.session_closed.connect(_online_session_closed)
     get_window().focus_exited.connect(_release_after_focus_loss)
@@ -730,7 +733,7 @@ func _build_menu() -> void:
     menu_audio_button.custom_minimum_size.y = 42
     menu_audio_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     menu_audio_button.add_theme_font_size_override("font_size",17)
-    menu_audio_button.pressed.connect(_show_audio_settings)
+    menu_audio_button.pressed.connect(_show_audio_settings.bind(menu_audio_button))
     var feedback_row := HBoxContainer.new()
     feedback_row.add_theme_constant_override("separation",8)
     feedback_row.add_child(menu_audio_button)
@@ -923,8 +926,12 @@ func _refresh_audio_controls() -> void:
     _set_setting_caption(audio_master_button,
         _setting_toggle("ALL SOUND","TOUT LE SON",game.audio.enabled))
     _set_setting_caption(menu_audio_button,_audio_menu_caption())
+    _set_setting_caption(pause_audio_button,_audio_menu_caption())
 
-func _show_audio_settings() -> void:
+func _show_audio_settings(opener: Button) -> void:
+    if not opener.is_visible_in_tree() or audio_settings_dialog.visible:
+        return
+    audio_settings_opener = opener
     _refresh_audio_controls()
     audio_settings_status.text = _race_words(
         "Game sounds include impacts and danger alerts.",
@@ -939,7 +946,9 @@ func _close_audio_settings() -> void:
             "Impossible d’enregistrer ces volumes.")
         return
     audio_settings_dialog.hide()
-    menu_audio_button.grab_focus()
+    if is_instance_valid(audio_settings_opener) and audio_settings_opener.is_visible_in_tree():
+        audio_settings_opener.grab_focus()
+    audio_settings_opener = null
 
 func _build_duel_dialog() -> void:
     duel_dialog = ConfirmationDialog.new()
@@ -3054,6 +3063,16 @@ func _build_pause_menu() -> void:
     header.name = "PauseHeading"
     header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     heading_row.add_child(header)
+    pause_audio_button = _action(_audio_menu_caption(),Color("#292e39"))
+    pause_audio_button.name = "PauseAudioPreference"
+    pause_audio_button.custom_minimum_size = Vector2(94,50)
+    pause_audio_button.add_theme_font_size_override("font_size",17)
+    pause_audio_button.tooltip_text = _race_words(
+        "Adjust music and game sounds without leaving this race",
+        "Règle la musique et les sons sans quitter la course")
+    pause_audio_button.accessibility_name = pause_audio_button.text
+    pause_audio_button.pressed.connect(_show_audio_settings.bind(pause_audio_button))
+    heading_row.add_child(pause_audio_button)
     pause_motion_button = _action(_motion_preference_text(),Color("#292e39"))
     pause_motion_button.name = "PauseCameraPreference"
     pause_motion_button.custom_minimum_size = Vector2(188,50)
@@ -3213,6 +3232,7 @@ func pause_race() -> void:
     game.change_boost(false)
     game.change_steer(0.0)
     _pause_snapshot()
+    _set_setting_caption(pause_audio_button,_audio_menu_caption())
     rival_marker.hide()
     pause_layer.visible = true
     game.suspend_frame_sampling()
@@ -3251,9 +3271,13 @@ func _toggle_pause() -> void:
         pause_race()
 
 func _unhandled_input(event: InputEvent) -> void:
-    if event.is_action_pressed("ui_cancel") and audio_settings_dialog.visible:
-        _close_audio_settings()
-        get_viewport().set_input_as_handled()
+    if audio_settings_dialog.visible:
+        if event.is_action_pressed("ui_cancel"):
+            _close_audio_settings()
+        # P resumes a paused race elsewhere, never underneath this modal.
+        if event.is_action_pressed("ui_cancel") or (
+                event is InputEventKey and event.keycode == KEY_P):
+            get_viewport().set_input_as_handled()
         return
     if event.is_action_pressed("ui_cancel") and sector_map_panel.is_visible_in_tree():
         _close_sector_map()

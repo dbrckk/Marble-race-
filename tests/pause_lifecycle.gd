@@ -100,6 +100,7 @@ func _verify() -> void:
         "A camera preference adjusted from pause must persist")
     camera_button.pressed.emit()
     assert(scene.ui.reduced_motion == prior_motion)
+    _verify_pause_audio(scene,held_player,frozen_time)
     scene.ui.resume_race()
     assert(not paused and not scene.ui.pause_layer.visible, "Resume should unpause")
     assert(not quit_on_go_back,"Android Back is routed through the HUD, not application exit")
@@ -169,3 +170,40 @@ func _thumb_up(id: int, position: Vector2) -> void:
     touch.index = id
     touch.position = position
     root.push_input(touch,true)
+
+func _verify_pause_audio(scene: Node3D, held_player: Node3D, frozen_time: float) -> void:
+    var ui: CanvasLayer = scene.ui
+    var audio: Node3D = scene.audio
+    var settings_path := "user://marble_settings.cfg"
+    var initial := FileAccess.get_file_as_bytes(settings_path)
+    var existed := FileAccess.file_exists(settings_path)
+    var music_before: int = audio.music_percent
+    var effects_before: int = audio.effects_percent
+    var audio_button: Button = ui.pause_audio_button
+    assert(audio_button.is_visible_in_tree() and audio_button.size.y >= 48.0)
+    audio_button.pressed.emit()
+    assert(ui.audio_settings_dialog.visible and ui.pause_layer.visible and paused)
+    ui.audio_music_slider.value = 25.0 if music_before != 25 else 55.0
+    var expected_music: int = int(ui.audio_music_slider.value)
+    root.go_back_requested.emit()
+    assert(not ui.audio_settings_dialog.visible and ui.pause_layer.visible and paused,
+        "Back closes audio settings without unexpectedly resuming the race")
+    var cfg := ConfigFile.new()
+    assert(cfg.load(settings_path) == OK and
+        int(cfg.get_value("audio","music_percent",-1)) == expected_music and
+        int(cfg.get_value("audio","effects_percent",-1)) == effects_before)
+    assert(scene.player == held_player and is_equal_approx(scene.race_time,frozen_time) and
+        not scene.boosting and is_zero_approx(scene.steer_target))
+    audio_button.pressed.emit()
+    assert(ui.audio_settings_dialog.visible)
+    ui.audio_music_slider.value = music_before
+    ui.audio_done_button.pressed.emit()
+    assert(not ui.audio_settings_dialog.visible and ui.pause_layer.visible and paused and
+        root.gui_get_focus_owner() == audio_button)
+    if existed:
+        var file := FileAccess.open(settings_path,FileAccess.WRITE)
+        file.store_buffer(initial)
+        file.close()
+    else:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(settings_path))
+    print("PAUSE_AUDIO_SETTINGS_PASS: same frozen race, Back/Done, retained levels and focus")

@@ -129,6 +129,7 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 320 --path . --script res://tests/pause_lifecycle.gd 2>&1 | tee pause-lifecycle.log
           grep -Fq "PAUSE_LIFECYCLE_PASS:" pause-lifecycle.log
+          grep -Fq "PAUSE_AUDIO_SETTINGS_PASS:" pause-lifecycle.log
       - name: Secure Internet protocol validation
         shell: bash
         run: |
@@ -167,6 +168,7 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 520 --path . --script res://tests/race_feedback.gd 2>&1 | tee race-feedback.log
           grep -Fq "RACE_FEEL_PASS:" race-feedback.log
+          grep -Fq "MUSIC_ONLY_IMPACT_PASS:" race-feedback.log
       - name: Touch-safe 30-marble live course radar
         shell: bash
         run: |
@@ -323,6 +325,7 @@ jobs:
           timeout 95s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1150 --path . --script res://tests/timed_gate_hud.gd 2>&1 | tee timed-gate-hud.log
           if grep -Eq 'SCRIPT ERROR|Parse Error' timed-gate-hud.log; then exit 1; fi
           grep -Fq "TIMED_HUD_PASS:" timed-gate-hud.log
+          grep -Fq "MUSIC_ONLY_WARNING_PASS:" timed-gate-hud.log
       - name: Glacier bridge return, queue recovery, ten-marble traffic and shutter phases
         shell: bash
         run: |
