@@ -396,6 +396,7 @@ var menu_race_button: Button
 var menu_quick_race: Button
 var menu_quick_race_info: Label
 var menu_brand: PanelContainer
+var menu_foil_material: ShaderMaterial
 var menu_world_tag: Label
 var menu_world_flavor: Label
 const MENU_WORLD_ACCENTS := [Color("#ffcc83"),Color("#98e9ff"),Color("#ffa478")]
@@ -583,6 +584,9 @@ func _build_menu() -> void:
     dark.color = Color("#07101b",0.33)
     dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var stage_grade := ShaderMaterial.new()
+    stage_grade.shader = preload("res://shaders/menu_stage_scrim.gdshader")
+    dark.material = stage_grade
     menu_layer.add_child(dark)
     online_recovery_banner = PanelContainer.new()
     online_recovery_banner.name = "OnlineRecoveryNotice"
@@ -619,6 +623,20 @@ func _build_menu() -> void:
     menu_brand.name = "CircuitIdentityPlate"
     menu_brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
     col.add_child(menu_brand)
+    # Covers the existing plate but stays out of the layout and hit tests.
+    var stamped := ColorRect.new()
+    stamped.name = "CircuitFoil"
+    stamped.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    menu_foil_material = ShaderMaterial.new()
+    menu_foil_material.shader = preload("res://shaders/menu_identity_foil.gdshader")
+    stamped.material = menu_foil_material
+    # The outer insert follows the plate margins; its decorative child
+    # stays outside the text flow and does not change the plate minimum.
+    var insert := Control.new()
+    insert.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    menu_brand.add_child(insert)
+    insert.add_child(stamped)
+    stamped.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var brand_column := _column(2)
     brand_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
     menu_brand.add_child(brand_column)
@@ -772,6 +790,9 @@ func _refresh_menu_identity() -> void:
     plate.content_margin_top = 8
     plate.content_margin_bottom = 9
     menu_brand.add_theme_stylebox_override("panel",plate)
+    menu_foil_material.set_shader_parameter("metal",accent)
+    menu_foil_material.set_shader_parameter("ink",back)
+    menu_foil_material.set_shader_parameter("circuit",track)
     menu_world_tag.text = "%02d  /  %s" % [track+1,game.TRACK_NAMES[track]]
     menu_world_tag.add_theme_color_override("font_color",accent)
     menu_world_flavor.text = MENU_WORLD_FLAVORS_FR[track] if race_ui_fr else MENU_WORLD_FLAVORS[track]

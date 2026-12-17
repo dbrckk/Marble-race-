@@ -170,6 +170,15 @@ def forge():
         box('Molten pool surface glints',(x,-1.02+i*.06,.921),(.58,.14,.026),'e5a450')
 
 def export(stem):
+    if stem == 'vignette_woodworks':
+        # Mark rotor-only vertices temporarily using paint alpha while
+        # joining the separate sculpt parts. The turned axle stays fixed.
+        rotor_prefixes=('Mechanical waterwheel iron and wood hoops',
+                        'Radial mortised kiln oak spoke','Broad dark water scoop')
+        for part in bpy.context.scene.objects:
+            if part.type=='MESH' and part.name.startswith(rotor_prefixes):
+                for ink in part.data.color_attributes['Paint'].data:
+                    ink.color=(ink.color[0],ink.color[1],ink.color[2],0.0)
     bpy.ops.object.select_all(action='SELECT')
     bpy.context.view_layer.objects.active=next(o for o in bpy.context.selected_objects if o.type=='MESH')
     bpy.ops.object.join();o=bpy.context.object
@@ -179,21 +188,32 @@ def export(stem):
     for p in o.data.polygons:p.material_index=0
     modifier=o.modifiers.new('Triangulation','TRIANGULATE');bpy.ops.object.modifier_apply(modifier=modifier.name)
     o.data.color_attributes.active_color=o.data.color_attributes['Paint']
+    if stem == 'vignette_woodworks':
+        # The material stays opaque. Export this flag in the otherwise
+        # unused UV slot; glTF strips alpha from opaque vertex paint.
+        data=o.data.color_attributes['Paint'].data
+        flags=o.data.uv_layers.new(name='MillRotor')
+        for loop in o.data.loops:
+            flags.data[loop.index].uv=(1.0 if data[loop.vertex_index].color[3]<0.5 else 0.0,0.0)
+        for ink in data: ink.color=(*ink.color[:3],1.0)
     # Preserve the measured play-side contract even if an artist increases a
     # local projection. The original motifs and geometry remain fully intact.
     points=[v.co for v in o.data.vertices]
     xfit=min(1.,3.34/max(abs(v.x) for v in points))
     yfit=min(1.,2.14/max(abs(v.y) for v in points))
     for v in points:v.x*=xfit;v.y*=yfit
+    assert stem!='vignette_woodworks' or xfit==1., 'Rotor axle X must match the shader'
     assert all(abs(x)<=3.35001 and abs(y)<=2.15001 and -.10001<=z<=8.20001 for x,y,z in points),(stem,[(min(v[i] for v in points),max(v[i] for v in points)) for i in range(3)])
     file=destination/(stem+'.glb')
     bpy.ops.export_scene.gltf(filepath=str(file),export_format='GLB',use_selection=True,
-        export_yup=True,export_animations=False,export_cameras=False,export_lights=False,export_normals=True,export_texcoords=False)
+        export_yup=True,export_animations=False,export_cameras=False,export_lights=False,export_normals=True,export_texcoords=(stem=='vignette_woodworks'))
     data=file.read_bytes(); size=struct.unpack_from('<I',data,12)[0]; gl=json.loads(data[20:20+size])
     prim,=gl['meshes'][0]['primitives']; node,=gl['nodes']
     assert not node.keys()&{'translation','rotation','scale','matrix'}
     tris=gl['accessors'][prim['indices']]['count']//3
-    assert tris<=1800 and prim['attributes'].keys()=={'POSITION','NORMAL','COLOR_0'} and not gl.get('textures'),(stem,tris)
+    channels={'POSITION','NORMAL','COLOR_0'}
+    if stem=='vignette_woodworks': channels.add('TEXCOORD_0')
+    assert tris<=1800 and prim['attributes'].keys()==channels and not gl.get('textures'),(stem,tris)
     print(f'VIGNETTE_PASS {file.name}: {tris} tris {len(data)} bytes; height {max(v.z for v in points):.3f}, X/Z {max(abs(v.x) for v in points):.3f}/{max(abs(v.y) for v in points):.3f}')
 
 if __name__=='__main__':
@@ -201,6 +221,7 @@ if __name__=='__main__':
     destination=Path(args[0]) if args else Path(__file__).resolve().parents[2]/'assets'/'models'/'vignettes'
     destination.mkdir(parents=True,exist_ok=True)
     for name,builder in [('woodworks',wood),('glacier',glacier),('forge',forge)]:
+        if len(args)>1 and name not in args[1:]: continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         MAT=bpy.data.materials.new('Scenery baked paint');MAT.use_nodes=True
         nodes=MAT.node_tree.nodes; paint=nodes.new('ShaderNodeVertexColor');paint.layer_name='Paint'

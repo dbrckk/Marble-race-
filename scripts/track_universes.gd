@@ -15,6 +15,7 @@ const SCENIC_CLEAR_SPAN := 10.4
 const SCENIC_SEAT := 3.36
 var scenic: MultiMeshInstance3D
 var woodworks_water_material: ShaderMaterial
+var forge_molten_material: ShaderMaterial
 var scenic_pose := Transform3D.IDENTITY
 var scenic_side := 0.0
 var scenic_cleared: Dictionary = {}
@@ -135,6 +136,9 @@ func setup(track: int, stage: Node3D) -> void:
         if theme == 0:
             paint.set_shader_parameter("mill_water",true)
             woodworks_water_material = paint
+        elif theme == 2:
+            paint.set_shader_parameter("forge_molten",true)
+            forge_molten_material = paint
     set_quality(stage.graphics_quality)
 
 static func _scenic_mesh(theme: int) -> ArrayMesh:

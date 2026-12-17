@@ -90,16 +90,44 @@ def wood(side):
     socket(side,'976845','e6ba76')
 
 def glacier(side):
-    block('Reinforced ice lab boot',side,.45,.16,.025,1.69,.31,.97,'496780',.048)
-    profile('Deep massive quartz core',side,[(-.43,.30),(.68,.30),(.91,1.53),(.71,2.80),(.72,3.57),(.42,4.79),(-.08,5.30),(-.40,4.58),(-.47,3.67),(-.38,1.69)],-.253,.42,.089,'6ba9b9','38627d','a1d9e2')
-    profile('Hollow-looking outer separated crystal fin',side,[(.71,.31),(1.29,.48),(1.56,1.80),(1.52,3.62),(1.19,4.92),(.96,4.33),(1.07,3.31),(.95,1.60)],-.231,.367,.094,'4a8ba6','355773','79bfd1')
-    profile('Pale calved ice face',side,[(-.40,4.35),(-.08,5.20),(.29,4.71),(.40,3.91),(.08,3.61),(-.14,3.84)],-.452,-.246,.050,'b6dfe5','5ca1b4','d8ebef')
-    profile('Blue cut into crown',side,[(.22,3.73),(.49,3.85),(.36,4.72),(.19,4.88),(.28,4.33)],-.442,-.244,.031,'67adbe','5a8eac','b6dce5')
-    profile('Dark fractured vertical face',side,[(.93,1.21),(1.42,1.75),(1.43,3.30),(1.22,4.47),(1.19,3.17),(1.25,2.29)],-.369,-.226,.036,'396d8a','426a88','6aabc0')
-    profile('Pearlescent compressed foot',side,[(-.29,.55),(.39,.57),(.50,1.72),(.32,1.97),(-.14,1.31)],-.337,-.249,.025,'a2c6cd','577f97','b0d7e1')
+    # Twin fracture pylons: a cold steel foot catches a heavy cut crystal,
+    # split at the crown rather than a single thin shard. Keep the two
+    # timing tables and their original clear apertures in a calm dark bay.
+    kit.box('Glacier cradle foot', (side*6.54, -.02, .17),
+                  (1.76,.99,.34),'415575',.028)
+    profile('Deep fractured glacial monolith',side,
+        [(-.46,.27),(.67,.27),(.88,.82),(.67,2.25),(.68,3.54),
+         (.46,4.52),(.18,5.34),(-.26,5.14),(-.47,4.54),
+         (-.45,3.64),(-.43,2.12),(-.48,.67)],
+        -.278,.47,.064,'508b9b','2b5b79','abdfdc')
+    profile('Detached crown spire anchored in same steel boot',side,
+        [(.72,.31),(1.30,.31),(1.51,.97),(1.46,2.75),(1.58,4.43),
+         (1.42,5.08),(1.05,4.61),(.89,3.65),(.99,2.75),(.86,1.52)],
+        -.285,.44,.066,'77aebc','335b78','b7dbe0')
+    profile('Stepped cleavage mirror embedded in core',side,
+        [(-.42,3.62),(-.06,3.56),(.43,4.23),(.22,5.23),
+         (-.16,5.14),(-.41,4.55)],
+         -.525,-.259,.034,'d4e5e3','458096','e6f4eb')
+    profile('Dark smoke-blue fracture at inner crown',side,
+        [(-.42,3.65),(-.06,3.55),(.39,4.19),(.17,4.48),(-.13,4.22)],
+         -.554,-.490,.028,'295472','5a8eac','94c7d8')
+    profile('Large turquoise laminated face on flank',side,
+        [(.94,1.04),(1.40,1.71),(1.44,3.22),(1.53,4.44),
+         (1.32,4.77),(1.01,4.10),(1.09,2.83)],
+         -.485,-.265,.046,'4f9fae','396981','b6dadd')
+    profile('Sapphire triangular internal facet',side,
+        [(1.02,1.28),(1.39,1.72),(1.10,3.67)],
+        -.518,-.455,.029,'245875','467b92','8cc8cf')
+    profile('Cutaway of milky saturated ice under fixture',side,
+        [(-.38,.34),(.57,.34),(.65,1.37),(.47,2.04),
+         (.04,1.75),(-.36,1.18)],
+        -.479,-.252,.030,'a8ceca','4e8ba0','dbeae7')
+    profile('Dark blue inner compression layer',side,
+        [(-.34,.59),(.58,.68),(.61,1.32),(.46,1.69),(-.14,1.31)],
+        -.512,-.440,.027,'427892','497c9b','acd3d9')
     for x in [-.23,1.10]:
-        badge('Cold boot fastener',side,x,.18,.472,.083,.05,'a3ccd7',6)
-    socket(side,'56869c','c0e0e5')
+        badge('Steel foot retaining bolt',side,x,.15,.515,.085,.044,'bdccd3',6)
+    socket(side,'6289a1','c4e5e5')
 
 def forge(side):
     block('Cast oxidized frame foot',side,.51,.17,.03,1.91,.34,1.04,'6b514b',.060)
