@@ -700,6 +700,23 @@ Les trois circuits ont été capturés à 30 billes en modes Équilibré et Éco
 
 Les repères peints rendent les zones d’atterrissage des rampes plus lisibles. Après une collecte de Super Jump, un losange doré suit le premier contact prévu avec une surface praticable en caméra de poursuite, en Économie comme en Équilibré. En ligne, il part des instantanés frais après le décollage. Le test physique solo et l’essai à deux clients WebSocket ont réussi. [PR #50](https://github.com/dbrckk/Marble-race-/pull/50) · [PR #51](https://github.com/dbrckk/Marble-race-/pull/51)
 
+### 2026-12-17 — Défi du jour, menu retravaillé et réparation du build (1.164.0-rc)
+
+- Fusion dans `main` : `4222262` (correctif d'inférence `track_fx.gd` : `c21ccb0`). [Workflow GitHub Actions 50181345326](https://github.com/dbrckk/Marble-race-/actions/runs/50181345326) : **succès**.
+- **Défi du jour** local et déterministe (`scripts/daily_dash.gd`) : même circuit, tracé et bonus pour tous chaque jour civil, série locale, enregistrement `[daily]` sans effet sur records, déblocages, maîtrise ou ligue ; bouton `SHARE RESULT` sur les résultats.
+- Menu principal refondu (titre, cartes de circuit par biome, jetons de statistiques, carte Défi du jour, conseil contextuel), vignette d'objectif et étalonnage colorimétrique léger en course.
+- Nouveau test `tests/daily_dash.gd` câblé dans `verify.yml` ; trousseau de lancement Play et captures de fiche ajoutés.
+- Validation locale : 61 suites sans tête mappées passent avec un `XDG_DATA_HOME` propre ; l'exécution locale à 4 travailleurs a signalé `arcade_items` sur une assertion de collecte sensible au minutage, non reproduite seule.
+
+### 2026-12-17 — Bibliothèque sonore reconstruite et mix audible (1.165.0-rc)
+
+- Fusion dans `main` : `64c9c5e`. [Workflow GitHub Actions 50185333702](https://github.com/dbrckk/Marble-race-/actions/runs/50185333702) : **succès**.
+- `tools/generate_soundtracks.py` synthétise toute la musique et les boucles : trois scores de 12 mesures à 112 BPM (Woodworks fa majeur marimba/Rhodes, Glacier si mineur cloches de verre, Forge ré mineur basse saturée et anvil), thème de menu stéréo, percussion adaptative, boucles stéréo vent/roulement/pont/mécanisme et six repères tonaux (turbo, départ, décompte, point de passage, arrivée, fanfare).
+- Boucles rendues en circulaire (queues, réverbération et écho passent la jointure), maîtrisées à une cible EBU R128 mesurée : -16,1 LUFS Woodworks/Glacier, -15,6 Forge, -16,1 menu, -18,4 percussion, -18,3 vent, -19,3 bois, -17,2 à -18,8 ponts, -19,3 mécanisme ; limiteur doux sous -1 dBFS, aucun écrêtage, jointure 0,17–0,43× (bruit seul au-delà).
+- Formats : Vorbis 44,1 kHz stéréo pour le menu, la percussion et les boucles ; WAV 22,05 kHz mono (QOA) conservé pour les trois scores dans le budget mémoire existant (`biome_soundtracks` vérifie 567 000 trames par score, empreintes distinctes, < 3,5 Mo).
+- `scripts/audio.gd` : `MUSIC_TRIM_DB=20`, `PERC_TRIM_DB=14`, `AIR_TRIM_DB=24`, `ROLL_TRIM_DB=18` rendent le fond audible à côté des impacts ; toutes les règles de priorité, atténuations, fondus, crossfades et sourdine restent inchangées (la montée du vent passe à 26 dB/s pour atteindre sa cible dans la même fenêtre).
+- Nouveau test `tests/audio_mix.gd` (niveaux du fond en course, silence sur sourdine) câblé dans `verify.yml`. `biome_soundtracks`, `race_feedback`, `airtime_director`, `pack_dynamics` : succès. Validation locale 61 suites : 60 succès dans l'exécution parallèle, `arcade_items` repasse seul avec un `XDG_DATA_HOME` propre.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
