@@ -10,7 +10,21 @@ Only the following third-party files ship with the game. All other game code, 3D
 
 Kenney CC0 does not require attribution but we credit the maker. The font has an attribution/license preservation requirement. If replacing a source sample, verify its license before publishing.
 
-Music and tonal cues were algorithmically authored for this game by `tools/generate_assets.py` (no copyrighted commercial tracks or soundalikes).
+Music, loop beds and tonal cues were algorithmically authored for this game by `tools/generate_soundtracks.py` (no copyrighted commercial tracks or soundalikes). The generator renders every loop around the 112 BPM / 12-bar grid, folds reverb and echo tails around the loop boundary (no crossfade dip or seam click), masters each file to a measured EBU R128 target through FFmpeg and limits peaks below -1 dBFS.
+
+### Original soundtracks, loop beds and tonal cues (`tools/generate_soundtracks.py`)
+
+| Assets | Content | Format |
+|---|---|---|
+| `assets/audio/music/woodland_overture.wav`, `glacier_prism.wav`, `forge_velocity.wav` | Three distinct 12-bar world scores (F major marimba/rhodes toy-shop, B-minor glass-bell lydian, D-minor saw-bass forge drive) | 22.05 kHz mono 16-bit WAV mastered at -16 LUFS, imported as QOA |
+| `assets/audio/music/marble_workshop.ogg` | Stereo menu theme (G major marimba + rhodes + bells) | 44.1 kHz stereo Vorbis q6, -16 LUFS |
+| `assets/audio/music/pace_percussion.ogg` | Adaptive race drum stem (kick, clap, rim, hats, tom fills) | 44.1 kHz stereo Vorbis, 12 bars, -18.5 LUFS |
+| `assets/audio/sfx/airrush.ogg` | 5.6 s stereo wind bed, breathing noise bands | 44.1 kHz stereo Vorbis, -18 LUFS |
+| `assets/audio/sfx/wood_roll.ogg`, `bridge_timber_roll.ogg`, `bridge_ice_roll.ogg`, `bridge_steel_roll.ogg` | 3.0 s / 2.0 s stereo rolling loops per surface | 44.1 kHz stereo Vorbis, -17..-19 LUFS |
+| `assets/audio/sfx/mechanism_loop.ogg` | 2.0 s clockwork gear whirr with eight pawl clicks | 44.1 kHz stereo Vorbis, -19 LUFS |
+| `assets/audio/sfx/boost.ogg`, `start.ogg`, `count.ogg`, `checkpoint.ogg`, `finish.ogg`, `fanfare.ogg` | Tonal one-shot cues (ignition sweep, rising mallet triad, countdown tick, two-note checkpoint chime, resolved finish arpeggio, victory fanfare) | 44.1 kHz Vorbis, RMS-calibrated short cues / -14.5..-15.5 LUFS long cues |
+
+The mixer (`scripts/audio.gd`) references these stems at a shared -16..-19 LUFS level; its trim constants (`MUSIC_TRIM_DB`, `PERC_TRIM_DB`, `AIR_TRIM_DB`, `ROLL_TRIM_DB`) lift the background bed to an audible mobile level while every relative duck, fade, crossfade and warning-priority rule is unchanged.
 
 
 ### Original v0.8 rubber bumper sounds

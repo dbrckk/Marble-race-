@@ -1,25 +1,37 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.164.0-rc, versionCode 178
+## Next candidate (unverified upload gate) — 1.165.0-rc, versionCode 179
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
-- Local `main` compile error fixed (`scripts/track_fx.gd` untyped inference),
-  which had broken loading `game.gd` on the previous head.
+- Rebuilt the original soundtrack library (`tools/generate_soundtracks.py`):
+  three distinct 12-bar world scores, a stereo menu theme, an adaptive
+  percussion stem, stereo wind/rolling/mechanism/bridge loops and six tonal
+  cues. All loops are circularly seamless and EBU R128 mastered (-16 LUFS
+  scores, -17..-19 LUFS loops) instead of the quiet 22.05-32 kHz mono stems;
+  `assets/licenses/ASSET-SOURCES.md` documents the new formats.
+- Mixer trim constants lift the mastered background bed to an audible mobile
+  level; relative duck, crossfade, warning-priority and mute behaviour is
+  unchanged and covered by the race_feedback, airtime_director, pack_dynamics
+  and biome_soundtracks regressions.
 - Local **Daily Dash**: deterministic daily circuit/layout/perk from the civil
   date, local streak record, isolated from career progression and unlocks,
   clipboard share text from the results screen.
 - Main menu redesign (brand header, biome-spined circuit cards, stat chips,
   daily card, contextual pro tip) and results share button.
 - Screen vignette and light Environment colour grade on non-Economy profiles.
+- Local `main` compile error fixed (`scripts/track_fx.gd` untyped inference),
+  which had broken loading `game.gd` on the previous head.
 - New regression `tests/daily_dash.gd` wired into `verify.yml`.
 - Store texts corrected to 30 marbles and Daily Dash; launch kit added
   (`docs/PLAY_STORE_LAUNCH_KIT.md`).
 
-Before creating a new distribution, reconcile this revision with #74 and run
-the full CI build plus the physical handset acceptance below.
+Local validation: the 61 mapped headless suites pass with a clean
+`XDG_DATA_HOME`; the 4-worker local run reported `arcade_items` failing a
+timing-sensitive pickup assertion that does not reproduce standalone (twice)
+or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 
 ## Validated reference (previous package)
 
@@ -53,7 +65,7 @@ the full CI build plus the physical handset acceptance below.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.164.0-rc and proposed versionCode 178; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.165.0-rc and proposed versionCode 179; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

@@ -24,6 +24,15 @@ const SURFACE_FADE_SECONDS := 0.22
 const ICE_FADE_SECONDS := 0.12
 const PASS_MIX_SECONDS := 0.42
 const WARNED_BOOST_DB := -29.0
+## The loop stems (music, wind, rolling, percussion) are mastered to a common
+## -16..-19 LUFS reference by tools/generate_soundtracks.py. The mixer dB
+## curves below are offsets from a full-scale loop, so these trims lift the
+## background bed to an audible mobile level while keeping every relative
+## duck, fade and priority rule exactly as designed.
+const MUSIC_TRIM_DB := 20.0
+const PERC_TRIM_DB := 14.0
+const AIR_TRIM_DB := 24.0
+const ROLL_TRIM_DB := 18.0
 static var pickup_cues: Dictionary = {}
 const AIR = preload("res://assets/audio/sfx/airrush.ogg")
 const PERCUSSION = preload("res://assets/audio/music/pace_percussion.ogg")
@@ -348,7 +357,7 @@ func _process(delta: float) -> void:
     ice_skid_mix = lerpf(ice_skid_mix,ice_skid_target,RaceFeedback.smooth_factor(delta,10.0))
     # A saved mute setting must survive the very first mixer update,
     # including a crossfade and any positive user loudness compensation.
-    var music_mix_db := music_target_db+loudness_offset-priority_duck if enabled else -80.0
+    var music_mix_db := music_target_db+MUSIC_TRIM_DB+loudness_offset-priority_duck if enabled else -80.0
     if not enabled:
         music.volume_db = -80.0
         music_previous.volume_db = -80.0
@@ -379,7 +388,7 @@ func _process(delta: float) -> void:
     if enabled and speed >= 0.0:
         var energy := clampf((speed-3.0)/11.0,0.0,1.0)
         pace_target = -36.0 + energy*14.0 + finish_progress*5.0 + (
-            [-1.0,-3.0,2.0][track_theme])+pack_percussion_lift(pack_pressure)
+            [-1.0,-3.0,2.0][track_theme])+pack_percussion_lift(pack_pressure)+PERC_TRIM_DB
         var wind_duck := maxf(hazard_duck*1.8,collision_duck*2.2)
         wind_duck = maxf(wind_duck,maxf(4.5*pass_mix_seconds/PASS_MIX_SECONDS,3.6*ice_skid_mix))
         wind_duck = maxf(wind_duck,5.0*control_recovery)
@@ -389,7 +398,7 @@ func _process(delta: float) -> void:
         var release := exit_speed*(1.0-flight_intensity)*(1.0-corner)*(
             1.0-clampf(wind_duck/2.5,0.0,1.0)) if not warning_active and not turbo_requested else 0.0
         air_target = -52.0+energy*25.0+flight_intensity*7.0+thrust*2.6*(1.0-corner)-maxf(
-            maxf(pack_wind_trim(pack_pressure)*(1.0-flight_intensity),corner*3.8),wind_duck)
+            maxf(pack_wind_trim(pack_pressure)*(1.0-flight_intensity),corner*3.8),wind_duck)+AIR_TRIM_DB
         # Actual acceleration, including earned speed pads and drafting,
         # briefly lifts the wind. Urgent warnings always take precedence.
         var surge := acceleration_mix*(1.0-flight_intensity)*(1.0-0.7*corner)*(
@@ -403,7 +412,7 @@ func _process(delta: float) -> void:
         air_target = -80.0
     var pace_response := 48.0 if priority_duck > 0.0 and pace_target < percussion.volume_db else 11.0
     percussion.volume_db = move_toward(percussion.volume_db,pace_target,delta*pace_response)
-    var wind_response := 110.0 if air_target < air.volume_db else 16.0
+    var wind_response := 110.0 if air_target < air.volume_db else 26.0
     air.volume_db = move_toward(air.volume_db,air_target,delta*wind_response)
     _update_rolling(delta)
 
@@ -440,7 +449,7 @@ func _update_rolling(delta: float) -> void:
         return
     var speed := _rolling_speed()
     if speed < 0.0:
-        roll_level_db = move_toward(roll_level_db,-60.0,delta*45.0)
+        roll_level_db = move_toward(roll_level_db,-60.0+ROLL_TRIM_DB,delta*45.0)
         rolling.volume_db = roll_level_db
         if bridge_mix > 0.0:
             _clear_bridge_roll()
@@ -459,7 +468,7 @@ func _update_rolling(delta: float) -> void:
         response = 105.0 if floor_missing else 42.0
     if control_recovery > 0.0:
         response = maxf(response,56.0)
-    roll_level_db = move_toward(roll_level_db,rolling_target,delta*response)
+    roll_level_db = move_toward(roll_level_db,rolling_target+ROLL_TRIM_DB,delta*response)
     rolling.pitch_scale = clampf((0.63+speed*0.06)*[
         1.0,1.035,0.95][track_theme],0.73,1.65)
     var fade_seconds := ICE_FADE_SECONDS if on_ice else SURFACE_FADE_SECONDS
