@@ -731,11 +731,15 @@ func photo_finish_rival() -> RigidBody3D:
 func on_finish() -> void:
     if photo_finish_seen or not is_instance_valid(game.player) or not game.player.finished:
         return
-    var photo := is_instance_valid(photo_finish_rival())
+    # MR1 is scored only against the friend's clock, never against the bot pack.
+    var duel: bool = not game.friend_challenge.is_empty()
+    var photo := not duel and is_instance_valid(photo_finish_rival())
     if not finish_seen or photo:
         var place: int = game.player_rank()
-        var title := "VICTORY  •  P1!" if place == 1 else (
-            "PODIUM FINISH!" if place <= 3 else "FINISH LINE!")
+        var title := "FINISH LINE!"
+        if not duel:
+            title = "VICTORY  •  P1!" if place == 1 else (
+                "PODIUM FINISH!" if place <= 3 else title)
         game.ui.show_race_moment("PHOTO FINISH!" if photo else title,1.85,3)
     if not finish_seen:
         finish_seen = true

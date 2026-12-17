@@ -15,6 +15,28 @@ func _verify() -> void:
     for n in range(6):
         await process_frame
     assert(scene.race_state == "RACING", "Race did not start")
+    var pad = scene.ui.touch_controls
+    var bounds: Vector2 = pad.get_viewport_rect().size
+    var left := bounds*Vector2(0.16,0.81)
+    var right := bounds*Vector2(0.79,0.81)
+    _thumb_down(7,left)
+    var drag := InputEventScreenDrag.new()
+    drag.index = 7
+    drag.position = left+Vector2(75,0)
+    root.push_input(drag,true)
+    _thumb_down(8,right)
+    assert(pad.joystick_finger == 7 and pad.boost_finger == 8 and
+        scene.boosting and scene.steer_target > 0.3)
+    root.focus_exited.emit()
+    assert(not paused and scene.race_state == "RACING" and not scene.ui.pause_layer.visible,
+        "An overlay that only takes focus must not pause the game")
+    assert(pad.joystick_finger == -1 and pad.boost_finger == -1 and
+        not scene.boosting and is_zero_approx(scene.steer_target),
+        "Lost focus must neutralize controls even without touch-up events")
+    scene.ui.notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_IN)
+    root.push_input(drag,true)
+    assert(pad.joystick_finger == -1 and is_zero_approx(scene.steer_target),
+        "A stale drag must never recapture steering after focus returns")
     scene.ui.touch_controls._set_steer(0.8)
     scene.ui.touch_controls._set_boost(true)
     assert(scene.boosting and scene.steer_target > 0.0, "Controls failed before pause")
@@ -64,6 +86,12 @@ func _verify() -> void:
     scene.race_state = "RACING"
     scene.ui.touch_controls._set_steer(-0.8)
     scene.ui.touch_controls._set_boost(true)
+    scene.ui.notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT)
+    assert(scene.net.is_active() and not paused and scene.race_state == "RACING" and
+        not scene.boosting and is_zero_approx(scene.steer_target),
+        "Online overlay focus loss must release input without leaving the room")
+    scene.ui.touch_controls._set_steer(-0.8)
+    scene.ui.touch_controls._set_boost(true)
     scene.ui.pause_button_ref.pressed.emit()
     assert(scene.ui.online_leave_layer.visible and not paused and scene.net.is_active())
     assert(not scene.ui.touch_controls.enabled and not scene.boosting and scene.steer_target == 0.0)
@@ -78,3 +106,10 @@ func _verify() -> void:
     for n in range(4):
         await process_frame
     quit(0)
+
+func _thumb_down(id: int, position: Vector2) -> void:
+    var touch := InputEventScreenTouch.new()
+    touch.index = id
+    touch.position = position
+    touch.pressed = true
+    root.push_input(touch,true)

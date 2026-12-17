@@ -382,6 +382,7 @@ func attach_game(owner_game: Node3D) -> void:
     _build_backup_dialog()
     game.net.lobby_changed.connect(_lan_status_update)
     game.net.session_closed.connect(_online_session_closed)
+    get_window().focus_exited.connect(_release_after_focus_loss)
     _load_controls_config()
 
 func _surface(bg: Color, border: Color = Color(1,1,1,0.09), radius: int = 12) -> StyleBoxFlat:
@@ -2549,8 +2550,19 @@ func _unhandled_input(event: InputEvent) -> void:
         _toggle_pause()
         get_viewport().set_input_as_handled()
 
+func _release_after_focus_loss() -> void:
+    # A system overlay can take focus without pausing the app or sending
+    # final touch events. Leave the race/room running until a true pause.
+    if is_instance_valid(game) and is_instance_valid(touch_controls) and (
+        game.race_state in ["RACING","COUNTDOWN"]):
+        touch_controls.release_all()
+        game.change_steer(0.0)
+        game.change_boost(false)
+
 func _notification(what: int) -> void:
-    if what == MainLoop.NOTIFICATION_APPLICATION_PAUSED:
+    if what == MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT:
+        _release_after_focus_loss()
+    elif what == MainLoop.NOTIFICATION_APPLICATION_PAUSED:
         if is_instance_valid(game) and is_instance_valid(pause_layer):
             if game.net.is_active():
                 game.net.leave_room("Disconnected on backgrounding")
@@ -2893,11 +2905,12 @@ func _present_result_showcase(place: int, elapsed: float, top_finishers: Array,
     foil.set_shader_parameter("venue",venue)
     foil.set_shader_parameter("metal",tone)
     result_poster_venue.text = game.track_title().to_upper()
-    result_poster_headline.text = "VICTORY" if place == 1 else "PODIUM"
+    result_poster_headline.text = _race_words("VICTORY","VICTOIRE") if place == 1 else "PODIUM"
     result_poster_headline.add_theme_color_override("font_color",tone)
     var stars := clampi(int(status.get("stars",0)),0,3)
     result_poster_stars.visible = stars > 0
-    result_poster_stars.text = "1 STAR" if stars == 1 else "%d STARS" % stars
+    result_poster_stars.text = _race_words("1 STAR","1 ÉTOILE") if stars == 1 else (
+        _race_words("%d STARS","%d ÉTOILES") % stars)
     result_header.hide()
     result_poster_caption.show()
     result_trophy_well.show()
@@ -3333,7 +3346,15 @@ func release_finished_controls() -> void:
 func show_race_moment(title: String, duration: float = 1.1, priority := 0) -> void:
     if not is_instance_valid(race_moment_label) or (moment_remaining > 0.0 and priority < moment_priority):
         return
-    race_moment_label.text = title
+    var caption := title
+    if race_ui_fr:
+        match title:
+            "FINAL STRAIGHT": caption = "DERNIÈRE LIGNE DROITE"
+            "FINISH LINE!": caption = "LIGNE FRANCHIE !"
+            "PHOTO FINISH!": caption = "PHOTO-FINISH !"
+            "PODIUM FINISH!": caption = "SUR LE PODIUM !"
+            "VICTORY  •  P1!": caption = "VICTOIRE  •  1ER !"
+    race_moment_label.text = caption
     race_moment_label.add_theme_color_override("font_color",
         Color("#f6e8b6") if title.contains("FINISH") or title.contains("STRAIGHT") or title.contains("VICTORY") else (
             Color("#a2f3d8") if title.contains("PASS") or title.contains("OVERTAKE") else
@@ -4541,7 +4562,9 @@ func _show_result_podium(finishers: Array, show_podium: bool, photo: bool) -> vo
         return
     var colors := [Color("#ffcf76"),Color("#bed4ea"),Color("#e6a98a")]
     result_podium.move_child(result_podium_cards[0],1 if finishers.size() == 3 else 0)
-    var result_format := "%s  /  %.3fs" if photo else "%s  /  %.2fs"
+    var result_format := _race_words("%s  /  %.3fs","%s  /  %.3f s") if photo else (
+        _race_words("%s  /  %.2fs","%s  /  %.2f s"))
+    var ranks := ["1er","2e","3e"] if race_ui_fr else ["1ST","2ND","3RD"]
     for i in result_podium_cards.size():
         var tile := result_podium_cards[i]
         tile.visible = i < finishers.size()
@@ -4557,8 +4580,8 @@ func _show_result_podium(finishers: Array, show_podium: bool, photo: bool) -> vo
         plate.content_margin_bottom = 8 if i == 0 else 5
         tile.add_theme_stylebox_override("panel",plate)
         result_podium_ranks[i].add_theme_color_override("font_color",ink)
-        result_podium_ranks[i].text = result_format % [["1ST","2ND","3RD"][i],entrant.finish_time]
-        result_podium_names[i].text = "YOU" if self_result else str(entrant.display_name).replace("\n"," ")
+        result_podium_ranks[i].text = result_format % [ranks[i],entrant.finish_time]
+        result_podium_names[i].text = _race_words("YOU","TOI") if self_result else str(entrant.display_name).replace("\n"," ")
 
 func _skin_result_ticket(tone: Color, mark: String) -> void:
     var surface := _surface(Color("#101e2b").lerp(tone,0.10),tone.darkened(0.35),13)
@@ -4608,18 +4631,23 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var rival: RigidBody3D = game.race_moments.photo_finish_rival()
     var status: Dictionary = game.last_result
     var finished: bool = bool(status.get("finished",false))
-    var photo: bool = finished and is_instance_valid(rival) and is_finite(time) and (
+    var duel: bool = not game.friend_challenge.is_empty()
+    var photo: bool = finished and not duel and is_instance_valid(rival) and is_finite(time) and (
         is_finite(rival.finish_time) and rival.finish_time > 0.0)
     result_photo_finish.visible = photo
     if photo:
         var gap: float = rival.finish_time-time
         var name := str(rival.display_name)
         if gap == 0.0:
-            result_photo_finish.text = "PHOTO FINISH  •  SAME TIME AS %s" % name
+            result_photo_finish.text = _race_words("PHOTO FINISH  •  SAME TIME AS %s",
+                "PHOTO-FINISH  •  MÊME TEMPS QUE %s") % name
         else:
-            var margin := "<0.001s" if absf(gap) < 0.001 else "%.3fs" % absf(gap)
-            result_photo_finish.text = "PHOTO FINISH  •  %s %s %s" % [
-                margin,"AHEAD OF" if gap > 0.0 else "BEHIND",name]
+            var margin := _race_words("<0.001s","<0,001 s")
+            if absf(gap) >= 0.001:
+                margin = "%.3fs" % absf(gap) if not race_ui_fr else ("%.3f" % absf(gap)).replace(".",",")+" s"
+            var relation := _race_words("AHEAD OF","DEVANT") if gap > 0.0 else _race_words("BEHIND","DERRIÈRE")
+            result_photo_finish.text = _race_words("PHOTO FINISH  •  %s %s %s",
+                "PHOTO-FINISH  •  %s %s %s") % [margin,relation,name]
     var leaders := ""
     var finisher_count := 0
     var podium_finishers := []
@@ -4639,8 +4667,11 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     _show_sector_results(status,finished and not game.net.is_active())
     var outcome: String = str(status.get("outcome", "FINISHED" if finished else "DNF"))
     var course := _race_words("LAYOUT %d / 3","TRACÉ %d / 3") % (game.built_variation + 1)
-    result_overview.text = "%s  •  %.2fs  •  %s" % [
-        "P%d / %d" % [place, game.MARBLE_COUNT] if finished else _result_outcome_text(outcome), time, course]
+    var result_detail := _result_outcome_text(outcome)
+    if finished:
+        result_detail = _race_words("FINISHED","ARRIVÉE") if duel else "P%d / %d" % [place,game.MARBLE_COUNT]
+    result_overview.text = _race_words("%s  •  %.2fs  •  %s","%s  •  %.2f s  •  %s") % [
+        result_detail,time,course]
     var measurements: String = game.performance_budget.race_summary(game.selected_track == 2) if (
         game.show_fps) else ""
     performance_text = measurements
@@ -4675,7 +4706,6 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         copy_performance.disabled = false
         compare_performance.visible = not game.net.is_active()
         compare_performance.text = "TEST BALANCED" if game.graphics_setting == 0 else "TEST ECONOMY"
-    var duel: bool = not game.friend_challenge.is_empty()
     # The diagnostic footer already uses the spare vertical room.
     _show_result_podium(podium_finishers,finished and not duel and not game.net.is_active()
         and not performance_actions.visible,photo)
@@ -4690,7 +4720,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var ribbon := "DNF" if not finished else ("P%d" % place if place > 0 else "FIN")
     if finished and place >= 1 and place <= 3:
         result_tint = [Color("#ffcf76"),Color("#bed4ea"),Color("#e6a98a")][place-1]
-        ribbon = ["1ST","2ND","3RD"][place-1]
+        ribbon = (["1er","2e","3e"] if race_ui_fr else ["1ST","2ND","3RD"])[place-1]
     if duel:
         result_tint = Color("#d6b7fa")
         ribbon = "VS"

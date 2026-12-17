@@ -20,6 +20,57 @@ float profile(vec2 p,vec2 size,float chamfer) {
     return max(max(gap.x,gap.y),gap.x+gap.y+chamfer);
 }
 
+// Broad shapes survive phone-size silhouettes. The central recess stays
+// quieter than the physical trophy, and the timing line is separate geometry.
+vec3 timber_arrival(vec2 p,float aa) {
+    float x = abs(p.x);
+    float pitch = -0.31+x*0.25;
+    float opening = stamp(max(pitch-p.y,p.y-0.21),aa);
+    float inward = 1.0-smoothstep(0.35,1.15,x);
+    float sky = 1.0-smoothstep(-0.15,0.23,p.y);
+    vec3 oak = mix(bezel.rgb*0.78,panel_color.rgb*1.03,
+        smoothstep(-0.27,0.19,p.y));
+    vec3 lightwell = mix(panel_color.rgb*0.62,accent.rgb*0.64,
+        sky*(0.62-0.29*inward));
+    float distant = stamp(max(abs(p.x+0.12)*0.46+p.y+0.015,
+        -p.y-0.13),aa);
+    lightwell = mix(lightwell,bezel.rgb*0.81,distant*0.62);
+    float low = stamp(abs(p.y-0.153)-0.025,aa);
+    vec3 wood = mix(oak,lightwell,opening);
+    float beam = stamp(abs(p.y-pitch)-0.039,aa);
+    float post = stamp(abs(x-0.86)-0.046,aa);
+    float knee = stamp(max(abs(x+p.y*0.90-0.76)-0.036,
+        abs(p.y+0.035)-0.104),aa);
+    float framing = max(beam,max(post,knee));
+    wood = mix(wood,bezel.rgb*0.52,framing*0.91);
+    float bevel = stamp(abs(p.y-pitch+0.030)-0.010,aa);
+    wood = mix(wood,accent.rgb,bevel*0.45+low*opening*0.19);
+    float alcove = stamp(profile(p-vec2(0.0,0.015),vec2(0.43,0.207),0.11),aa);
+    return mix(wood,bezel.rgb*0.69,alcove*0.96);
+}
+
+vec3 ice_arrival(vec2 p,float aa) {
+    float cleft = p.x-0.13+p.y*1.02;
+    float left_face = stamp(cleft+0.42,aa);
+    float right_face = stamp(-cleft+0.34,aa);
+    float mouth = min(1.0,left_face+right_face);
+    float upper = stamp(p.y+0.102+p.x*0.081,aa);
+    float low = stamp(-p.y+0.152-p.x*0.045,aa);
+    vec3 air = mix(panel_color.rgb*0.64,accent.rgb*0.73,upper*0.59);
+    float strata = p.y+abs(cleft)*0.245-p.x*0.082;
+    vec3 face = mix(bezel.rgb*0.72,panel_color.rgb*1.18,
+        0.19+smoothstep(-0.25,0.15,strata)*0.72);
+    face = mix(face,accent.rgb*0.78,right_face*upper*0.43+left_face*low*0.27);
+    vec3 stone = mix(air,face,mouth);
+    float bevels = max(stamp(abs(cleft+0.42)-0.015,aa),
+        stamp(abs(cleft-0.34)-0.012,aa));
+    float band = stamp(abs(strata-0.092)-0.017,aa);
+    stone = mix(stone,accent.rgb,bevels*0.47+band*mouth*0.16);
+    float inner = stamp(profile(vec2(p.x*0.97+p.y*0.28,p.y+0.015),
+        vec2(0.395,0.195),0.102),aa);
+    return mix(stone,bezel.rgb*0.64,inner*0.92);
+}
+
 void fragment() {
     vec2 p = (UV-vec2(0.5))*vec2(3.0,1.0);
     float aa = max(0.002,max(fwidth(p.x),fwidth(p.y)));
@@ -43,7 +94,11 @@ void fragment() {
     float detail = 1.0-smoothstep(0.014,0.061,aa);
     vec3 painted;
     float glyph = 0.0;
-    if (theme == 2 && gallery_detail) {
+    if (gallery_detail && relief_mode && theme < 2) {
+        vec3 vista = theme == 0 ? timber_arrival(p,aa) : ice_arrival(p,aa);
+        painted = mix(surface,vista,core);
+        painted = mix(painted,accent.rgb,hair*0.36);
+    } else if (gallery_detail && relief_mode) {
         // Forge's finish opens onto a deep furnace hall. The tapering
         // intrados and nested portal carry the depth, not small surface noise.
         // On this QuadMesh negative p.y is visually up.
@@ -67,8 +122,13 @@ void fragment() {
         // on this static wall uses the high contrast race-checker palette.
         float roof_edge = stamp(abs(upper)-0.011,aa);
         float hearth_edge = stamp(abs(lower)-0.008,aa);
-        float near_post = stamp(abs(x+max(-p.y-0.09,0.0)*0.69-0.99)-0.064,aa);
-        float near_edge = near_post - stamp(abs(x+max(-p.y-0.09,0.0)*0.69-0.964)-0.043,aa);
+        // Outboard exhaust banks deepen the silhouette instead of
+        // competing as bright plates with the nearer finish towers.
+        float bank = stamp(abs(x-1.11)-0.16,aa)*stamp(abs(p.y+0.056)-0.19,aa);
+        furnace = mix(furnace,panel_color.rgb*0.59,bank*0.76);
+        float rail = x+max(-p.y-0.075,0.0)*0.87;
+        float near_post = stamp(abs(rail-0.91)-0.085,aa);
+        float near_edge = near_post - stamp(abs(rail-0.894)-0.058,aa);
         furnace = mix(furnace,accent.rgb,roof_edge*0.33+hearth_edge*0.18);
         furnace = mix(furnace,bezel.rgb*0.53,near_post*0.85);
         furnace = mix(furnace,accent.rgb,near_edge*0.26);
@@ -121,22 +181,6 @@ void fragment() {
             clamp(glyph*0.63 + hair*0.39 + badge_line*0.26 + wing*fin*detail*0.11 +
                 pins*0.31,0.0,1.0));
 
-        if (gallery_detail) {
-            // Engraving lives behind the actual FINISH signs. Keep the thin
-            // medallion and its frame below the contrast of the racing paint.
-            vec2 q = p*vec2(0.55,1.0);
-            float radius = length(q);
-            float a = atan(q.y,q.x+0.00001);
-            float track = stamp(abs(radius-0.236)-0.011,aa);
-            float open_ring = smoothstep(0.12,0.42,abs(sin(a)));
-            float ridges = smoothstep(0.29,0.60,cos(a*(theme == 1 ? 12.0 : 16.0)));
-            float relief = track*open_ring*(0.39+0.61*ridges)*badge_inner;
-            float core_shade = 1.0-smoothstep(0.0,0.32,radius);
-            vec3 recess = painted*(1.0-badge_inner*core_shade*0.075);
-            painted = mix(recess,accent.rgb,relief*(relief_mode ? 0.0 : 0.36)*detail);
-            float wing_frame = stamp(abs(profile(louver,vec2(0.295,0.185),0.065))-0.013,aa);
-            painted = mix(painted,accent.rgb,wing_frame*0.18*detail);
-        }
     }
 
     // Keep the existing authoritative timing and gentle reveal. Ribbon

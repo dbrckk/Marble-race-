@@ -3670,7 +3670,8 @@ func _end_race() -> void:
     ui.hide_countdown()
     var finish_place := player_rank() if is_instance_valid(player) and player.finished else 0
     if finish_place > 0 and net.role != "server":
-        _burst(player.global_position,true,finish_place)
+        # The crossing effect is neutral in a timed duel; the recap decides the result.
+        _burst(player.global_position,true,finish_place if friend_challenge.is_empty() else 4)
     race_state = "RESULTS"
     if is_instance_valid(race_director):
         race_director.clear_presentation_focus()
@@ -3814,7 +3815,13 @@ func _end_race() -> void:
             last_result["league_next"] = league["next"]
     if net.is_host():
         net.on_host_finish()
-    audio.finish_fanfare(finish_place)
+    var fanfare_place := finish_place
+    if not friend_challenge.is_empty() and finish_place > 0:
+        var duel_ms := int(last_result.get("duel_time_ms",0))
+        var target_ms := int(last_result.get("duel_target_ms",0))
+        fanfare_place = 1 if bool(last_result.get("duel_valid_time",false)) and (
+            duel_ms > 0 and duel_ms < target_ms) else 4
+    audio.finish_fanfare(fanfare_place)
     audio.menu_music()
     var recorded_time: float = player.finish_time if is_instance_valid(player) and player.finished else race_time
     var rankings := get_rankings()

@@ -29,13 +29,22 @@ func setup(biome: int, grade: float) -> void:
     material_override = _material
     cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     rotation.x = -atan(grade)
+    var french := TranslationServer.get_locale().begins_with("fr")
+    var caption := "ARRIVÉE" if french else "FINISH"
+    var font_size := 56 if french else 64
+    const SIGN_PIXELS := 0.0116
+    const OUTLINE := 7
+    # Fit the 1.92 m plaque including both outline edges, without shrinking cap height.
+    var width := (SIGN_FONT.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x+
+        OUTLINE*2)*SIGN_PIXELS
     for side in [-1.0,1.0]:
         var sign := Label3D.new()
-        sign.text = "FINISH"
+        sign.text = caption
         sign.font = SIGN_FONT
-        sign.font_size = 64
-        sign.pixel_size = 0.0116
-        sign.outline_size = 7
+        sign.font_size = font_size
+        sign.pixel_size = SIGN_PIXELS
+        sign.outline_size = OUTLINE
+        sign.scale.x = minf(1.0,1.86/maxf(0.01,width))
         sign.position = Vector3(side*SIDE_OFFSET,SIGN_HEIGHT[biome],0.57)
         sign.modulate = [Color("#fff2da"),Color("#eafaff"),Color("#ffead1")][biome]
         add_child(sign)
