@@ -49,6 +49,15 @@ const PERKS := [
     ["Head Start", "JUMP THE GUN", "Begin a few metres ahead of the pack."]
 ]
 
+# Local display copy only. PERKS[i][0] remains the canonical race ID.
+const PREP_PERK_FR := [
+    ["Noyau en plomb","Plus lourd : résiste mieux aux contacts."],
+    ["Bande adhérente","Plus d’adhérence pour tenir ta trajectoire."],
+    ["Rebond","Rebondis plus fort sur les obstacles."],
+    ["Aérodynamique","Moins de résistance pour garder ta vitesse."],
+    ["Aimant","Attire les billes proches dans ton sillage."],
+    ["Prise d’avance","Pars quelques mètres devant le peloton."]
+]
 const RACE_CHALLENGE = preload("res://scripts/race_challenge.gd")
 const ANDROID_DUEL_SHARE = preload("res://scripts/android_duel_share.gd")
 var duel_dialog: ConfirmationDialog
@@ -545,7 +554,7 @@ func _build_menu() -> void:
     menu_quick_race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     menu_quick_race.pressed.connect(_quick_solo_race)
     start_row.add_child(menu_quick_race)
-    menu_race_button = _action(_race_words("SETUP","RÉGLAGES"),Color("#414955"))
+    menu_race_button = _action(_race_words("SETUP","PRÉPARER"),Color("#414955"))
     menu_race_button.name = "SelectedCircuitRace"
     menu_race_button.custom_minimum_size.y = 64
     menu_race_button.add_theme_font_size_override("font_size",17)
@@ -1712,17 +1721,21 @@ func _build_perks() -> void:
     perk_panel.anchor_bottom = 0.945
     perks_layer.add_child(perk_panel)
 
-    # Keep the START and BACK buttons always visible on landscape Android.
-    # Only the course preview and the six perk descriptions can scroll.
-    var shell := _column(8)
+    # The route and the two navigation actions stay visible. Scroll the
+    # selectable perks and optional solo progression, never the main map.
+    var shell := _column(6)
     perk_panel.add_child(shell)
-    briefing_title = _text("",34,ORANGE)
+    briefing_title = _text("",31,ORANGE)
     briefing_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     shell.add_child(briefing_title)
     course_strategy_label = _text("",23,TEXT)
     course_strategy_label.name = "RealCourseStrategy"
     course_strategy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     shell.add_child(course_strategy_label)
+    course_briefing = COURSE_BRIEFING.new()
+    course_briefing.name = "PhysicalCourseBriefingMap"
+    course_briefing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    shell.add_child(course_briefing)
     perk_scroll = ScrollContainer.new()
     perk_scroll.name = "PerkSelectionScroll"
     perk_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1735,7 +1748,7 @@ func _build_perks() -> void:
     var col := _column(8)
     col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     perk_scroll.add_child(col)
-    col.add_child(_text("CHOOSE A PERK",21,TEXT))
+    col.add_child(_text(_race_words("RACE PERK","ATOUT DE COURSE"),20,TEXT))
     var grid := GridContainer.new()
     grid.name = "SixSelectablePerks"
     grid.columns = 3
@@ -1743,22 +1756,19 @@ func _build_perks() -> void:
     grid.add_theme_constant_override("h_separation",8)
     grid.add_theme_constant_override("v_separation",8)
     col.add_child(grid)
-    for info in PERKS:
-        var item := _action(info[0].to_upper() + "\n" + info[1],CARD)
-        item.custom_minimum_size = Vector2(215,67)
+    for index in range(PERKS.size()):
+        var item := _action(_prep_perk_name(index).to_upper(),CARD)
+        item.name = "RacePrepPerk%d" % index
+        item.custom_minimum_size.y = 63
         item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         item.add_theme_font_size_override("font_size",20)
-        item.pressed.connect(_choose_perk.bind(info[0]))
+        item.pressed.connect(_choose_perk.bind(PERKS[index][0]))
         grid.add_child(item)
         select_buttons.append(item)
     selected_description = _text("",19,TEXT)
     selected_description.hide()
     selected_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(selected_description)
-    course_briefing = COURSE_BRIEFING.new()
-    course_briefing.name = "PhysicalCourseBriefingMap"
-    course_briefing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    col.add_child(course_briefing)
     briefing_notes = _text("",18,DIM)
     briefing_notes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(briefing_notes)
@@ -1777,30 +1787,53 @@ func _build_perks() -> void:
     footer.name = "FixedPerkActions"
     footer.add_theme_constant_override("separation",13)
     shell.add_child(footer)
-    var back := _action("← BACK",Color("#404650"))
-    back.custom_minimum_size.x = 180
+    var back := _action(_race_words("← BACK","← RETOUR"),Color("#404650"))
+    back.name = "RacePrepBack"
+    back.custom_minimum_size = Vector2(180,70)
     back.pressed.connect(show_menu)
     footer.add_child(back)
-    start_button = _action("START RACE  →",ORANGE,Color("#2a1b13"))
+    start_button = _action(_race_words("START RACE  →","DÉMARRER  →"),ORANGE,Color("#2a1b13"))
     start_button.name = "StartRaceAlwaysAccessible"
+    start_button.custom_minimum_size.y = 70
     start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     start_button.disabled = true
     start_button.pressed.connect(func(): game.start_race(selected_name))
     footer.add_child(start_button)
 
+func _prep_perk_name(index: int) -> String:
+    return PREP_PERK_FR[index][0] if race_ui_fr else PERKS[index][0]
+
 func _refresh_mastery_preview() -> void:
+    var track: int = game.selected_track
     if is_instance_valid(mastery_label):
-        mastery_label.text = "MASTER %s:  %s\nPRECISION MEDAL: %s  (%d/3 GATES)\nLEAGUE: %s" % [
-            game.track_title(),game.career.mastery_summary(game.selected_track),
-            game.career.precision_medal(game.selected_track),
-            game.career.precision_best[game.selected_track],
-            game.career.league_progress_label()]
+        if race_ui_fr:
+            var medals := ["NON CLASSÉ","BRONZE","ARGENT","OR"]
+            var precision: int = clampi(game.career.precision_best[track],0,3)
+            var marks: PackedStringArray = []
+            var goals: Array[String] = ["Arrivée","Passage propre","Raccourci"]
+            for i in range(goals.size()):
+                marks.append(goals[i]+" "+("✓" if game.career.has_mastery(track,i) else "○"))
+            var tiers: Array[String] = ["Débutant","Challenger","Confirmé","Élite","Légende"]
+            mastery_label.text = "%s\nMÉDAILLE DE PRÉCISION : %s (%d/3 PORTES)\nLIGUE : %s • %d RÉP." % [
+                "  •  ".join(marks),medals[precision],precision,
+                tiers[clampi(game.career.league_tier(),0,4)],game.career.league_points]
+        else:
+            mastery_label.text = "MASTER %s:  %s\nPRECISION MEDAL: %s  (%d/3 GATES)\nLEAGUE: %s" % [
+                game.track_title(),game.career.mastery_summary(track),
+                game.career.precision_medal(track),game.career.precision_best[track],
+                game.career.league_progress_label()]
     if is_instance_valid(style_button):
         var count: int = game.career.unlocked_style_count()
-        style_button.text = "MARBLE: %s   •   %d / 5 STYLES   ↻" % [
-            game.career.style_name(),count]
+        var style_name: String = game.career.style_name()
+        if race_ui_fr:
+            var names := {"COPPER":"CUIVRE","AZURE":"AZUR","SOLAR":"SOLAIRE",
+                "AMETHYST":"AMÉTHYSTE","PRISM":"PRISME"}
+            style_name = names.get(style_name,style_name)
+        style_button.text = _race_words("MARBLE: %s   •   %d / 5 STYLES   ↻",
+            "BILLE : %s   •   %d / 5 STYLES   ↻") % [style_name,count]
         if count == 1:
-            style_button.text = "MARBLE: COPPER   •   AZURE AT 2 MASTERY STAMPS"
+            style_button.text = _race_words("MARBLE: COPPER   •   AZURE AT 2 MASTERY STAMPS",
+                "BILLE : CUIVRE   •   AZUR APRÈS 2 OBJECTIFS")
         style_button.disabled = count <= 1
 
 func _cycle_marble_style() -> void:
@@ -1810,13 +1843,15 @@ func _cycle_marble_style() -> void:
 func _choose_perk(value: String) -> void:
     selected_name = value
     for i in range(PERKS.size()):
-        var active = PERKS[i][0] == value
-        select_buttons[i].add_theme_stylebox_override("normal", _surface(Color("#795329") if active else CARD, ORANGE if active else Color(1,1,1,0.08), 12))
-    for p in PERKS:
-        if p[0] == value:
-            selected_description.text = value.to_upper() + "  —  " + p[2]
+        var active: bool = PERKS[i][0] == value
+        var face := _surface(Color("#795329") if active else CARD,
+            ORANGE if active else Color(1,1,1,0.08),12)
+        select_buttons[i].add_theme_stylebox_override("normal",face)
+        select_buttons[i].text = ("✓  " if active else "")+_prep_perk_name(i).to_upper()
+        if active:
+            selected_description.text = PREP_PERK_FR[i][1] if race_ui_fr else PERKS[i][2]
             selected_description.show()
-    start_button.text = "START RACE  •  "+value.to_upper()+"  →"
+            start_button.text = _race_words("START RACE  •  %s  →","DÉMARRER  •  %s  →") % _prep_perk_name(i).to_upper()
     start_button.disabled = false
 
 func _small_panel_text(initial: String, size: int, anchor: Rect2, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -3208,28 +3243,39 @@ func show_perks() -> void:
     if selected_name.is_empty():
         _choose_perk("Grip Tape")
     if is_instance_valid(course_briefing):
-        course_briefing.configure(game,game.selected_track,game.race_variation)
+        course_briefing.configure(game,game.selected_track,game.race_variation,race_ui_fr)
         briefing_title.text = game.track_title()
-        var bridge := "RIGHT" if SHORTCUT_ROUTE.side_for(game.selected_track) > 0 else "LEFT"
+        var bridge := _race_words("RIGHT","À DROITE") if SHORTCUT_ROUTE.side_for(game.selected_track) > 0 else (
+            _race_words("LEFT","À GAUCHE"))
         var driving_tip: String = [
-            "Center all three bridge gates to earn a dash.",
-            "Blue strips are slippery. Steer gently or use the grippy lane.",
-            "Use the open side of pistons and watch the vent forecasts."
+            _race_words("Center all three bridge gates to earn a dash.",
+                "Centre-toi dans les trois portes du pont pour gagner un turbo."),
+            _race_words("Blue strips are slippery. Steer gently or use the grippy lane.",
+                "Les bandes bleues glissent. Braque doucement ou prends la voie adhérente."),
+            _race_words("Use the open side of pistons and watch the vent forecasts.",
+                "Reste du côté libre des pistons et surveille les bouches de chaleur.")
         ][game.selected_track]
-        course_strategy_label.text = "LAYOUT %d / 3   •   BRIDGE %s\n%s" % [
-            game.race_variation+1,bridge,driving_tip]
-        if game.career.finishes == 0 and not game.net.is_active():
-            course_strategy_label.text += "\nGrip Tape recommended • change perk freely."
-        briefing_notes.text = "RED = MOVING GATES   •   BRANCH = SHORTCUT   •   DIAMONDS = RARE ITEMS"
+        course_strategy_label.text = _race_words("LAYOUT %d / 3   •   BRIDGE %s\n%s",
+            "TRACÉ %d / 3   •   PONT %s\n%s") % [game.race_variation+1,bridge,driving_tip]
+        briefing_notes.text = _race_words("RED = MOVING GATES   •   BRANCH = SHORTCUT   •   DIAMONDS = RARE ITEMS",
+            "ROUGE : PORTES MOBILES   •   BRANCHE : RACCOURCI   •   LOSANGES : OBJETS RARES")
         if not game.net.is_active():
             var layout_best: float = game.career.layout_best_time(game.selected_track,game.race_variation)
-            briefing_notes.text += "\nLAYOUT PB  " + ("%.2fs" % layout_best if layout_best > 0.0 else "SET YOUR FIRST TIME")
+            briefing_notes.text += "\n" + _race_words("LAYOUT PB  ","RECORD DU TRACÉ  ") + (
+                "%.2f s" % layout_best if layout_best > 0.0 else _race_words("SET YOUR FIRST TIME","ÉTABLIS TON PREMIER TEMPS"))
             var layout_place: int = game.career.layout_best_place(game.selected_track,game.race_variation)
             if layout_place > 0:
-                briefing_notes.text += "  ·  BEST #%d" % layout_place
-            briefing_notes.text += "\nNEXT GOAL: "+game.career.layout_goal(
-                game.selected_track,game.race_variation)
-            briefing_notes.text += "\nFollow a rival to recharge boost. Skim 1 / 2 / 3 moving gates for bronze / silver / gold."
+                briefing_notes.text += _race_words("  ·  BEST #%d","  ·  MEILLEURE PLACE : %d") % layout_place
+            var goal: String = game.career.layout_goal(game.selected_track,game.race_variation)
+            if race_ui_fr:
+                var goals := {"FINISH THIS LAYOUT":"TERMINE CE TRACÉ","FINISH TOP 10":"TERMINE DANS LE TOP 10",
+                    "EARN A PODIUM":"MONTE SUR LE PODIUM","WIN THIS LAYOUT":"GAGNE SUR CE TRACÉ",
+                    "BEAT YOUR PERSONAL BEST":"BATS TON RECORD"}
+                goal = goals.get(goal,goal)
+            briefing_notes.text += "\n"+_race_words("NEXT GOAL: ","PROCHAIN OBJECTIF : ")+goal
+            briefing_notes.text += "\n"+_race_words(
+                "Follow a rival to recharge boost. Skim 1 / 2 / 3 moving gates for bronze / silver / gold.",
+                "Suis un rival pour recharger le turbo. Frôle 1, 2 ou 3 portes pour le bronze, l’argent ou l’or.")
     if is_instance_valid(perk_scroll):
         perk_scroll.scroll_vertical = 0
     perks_layer.visible = true

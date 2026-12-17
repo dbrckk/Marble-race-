@@ -43,14 +43,37 @@ capture_failure() {
 }
 trap capture_failure EXIT
 
+android_home_roundtrip() {
+  local activity="$1" visible until=$((SECONDS + 15))
+  adb shell input keyevent KEYCODE_HOME
+  while (( SECONDS < until )); do
+    visible="$(adb shell dumpsys activity activities | grep -Ei 'mResumedActivity|topResumedActivity' || true)"
+    if [[ -n "$visible" && "$visible" != *"$pkg/"* ]]; then
+      adb shell am start -n "$pkg/$activity"
+      return $?
+    fi
+    sleep 1
+  done
+  echo "Android HOME did not replace the game as the foreground activity" >&2
+  return 1
+}
+
 wait_for_game() {
   local phase="$1" apk="$2" proof activity timeout_seconds=480
   activity="$("$tools/aapt" dump badging "$apk" | sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p")"
   [[ -n "$activity" ]] || { echo "No launcher activity in $apk" >&2; return 1; }
   adb shell am start -n "$pkg/$activity"
-  local deadline=$((SECONDS + timeout_seconds)) tap_index=0 coords
-  local -a tap_targets=(first-race race-details)
+  local deadline=$((SECONDS + timeout_seconds)) tap_index=0 coords armed
+  local backgrounded=false
+  local -a tap_targets=(first-race lifecycle-resume race-details)
   while (( SECONDS < deadline )); do
+    if [[ "$phase" == seed && "$tap_index" == 1 && "$backgrounded" == false ]]; then
+      armed="$(adb shell "run-as $pkg cat files/android-lifecycle-armed.txt" 2>/dev/null | tr -d '\r' || true)"
+      if [[ "$armed" == armed ]]; then
+        android_home_roundtrip "$activity" || return 1
+        backgrounded=true
+      fi
+    fi
     if [[ "$phase" == seed && $tap_index -lt ${#tap_targets[@]} ]]; then
       coords="$(adb shell "run-as $pkg cat files/android-${tap_targets[tap_index]}-tap.txt" 2>/dev/null | tr -d '\r' || true)"
       if [[ "$coords" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then
@@ -81,6 +104,7 @@ adb logcat -c
 adb install --no-incremental "$base_apk"
 wait_for_game seed "$base_apk"
 adb logcat -d -s godot:V | grep -F "ANDROID_FIRST_RACE_PASS:"
+adb logcat -d -s godot:V | grep -F "ANDROID_HOME_RESUME_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_RACE_RECAP_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_PACING_CONFIG_PASS:"
 adb shell am force-stop "$pkg"

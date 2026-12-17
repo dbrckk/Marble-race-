@@ -33,6 +33,7 @@ var drawn_sections := 0
 var focused_sector := -1
 var passage_span := Vector2.ZERO
 var allow_sector_selection := false
+var preparation_fr := false
 var finish_z: float
 var sector_landmarks: Array[Dictionary] = []
 
@@ -42,8 +43,9 @@ func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP if allow_sector_selection else Control.MOUSE_FILTER_IGNORE
     clip_contents = true
 
-func configure(owner: Node3D, track: int, next_variation: int) -> void:
+func configure(owner: Node3D, track: int, next_variation: int, french := false) -> void:
     stage = owner
+    preparation_fr = french
     course = clampi(track,0,2)
     variation = posmod(next_variation,3)
     finish_z = stage.FINISH_Z
@@ -273,8 +275,11 @@ func _draw() -> void:
             position+Vector2(0.0,-4.8),position+Vector2(4.8,0.0),
             position+Vector2(0.0,4.8),position+Vector2(-4.8,0.0)]),color)
         # Color-independent item names at a phone-safe small-map scale.
-        draw_string(get_theme_default_font(),position+Vector2(7.0,3.0),
-            RARE_ITEMS.label_at(index,course,variation,offline),
+        var item_name: String = RARE_ITEMS.label_at(index,course,variation,offline)
+        if preparation_fr:
+            item_name = ["TURBO","SAUT","ONDE","ÉLAN STABLE","FRONDE","BOUCLIER"][
+                RARE_ITEMS.effect_at(index,course,variation,offline)]
+        draw_string(get_theme_default_font(),position+Vector2(7.0,3.0),item_name,
             HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#e5f1e9"))
     draw_circle(main[0],6.0,Color("#9bebcf"))
     draw_circle(main[main.size()-1],6.0,Color("#ffde85"))
@@ -307,7 +312,7 @@ func _draw() -> void:
         raised_bridge.append(shortcut_relief_point(z))
     draw_polyline(raised_bridge,SIDE_COLORS[course],2.2,true)
     draw_string(get_theme_default_font(),Vector2(9.0,h-5.0),
-        "PHYSICAL TERRAIN  •  RELIEF FROM BASE GRADE",
+        "RELIEF MESURÉ DU CIRCUIT" if preparation_fr else "PHYSICAL TERRAIN  •  RELIEF FROM BASE GRADE",
         HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color(0.69,0.83,0.85,0.84))
 
 func _draw_sheet(full: Rect2, chart_top: float) -> void:
@@ -347,15 +352,19 @@ func _draw_sheet(full: Rect2, chart_top: float) -> void:
             draw_dashed_line(Vector2(first,23.0),Vector2(first,chart_top-1.0),
                 Color(accent,0.30),1.0,5.0)
         if focused_sector < 0 and size.x >= 410.0:
-            draw_string(get_theme_default_font(),Vector2(first,chart_top-5.0),"SECTOR %02d" % (i+1),
+            draw_string(get_theme_default_font(),Vector2(first,chart_top-5.0),
+                ("SECTEUR %02d" if preparation_fr else "SECTOR %02d") % (i+1),
                 HORIZONTAL_ALIGNMENT_CENTER,last-first,10,Color(accent,0.77))
     if focused_sector < 0:
         draw_rect(Rect2(1.0,1.0,size.x-2.0,20.0),tone.darkened(0.30))
         var font := get_theme_default_font()
-        draw_string(font,Vector2(11.0,15.0),SHEET_NAMES[course],
+        var title: String = ["PLAN DE L’ATELIER","PLAN DU GLACIER","PLAN DE LA FORGE"][
+            course] if preparation_fr else SHEET_NAMES[course]
+        draw_string(font,Vector2(11.0,15.0),title,
             HORIZONTAL_ALIGNMENT_LEFT,-1,12,accent.lightened(0.22))
         if size.x >= 390.0:
-            var tag := "LAYOUT %02d  /  RAISED BRIDGE" % (variation+1)
+            var tag := ("TRACÉ %02d  /  PONT SURÉLEVÉ" if preparation_fr else (
+                "LAYOUT %02d  /  RAISED BRIDGE")) % (variation+1)
             draw_string(font,Vector2(size.x*0.55,15.0),tag,
                 HORIZONTAL_ALIGNMENT_RIGHT,size.x*0.45-11.0,11,Color("#e2f1f5"))
 

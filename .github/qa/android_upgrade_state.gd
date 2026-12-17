@@ -52,6 +52,8 @@ func _await_first_touch(game: Node3D) -> bool:
         push_error("FIRST_RACE_QA: tap did not launch Woodworks with the default perk")
         return false
     print("ANDROID_FIRST_RACE_PASS: one launcher tap opened Woodworks with 30 racers")
+    if not await _await_android_resume(game):
+        return false
     # Drive only presentation; leave all save files to the existing seed.
     var hud: CanvasLayer = game.ui
     game.race_state = "RESULTS"
@@ -78,6 +80,73 @@ func _await_first_touch(game: Node3D) -> bool:
     game.return_to_menu()
     print("ANDROID_RACE_RECAP_PASS: tap opens race details while leaving retry visible")
     return true
+
+func _await_android_resume(game: Node3D) -> bool:
+    var tree := get_tree()
+    var deadline := Time.get_ticks_msec()+30000
+    while game.race_state == "COUNTDOWN" and Time.get_ticks_msec() < deadline:
+        await tree.process_frame
+    if game.race_state != "RACING":
+        push_error("LIFECYCLE_QA: race did not enter the running state")
+        return false
+    var pad: Control = game.ui.touch_controls
+    var bounds := pad.get_viewport_rect().size
+    var steer_at := bounds*Vector2(0.84 if pad.left_handed else 0.16,0.81)
+    var turbo_at := bounds*Vector2(pad.boost_center_fraction(),0.81)
+    _push_touch(7,steer_at,true)
+    var drag := InputEventScreenDrag.new()
+    drag.index = 7
+    drag.position = steer_at+Vector2(pad.steering_radius()*0.9,0.0)
+    tree.root.push_input(drag,true)
+    _push_touch(8,turbo_at,true)
+    if pad.joystick_finger != 7 or pad.boost_finger != 8 or not game.boosting or game.steer_target < 0.3:
+        push_error("LIFECYCLE_QA: did not capture both injected viewport touches")
+        return false
+    var armed := FileAccess.open("user://android-lifecycle-armed.txt",FileAccess.WRITE)
+    if armed == null:
+        return false
+    armed.store_string("armed")
+    armed.close()
+    # The driver sends a real Android HOME and relaunches the same activity.
+    # No pause/focus notification is synthesized by this script.
+    deadline = Time.get_ticks_msec()+65000
+    while not tree.paused and Time.get_ticks_msec() < deadline:
+        await tree.process_frame
+    if not tree.paused or not game.ui.pause_layer.is_visible_in_tree() or game.race_state != "RACING":
+        push_error("LIFECYCLE_QA: returning to the app did not leave the live race safely paused")
+        return false
+    if pad.joystick_finger != -1 or pad.boost_finger != -1 or game.boosting or not is_zero_approx(game.steer_target):
+        push_error("LIFECYCLE_QA: Android background left a control captured")
+        return false
+    var frozen: float = game.race_time
+    for frame in range(5):
+        await tree.process_frame
+    if not is_equal_approx(game.race_time,frozen):
+        push_error("LIFECYCLE_QA: the race clock advanced while paused")
+        return false
+    if not _offer_tap(game.ui.pause_resume_button,"lifecycle-resume"):
+        return false
+    deadline = Time.get_ticks_msec()+35000
+    while tree.paused and Time.get_ticks_msec() < deadline:
+        await tree.process_frame
+    if tree.paused or game.ui.pause_layer.visible or game.race_state != "RACING":
+        push_error("LIFECYCLE_QA: tapping Resume did not resume the same race")
+        return false
+    tree.root.push_input(drag,true)
+    if pad.joystick_finger != -1 or not is_zero_approx(game.steer_target):
+        push_error("LIFECYCLE_QA: a stale drag was recaptured after resuming")
+        return false
+    _push_touch(7,drag.position,false)
+    _push_touch(8,turbo_at,false)
+    print("ANDROID_HOME_RESUME_PASS: two held controls released, clock frozen, explicit Resume restored the same race")
+    return true
+
+func _push_touch(id: int, position: Vector2, down: bool) -> void:
+    var touch := InputEventScreenTouch.new()
+    touch.index = id
+    touch.position = position
+    touch.pressed = down
+    get_tree().root.push_input(touch,true)
 
 func _offer_tap(button: Button, key: String) -> bool:
     var center := button.get_screen_transform() * (button.size*0.5)
