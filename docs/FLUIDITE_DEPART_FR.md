@@ -53,3 +53,9 @@ Comparaison native supplémentaire, avant/après cette amélioration seule : **�
 Lors de la construction d’un tracé, les planches partagent le résultat des calculs de hauteur et de pente d’une même section. Les huit matériaux gardent leur ordre d’origine, y compris les graines de veinage. Leurs colliders individuels et les rainures sont conservés.
 
 Le scénario Android 16 sait désormais relancer une fois son APK de test si le journal de **son propre processus** montre que l’encoche simulée a recréé l’activité avant le démarrage de Godot. Il ne relance pas une erreur de script, une erreur du scénario ou un arrêt après le premier repère de jeu. L’encoche, la navigation Retour et la reprise de la même course restent vérifiées.
+
+## Passer d’une course à l’autre
+
+Les actions qui reconstruisent le décor affichent **Préparation du circuit** avant de commencer, avec le nom du circuit et le numéro du tracé. Le jeu démarre ensuite le même tracé et le même compte à rebours. La préparation ne lance jamais une seconde course si l’on tape deux fois. Retour ou l’interruption par une autre application annule une préparation qui n’a pas encore commencé sa construction. Rejouer le même tracé réutilise le plateau et garde le chemin immédiat.
+
+Les routes emploient désormais une forme pour toutes les planches identiques d’un plateau, et une autre pour les barrières droites. Chaque corps, position, inclinaison, couche, matière physique et possibilité de désactivation reste indépendant. Les formes sont recréées pour chaque plateau, pas modifiées ou partagées entre courses. Cela évite 283 à 284 allocations de formes par reconstruction. Les 5 540 descriptions physiques des neuf tracés et les trajectoires des 30 billes au début de chaque circuit sont identiques dans les comparaisons. Le gain de temps d’exécution varie selon le circuit et le poste : pas de chiffre promis sur téléphone.

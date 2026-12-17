@@ -259,6 +259,7 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 520 --path . --script res://tests/winding_tracks.gd 2>&1 | tee winding-tracks.log
           grep -Fq "WINDING_TRACKS_PASS:" winding-tracks.log
+          grep -Fq "ROAD_SHAPE_SHARING_PASS:" winding-tracks.log
       - name: Four genuine physics apex jumps per course and fair server-owned skill bonuses
         shell: bash
         run: |

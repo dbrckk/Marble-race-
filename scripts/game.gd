@@ -1372,14 +1372,19 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     return m
 
 func _box(parent: Node3D, location: Vector3, dimensions: Vector3, material: Material,
-        solid := true, tilt := false, show_art := true, known_grade := NAN) -> Node3D:
+        solid := true, tilt := false, show_art := true, known_grade := NAN,
+        shared_shape: BoxShape3D = null) -> Node3D:
     var holder: Node3D
     if solid:
         holder = StaticBody3D.new()
         var collision = CollisionShape3D.new()
-        var shape = BoxShape3D.new()
-        shape.size = dimensions
-        collision.shape = shape
+        if shared_shape == null:
+            var shape := BoxShape3D.new()
+            shape.size = dimensions
+            collision.shape = shape
+        else:
+            assert(shared_shape.size == dimensions)
+            collision.shape = shared_shape
         holder.add_child(collision)
         (holder as StaticBody3D).physics_material_override = track_physics_material
     else:
@@ -1462,6 +1467,12 @@ func _make_course() -> void:
     jump_guides.game = self
     board.add_child(jump_guides)
     var woods: Array = []
+    # The road modules own independent bodies but never resize these
+    # identical shapes. Keep resource sharing local to one course build.
+    var road_plank := BoxShape3D.new()
+    road_plank.size = TrackSurface.PLANK
+    var straight_rail := BoxShape3D.new()
+    straight_rail.size = TrackSurface.RAIL
     for section in range(SEGMENTS):
         var center_z := 8.0-float(section)*SEGMENT_LENGTH
         var section_node := Node3D.new()
@@ -1487,9 +1498,9 @@ func _make_course() -> void:
             var material_index := (lane+section*3)%WOOD_COLORS.size()
             var plank_at := Vector3(x,plank_y,center_z)
             # Render-only planks share GPU draw calls by material. Each keeps
-            # the exact original independent tilted BoxShape3D collider.
+            # its original independent tilted collider body and contact geometry.
             var floor_body := _box(section_node,plank_at,
-                TrackSurface.PLANK,null,true,true,false,plank_grade)
+                TrackSurface.PLANK,null,true,true,false,plank_grade,road_plank)
             floor_body.set_meta(TrackSurface.ROAD_FLOOR,true)
             track_surface.register_plank(plank_at+section_node.position,material_index,plank_grade)
             track_surface.register_groove(Vector3(x-0.34+section_node.position.x,
@@ -1504,7 +1515,7 @@ func _make_course() -> void:
                     continue
                 var z: float = center_z+(rail_piece-1)*4.02
                 var pos := Vector3(side*6.84,height_at(z)+0.58,z)
-                _box(section_node,pos,TrackSurface.RAIL,null,true,true,false)
+                _box(section_node,pos,TrackSurface.RAIL,null,true,true,false,NAN,straight_rail)
                 track_surface.register_rail(pos+section_node.position,track_grade_at(z))
         if section in [3, 9, 14]:
             _terrain_ramp(section_node,center_z,section)
@@ -2626,6 +2637,12 @@ func friend_challenge_code() -> String:
     return RaceChallenge.make(selected_track,built_variation,selected_perk,
         checkpoint_splits,player.finish_time)
 
+func needs_course_setup_for_layout(layout: int) -> bool:
+    return not is_instance_valid(board) or layout != built_variation or (
+        int(board.get_meta("track_index",-1)) != selected_track or
+        board.get_meta("solo_course_clearance") != _uses_solo_course_clearance(layout) or
+        board.get_meta("solo_late_variants") != _uses_solo_late_variants(layout))
+
 func start_race(perk_name: String, sector_to_practice := -1, previous_sector_time := NAN,
         previous_passages := PackedFloat64Array(), passage_to_practice := 0) -> void:
     selected_perk = perk_name
@@ -2645,10 +2662,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     last_result = {}
     # Alternating geometry order on repeat attempts avoids an identical course
     # without changing the course identity or difficulty.
-    if not is_instance_valid(board) or race_variation != built_variation or (
-        int(board.get_meta("track_index",-1)) != selected_track or
-        board.get_meta("solo_course_clearance") != _uses_solo_course_clearance(race_variation) or
-        board.get_meta("solo_late_variants") != _uses_solo_late_variants(race_variation)):
+    if needs_course_setup_for_layout(race_variation):
         _make_course()
         audio.bind_mechanisms(moving_obstacles)
         audio.set_track_theme(selected_track)

@@ -429,6 +429,10 @@ var briefing_notes: Label
 var next_course_button: Button
 var backup_layer: Control
 var audio_settings_dialog: Control
+var course_preparation: Control
+var course_preparation_detail: Label
+var course_preparation_opener: Control
+var course_preparation_revision := 0
 var audio_done_button: Button
 var audio_settings_opener: Button
 var menu_audio_button: Button
@@ -482,6 +486,7 @@ func attach_game(owner_game: Node3D) -> void:
     _build_backup_dialog()
     # This modal must cover both the main and paused-race menus.
     _build_audio_settings()
+    _build_course_preparation()
     game.net.lobby_changed.connect(_lan_status_update)
     game.net.session_closed.connect(_online_session_closed)
     get_window().focus_exited.connect(_release_after_focus_loss)
@@ -2290,7 +2295,7 @@ func _build_perks() -> void:
     start_button.custom_minimum_size.y = 70
     start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     start_button.disabled = true
-    start_button.pressed.connect(func(): game.start_race(selected_name))
+    start_button.pressed.connect(_start_prepared_solo_race)
     footer.add_child(start_button)
 
 func _prep_perk_name(index: int) -> String:
@@ -3295,10 +3300,18 @@ func _unhandled_input(event: InputEvent) -> void:
         _toggle_pause()
         get_viewport().set_input_as_handled()
 
+func _input(event: InputEvent) -> void:
+    if is_instance_valid(course_preparation) and course_preparation.visible:
+        if event.is_action_pressed("ui_cancel"):
+            _cancel_course_preparation()
+        get_viewport().set_input_as_handled()
+
 func _system_back() -> void:
     # Android Back is navigation, not a command to discard the current race.
     # Dismiss the topmost overlay before inspecting the gameplay state.
-    if audio_settings_dialog.visible:
+    if course_preparation.visible:
+        _cancel_course_preparation()
+    elif audio_settings_dialog.visible:
         _close_audio_settings()
     elif duel_card_dialog.visible:
         duel_card_dialog.hide()
@@ -3327,6 +3340,7 @@ func _system_back() -> void:
         get_tree().quit()
 
 func _release_after_focus_loss() -> void:
+    _cancel_course_preparation(false)
     # A system overlay can take focus without pausing the app or sending
     # final touch events. Leave the race/room running until a true pause.
     if is_instance_valid(game) and is_instance_valid(touch_controls) and (
@@ -3339,6 +3353,7 @@ func _notification(what: int) -> void:
     if what == MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT:
         _release_after_focus_loss()
     elif what == MainLoop.NOTIFICATION_APPLICATION_PAUSED:
+        _cancel_course_preparation()
         if is_instance_valid(game) and is_instance_valid(pause_layer):
             if game.net.is_active():
                 game.net.leave_room("Disconnected on backgrounding")
@@ -3596,7 +3611,7 @@ func _build_results() -> void:
     next_layout_button = _action(_race_words("NEXT LAYOUT","TRACÉ SUIVANT"), Color("#454c5a"))
     next_layout_button.name = "NextLayout"
     next_layout_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    next_layout_button.pressed.connect(func(): game.restart_race())
+    next_layout_button.pressed.connect(_next_solo_layout)
     race_actions.add_child(next_layout_button)
     duel_share_button = _action(_race_words("CHALLENGE A FRIEND","DÉFIER UN AMI"),Color("#375d63"))
     duel_share_button.name = "ShareFriendDuel"
@@ -3604,7 +3619,7 @@ func _build_results() -> void:
     duel_share_button.pressed.connect(_open_duel_dialog.bind(true))
     race_actions.add_child(duel_share_button)
     next_course_button = _action(_race_words("NEXT CIRCUIT  →","CIRCUIT SUIVANT  →"),Color("#4c6b67"))
-    next_course_button.pressed.connect(_continue_championship)
+    next_course_button.pressed.connect(_request_next_circuit)
     col.add_child(next_course_button)
     var menu = _action("MAIN MENU", Color("#343b47"))
     menu.pressed.connect(_leave_multiplayer)
@@ -3955,6 +3970,7 @@ func _continue_championship() -> void:
     show_perks()
 
 func _hide_all() -> void:
+    _cancel_course_preparation(false)
     online_recovery_banner.hide()
     rival_marker.hide()
     _hide_opening_grid()
@@ -4020,7 +4036,107 @@ func _quick_solo_race() -> void:
         audio_settings_dialog.visible or
         not game.career.is_unlocked(game.selected_track)):
         return
-    game.start_race(_quick_perk())
+    _start_solo_layout(_quick_perk(),menu_quick_race)
+
+func _start_prepared_solo_race() -> void:
+    if not perks_layer.visible or start_button.disabled or game.race_state != "MENU" or game.net.is_active():
+        return
+    _start_solo_layout(selected_name,start_button)
+
+func _start_solo_layout(perk: String, opener: Control) -> void:
+    var layout: int = game.race_variation
+    _prepare_course(game.start_race.bind(perk),opener,game.selected_track,layout,
+        game.needs_course_setup_for_layout(layout))
+
+func _next_solo_layout() -> void:
+    if not results_layer.visible or game.race_state != "RESULTS" or game.net.is_active():
+        return
+    var layout: int = game.race_variation
+    _prepare_course(game.restart_race,next_layout_button,game.selected_track,layout,
+        game.friend_challenge.is_empty() and game.needs_course_setup_for_layout(layout))
+
+func _request_next_circuit() -> void:
+    var track: int = game.selected_track+1
+    if not results_layer.visible or game.race_state != "RESULTS" or game.net.is_active() or (
+            not game.career.is_unlocked(track)):
+        return
+    _prepare_course(_continue_championship,next_course_button,track,0,true)
+
+func _build_course_preparation() -> void:
+    course_preparation = Control.new()
+    course_preparation.name = "CoursePreparation"
+    course_preparation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    course_preparation.focus_mode = Control.FOCUS_ALL
+    course_preparation.mouse_filter = Control.MOUSE_FILTER_STOP
+    course_preparation.accessibility_name = _race_words("Preparing course","Préparation du circuit")
+    root.add_child(course_preparation)
+    course_preparation.add_child(_shade())
+    var panel := _panel()
+    panel.anchor_left = 0.5
+    panel.anchor_right = 0.5
+    panel.anchor_top = 0.5
+    panel.anchor_bottom = 0.5
+    panel.offset_left = -241
+    panel.offset_right = 241
+    panel.offset_top = -64
+    panel.offset_bottom = 64
+    course_preparation.add_child(panel)
+    var copy := _column(6)
+    copy.alignment = BoxContainer.ALIGNMENT_CENTER
+    panel.add_child(copy)
+    var title := _text(_race_words("PREPARING COURSE","PRÉPARATION DU CIRCUIT"),28,ORANGE)
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.autowrap_mode = TextServer.AUTOWRAP_OFF
+    copy.add_child(title)
+    course_preparation_detail = _text("",18)
+    course_preparation_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    course_preparation_detail.autowrap_mode = TextServer.AUTOWRAP_OFF
+    copy.add_child(course_preparation_detail)
+    course_preparation.hide()
+
+func _cancel_course_preparation(restore_focus := true) -> void:
+    if not is_instance_valid(course_preparation) or not course_preparation.visible:
+        return
+    course_preparation_revision += 1
+    course_preparation.hide()
+    if restore_focus and is_instance_valid(course_preparation_opener) and course_preparation_opener.is_visible_in_tree():
+        course_preparation_opener.grab_focus()
+    course_preparation_opener = null
+
+func _prepare_course(action: Callable, opener: Control, track: int, layout: int, rebuild: bool) -> void:
+    if course_preparation.visible:
+        return
+    if not rebuild or DisplayServer.get_name() == "headless":
+        action.call()
+        return
+    # Draw real acknowledgement before the synchronous scene build. No
+    # artificial wait on the existing board, and no speculative build.
+    var original_state: String = game.race_state
+    var original_track: int = game.selected_track
+    var original_layout: int = game.race_variation
+    var original_board: Node3D = game.board
+    course_preparation_revision += 1
+    var revision := course_preparation_revision
+    course_preparation_opener = opener
+    course_preparation_detail.text = "%s  ·  %s" % [
+        game.TRACK_NAMES[track],_race_words("LAYOUT %d / 3","TRACÉ %d / 3") % (layout+1)
+    ]
+    course_preparation.show()
+    course_preparation.grab_focus()
+    var tree := get_tree()
+    await RenderingServer.frame_post_draw
+    if revision != course_preparation_revision or not is_inside_tree():
+        return
+    await tree.process_frame
+    if revision != course_preparation_revision:
+        return
+    if not is_instance_valid(game) or game.net.is_active() or game.race_state != original_state or (
+            game.selected_track != original_track or game.race_variation != original_layout or
+            game.board != original_board or not is_instance_valid(opener) or not opener.is_visible_in_tree()):
+        _cancel_course_preparation()
+        return
+    _cancel_course_preparation(false)
+    action.call()
 
 func show_perks() -> void:
     _hide_all()
