@@ -18,7 +18,7 @@
 | Economy fluidity and touch on a physical Android | Open. Collect separate cold and warm runs with [the physical test protocol](ANDROID_PERFORMANCE.md). |
 | First race with new players | Open. The [French script](PLAYTEST_FIRST_RACE_FR.md) is not evidence that beginners passed. |
 | Two physical Android devices and network | Open. Emulated sharing and loopback multiplayer do not verify a camera handoff between two phones or the production endpoint. |
-| Google Play bundle | [Dry run 49946851059](https://github.com/dbrckk/Marble-race-/actions/runs/49946851059) passed on earlier commit `5deb92f`, with a disposable signer. Exact production AAB, authorized signature, upgrade version and publication are open. |
+| Google Play bundle | [Dry run 50042415046](https://github.com/dbrckk/Marble-race-/actions/runs/50042415046) verified API 36 and the Back opt-out on commit `038a72f`, with a disposable signer. Exact production AAB, authorized signature, upgrade version and publication are open. |
 
 Use [the Android update checklist](ANDROID_UPDATES.md). Keep the career export
 outside the game before changing builds. Compare package, versionCode and
@@ -43,3 +43,12 @@ predictive Back when the engine integration supports it. A manifest check
 alone does not exercise gestures. A documented
 [Android 16 behavior change](https://developer.android.com/about/versions/16/behavior-changes-16#edge-to-edge)
 makes a lower Android API test insufficient for this release gate.
+
+The **Android 16 cutout and Back smoke** PR job is separate from the Play
+bundle and the API 30 in-place upgrade job. It uses a test-only x86_64 APK
+with a different package name, the same activity-level Back setting and
+a Godot probe included only in the CI workspace. Its acceptance marker
+requires the OS version and active cutout overlay, a successful tap to
+start, one system Back key while the same process remains in front, and
+a tap on Resume returning to the same race. It does not validate the
+predictive edge gesture, billing, a physical handset, or Play distribution.

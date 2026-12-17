@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Test-only x86_64 Gradle APK. Never an AAB, release signer or distributable.
+set -euo pipefail
+cd "${GITHUB_WORKSPACE:-.}"
+apk="$PWD/build/marble-api36-smoke.apk"
+pkg="com.dbrckk.marble_race.api36qa"
+case "${1:-}" in
+  build)
+    bin="$PWD/Godot_v4.5.1-stable_linux.x86_64"
+    mkdir -p build "$HOME/.config/godot" android/build
+    unzip -p templates.tpz templates/android_source.zip > "$RUNNER_TEMP/android-source.zip"
+    mkdir -p "$HOME/.local/share/godot/export_templates/4.5.1.stable"
+    unzip -p templates.tpz templates/android_debug.apk > "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_debug.apk"
+    unzip -q "$RUNNER_TEMP/android-source.zip" -d android/build
+    echo '4.5.1.stable' > android/.build_version
+    touch android/build/.gdignore
+    python3 ci/android_play_back.py android/build/AndroidManifest.xml
+    cp .github/qa/android16_back.gd android16_back_qa.gd
+    python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("android/build/config.gradle")
+s = p.read_text()
+for key in ("compileSdk", "targetSdk"):
+    s, count = re.subn(r"(?m)^(\s*" + key + r"\s*:\s*)\d+",
+                       lambda m: m[1] + "36", s, count=1)
+    if count != 1:
+        raise SystemExit("SDK declaration not found: " + key)
+p.write_text(s)
+p = Path("project.godot")
+s = p.read_text().rstrip()
+if re.search(r"(?m)^\[autoload\]$", s):
+    raise SystemExit("add QA autoload without replacing existing autoloads")
+p.write_text(s + '\n\n[autoload]\nAndroidBackQa="*res://android16_back_qa.gd"\n')
+p = Path("export_presets.cfg")
+s = p.read_text()
+changes = (
+    ("gradle_build/use_gradle_build=false",
+     'gradle_build/use_gradle_build=true\ngradle_build/target_sdk="36"'),
+    ("architectures/arm64-v8a=true", "architectures/arm64-v8a=false"),
+    ("architectures/x86_64=false", "architectures/x86_64=true"),
+    ('package/unique_name="com.dbrckk.marble_race"',
+     'package/unique_name="com.dbrckk.marble_race.api36qa"'),
+)
+for before, after in changes:
+    if before not in s:
+        raise SystemExit("debug preset changed: " + before)
+    s = s.replace(before, after, 1)
+p.write_text(s)
+PY
+    key="$RUNNER_TEMP/android36-ephemeral.jks"
+    keytool -genkeypair -noprompt -keystore "$key" -alias androiddebugkey \
+      -keyalg RSA -keysize 2048 -validity 2 -storepass android -keypass android \
+      -dname "CN=API36 Smoke Test,O=CI"
+    cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<EOF
+[gd_resource type="EditorSettings" format=3]
+
+[resource]
+export/android/android_sdk_path = "$ANDROID_HOME"
+export/android/java_sdk_path = "$JAVA_HOME"
+export/android/debug_keystore = "$key"
+export/android/debug_keystore_user = "androiddebugkey"
+export/android/debug_keystore_pass = "android"
+EOF
+    "$bin" --headless --editor --path . --import
+    "$bin" --headless --path . --export-debug Android "$apk"
+    aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+    "$aapt" dump badging "$apk" > build/android16-badging.txt
+    grep -Fq "package: name='$pkg'" build/android16-badging.txt
+    grep -Fxq "targetSdkVersion:'36'" build/android16-badging.txt
+    grep -Fq "native-code: 'x86_64'" build/android16-badging.txt
+    ;;
+  smoke)
+    cutout="com.android.internal.display.cutout.emulation.tall"
+    trap 'adb logcat -d > build/android16-logcat.txt || true; adb shell cmd overlay disable --user 0 "$cutout" || true; adb shell wm size reset || true' EXIT
+    [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 36 ]]
+    # Phone-shaped 16:9 drawable instead of hiding the notch inside a letterbox.
+    adb shell wm size 720x1280
+    adb shell cmd overlay enable-exclusive --user 0 --category "$cutout"
+    adb shell cmd overlay list --user 0 android | tr -d '\r' > build/android16-overlays.txt
+    grep -Fxq "[x] $cutout" build/android16-overlays.txt
+    for attempt in {1..15}; do
+      adb shell dumpsys window displays | tr -d '\r' > build/android16-displays.txt
+      if grep -Eq 'DisplayCutout\{insets=Rect\([0-9 ,\-]*[1-9][0-9 ,\-]*\)' build/android16-displays.txt; then break; fi
+      sleep 1
+    done
+    grep -Eq 'DisplayCutout\{insets=Rect\([0-9 ,\-]*[1-9][0-9 ,\-]*\)' build/android16-displays.txt
+    adb install --no-streaming "$apk"
+    adb logcat -c
+    activity="$(sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p" build/android16-badging.txt)"
+    [[ "$activity" =~ ^[.a-zA-Z0-9_]+$ ]]
+    adb shell am start -W -n "$pkg/$activity"
+    wait_marker() {
+      local marker="$1" line logs
+      for ((i=0;i<80;i++)); do
+        logs="$(adb logcat -d -s godot:I | tr -d '\r')"
+        line="$(sed -n "s/.*: ${marker}\(.*\)$/\1/p" <<< "$logs" | tail -1)"
+        if [[ -n "$line" ]]; then printf '%s\n' "$line"; return; fi
+        if grep -Eq ": ${marker}$" <<< "$logs"; then return; fi
+        if grep -q 'ERROR: MR36:' <<< "$logs"; then return 1; fi
+        sleep 1
+      done
+      echo "Missing marker $marker" >&2
+      return 1
+    }
+    tap_marker() {
+      local x y extra point
+      point="$(wait_marker "$1")"
+      read -r x y extra <<< "$point"
+      [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ && -z "${extra:-}" ]]
+      adb shell input tap "$x" "$y"
+    }
+    tap_marker MR36_START
+    wait_marker MR36_RACING
+    pid="$(adb shell pidof "$pkg" | tr -d '\r')"
+    [[ "$pid" =~ ^[0-9]+$ ]]
+    adb shell input keyevent KEYCODE_BACK
+    point="$(wait_marker MR36_RESUME)"
+    adb shell dumpsys activity activities | tr -d '\r' > build/android16-paused-activity.txt
+    grep -E 'topResumedActivity|mResumedActivity' build/android16-paused-activity.txt | grep -Fq "$pkg/"
+    [[ "$(adb shell pidof "$pkg" | tr -d '\r')" == "$pid" ]]
+    read -r x y extra <<< "$point"
+    [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ && -z "${extra:-}" ]]
+    adb shell input tap "$x" "$y"
+    wait_marker ANDROID36_BACK_PASS
+    adb logcat -d -s godot:I | grep -F 'ANDROID36_BACK_PASS:' > build/android16-proof.txt
+    cat build/android16-proof.txt
+    ;;
+  *) echo "Use: $0 build | smoke" >&2; exit 2 ;;
+esac

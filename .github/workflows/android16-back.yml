@@ -1,0 +1,70 @@
+name: Android 16 cutout and Back smoke
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android16-back.yml'
+      - '.github/qa/android16_back.gd'
+      - 'ci/android16_emulator.sh'
+      - 'ci/android_play_back.py'
+      - 'export_presets.cfg'
+      - 'project.godot'
+      - 'scripts/game.gd'
+      - 'scripts/hud.gd'
+      - 'scripts/hud_safe_area.gd'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marble-api36-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch Godot and SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot/releases/download/4.5.1-stable
+          curl -fL --retry 3 "$base/Godot_v4.5.1-stable_linux.x86_64.zip" -o editor.zip
+          echo '02ec53d1cc7dbb9cc6355393c61b9ab43d1244751a124f10248a4802830788cd editor.zip' | sha256sum -c
+          unzip -q editor.zip
+          chmod +x Godot_v4.5.1-stable_linux.x86_64
+          curl -fL --retry 3 "$base/Godot_v4.5.1-stable_export_templates.tpz" -o templates.tpz
+          echo '1998af37f1387684e2c211cdb483daf492fc64dc6b12096bddcdca25b6910c86  templates.tpz' | sha256sum -c
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      - name: Build temporary x86_64 APK targeting 36
+        run: bash ci/android16_emulator.sh build
+      - name: Enable the Linux VM accelerator when present
+        run: |
+          if [[ -c /dev/kvm && ( ! -r /dev/kvm || ! -w /dev/kvm ) ]]; then
+            sudo chmod a+rw /dev/kvm
+          fi
+      - name: Verify foreground Back and Resume with Android's cutout overlay
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          script: bash ci/android16_emulator.sh smoke
+      - name: Retain emulator diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android16-smoke-diagnostics
+          path: build/android16-*.txt
+          if-no-files-found: ignore
+          retention-days: 7
