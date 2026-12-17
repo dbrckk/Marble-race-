@@ -76,6 +76,12 @@ jobs:
           # Force a bounded run and require the actual completion marker.
           timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 240 --path . --script res://tests/smoke.gd 2>&1 | tee smoke.log
           grep -Fq "SMOKE_PASS:" smoke.log
+      - name: Daily Dash deterministic event, streak rules and isolated solo progression
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 400 --path . --script res://tests/daily_dash.gd 2>&1 | tee daily-dash.log
+          grep -Fq "DAILY_DASH_PASS:" daily-dash.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

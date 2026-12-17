@@ -6,7 +6,21 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.163.0-rc, versionCode 177)
+## Current state: Android QA build (v1.164.0-rc, versionCode 178)
+
+**Branch candidate — 17 December 2026.** This revision adds the local
+**Daily Dash** (same circuit, layout and perk for every player each day, with
+a day streak and clipboard share), a redesigned main menu, a share button on
+results, a lens vignette and a light colour grade. The previous verified QA
+package remains 1.163.0-rc / versionCode 177 at
+`281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the
+full GitHub Actions build and physical handset checks before any Play upload.
+It also repairs a GDScript compile error introduced by the last graphics commit
+(`track_fx.gd`), which prevented `main` from loading the game at all.
+See [candidate release notes](docs/ANDROID_CANDIDATE.md) and the
+[Play Store launch kit](docs/PLAY_STORE_LAUNCH_KIT.md).
+This is a QA package, not a Play production AAB. Preserve the existing
+installation and export the career code before considering any reinstall.
 
 **Consolidated Android candidate — 15 December 2026.** The complete main-branch
 verification passed at revision `281411f271b7b1162ff7896f03441541d91cabbd`.
@@ -15,7 +29,7 @@ See [candidate release notes and acceptance gates](docs/ANDROID_CANDIDATE.md).
 This is a debug QA package, not a Play production AAB. Preserve the existing
 installation and export the career code before considering any reinstall.
 
-**Playable scope (October 2026):** three visually differentiated 3D worlds with physical elevation changes, nine repeatable obstacle layouts, 30 individually simulated glass marbles, real banked and elevated side-route shortcuts, six player perks, progression, ghost comparisons and optional online races. Autonomous opponents use deterministic physical steering, real route choices, anticipatory passing and forecasts of moving hazards; human steering stays entirely manual. The phone HUD previews real course geometry and estimates when Forge pistons will be open or blocked on arrival, with a nonrepeating audio danger cue. The three pistons share an illuminated shoulder beacon and matched deck markings for their current phase.
+**Playable scope (December 2026):** three visually differentiated 3D worlds with physical elevation changes, nine repeatable obstacle layouts, 30 individually simulated glass marbles, real banked and elevated side-route shortcuts, six player perks, progression, ghost comparisons and optional online races. A local **Daily Dash** proposes the same circuit, layout and perk to every player each day, tracks a day streak and copies a short shareable result; it never touches career bests or unlocks. Autonomous opponents use deterministic physical steering, real route choices, anticipatory passing and forecasts of moving hazards; human steering stays entirely manual. The phone HUD previews real course geometry and estimates when Forge pistons will be open or blocked on arrival, with a nonrepeating audio danger cue. The three pistons share an illuminated shoulder beacon and matched deck markings for their current phase.
 
 The briefing keeps the circuit name, layout and leading driving advice above the perk choices. All six perks appear before the map, with the full map and reference notes underneath. Start and Back remain pinned when the player scrolls. In race, fork guidance takes precedence over distant clear-gate forecasts and rival labels, while physical gate warnings and the rival's world-space marker stay available.
 
@@ -188,6 +202,7 @@ This produces a **debug-signed** APK for direct installation. For Play Store rel
 
 ```bash
 godot --headless --path . --script res://tests/smoke.gd
+godot --headless --path . --script res://tests/daily_dash.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/race_diagnostic.gd
 ```
 

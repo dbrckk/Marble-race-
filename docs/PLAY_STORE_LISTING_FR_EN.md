@@ -4,17 +4,18 @@
 
 **Nom** : Marble Race: Lost Tracks
 
-**Description courte (80 caractères max)** : 40 billes, 3 mondes, circuits à obstacles et skins exclusifs temporaires.
+**Description courte (80 caractères max)** : 30 billes, 3 mondes, défis du jour, raccourcis et skins rares.
 
 **Description complète**
 
-Entrez dans Marble Race: Lost Tracks : 40 billes de verre lancées sur des circuits physiques spectaculaires, où chaque rebond, dépassement et raccourci compte.
+Entrez dans Marble Race: Lost Tracks : 30 billes de verre lancées sur des circuits physiques spectaculaires, où chaque rebond, dépassement et raccourci compte.
 
 • Trois univers : les ateliers de bois, les cols glacés et les forges ardentes.
-• Des courses avec virages, dénivelés, obstacles mobiles et raccourcis jouables.
+• Neuf tracés avec virages, dénivelés, passages surélevés, obstacles mobiles et raccourcis jouables.
+• Défi du jour : un circuit, un tracé et un bonus identiques pour tous chaque jour, avec série de jours et partage de résultat.
 • Dépassements réels, collisions et objets spéciaux immédiatement activés.
-• Progression solo, défis, médailles et records, avec options multijoueur.
-• Commandes tactiles adaptées aux téléphones Android.
+• Progression solo, médailles de précision, maîtrise et records, avec options multijoueur en ligne.
+• Commandes tactiles adaptées aux téléphones Android, prises en charge des mains gauche et droite.
 
 **Le jeu est jouable gratuitement sans acheter de skin ni regarder de publicité.**
 
@@ -32,17 +33,19 @@ L'affichage des achats et publicités dépend de leur disponibilité et des serv
 
 **Title**: Marble Race: Lost Tracks
 
-**Short description**: Race 40 glass marbles over 3 worlds with physical hazards and rare skins.
+**Short description**: Race 30 glass marbles over 3 worlds with hazards and a daily challenge.
 
 **Full description**
 
-Race 40 glass marbles in a tactile toy-scale world full of bumps, jumps, moving hazards and daring shortcuts.
+Race 30 glass marbles in a tactile toy-scale world full of bumps, jumps, moving hazards and daring shortcuts.
 
 • Three distinct worlds: wooden workshops, icy mountain passes and a blazing forge.
+• Nine layouts with banked turns, elevation changes, elevated side routes, moving hazards and playable shortcuts.
+• Daily Dash: the same circuit, layout and perk for everyone each day, with a day streak and a shareable result.
 • Physics-driven racing with real collisions, tactical overtakes and alternate routes.
 • Instant rare pickups earned through actual driving.
-• Solo progression, medals, challenges, records and multiplayer options.
-• Touch-friendly controls and adaptable Android graphics.
+• Solo progression, precision medals, mastery, records and online multiplayer options.
+• Touch-friendly controls with left- and right-hand layouts, and adaptable Android graphics.
 
 **The core game is free to play. No purchase or ad is required to race.**
 

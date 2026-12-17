@@ -5,6 +5,7 @@ const TOUCH_CONTROLS = preload("res://scripts/touch_controls.gd")
 const CAREER_TRANSFER = preload("res://scripts/career_transfer.gd")
 const RACE_MOMENTS = preload("res://scripts/race_moments.gd")
 const PracticeTiming = preload("res://scripts/practice_timing.gd")
+const DAILY_DASH = preload("res://scripts/daily_dash.gd")
 const COURSE_BRIEFING = preload("res://scripts/course_briefing.gd")
 const OPENING_OBSTACLES = preload("res://scripts/opening_obstacles.gd")
 const PLAYER_LOCATOR = preload("res://scripts/player_locator.gd")
@@ -171,6 +172,17 @@ var sensitivity_button: Button
 var hand_button: Button
 var track_buttons: Array[Button] = []
 var menu_race_button: Button
+var daily_button: Button
+var stat_races_chip: PanelContainer
+var stat_wins_chip: PanelContainer
+var stat_streak_chip: PanelContainer
+var stat_mastery_chip: PanelContainer
+var stat_league_chip: PanelContainer
+var stat_precision_chip: PanelContainer
+var share_button: Button
+var menu_tip_label: Label
+var last_result_time := 0.0
+var last_result_place := 0
 var menu_controls_hint: Label
 var career_label: Label
 var mastery_label: Label
@@ -291,47 +303,148 @@ func _panel() -> PanelContainer:
     panel.add_theme_stylebox_override("panel",card)
     return panel
 
+## Soft horizontal wash: the left side keeps the menu legible while the
+## right side lets the 3D showcase read through behind the circuit cards.
+func _menu_wash() -> TextureRect:
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 0.40, 0.62, 1.0])
+    gradient.colors = PackedColorArray([
+        Color(0.02, 0.035, 0.055, 0.78),
+        Color(0.02, 0.035, 0.055, 0.66),
+        Color(0.02, 0.035, 0.055, 0.30),
+        Color(0.02, 0.035, 0.055, 0.52)
+    ])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.width = 64
+    texture.height = 4
+    texture.fill_from = Vector2(0, 0.5)
+    texture.fill_to = Vector2(1, 0.5)
+    var wash := TextureRect.new()
+    wash.texture = texture
+    wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    wash.stretch_mode = TextureRect.STRETCH_SCALE
+    wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    return wash
+
+func _stat_chip(caption: String, value: String, accent: Color = ORANGE) -> PanelContainer:
+    var chip := PanelContainer.new()
+    var card := _surface(Color("#132030",0.90), Color(accent,0.34), 10)
+    card.content_margin_left = 11
+    card.content_margin_right = 9
+    card.content_margin_top = 5
+    card.content_margin_bottom = 5
+    card.border_width_top = 2
+    chip.add_theme_stylebox_override("panel", card)
+    chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var box := VBoxContainer.new()
+    box.add_theme_constant_override("separation", -1)
+    box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var figure := Label.new()
+    figure.text = value
+    figure.add_theme_font_override("font", FONT_HEAVY)
+    figure.add_theme_font_size_override("font_size", 21)
+    figure.add_theme_color_override("font_color", TEXT)
+    var label := Label.new()
+    label.text = caption
+    label.add_theme_font_override("font", FONT_REGULAR)
+    label.add_theme_font_size_override("font_size", 11)
+    label.add_theme_color_override("font_color", DIM)
+    label.clip_text = true
+    box.add_child(figure)
+    box.add_child(label)
+    chip.add_child(box)
+    return chip
+
+func _set_chip(chip: PanelContainer, value: String) -> void:
+    if not is_instance_valid(chip) or chip.get_child_count() == 0:
+        return
+    var box := chip.get_child(0)
+    if box.get_child_count() > 0:
+        (box.get_child(0) as Label).text = value
+
+func _start_daily() -> void:
+    if game.start_daily():
+        # start_race switches the HUD to the racing layout and the daily
+        # countdown banner; nothing else to toggle here.
+        return
+
 func _build_menu() -> void:
     menu_layer = Control.new()
     menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     root.add_child(menu_layer)
     var dark = ColorRect.new()
-    dark.color = Color("#07101b",0.45)
+    dark.color = Color("#07101b",0.16)
     dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
     menu_layer.add_child(dark)
+    var wash := _menu_wash()
+    wash.name = "MenuWash"
+    menu_layer.add_child(wash)
     var panel = _panel()
     panel.anchor_left = 0.032
-    panel.anchor_top = 0.115
+    panel.anchor_top = 0.085
     panel.anchor_right = 0.45
-    panel.anchor_bottom = 0.89
+    panel.anchor_bottom = 0.915
     menu_layer.add_child(panel)
-    var col = _column(9)
+    var col = _column(8)
     panel.add_child(col)
     col.add_child(_text("LOST TRACKS  /  30-MARBLE RACING",15,ORANGE))
-    var title = _text("MARBLE\nRACE", 63, Color.WHITE)
-    title.add_theme_color_override("font_shadow_color", Color(0,0,0,0.65))
+    var title = _text("MARBLE RACE", 62, Color.WHITE)
+    title.name = "GameTitle"
+    title.add_theme_color_override("font_shadow_color", Color(0,0,0,0.72))
+    title.add_theme_constant_override("shadow_offset_x", 0)
+    title.add_theme_constant_override("shadow_offset_y", 3)
     col.add_child(title)
-    col.add_child(_text("3 worlds. 9 layouts. Race, master shortcuts and beat your best time.",18,DIM))
-    var space = Control.new()
-    space.custom_minimum_size = Vector2(0,6)
-    col.add_child(space)
+    var underline := ColorRect.new()
+    underline.color = ORANGE
+    underline.custom_minimum_size = Vector2(72,4)
+    underline.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+    col.add_child(underline)
+    col.add_child(_text("3 worlds. 9 layouts. Outsmart 29 rivals and master every shortcut.",17,DIM))
+    var chips := HBoxContainer.new()
+    chips.name = "MenuStatChips"
+    chips.add_theme_constant_override("separation", 8)
+    stat_races_chip = _stat_chip("RACES", "0")
+    stat_wins_chip = _stat_chip("WINS", "0", Color("#8fe0c0"))
+    stat_streak_chip = _stat_chip("DAILY STREAK", "0", Color("#ff8b6b"))
+    for chip in [stat_races_chip, stat_wins_chip, stat_streak_chip]:
+        chips.add_child(chip)
+    col.add_child(chips)
     menu_race_button = _action("RACE  →",ORANGE,Color("#2a1b13"))
     menu_race_button.name = "SelectedCircuitRace"
     menu_race_button.custom_minimum_size.y = 64
-    menu_race_button.add_theme_font_size_override("font_size",22)
+    menu_race_button.add_theme_font_size_override("font_size",21)
     menu_race_button.pressed.connect(show_perks)
     col.add_child(menu_race_button)
+    daily_button = _action("",Color("#28546a"))
+    daily_button.name = "DailyDashButton"
+    daily_button.custom_minimum_size.y = 58
+    daily_button.add_theme_font_size_override("font_size",16)
+    daily_button.pressed.connect(_start_daily)
+    col.add_child(daily_button)
     var wifi := _action("INTERNET MULTIPLAYER  →",Color("#375d63"))
     wifi.name = "WifiMultiplayer"
     wifi.custom_minimum_size.y = 47
-    wifi.add_theme_font_size_override("font_size",20)
+    wifi.add_theme_font_size_override("font_size",19)
     wifi.pressed.connect(show_online_lobby)
     col.add_child(wifi)
     menu_controls_hint = _text("",16,DIM)
     menu_controls_hint.name = "CurrentTouchLayoutHint"
     col.add_child(menu_controls_hint)
     _refresh_menu_controls_hint()
+    var tip := PanelContainer.new()
+    tip.name = "MenuProTip"
+    var tip_style := _surface(Color("#13202c",0.72), Color(1,1,1,0.07), 9)
+    tip_style.content_margin_left = 11
+    tip_style.content_margin_top = 7
+    tip_style.content_margin_bottom = 7
+    tip.add_theme_stylebox_override("panel", tip_style)
+    menu_tip_label = _text("",14,DIM)
+    menu_tip_label.name = "MenuProTipText"
+    tip.add_child(menu_tip_label)
+    col.add_child(tip)
     var sound = _action("SOUND: " + ("ON" if game.audio.enabled else "OFF"), Color("#292e39"))
     sound.custom_minimum_size.y = 37
     sound.pressed.connect(func():
@@ -351,6 +464,10 @@ func _build_menu() -> void:
     haptics.pressed.connect(func():
         haptics.text = "VIBRATION: ON" if game.audio.toggle_haptics() else "VIBRATION: OFF")
     feedback_row.add_child(haptics)
+    var spring := Control.new()
+    spring.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    spring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    col.add_child(spring)
     col.add_child(feedback_row)
     _build_track_picker()
     var options := GridContainer.new()
@@ -540,21 +657,46 @@ func _build_track_picker() -> void:
     panel.name = "CircuitPicker"
     panel.anchor_left = 0.475
     panel.anchor_right = 0.972
-    panel.anchor_top = 0.13
-    panel.anchor_bottom = 0.535
+    panel.anchor_top = 0.085
+    panel.anchor_bottom = 0.585
     menu_layer.add_child(panel)
-    var col := _column(5)
+    var col := _column(8)
     panel.add_child(col)
-    col.add_child(_text("CHOOSE YOUR CIRCUIT",23,ORANGE))
+    var header := HBoxContainer.new()
+    var heading := _text("CHOOSE YOUR CIRCUIT",21,ORANGE)
+    heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+    heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    header.add_child(heading)
+    var meta := _text("3  WORLDS  ·  9  LAYOUTS",13,DIM)
+    meta.autowrap_mode = TextServer.AUTOWRAP_OFF
+    meta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    header.add_child(meta)
+    col.add_child(header)
     for i in range(game.TRACK_NAMES.size()):
-        var button := _action("",Color("#343c44"))
-        button.add_theme_font_size_override("font_size",18)
-        button.custom_minimum_size.y = 49
+        var button := _action("",Color("#263440"))
+        button.add_theme_font_size_override("font_size",17)
+        button.custom_minimum_size.y = 62
+        button.add_theme_color_override("font_disabled_color", Color("#7f8a94"))
         button.pressed.connect(_select_track.bind(i))
         col.add_child(button)
         track_buttons.append(button)
+    var chips := HBoxContainer.new()
+    chips.name = "CareerChips"
+    chips.add_theme_constant_override("separation", 8)
+    stat_mastery_chip = _stat_chip("MASTERY", "0/9", Color("#f0cf8a"))
+    stat_league_chip = _stat_chip("LEAGUE", "ROOKIE", Color("#8fd3f0"))
+    stat_precision_chip = _stat_chip("PRECISION", "0/9", Color("#ffb07a"))
+    for chip in [stat_mastery_chip, stat_league_chip, stat_precision_chip]:
+        chips.add_child(chip)
+    col.add_child(chips)
     career_label = _text("",14,DIM)
-    col.add_child(career_label)
+    career_label.name = "CareerSummaryText"
+    career_label.visible = false
+    career_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    career_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    # Outside the VBox on purpose: a hidden autowrapping label would still
+    # contribute its minimum height to the panel and stretch the picker.
+    menu_layer.add_child(career_label)
     _refresh_career_menu()
 
 func _select_track(index: int) -> void:
@@ -564,30 +706,64 @@ func _select_track(index: int) -> void:
 func _refresh_career_menu() -> void:
     if not is_instance_valid(career_label):
         return
+    var accents := [Color("#d9b06a"),Color("#8fd3f0"),Color("#ff9a5c")]
+    var skills: int = game.career.precision_best[0]+game.career.precision_best[1]+(
+        game.career.precision_best[2])
     for i in range(track_buttons.size()):
         var available: bool = game.career.is_unlocked(i)
         var best: int = game.career.track_best[i]
         var stars: int = game.career.stars[i]
-        var info: String = ("%02d  %s  |  " % [i+1,game.TRACK_NAMES[i]])
+        var detail := ""
         if not available:
-            info += "LOCKED"
+            detail = "LOCKED  ·  " + ("FINISH TOP 10 ON WOODWORKS" if i == 1 else "FINISH TOP 8 ON SWITCHBACK")
         elif best == 0:
-            info += "NEW"
+            detail = "NEW CIRCUIT  ·  %d / 3 LAYOUTS" % game.career.layouts_completed(i)
         else:
-            info += "BEST #%d  %.1fs  %s" % [best,game.career.track_time[i],"★".repeat(stars)]
-        if available:
-            info += "  ·  %d/3 LAYOUTS" % game.career.layouts_completed(i)
-        if i == game.selected_track and available:
-            info = "▶ "+info
-        track_buttons[i].text = info
+            var star_text: String = "★".repeat(stars) if stars > 0 else "NO STAR YET"
+            detail = "BEST #%d  ·  %.1fs  ·  %s  ·  %d / 3 LAYOUTS" % [
+                best,game.career.track_time[i],star_text,game.career.layouts_completed(i)]
+        var selected: bool = i == game.selected_track and available
+        var accent: Color = accents[i] if available else Color("#5c6771")
+        track_buttons[i].text = "%s %02d   %s\n%s" % [
+            "▶" if selected else " ",i+1,game.TRACK_NAMES[i],detail]
         track_buttons[i].disabled = not available
-        track_buttons[i].add_theme_stylebox_override("normal",
-            _surface(Color("#655039") if i == game.selected_track else Color("#29323b"),
-            ORANGE if i == game.selected_track else Color(1,1,1,0.09),8))
+        # Biome-coloured left spine + warm selected fill replace the previous
+        # uniform grey rows, while keeping the same button hit area and node.
+        var fill: Color = Color("#3d2f1f") if selected else (
+            Color("#1b242e") if not available else Color("#23303c"))
+        for state in ["normal","hover","pressed","disabled"]:
+            var tone := fill
+            if state == "hover":
+                tone = fill.lightened(0.10)
+            elif state == "pressed":
+                tone = fill.darkened(0.14)
+            elif state == "disabled":
+                tone = Color("#19222b")
+            var style := _surface(tone, Color(0,0,0,0), 10)
+            style.border_width_left = 5 if available else 3
+            style.border_color = ORANGE if selected else accent
+            style.content_margin_left = 18
+            if state == "hover":
+                style.border_width_left = 7
+            track_buttons[i].add_theme_stylebox_override(state, style)
     if is_instance_valid(menu_race_button):
-        menu_race_button.text = "%s  →\n%s  •  LAYOUT %d/3" % [
+        menu_race_button.text = "%s  →\n%s  ·  LAYOUT %d/3" % [
             "FIRST RACE" if game.career.starts == 0 else "SOLO RACE",
             game.TRACK_NAMES[game.selected_track].to_upper(),game.race_variation+1]
+    _set_chip(stat_races_chip, str(game.career.starts))
+    _set_chip(stat_wins_chip, str(game.career.victories))
+    _set_chip(stat_mastery_chip, "%d/9" % game.career.mastery_count())
+    _set_chip(stat_league_chip, game.career.league_name().to_upper())
+    _set_chip(stat_precision_chip, "%d/9" % skills)
+    _refresh_daily_card()
+    if is_instance_valid(menu_tip_label):
+        menu_tip_label.text = "PRO TIP  ·  " + [
+            "Follow a rival to refill boost. Clear all three bridge gates for a dash.",
+            "Blue slabs are slippery: steer gently or stay on the grippy lane.",
+            "Cross on the open side of pistons and watch the floor vent forecasts."
+        ][clampi(game.selected_track,0,2)]
+    # Kept as a plain-text lifetime summary for accessibility and regression
+    # checks; the visible values above render the same data as stat chips.
     career_label.text = "RACES %d   WINS %d   FINISHES %d" % [
         game.career.starts,game.career.victories,game.career.finishes]
     career_label.text += "\nMASTERY  %d/9  ·  MARBLE STYLES  %d/5" % [
@@ -595,10 +771,27 @@ func _refresh_career_menu() -> void:
     career_label.text += "\nLEAGUE  %s  ·  LAYOUTS %d/9" % [
         game.career.league_progress_label(),game.career.layouts_completed()]
     career_label.text += "\nPRECISION  %d / 9 SKILL STARS  ·  %d PERFECT RUNS" % [
-        game.career.precision_best[0]+game.career.precision_best[1]+(
-            game.career.precision_best[2]),game.career.precision_perfect_runs]
+        skills,game.career.precision_perfect_runs]
     if game.career.unlocked < 3:
         career_label.text += "\n" + game.career.next_locked_requirement()
+
+func _refresh_daily_card() -> void:
+    if not is_instance_valid(daily_button):
+        return
+    var info: Dictionary = DAILY_DASH.today()
+    var snapshot: Dictionary = game.career.daily_snapshot(int(info["day"]),str(info["key"]))
+    var track_name: String = game.TRACK_NAMES[int(info["track"])].to_upper()
+    var streak: int = int(snapshot["streak"])
+    var line1 := "DAILY DASH  ·  %s" % str(info["label"])
+    if bool(snapshot["done_today"]):
+        line1 = "DAILY DASH  ·  CLEARED %.2fs  ·  #%d/30" % [
+            float(snapshot["time"]),int(snapshot["place"])]
+    if streak > 0:
+        line1 += "  ·  STREAK %d" % streak
+    var line2 := "%s  ·  LAYOUT %d  ·  %s" % [
+        track_name,int(info["layout"])+1,str(info["perk"]).to_upper()]
+    daily_button.text = line1 + "\n" + line2
+    _set_chip(stat_streak_chip, str(streak))
 
 func _build_online_lobby() -> void:
     lan_layer = Control.new()
@@ -1669,8 +1862,16 @@ func _build_results() -> void:
     next_layout_button = _action("NEXT LAYOUT", Color("#454c5a"))
     next_layout_button.name = "NextLayout"
     next_layout_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    next_layout_button.add_theme_font_size_override("font_size",16)
+    replay.add_theme_font_size_override("font_size",16)
     next_layout_button.pressed.connect(func(): game.restart_race())
     race_actions.add_child(next_layout_button)
+    share_button = _action("SHARE RESULT", Color("#39566a"))
+    share_button.name = "ShareResult"
+    share_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    share_button.add_theme_font_size_override("font_size",16)
+    share_button.pressed.connect(_copy_result)
+    race_actions.add_child(share_button)
     next_course_button = _action("NEXT CIRCUIT  →",Color("#4c6b67"))
     next_course_button.pressed.connect(_continue_championship)
     col.add_child(next_course_button)
@@ -3142,6 +3343,32 @@ func _show_sector_results(status: Dictionary, finished_solo: bool) -> void:
         sector_result_hint.text = "SECTOR %d  •  PASSAGE %d  %s    →    VIEW MAP" % [
             int(practice["sector"])+1,hotspot["number"],_gap_time(hotspot["loss"])]
 
+func _daily_summary(leaders: String, finished: bool, time: float, place: int) -> String:
+    var status: Dictionary = game.last_result
+    var streak: int = int(status.get("daily_streak",0))
+    var best: float = float(status.get("daily_best",0.0))
+    var head := "DAILY DASH  ·  %s" % DAILY_DASH.short_label(int(game.daily_info.get("day",0)))
+    var streak_line := "STREAK  %d DAY%s%s" % [streak,"" if streak == 1 else "S","  ·  NEW RECORD!" if bool(status.get("daily_improved",false)) else ""]
+    var best_line := "TODAY'S BEST  %.2fs  ·  #%d/30" % [best,int(status.get("daily_place",0))] if best > 0.0 else "TODAY'S BEST  —"
+    var result_line := "%.2fs  ·  #%d/30" % [time,place] if finished else "NO FINISH — RUN IT AGAIN"
+    return "%s\n%s\n%s  ·  %s\n\nTOP 5\n%s" % [head,streak_line,best_line,result_line,leaders]
+
+func _copy_result() -> void:
+    var status: Dictionary = game.last_result
+    var finished: bool = bool(status.get("finished", false))
+    var text := ""
+    if bool(status.get("daily", false)):
+        var info: Dictionary = game.daily_info if not game.daily_info.is_empty() else DAILY_DASH.today()
+        text = DAILY_DASH.share_text(info,last_result_time,last_result_place,finished,
+            int(status.get("daily_streak",0)),game.track_title(),game.selected_perk)
+    else:
+        var line := "%.2fs  ·  #%d/%d" % [last_result_time,last_result_place,game.MARBLE_COUNT] if finished else "DNF"
+        text = "MARBLE RACE: LOST TRACKS\n%s  ·  LAYOUT %d  ·  %s\n%s\nCan you beat my time?" % [
+            game.track_title().to_upper(),game.built_variation+1,game.selected_perk.to_upper(),line]
+    DisplayServer.clipboard_set(text)
+    if is_instance_valid(share_button):
+        share_button.text = "COPIED  ✓"
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -3175,7 +3402,12 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         leaders = "No finishers yet\n"
     var status: Dictionary = game.last_result
     var finished: bool = bool(status.get("finished",false))
-    _show_sector_results(status,finished and not game.net.is_active())
+    var is_daily: bool = bool(status.get("daily", false))
+    last_result_time = time
+    last_result_place = place
+    if is_instance_valid(share_button):
+        share_button.text = "SHARE RESULT"
+    _show_sector_results(status,finished and not game.net.is_active() and not is_daily)
     var outcome: String = str(status.get("outcome", "FINISHED" if finished else "DNF"))
     var course := "LAYOUT %d / 3" % (game.built_variation + 1)
     result_overview.text = "%s  •  %.2fs  •  %s" % [
@@ -3201,7 +3433,8 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var result_tint := Color("#f6d58a") if finished and place == 1 else (
         TIME_GAIN if finished and place <= 3 else (TEXT if finished else TIME_LOSS))
     if is_instance_valid(result_header):
-        result_header.text = "%s  •  %s" % [game.track_title(),award]
+        result_header.text = "%s  •  %s" % [
+            ("DAILY DASH  ·  " + game.track_title()) if is_daily else game.track_title(),award]
         result_header.add_theme_color_override("font_color",result_tint)
         result_overview.add_theme_color_override("font_color",TEXT if finished else TIME_LOSS)
         # Animate only presentation, never the buttons, layout, or timer.
@@ -3284,12 +3517,20 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             highlights.append(record_text)
         if not highlights.is_empty():
             summary.text = "\n".join(PackedStringArray(highlights))+"\n\n"+summary.text
+    if is_daily and is_instance_valid(summary):
+        # Daily Dash hides lifetime career counters (untouched by the daily)
+        # and presents its own streak, today's best and the top five.
+        summary.text = _daily_summary(leaders,finished,time,place)
     if online:
         # Solo challenge counters are not available on a display-only
         # multiplayer client: never show a false zero instead of the
         # server-authoritative remote clean-pass count.
         summary.text = "TOP FINISHERS\n%s" % leaders
     replay_button_ref.get_parent().visible = not online
-    next_course_button.visible = not online and game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1)
+    replay_button_ref.text = "RETRY DAILY" if is_daily and not online else "RETRY SAME LAYOUT"
+    next_layout_button.visible = not online and not is_daily
+    next_course_button.visible = not online and not is_daily and game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1)
+    if is_instance_valid(share_button):
+        share_button.visible = not online
     results_exit_button.text = "LEAVE ROOM" if online else "MAIN MENU"
     update_online_rematch()

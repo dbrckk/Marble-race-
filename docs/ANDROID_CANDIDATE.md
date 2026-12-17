@@ -1,6 +1,27 @@
 # Android consolidated candidate — 2026-12-15
 
-## Validated reference
+## Next candidate (unverified upload gate) — 1.164.0-rc, versionCode 178
+
+**Added 17 December 2026.** Not yet built by GitHub Actions and not yet
+validated on a physical handset; do not upload it as the verified package
+below until the full `verify.yml` run is green.
+
+- Local `main` compile error fixed (`scripts/track_fx.gd` untyped inference),
+  which had broken loading `game.gd` on the previous head.
+- Local **Daily Dash**: deterministic daily circuit/layout/perk from the civil
+  date, local streak record, isolated from career progression and unlocks,
+  clipboard share text from the results screen.
+- Main menu redesign (brand header, biome-spined circuit cards, stat chips,
+  daily card, contextual pro tip) and results share button.
+- Screen vignette and light Environment colour grade on non-Economy profiles.
+- New regression `tests/daily_dash.gd` wired into `verify.yml`.
+- Store texts corrected to 30 marbles and Daily Dash; launch kit added
+  (`docs/PLAY_STORE_LAUNCH_KIT.md`).
+
+Before creating a new distribution, reconcile this revision with #74 and run
+the full CI build plus the physical handset acceptance below.
+
+## Validated reference (previous package)
 
 - QA version: 1.163.0-rc, Android versionCode 177.
 - Package: com.dbrckk.marble_race.

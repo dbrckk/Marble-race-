@@ -33,6 +33,7 @@ const PerformanceBudget = preload("res://scripts/performance_budget.gd")
 const RaceDirector = preload("res://scripts/race_director.gd")
 const ShortcutRoute = preload("res://scripts/shortcut_route.gd")
 const Career = preload("res://scripts/career.gd")
+const DailyDash = preload("res://scripts/daily_dash.gd")
 const BestGhost = preload("res://scripts/best_ghost.gd")
 const InternetSession = preload("res://scripts/internet_session.gd")
 const StudioPolish = preload("res://scripts/studio_polish.gd")
@@ -184,6 +185,11 @@ var career: RefCounted
 var best_ghost: Node3D
 var net: Node
 var selected_track := 0
+## Daily Dash: local deterministic event. When active, the race uses the
+## day's forced circuit/layout/perk and writes only the isolated daily record.
+var daily_mode := false
+var daily_info: Dictionary = {}
+var daily_previous_track := 0
 var race_variation := 0
 var built_variation := -1
 var hazard_beacons: Array[Dictionary] = []
@@ -242,6 +248,7 @@ func _ready() -> void:
     net = InternetSession.new()
     net.configure(self)
     add_child(net)
+    _make_screen_finish()
     ui = HUD.new()
     add_child(ui)
     ui.attach_game(self)
@@ -260,6 +267,38 @@ func _ready() -> void:
     add_child(best_ghost)
     _apply_graphics_quality()
     ui.show_menu()
+
+## Lens-style screen finish: one additively cheap radial vignette above the
+## 3D viewport and below the HUD. It frames the race without touching the
+## renderer's lights, shadow maps or draw-call budget.
+func _make_screen_finish() -> void:
+    var layer := CanvasLayer.new()
+    layer.name = "ScreenFinish"
+    layer.layer = 0
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 0.58, 0.86, 1.0])
+    gradient.colors = PackedColorArray([
+        Color(0.0, 0.0, 0.0, 0.0),
+        Color(0.0, 0.0, 0.0, 0.0),
+        Color(0.01, 0.015, 0.03, 0.24),
+        Color(0.01, 0.015, 0.03, 0.50)
+    ])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.width = 256
+    texture.height = 256
+    texture.fill = GradientTexture2D.FILL_RADIAL
+    texture.fill_from = Vector2(0.5, 0.5)
+    texture.fill_to = Vector2(0.5, 1.0)
+    var vignette := TextureRect.new()
+    vignette.name = "LensVignette"
+    vignette.texture = texture
+    vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    vignette.stretch_mode = TextureRect.STRETCH_SCALE
+    vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    layer.add_child(vignette)
+    add_child(layer)
 
 func _make_environment() -> void:
     var env_node = WorldEnvironment.new()
@@ -458,6 +497,13 @@ func _apply_graphics_quality() -> void:
         world_environment.tonemap_exposure = [
             1.03,1.07,1.00
         ][selected_track]
+        # Gentle filmic grade: lifts chroma on the toy palette and deepens
+        # contrast without extra lights or post-process passes. Ignored by
+        # renderers that do not implement Environment adjustments.
+        world_environment.adjustment_enabled = graphics_quality > 0
+        world_environment.adjustment_brightness = 1.03
+        world_environment.adjustment_contrast = 1.08
+        world_environment.adjustment_saturation = [1.14,1.16,1.12][selected_track]
     if is_instance_valid(contact_shadows):
         contact_shadows.visible = graphics_quality > 0
         contact_shadows.set_update_rate(60 if graphics_quality == 2 else 30)
@@ -2219,7 +2265,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     practice_previous_time = previous_sector_time if (
         practice_sector >= 0 and is_finite(previous_sector_time) and previous_sector_time > 0.0) else NAN
     practice_previous_passages = previous_passages if is_finite(practice_previous_time) else PackedFloat64Array()
-    if not net.is_active():
+    if not net.is_active() and not daily_mode:
         career.begin()
     result_saved = false
     last_result = {}
@@ -2233,7 +2279,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
         audio.bind_mechanisms(moving_obstacles)
         audio.set_track_theme(selected_track)
         _apply_graphics_quality()
-    race_variation = (race_variation+1)%3
+    race_variation = built_variation if daily_mode else (race_variation+1)%3
     race_state = "COUNTDOWN"
     race_time = 0.0
     countdown = 3.3
@@ -2279,17 +2325,40 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     if is_instance_valid(checkpoint_art):
         checkpoint_art.reset_round()
     _reset_vane_skill()
-    best_ghost.begin(selected_track,built_variation,selected_perk,not net.is_active())
+    best_ghost.begin(selected_track,built_variation,selected_perk,not net.is_active() and not daily_mode)
     audio.bind_marble(player)
     player.body_entered.connect(_camera_bump)
     audio.begin_race()
     last_count = -1
     start_gate.set_signal(-1)
     ui.show_race_ui()
-    ui.show_countdown("READY")
+    ui.show_countdown("DAILY DASH" if daily_mode else "READY")
     _update_camera(0.1, true)
 
 func restart_race() -> void:
+    start_race(selected_perk)
+
+## Starts today's local Daily Dash. The circuit may still be locked in the
+## solo championship: the daily is a preview event that never unlocks content.
+func start_daily() -> bool:
+    if net.is_active():
+        return false
+    daily_info = DailyDash.today()
+    daily_previous_track = selected_track
+    daily_mode = true
+    selected_track = int(daily_info["track"])
+    race_variation = int(daily_info["layout"])
+    _make_course()
+    audio.bind_mechanisms(moving_obstacles)
+    audio.set_track_theme(selected_track)
+    _apply_graphics_quality()
+    start_race(str(daily_info["perk"]))
+    return true
+
+func leave_daily() -> void:
+    daily_mode = false
+    daily_info = {}
+    race_variation = built_variation
     start_race(selected_perk)
 
 func retry_current_layout(sector_to_practice := -1) -> void:
@@ -2319,6 +2388,17 @@ func retry_current_layout(sector_to_practice := -1) -> void:
     start_race(selected_perk,sector_to_practice,previous_time,passages,target_passage)
 
 func return_to_menu() -> void:
+    # Leaving a Daily Dash restores the player's own unlocked circuit so a
+    # locked daily preview can never become the selected solo circuit.
+    if daily_mode:
+        selected_track = clampi(daily_previous_track,0,maxi(0,career.unlocked-1))
+        race_variation = 0
+        daily_mode = false
+        daily_info = {}
+        _make_course()
+        audio.bind_mechanisms(moving_obstacles)
+        audio.set_track_theme(selected_track)
+        _apply_graphics_quality()
     practice_sector = -1
     practice_passage = 0
     practice_previous_time = NAN
@@ -3080,7 +3160,7 @@ func _end_race() -> void:
         var complete_sectors := durations.size() == CHECKPOINT_Z.size()+1
         var ghost_deltas: Array[float] = []
         var ghost_record: bool = false
-        if not net.is_active() and is_instance_valid(best_ghost):
+        if not net.is_active() and not daily_mode and is_instance_valid(best_ghost):
             if completed and best_ghost.replay_available:
                 for sector in CHECKPOINT_Z.size():
                     # Compare to the ghost that started this race, before saving a new PB.
@@ -3093,6 +3173,24 @@ func _end_race() -> void:
         if net.is_active():
             # Network races have physical results but never rewrite solo career.
             last_result = {"finished":completed,"stars":0,"record":false,"unlocked":false}
+        elif daily_mode:
+            # Daily Dash is isolated from career progression: only the local
+            # daily record and streak change. No bests, stars, unlocks,
+            # mastery, medals, league rep, sectors or ghosts are written.
+            var daily_record: Dictionary = career.record_daily(
+                int(daily_info.get("day",0)),str(daily_info.get("key","")),
+                player_rank() if completed else 0,
+                player.finish_time if completed else race_time,completed)
+            last_result = {"finished":completed,"stars":0,"record":false,
+                "unlocked":false,"mastery_new":[],"mastery_styles":[],
+                "league_earned":0,"league_promoted":false,
+                "daily":true,"daily_streak":int(daily_record.get("streak",0)),
+                "daily_first":bool(daily_record.get("first",false)),
+                "daily_best":float(daily_record.get("best",0.0)),
+                "daily_improved":bool(daily_record.get("improved",false)),
+                "daily_new_streak":bool(daily_record.get("new_streak",false)),
+                "daily_place":int(daily_record.get("place",0)),
+                "daily_key":str(daily_info.get("key",""))}
         else:
             last_result = career.complete(selected_track,player_rank(),
                 player.finish_time if completed else race_time,completed,built_variation)
@@ -3130,8 +3228,8 @@ func _end_race() -> void:
         last_result["overtakes"] = race_moments.unique_overtakes if (
             not net.is_active() and race_moments != null) else 0
         last_result["sector_times"] = durations
-        last_result["sector_records"] = career.record_sectors(selected_track,durations) if completed and not net.is_active() else [false,false,false,false]
-        if completed and complete_sectors and not net.is_active():
+        last_result["sector_records"] = career.record_sectors(selected_track,durations) if completed and not net.is_active() and not daily_mode else [false,false,false,false]
+        if completed and complete_sectors and not net.is_active() and not daily_mode:
             var passage_times: Array[PackedFloat64Array] = []
             for sector in durations.size():
                 var entry := 0.0 if sector == 0 else checkpoint_splits[sector-1]
@@ -3148,7 +3246,7 @@ func _end_race() -> void:
                         practice_previous_passages,current_passages)}
         # An offline, genuinely finished race is the only source of mastery.
         # Client snapshots and server online races must never modify career.
-        if not net.is_active():
+        if not net.is_active() and not daily_mode:
             var clean_count: int = race_director.clean_pass_count(player.racer_id) if (
                 is_instance_valid(race_director) and is_instance_valid(player)) else 0
             var used_bypass: bool = is_instance_valid(shortcut_route) and (

@@ -46,6 +46,15 @@ var league_shortcuts: Array[int] = [0,0,0]
 ## Flat typed array avoids nested Godot array serialization pitfalls.
 const SECTORS_PER_TRACK := 4
 var sector_best: Array[float] = [0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0]
+## Daily Dash is a local, progression-neutral streak record keyed by calendar
+## day number (UTC-naive civil day). It never feeds unlocks or league points.
+var daily_day := 0
+var daily_key := ""
+var daily_time := 0.0
+var daily_place := 0
+var daily_streak := 0
+var daily_last_day := 0
+var daily_total := 0
 
 func load_save() -> void:
     var file := ConfigFile.new()
@@ -89,6 +98,24 @@ func load_save() -> void:
         0,STYLE_NAMES.size()-1)
     if not is_style_unlocked(selected_style):
         selected_style = 0
+    # Daily Dash fields are optional: older saves simply load zeros.
+    daily_day = maxi(0,int(file.get_value("daily","day",0)))
+    daily_key = str(file.get_value("daily","key",""))
+    var saved_daily := float(file.get_value("daily","time",0.0))
+    var saved_daily_place := clampi(int(file.get_value("daily","place",0)),0,MAX_RACE_RANK)
+    if daily_key.is_empty() or daily_day <= 0 or not is_finite(saved_daily) or saved_daily <= 0.0 or saved_daily > 600.0 or saved_daily_place <= 0:
+        daily_day = 0
+        daily_key = ""
+        daily_time = 0.0
+        daily_place = 0
+    else:
+        daily_time = saved_daily
+        daily_place = saved_daily_place
+    daily_streak = clampi(int(file.get_value("daily","streak",0)),0,1000000)
+    daily_last_day = maxi(0,int(file.get_value("daily","last_day",0)))
+    daily_total = clampi(int(file.get_value("daily","total",0)),0,1000000)
+    if daily_last_day <= 0:
+        daily_streak = 0
     # Derive unlocks from completed results: saved data cannot lock a won track.
     unlocked = 1
     if track_best[0] > 0 and track_best[0] <= TARGETS[0]:
@@ -123,6 +150,13 @@ func save() -> int:
         file.set_value("league","runs_%d" % index,league_runs[index])
         file.set_value("league","passes_%d" % index,league_clean_passes[index])
         file.set_value("league","shortcuts_%d" % index,league_shortcuts[index])
+    file.set_value("daily","day",daily_day)
+    file.set_value("daily","key",daily_key)
+    file.set_value("daily","time",daily_time)
+    file.set_value("daily","place",daily_place)
+    file.set_value("daily","streak",daily_streak)
+    file.set_value("daily","last_day",daily_last_day)
+    file.set_value("daily","total",daily_total)
     # Stage each write next to the live save so a partial write cannot truncate it.
     var temporary := save_path + (".saving-%d" % OS.get_process_id())
     var writer := FileAccess.open(temporary, FileAccess.WRITE)
@@ -417,3 +451,73 @@ func next_locked_requirement() -> String:
     if unlocked == 2:
         return "Finish TOP 8 on SWITCHBACK to unlock GAUNTLET."
     return "All three circuits unlocked."
+
+## Records or updates today's Daily Dash result. Only a genuinely finished run
+## counts; the first finish of a new day extends or restarts the local streak,
+## and later same-day runs may only improve the stored time. Progression
+## counters (starts, finishes, bests, stars, unlocks, mastery, league, daily
+## total) are never changed here, so the daily cannot be farmed for career rep.
+func record_daily(day: int, key: String, place: int, time_seconds: float, finished: bool) -> Dictionary:
+    var result := {"finished":false,"first":false,"improved":false,
+        "best":daily_time if daily_day == day else 0.0,
+        "place":daily_place if daily_day == day else 0,
+        "streak":daily_streak_for(day),"new_streak":false,"total":daily_total}
+    if day <= 0 or key.is_empty() or not finished or place < 1 or place > MAX_RACE_RANK:
+        return result
+    if not is_finite(time_seconds) or time_seconds <= 0.0 or time_seconds > 600.0:
+        return result
+    var first_day := false
+    if daily_last_day != day:
+        # A missed day resets the streak; a clock rolled backwards never
+        # reduces the streak already earned, but cannot extend it either.
+        if daily_last_day == day-1:
+            daily_streak = daily_streak + 1
+            result["new_streak"] = true
+        elif day > daily_last_day:
+            daily_streak = 1
+            result["new_streak"] = true
+        if day > daily_last_day:
+            daily_last_day = day
+            daily_total = mini(1000000, daily_total + 1)
+            first_day = true
+    if daily_day != day:
+        daily_day = day
+        daily_key = key
+        daily_time = time_seconds
+        daily_place = place
+        result["first"] = true
+        result["improved"] = true
+    elif time_seconds < daily_time:
+        daily_time = time_seconds
+        daily_place = place
+        result["improved"] = true
+    result["finished"] = true
+    result["best"] = daily_time
+    result["place"] = daily_place
+    result["streak"] = daily_streak
+    result["total"] = daily_total
+    result["first_day"] = first_day
+    save()
+    return result
+
+## Current streak as shown to the player: alive only if the last completed
+## daily is today or yesterday; otherwise the streak is effectively broken.
+func daily_streak_for(day: int) -> int:
+    if daily_last_day <= 0:
+        return 0
+    if daily_last_day >= day or daily_last_day == day-1:
+        return daily_streak
+    return 0
+
+## Read-only snapshot for menus and results. Never mutates the save.
+func daily_snapshot(day: int, key: String) -> Dictionary:
+    var done_today: bool = daily_day == day and daily_key == key and daily_time > 0.0
+    return {
+        "done_today": done_today,
+        "time": daily_time if done_today else 0.0,
+        "place": daily_place if done_today else 0,
+        "streak": daily_streak_for(day),
+        "record_streak": daily_streak,
+        "last_day": daily_last_day,
+        "total": daily_total
+    }

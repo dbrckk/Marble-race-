@@ -58,7 +58,7 @@ sans initier un deuxième achat.
 
 ## Contenu V1
 
-- Trois univers à relief et neuf variantes de courses, 40 billes, physique et commandes Android, championnat et multijoueur.
+- Trois univers à relief et neuf variantes de courses, 30 billes physiques, physique et commandes Android, championnat, **Défi du jour local** (circuit, tracé et bonus imposés par la date, série de jours, partage presse-papiers) et multijoueur.
 - Jeu freemium entièrement jouable sans publicité ni achat.
 - **10 skins temporaires exclusifs** : Nebula Sovereign, Solar Phoenix, Void Emperor, Aurora Prism, Glacial Crown, Dragonfire Relic, Celestial Lotus, Quantum Mirage, Obsidian Eclipse et Royal Stardust.
 - Une publicité **récompensée volontaire**, déclenchée uniquement depuis la boutique, donne **un skin au hasard pour 4 h** une fois la récompense Google Mobile Ads réellement émise.

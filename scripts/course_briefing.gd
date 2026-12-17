@@ -269,9 +269,15 @@ func _draw() -> void:
             position+Vector2(0.0,-4.8),position+Vector2(4.8,0.0),
             position+Vector2(0.0,4.8),position+Vector2(-4.8,0.0)]),color)
         # Color-independent item names at a phone-safe small-map scale.
-        draw_string(get_theme_default_font(),position+Vector2(7.0,3.0),
-            RARE_ITEMS.label_at(index,course,variation,offline),
-            HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#e5f1e9"))
+        # A dark outline keeps them readable where they cross the road paint
+        # or the raised bridge silhouette.
+        var item_label: String = RARE_ITEMS.label_at(index,course,variation,offline)
+        var item_font := get_theme_default_font()
+        var item_pos := position+Vector2(8.0,3.0)
+        draw_string_outline(item_font,item_pos,item_label,
+            HORIZONTAL_ALIGNMENT_LEFT,-1,11,4,Color(0.02,0.03,0.05,0.92))
+        draw_string(item_font,item_pos,item_label,
+            HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#eef6ef"))
     draw_circle(main[0],6.0,Color("#9bebcf"))
     draw_circle(main[main.size()-1],6.0,Color("#ffde85"))
     if focused_sector >= 0:

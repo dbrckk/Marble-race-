@@ -8,6 +8,10 @@ run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/description="Physics-driven 30-marble toy-table racing game."
 config/icon="res://assets/textures/icon.png"
+boot_splash/bg_color=Color(0.0431, 0.0627, 0.0941, 1)
+boot_splash/image="res://assets/textures/boot_splash.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
 
 [display]
 window/size/viewport_width=1280
