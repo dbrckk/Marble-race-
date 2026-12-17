@@ -171,6 +171,10 @@ The APK and AAB no longer carry documentation screenshots or development scripts
 
 ## First-minute driving guidance
 
+- The first steering prompt names the on-screen joystick, not the track,
+  and the next prompt names the Turbo button. Neither assumes a preferred
+  hand. The pause dashboard also exposes the existing stable-camera setting
+  without leaving or restarting a race; menu and pause use one preference.
 - The opening panel in French identifies the actual obstacle layout,
   distance and available gaps. On Woodworks the original painted arrow
   on each collider-derived opening has a broader, outlined tail and
@@ -189,6 +193,8 @@ The APK and AAB no longer carry documentation screenshots or development scripts
   separately persisted handedness profiles. Both completed the three
   checkpoints and Woodworks finish. This is not a human beginner
   playtest, a touch-latency measurement or an Android FPS result.
+- The [French first-race playtest protocol](PLAYTEST_FIRST_RACE_FR.md) fixes
+  the instructions, timing origins, and success criteria for five newcomers.
 
 ## Hazard cues with and without sound
 

@@ -68,6 +68,21 @@ func _verify() -> void:
         await process_frame
     assert(is_equal_approx(scene.race_time,frozen_time),
         "Paused gameplay time must not advance")
+    var prior_motion: bool = scene.ui.reduced_motion
+    var held_player: Node3D = scene.player
+    var camera_button: Button = scene.ui.pause_motion_button
+    assert(camera_button.is_visible_in_tree() and camera_button.size.y >= 48.0)
+    camera_button.pressed.emit()
+    assert(scene.ui.reduced_motion != prior_motion and paused and held_player == scene.player and
+        is_equal_approx(scene.race_time,frozen_time), "Camera preference must not restart or unpause")
+    assert(camera_button.text == scene.ui.reduced_motion_button.text and
+        camera_button.accessibility_name == camera_button.text)
+    var settings := ConfigFile.new()
+    assert(settings.load("user://marble_settings.cfg") == OK and
+        bool(settings.get_value("controls","reduced_motion",false)) != prior_motion,
+        "A camera preference adjusted from pause must persist")
+    camera_button.pressed.emit()
+    assert(scene.ui.reduced_motion == prior_motion)
     scene.ui.resume_race()
     assert(not paused and not scene.ui.pause_layer.visible, "Resume should unpause")
     scene.ui.pause_race()

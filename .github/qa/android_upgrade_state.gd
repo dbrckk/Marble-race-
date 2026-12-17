@@ -85,8 +85,21 @@ func _await_first_touch(game: Node3D) -> bool:
         not card.encloses(hud.replay_button_ref.get_global_rect())):
         push_error("RACE_RECAP_QA: detail tap must leave retry in view")
         return false
+    var before_layout: int = game.built_variation
+    var before_track: int = game.selected_track
+    var before_perk: String = game.selected_perk
+    if not _offer_tap(hud.replay_button_ref,"same-layout-retry"):
+        return false
+    deadline = Time.get_ticks_msec()+35000
+    while game.race_state == "RESULTS" and Time.get_ticks_msec() < deadline:
+        await get_tree().process_frame
+    if game.race_state not in ["COUNTDOWN","RACING"] or (
+        game.built_variation != before_layout or game.selected_track != before_track or
+        game.selected_perk != before_perk or hud.results_layer.visible):
+        push_error("RACE_RECAP_QA: retry did not start the same circuit, layout and perk")
+        return false
     game.return_to_menu()
-    print("ANDROID_RACE_RECAP_PASS: tap opens race details while leaving retry visible")
+    print("ANDROID_RACE_RECAP_PASS: real details and retry taps restarted the same circuit, layout and perk")
     return true
 
 func _await_android_resume(game: Node3D) -> bool:
@@ -97,6 +110,15 @@ func _await_android_resume(game: Node3D) -> bool:
     if game.race_state != "RACING":
         push_error("LIFECYCLE_QA: race did not enter the running state")
         return false
+    var guide: Label = game.ui.woodworks_guide_label
+    deadline = Time.get_ticks_msec()+1500
+    while not guide.is_visible_in_tree() and Time.get_ticks_msec() < deadline:
+        await tree.process_frame
+    var steer_name := "JOYSTICK" if game.ui.race_ui_fr else "STICK"
+    if not guide.is_visible_in_tree() or not guide.text.contains(steer_name):
+        push_error("FIRST_RACE_QA: first live mobile guidance must name the visible stick")
+        return false
+    print("ANDROID_FIRST_CONTROLS_PASS: live first-race instruction names the touch stick")
     var pad: Control = game.ui.touch_controls
     var bounds := pad.get_viewport_rect().size
     var steer_at := bounds*Vector2(0.84 if pad.left_handed else 0.16,0.81)
@@ -132,6 +154,28 @@ func _await_android_resume(game: Node3D) -> bool:
     if not is_equal_approx(game.race_time,frozen):
         push_error("LIFECYCLE_QA: the race clock advanced while paused")
         return false
+    var hud: CanvasLayer = game.ui
+    var same_player: Node3D = game.player
+    var same_track: int = game.selected_track
+    var same_layout: int = game.built_variation
+    var camera_button: Button = hud.pause_motion_button
+    if hud.reduced_motion or not is_instance_valid(camera_button) or camera_button.size.y < 48.0 or (
+        not hud.pause_layer.find_child("PauseDashboard",true,false).get_global_rect().encloses(
+            camera_button.get_global_rect())) or not _offer_tap(camera_button,"pause-camera"):
+        push_error("PAUSE_CAMERA_QA: fresh preference or camera action in pause is invalid")
+        return false
+    deadline = Time.get_ticks_msec()+35000
+    while not hud.reduced_motion and Time.get_ticks_msec() < deadline:
+        await tree.process_frame
+    var settings := ConfigFile.new()
+    if not hud.reduced_motion or not tree.paused or game.player != same_player or (
+        game.selected_track != same_track or game.built_variation != same_layout or
+        not is_equal_approx(game.race_time,frozen)) or (
+        settings.load("user://marble_settings.cfg") != OK or
+        not bool(settings.get_value("controls","reduced_motion",false))):
+        push_error("PAUSE_CAMERA_QA: camera tap must persist without resuming or replacing the race")
+        return false
+    print("ANDROID_PAUSE_CAMERA_PASS: real tap saved stable camera with the same race and frozen clock")
     if not _offer_tap(game.ui.pause_resume_button,"lifecycle-resume"):
         return false
     deadline = Time.get_ticks_msec()+35000
@@ -257,8 +301,9 @@ func _verify(game: Node3D) -> bool:
             not is_equal_approx(game.best_ghost.crossing_delta(1,22.0),1.0)):
         push_error("Updated game did not load the ghost and its checkpoint data")
         return false
-    if game.graphics_setting != 0 or not game.show_fps or not game.ui.touch_controls.left_handed:
-        push_error("Updated game did not load the video and touch settings")
+    if game.graphics_setting != 0 or not game.show_fps or not game.ui.touch_controls.left_handed or (
+        OS.has_feature("android") and not game.ui.reduced_motion):
+        push_error("Updated game did not load the video, touch and camera settings")
         return false
     if game.friend_duel_slot.code != DUEL.make(0,0,PERK,[10.0,21.0,33.0],FINISH_TIME) or (
         game.friend_duel_slot.best_ms != DUEL_BEST_MS):

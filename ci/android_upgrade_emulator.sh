@@ -73,7 +73,7 @@ wait_for_game() {
   adb shell am start -n "$pkg/$activity"
   local deadline=$((SECONDS + timeout_seconds)) tap_index=0 coords armed
   local backgrounded=false
-  local -a tap_targets=(first-race lifecycle-resume race-details)
+  local -a tap_targets=(first-race pause-camera lifecycle-resume race-details same-layout-retry)
   while (( SECONDS < deadline )); do
     if [[ "$phase" == seed && "$tap_index" == 1 && "$backgrounded" == false ]]; then
       armed="$(adb shell "run-as $pkg cat files/android-lifecycle-armed.txt" 2>/dev/null | tr -d '\r' || true)"
@@ -114,7 +114,9 @@ adb install --no-incremental "$base_apk"
 wait_for_game seed "$base_apk"
 adb logcat -d -s godot:V | grep -F "ANDROID_PACKAGED_ONLINE_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_FIRST_RACE_PASS:"
+adb logcat -d -s godot:V | grep -F "ANDROID_FIRST_CONTROLS_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_HOME_RESUME_PASS:"
+adb logcat -d -s godot:V | grep -F "ANDROID_PAUSE_CAMERA_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_RACE_RECAP_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_PACING_CONFIG_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_CAREER_BACKUP_PASS:"

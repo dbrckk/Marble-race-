@@ -382,6 +382,7 @@ var sensitivity_index := 1
 var left_handed := false
 var reduced_motion := false
 var reduced_motion_button: Button
+var pause_motion_button: Button
 const SENSITIVITIES := [0.70,1.0,1.35]
 
 func attach_game(owner_game: Node3D) -> void:
@@ -620,10 +621,7 @@ func _build_menu() -> void:
         "Reduce camera tilt, shake and zoom effects",
         "Réduit les secousses, l’inclinaison et les effets de zoom")
     reduced_motion_button.accessibility_name = reduced_motion_button.text
-    reduced_motion_button.pressed.connect(func():
-        reduced_motion = not reduced_motion
-        _refresh_motion_preference()
-        _save_controls_config())
+    reduced_motion_button.pressed.connect(_toggle_reduced_motion)
     feedback_row.add_child(reduced_motion_button)
     col.add_child(feedback_row)
     _build_track_picker()
@@ -2545,9 +2543,18 @@ func _motion_preference_text() -> String:
     return _race_words("CAMERA: DYNAMIC","CAMÉRA : DYNAMIQUE")
 
 func _refresh_motion_preference() -> void:
+    var content := _motion_preference_text()
     if is_instance_valid(reduced_motion_button):
-        reduced_motion_button.text = _motion_preference_text()
-        reduced_motion_button.accessibility_name = reduced_motion_button.text
+        reduced_motion_button.text = content
+        reduced_motion_button.accessibility_name = content
+    if is_instance_valid(pause_motion_button):
+        pause_motion_button.text = content
+        pause_motion_button.accessibility_name = content
+
+func _toggle_reduced_motion() -> void:
+    reduced_motion = not reduced_motion
+    _refresh_motion_preference()
+    _save_controls_config()
 
 func _load_controls_config() -> void:
     var settings := ConfigFile.new()
@@ -2630,9 +2637,23 @@ func _build_pause_menu() -> void:
 
     var col := _column(10)
     panel.add_child(col)
+    var heading_row := HBoxContainer.new()
+    heading_row.add_theme_constant_override("separation",10)
+    col.add_child(heading_row)
     var header := _text(_race_words("RACE PAUSED","COURSE EN PAUSE"),31,ORANGE)
     header.name = "PauseHeading"
-    col.add_child(header)
+    header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    heading_row.add_child(header)
+    pause_motion_button = _action(_motion_preference_text(),Color("#292e39"))
+    pause_motion_button.name = "PauseCameraPreference"
+    pause_motion_button.custom_minimum_size = Vector2(188,50)
+    pause_motion_button.add_theme_font_size_override("font_size",17)
+    pause_motion_button.tooltip_text = _race_words(
+        "Reduce camera tilt, shake and zoom without leaving the race",
+        "Réduit les secousses, l’inclinaison et le zoom sans quitter la course")
+    pause_motion_button.accessibility_name = pause_motion_button.text
+    pause_motion_button.pressed.connect(_toggle_reduced_motion)
+    heading_row.add_child(pause_motion_button)
     pause_details = _text("",18,Color("#d5e0ed"))
     pause_details.name = "PauseDetails"
     col.add_child(pause_details)
@@ -3710,6 +3731,13 @@ func record_woodworks_controls(steer: float, boosting: bool) -> void:
     woodworks_steered = woodworks_steered or absf(steer) >= 0.22
     woodworks_boosted = woodworks_boosted or boosting
 
+func _woodworks_control_prompt(touch_only: bool, steering: bool) -> String:
+    if steering:
+        return (_race_words("DRAG THE STICK TO STEER","GLISSE LE JOYSTICK POUR DIRIGER")
+            if touch_only else _race_words("A / D OR DRAG THE STICK TO STEER","A / D OU GLISSE LE JOYSTICK"))
+    return (_race_words("HOLD THE BOOST BUTTON","MAINTIENS LE BOUTON TURBO")
+        if touch_only else _race_words("HOLD SPACE OR THE BOOST BUTTON","MAINTIENS ESPACE OU TURBO"))
+
 func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool) -> void:
     if not woodworks_guide_active or game.race_state != "RACING":
         return
@@ -3730,23 +3758,19 @@ func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool
         return
     var prompt := ""
     if not woodworks_steered:
-        prompt = "DRAG LEFT OR RIGHT TO STEER" if OS.has_feature("mobile") else "A / D OR DRAG TO STEER"
+        prompt = _woodworks_control_prompt(OS.has_feature("mobile"),true)
     elif at.z > game.first_obstacle_entry_z and at.z <= game.first_obstacle_entry_z+12.0 and (
         woodworks_boosted or game.race_start_z-at.z >= 5.0):
         prompt = "FOLLOW THE MINT CHEVRONS THROUGH THE GAP"
     elif not woodworks_boosted:
-        prompt = "HOLD BOOST WITH YOUR OTHER THUMB" if OS.has_feature("mobile") else "HOLD SPACE OR BOOST TO ACCELERATE"
+        prompt = _woodworks_control_prompt(OS.has_feature("mobile"),false)
     elif turbo_ahead:
         prompt = "ROLL THROUGH THE DIAMOND TO ACTIVATE IT"
     elif route_mode == "fork":
         prompt = "AMBER ARROWS LEAD TO THE BRIDGE"
     if race_ui_fr:
         prompt = {
-            "DRAG LEFT OR RIGHT TO STEER":"GLISSE POUR DIRIGER",
-            "A / D OR DRAG TO STEER":"A / D OU GLISSE POUR DIRIGER",
             "FOLLOW THE MINT CHEVRONS THROUGH THE GAP":"SUIS LES CHEVRONS VERTS",
-            "HOLD BOOST WITH YOUR OTHER THUMB":"MAINTIENS LE TURBO AVEC L’AUTRE POUCE",
-            "HOLD SPACE OR BOOST TO ACCELERATE":"MAINTIENS ESPACE OU TURBO",
             "ROLL THROUGH THE DIAMOND TO ACTIVATE IT":"ROULE SUR LE DIAMANT POUR L’ACTIVER",
             "AMBER ARROWS LEAD TO THE BRIDGE":"LES FLÈCHES ORANGE MÈNENT AU PONT"
         }.get(prompt,prompt)
