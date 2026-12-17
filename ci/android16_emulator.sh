@@ -26,8 +26,13 @@ case "${1:-}" in
           ! grep -Eiq 'unknown archive|error on zipfile|not in gzip format|error occurred while preparing SDK package' "$attempt_log" &&
           [[ -x "$ANDROID_HOME/emulator/emulator" && -x "$ANDROID_HOME/platform-tools/adb" &&
              -x "$ANDROID_HOME/build-tools/36.0.0/aapt" && -s "$ANDROID_HOME/platforms/android-36/android.jar" &&
-             -s "$ANDROID_HOME/system-images/android-36/google_apis/x86_64/system.img" ]] &&
-          timeout 15s "$ANDROID_HOME/emulator/emulator" -version >> "$attempt_log" 2>&1; then
+             -s "$ANDROID_HOME/system-images/android-36/google_apis/x86_64/system.img" ]]; then
+        # The SDK is installed. A missing host library is not a download
+        # failure; log the runtime error and do not retry the same packages.
+        if ! timeout 15s "$ANDROID_HOME/emulator/emulator" -version 2>&1 | tee -a "$attempt_log" "$sdk_log"; then
+          echo 'ANDROID36_EMULATOR_RUNTIME_FAIL: installed emulator could not run its version check' | tee -a "$sdk_log" >&2
+          exit 1
+        fi
         echo 'ANDROID36_SDK_PREFLIGHT_PASS: emulator binary, tools and API 36 google_apis x86_64 image present' | tee -a "$sdk_log"
         exit 0
       fi

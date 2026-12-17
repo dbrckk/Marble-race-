@@ -17,3 +17,5 @@ Point de départ : [audit](https://github.com/dbrckk/Marble-race-/blob/91fa07219
 - **Sortie :** le réseau public, l’invitation entre deux téléphones réels, la signature Play de production et le suivi de performance restent des critères distincts. Voir [mise à jour sans perte](ANDROID_UPDATES.md).
 
 Le premier prochain choix de produit doit venir de la preuve : corriger l’étape qui bloque réellement des novices ou la fenêtre qui rame sur le Redmi avant de modifier la difficulté, les trajets ou d’ajouter du contenu.
+
+Travail mené en parallèle, sans modifier la conduite : [aide au rejeu et contrôle des preuves](P1_REJEU_FR.md).

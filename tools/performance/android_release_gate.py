@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Check one physical-device Economy test series; does not attest its provenance."""
 import argparse
+import hashlib
 import re
 import sys
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
 HEADER = re.compile(
     r"Android (.+?) \| RENDER (\d+x\d+) \| (.+?) \| LAYOUT ([1-3])"
@@ -61,10 +63,28 @@ def inspect(raw):
     return (*context, phone, refresh, route), rows
 
 
+def verify_apk(path, expected):
+    # Do not unpack or install it: only check root APK entries and bytes.
+    try:
+        with ZipFile(path) as artifact:
+            for name in ("AndroidManifest.xml", "classes.dex"):
+                if not artifact.getinfo(name).file_size:
+                    raise ValueError(f"{name} vide")
+    except (BadZipFile, KeyError) as error:
+        raise ValueError("APK extrait attendu (pas le ZIP d’artefact GitHub)") from error
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != expected.lower():
+        raise ValueError(f"SHA-256 de l’APK différent du reçu (lu : {digest.hexdigest()})")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True, help="commit SHA-1 du build")
     parser.add_argument("--apk-sha256", required=True, help="SHA-256 de l’APK, pas du ZIP")
+    parser.add_argument("--apk", type=Path, help="optionnel : vérifier le fichier APK extrait sur disque")
     parser.add_argument("--cold", nargs=3, type=Path, required=True, metavar="REPORT")
     parser.add_argument("--warm", nargs=3, type=Path, required=True, metavar="REPORT")
     args = parser.parse_args()
@@ -72,6 +92,13 @@ def main():
         r"[a-fA-F0-9]{64}", args.apk_sha256
     ):
         parser.error("attendu : SHA du commit (40 hex) et SHA-256 de l’APK (64 hex)")
+    if args.apk is not None:
+        try:
+            verify_apk(args.apk, args.apk_sha256)
+        except (OSError, ValueError) as error:
+            print(f"IDENTITÉ APK NON VÉRIFIÉE : {error}", file=sys.stderr)
+            return 2
+        print("APK sur disque vérifié ; son installation sur le téléphone reste à attester.")
     print(f"Commit {args.commit} | APK SHA-256 {args.apk_sha256}")
     context = None
     seen = set()

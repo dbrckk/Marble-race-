@@ -41,6 +41,17 @@ jobs:
           chmod +x Godot_v4.5.1-stable_linux.x86_64
           curl -fL --retry 3 "$base/Godot_v4.5.1-stable_export_templates.tpz" -o templates.tpz
           echo '1998af37f1387684e2c211cdb483daf492fc64dc6b12096bddcdca25b6910c86  templates.tpz' | sha256sum -c
+      - name: Ensure the emulator runtime can load PulseAudio
+        shell: bash
+        run: |
+          set -euo pipefail
+          # QEMU links libpulse.so.0 even with -noaudio; Noble CI images
+          # may omit it. Keep the emulator version/loader check enabled.
+          if ! ldconfig -p | grep -F 'libpulse.so.0' > /dev/null; then
+            sudo timeout 90s apt-get -o Acquire::Retries=3 update
+            sudo timeout 90s apt-get -o Acquire::Retries=3 install -y --no-install-recommends libpulse0
+          fi
+          ldconfig -p | grep -F 'libpulse.so.0'
       - name: Preinstall and verify API 36 emulator packages
         run: bash ci/android16_emulator.sh sdk
       - name: Build temporary x86_64 APK targeting 36

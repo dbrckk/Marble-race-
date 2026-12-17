@@ -181,6 +181,7 @@ var sector_map_title: Label
 var sector_map_boundaries: Label
 var sector_map_landmarks: Label
 var sector_map_back: Button
+var recap_map_target := -1
 var sector_map: COURSE_BRIEFING
 var sector_map_buttons: Array[Button] = []
 var online_leave_layer: Control
@@ -3344,7 +3345,7 @@ func _build_results() -> void:
     focus_column.add_child(result_next_hint)
     result_map_shortcut = _action(_race_words("VIEW SECTOR MAP","CARTE DES SECTEURS"),Color("#375d63"))
     result_map_shortcut.name = "ResultMapShortcut"
-    result_map_shortcut.pressed.connect(_open_sector_map)
+    result_map_shortcut.pressed.connect(func(): _open_sector_map(true))
     result_focus.add_child(result_map_shortcut)
 
     var detail_scroll := ScrollContainer.new()
@@ -3608,7 +3609,9 @@ func _build_sector_map() -> void:
     sector_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
     sector_map.sector_selected.connect(_select_map_sector)
     column.add_child(sector_map)
-    column.add_child(_text("TAP A SECTOR   •   NUMBERS = COURSE FEATURES   •   CHEVRONS = APPROACH",18,DIM))
+    column.add_child(_text(_race_words(
+        "TAP A SECTOR   •   NUMBERS = COURSE FEATURES   •   CHEVRONS = APPROACH",
+        "TOUCHE UN SECTEUR  •  CHIFFRES : REPÈRES  •  CHEVRONS : APPROCHE"),18,DIM))
     sector_map_landmarks = _text("",18)
     sector_map_landmarks.name = "SectorMapLandmarks"
     column.add_child(sector_map_landmarks)
@@ -3621,7 +3624,7 @@ func _build_sector_map() -> void:
     var focus_style := _surface(Color.TRANSPARENT,TEXT,10)
     focus_style.set_border_width_all(2)
     for sector in sector_result_times.size():
-        var choice := _action("SECTOR %d" % (sector+1))
+        var choice := _action(_race_words("SECTOR %d","SECTEUR %d") % (sector+1))
         choice.toggle_mode = true
         choice.button_group = group
         choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3633,18 +3636,18 @@ func _build_sector_map() -> void:
     var actions := HBoxContainer.new()
     actions.add_theme_constant_override("separation",10)
     column.add_child(actions)
-    sector_map_back = _action("BACK TO RESULTS")
+    sector_map_back = _action(_race_words("BACK TO RESULTS","RETOUR AUX RÉSULTATS"))
     sector_map_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     sector_map_back.pressed.connect(_close_sector_map)
     actions.add_child(sector_map_back)
-    var retry := _action("PRACTICE THIS SECTOR",ORANGE,Color("#251b0d"))
+    var retry := _action(_race_words("PRACTICE THIS SECTOR","TRAVAILLER CE SECTEUR"),ORANGE,Color("#251b0d"))
     retry.name = "RetryFromSectorMap"
     retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     retry.pressed.connect(func(): game.retry_current_layout(sector_map.focused_sector))
     actions.add_child(retry)
     sector_map_panel.hide()
 
-func _open_sector_map() -> void:
+func _open_sector_map(use_recap_target := false) -> void:
     if not results_card.is_visible_in_tree() or not sector_result_hint.visible or (
         not sector_results.visible or game.net.is_active()):
         return
@@ -3656,20 +3659,31 @@ func _open_sector_map() -> void:
     var sector := int(practice.get("sector",0))
     if hotspot.is_empty() and slowest_sector >= 0:
         sector = slowest_sector
-    _select_map_sector(sector)
+    recap_map_target = _replay_coaching_sector(game.last_result) if use_recap_target else -1
+    _select_map_sector(recap_map_target if recap_map_target >= 0 else sector)
 
 func _select_map_sector(sector: int) -> void:
     if not sector_map_panel.is_visible_in_tree():
         return
     var sector_number := sector+1
-    var entry := "START GRID" if sector == 0 else "SECTOR %d SIGN" % sector
-    var exit := "FINISH LINE" if sector == game.CHECKPOINT_Z.size() else (
-        "SECTOR %d SIGN" % sector_number)
-    sector_map_title.text = "%s  •  LAYOUT %d  •  SECTOR %d  %s" % [
-        game.track_title(),game.built_variation+1,sector_number,sector_result_times[sector].text]
-    if sector_result_gaps[sector].visible:
-        sector_map_title.text += "  •  %s VS GHOST" % sector_result_gaps[sector].text
-    sector_map_boundaries.text = "ENTRY  %s    →    EXIT  %s" % [entry,exit]
+    var marker := _race_words("SECTOR %d SIGN","PANNEAU SECTEUR %d")
+    var entry := _race_words("START GRID","GRILLE DE DÉPART") if sector == 0 else marker % sector
+    var exit := _race_words("FINISH LINE","LIGNE D’ARRIVÉE") if sector == game.CHECKPOINT_Z.size() else (
+        marker % sector_number)
+    var split := sector_result_times[sector].text
+    sector_map_title.text = _race_words("%s  •  LAYOUT %d  •  SECTOR %d  %s",
+        "%s  •  TRACÉ %d  •  SECTEUR %d  %s") % [
+        game.track_title(),game.built_variation+1,sector_number,
+        _localize_route_units(split) if race_ui_fr else split]
+    sector_map_boundaries.text = _race_words("ENTRY  %s    →    EXIT  %s",
+        "ENTRÉE  %s    →    SORTIE  %s") % [entry,exit]
+    if sector == recap_map_target and sector == _replay_coaching_sector(game.last_result):
+        var guidance: Dictionary = game.last_result["replay_guidance"]
+        sector_map_boundaries.text += "  •  " + _replay_loss_caption(int(guidance["loss_ms"]))
+    elif sector_result_gaps[sector].visible:
+        var gap := sector_result_gaps[sector].text
+        sector_map_title.text += _race_words("  •  %s VS GHOST","  •  %s SUR LE FANTÔME") % (
+            _localize_route_units(gap) if race_ui_fr else gap)
     var practice: Dictionary = game.last_result.get("practice_comparison",{})
     var hotspot: Dictionary = practice.get("worst_passage",{}) if int(practice.get("sector",-1)) == sector else {}
     var span := Vector2.ZERO
@@ -5435,6 +5449,22 @@ func _show_partial_attempt(show: bool, status: Dictionary) -> void:
     result_attempt_progress.step = 1.0
     result_attempt_progress.value = recorded
 
+func _replay_loss_caption(milliseconds: int) -> String:
+    var loss := "+%.2f" % (float(milliseconds)/1000.0)
+    return _race_words("%ss vs your previous run","%s s sur ta course précédente") % (
+        loss.replace(".",",") if race_ui_fr else loss)
+
+func _replay_coaching_sector(status: Dictionary) -> int:
+    if game.net.is_active() or not game.friend_challenge.is_empty() or game.practice_sector >= 0 or (
+            not bool(status.get("finished",false))):
+        return -1
+    # In-session comparison only. The older ghost can use different
+    # versions of the physics; keep it in the historical details.
+    var guidance: Dictionary = status.get("replay_guidance",{})
+    var sector := int(guidance.get("sector",0))
+    return sector-1 if guidance.get("has_reference",false) == true and (
+        sector >= 1 and sector <= 4 and int(guidance.get("loss_ms",0)) >= 20) else -1
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -5480,7 +5510,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             break
     if leaders.is_empty():
         leaders = "No finishers yet\n"
-    _show_sector_results(status,finished and not game.net.is_active())
+    _show_sector_results(status,finished and not duel and not game.net.is_active())
     var outcome: String = str(status.get("outcome", "FINISHED" if finished else "DNF"))
     var course := _race_words("LAYOUT %d / 3","TRACÉ %d / 3") % (game.built_variation + 1)
     var result_detail := _result_outcome_text(outcome)
@@ -5674,12 +5704,22 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     next_layout_button.visible = not duel and not solo_incomplete
     var focus_title: String = game.career.layout_goal(game.selected_track,game.built_variation)
     var focus_hint := "Retry this layout or take on the next one."
-    if finished and sector_results.visible:
-        if slowest_sector >= 0:
-            focus_title = "GAIN TIME IN SECTOR %d" % (slowest_sector+1)
-            focus_hint = "%s vs your ghost. Open the map to practice this section." % sector_result_gaps[slowest_sector].text
+    var target_sector := _replay_coaching_sector(status)
+    var map_text := _race_words("VIEW SECTOR MAP","CARTE DES SECTEURS")
+    if finished and not online and not duel and game.practice_sector < 0:
+        var replay_guidance: Dictionary = status.get("replay_guidance",{})
+        if target_sector >= 0:
+            var number := target_sector+1
+            focus_title = _race_words("PRACTICE SECTOR %d","TRAVAILLE LE SECTEUR %d") % number
+            focus_hint = _replay_loss_caption(int(replay_guidance["loss_ms"]))
+            map_text = _race_words("MAP: SECTOR %d","CARTE : SECTEUR %d") % number
+        elif replay_guidance.get("has_reference",false) == true:
+            focus_title = _race_words("TRY ANOTHER RUN","TENTE UN NOUVEL ESSAI")
+            focus_hint = _race_words("Race the same layout again.", "Rejoue le même tracé.")
         else:
-            focus_hint = "Open the sector map to practice a section, or race the full layout again."
+            focus_title = _race_words("SET A COMPARISON","ÉTABLIS UNE COMPARAISON")
+            focus_hint = _race_words("Race this layout again to compare.","Rejoue ce tracé pour comparer.")
+    if finished and sector_results.visible:
         var practice: Dictionary = status.get("practice_comparison",{})
         var hotspot: Dictionary = practice.get("worst_passage",{})
         if not practice.is_empty() and hotspot.is_empty():
@@ -5705,7 +5745,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                 "Suis les repères au sol. Utilise le turbo quand la voie est libre.")
     elif not online and not duel and finished and game.selected_track == 0 and (
             game.career.finishes == 1 and bool(status.get("layout_first",false)) and game.practice_sector < 0
-            and slowest_sector < 0):
+            and target_sector < 0):
         focus_title = _race_words("FIRST FINISH","PREMIÈRE ARRIVÉE")
         focus_hint = _race_words("Race the same layout again to improve your first time.",
             "Rejoue le même tracé pour améliorer ton premier temps.")
@@ -5778,7 +5818,12 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         sector_results.hide()
     result_next_title.text = focus_title
     result_next_hint.text = focus_hint
-    result_map_shortcut.visible = not online and not duel and sector_results.visible and sector_result_hint.visible
+    result_map_shortcut.text = map_text
+    # A legitimate photo finish still merits a direct route to its split
+    # map, but without a compatible comparison it must not suggest a sector.
+    result_map_shortcut.visible = not online and not duel and sector_results.visible and (
+        sector_result_hint.visible and (target_sector >= 0 or game.practice_sector >= 0 or (
+            result_photo_finish.visible)))
     result_details_button.visible = not online
     _set_result_details(online)
     replay_button_ref.get_parent().visible = not online

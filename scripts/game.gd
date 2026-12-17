@@ -185,6 +185,9 @@ var practice_passage := 0
 var practice_previous_time := NAN
 var practice_previous_passages := PackedFloat64Array()
 var practice_timing := PracticeTiming.new()
+# Ephemeral comparisons must not trust an unversioned career or ghost.
+# At most 3 tracks × 3 layouts × 6 perks; nothing is written to a save.
+var session_replay_splits: Dictionary = {}
 var course_flash := 0.0
 var trail: CPUParticles3D
 var impact_sparks: CPUParticles3D
@@ -3728,6 +3731,39 @@ func _update_finish_stage(delta: float) -> void:
         finish_stage_clock = -1.0
         _clear_finish_ribbons()
 
+func _capture_replay_guidance(finish_time: float) -> Dictionary:
+    if net.is_active() or not friend_challenge.is_empty() or practice_sector >= 0:
+        return {}
+    var perk_id := RaceChallenge.PERKS.find(selected_perk)
+    if perk_id < 0 or selected_track < 0 or selected_track >= TRACK_NAMES.size() or (
+            built_variation < 0 or built_variation >= 3):
+        return {}
+    var current := RaceChallenge.completed_times(checkpoint_splits,finish_time)
+    if current.is_empty():
+        return {}
+    var key := Vector3i(selected_track,built_variation,perk_id)
+    var previous: PackedInt32Array = session_replay_splits.get(key,PackedInt32Array())
+    session_replay_splits[key] = current
+    var recap: Dictionary = {"has_reference":previous.size() == current.size(),
+        "current_total_ms":current[-1]}
+    if not recap["has_reference"]:
+        return recap
+    recap["previous_total_ms"] = previous[-1]
+    var last_current := 0
+    var last_previous := 0
+    var biggest_loss := PracticeTiming.MIN_LOSS_CENTISECONDS*10-1
+    for i in current.size():
+        # End-to-end split deltas are cumulative. Compare independently
+        # timed sections rather than blaming every section after a mistake.
+        var loss := (current[i]-last_current)-(previous[i]-last_previous)
+        if loss > biggest_loss:
+            biggest_loss = loss
+            recap["sector"] = i+1
+            recap["loss_ms"] = loss
+        last_current = current[i]
+        last_previous = previous[i]
+    return recap
+
 func _end_race() -> void:
     if race_state == "RESULTS":
         return
@@ -3834,6 +3870,10 @@ func _end_race() -> void:
         last_result["overtakes"] = race_moments.unique_overtakes if (
             not net.is_active() and race_moments != null) else 0
         last_result["sector_times"] = durations
+        if completed and career_race:
+            var replay_guidance := _capture_replay_guidance(player.finish_time)
+            if not replay_guidance.is_empty():
+                last_result["replay_guidance"] = replay_guidance
         last_result["sector_records"] = career.record_sectors(selected_track,durations) if completed and career_race else [false,false,false,false]
         if completed and complete_sectors and not net.is_active():
             var passage_times: Array[PackedFloat64Array] = []

@@ -157,12 +157,16 @@ to the offline checker (Python 3.9+):
 
 ```bash
 python3 tools/performance/android_release_gate.py \
-  --commit "$BUILD_COMMIT" --apk-sha256 "$APK_SHA256" \
+  --commit "$BUILD_COMMIT" --apk-sha256 "$APK_SHA256" --apk "$EXTRACTED_APK" \
   --cold cold-{1,2,3}.txt --warm warm-{1,2,3}.txt
 ```
 
 Record the SHA-256 of the extracted **APK**, not the downloadable ZIP, and
-keep the APK identity receipt with the six reports. The checker distinguishes
+keep the APK identity receipt with the six reports. The optional
+`--apk "$EXTRACTED_APK"` verifies that the local file is an extracted APK
+and that its digest matches the receipt before it reads any race reports;
+a mismatch exits 2. This does not inspect the phone or prove which commit
+built the supplied file. The checker distinguishes
 **threshold met** (0), **threshold missed** (1), and an **incomplete or
 incomparable series** (2). It rejects missing rows, brief samples, interrupted
 runs, obvious emulator reports, duplicate text, and mismatched routes or

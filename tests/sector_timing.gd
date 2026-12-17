@@ -72,8 +72,18 @@ func _verify() -> void:
     assert(game.career.best_sector(0,3) > 18.9)
     var hud = game.ui
     assert(hud.result_focus.is_visible_in_tree() and not hud.results_scroll.visible)
-    assert(hud.result_next_title.text == "GAIN TIME IN SECTOR 2" and
-        hud.result_next_hint.text.contains("+2.00s"))
+    assert(hud.result_next_title.text == "FIRST FINISH" and not hud.result_map_shortcut.visible,
+        "An archived ghost can compare times but cannot direct the first recap")
+    result["replay_guidance"] = {"has_reference":true,"sector":3,"loss_ms":130}
+    hud.show_results(game.player_rank(),98.0,game.get_rankings())
+    assert(hud.result_next_title.text == "PRACTICE SECTOR 3" and
+        hud.result_next_hint.text == "+0.13s vs your previous run")
+    assert(hud.replay_button_ref.visible and hud.result_map_shortcut.text == "MAP: SECTOR 3")
+    hud.result_map_shortcut.pressed.emit()
+    assert(hud.sector_map_panel.visible and hud.sector_map.focused_sector == 2,
+        "The recap map follows the comparable run, not the historical ghost's sector 2")
+    hud.sector_map_back.pressed.emit()
+    result.erase("replay_guidance")
     hud.result_details_button.pressed.emit()
     assert(hud.sector_results.is_visible_in_tree() and hud.sector_result_row.is_visible_in_tree())
     assert(hud.sector_result_times[0].text == "20.02s ★")
@@ -154,7 +164,10 @@ func _verify() -> void:
     result["ghost_deltas"] = []
     hud.show_results(game.player_rank(),98.0,game.get_rankings())
     assert(hud.sector_result_header.text == "SECTOR TIMES" and hud.sector_result_hint.visible)
-    hud.result_map_shortcut.pressed.emit()
+    assert(not hud.result_map_shortcut.visible and hud.replay_button_ref.visible,
+        "Without a measured target the recap focuses on replaying the same layout")
+    hud.result_details_button.pressed.emit()
+    hud.sector_result_hint.pressed.emit()
     assert(hud.sector_map.focused_sector == 0 and not hud.sector_map_title.text.contains("VS GHOST"))
     hud.sector_map_buttons[1].pressed.emit()
     assert(hud.sector_map.focused_sector == 1 and hud.sector_map_title.text.contains("25.00s"))
@@ -312,6 +325,10 @@ func _verify() -> void:
     assert(game.last_result["ghost_deltas"].is_empty() and not hud.sector_results.visible)
     await _verify_passage_loss(game)
     await _verify_split_art(game)
+    if not await _verify_replay_guidance(game):
+        push_error("The replay recap compared unrelated, invalid or legacy result data")
+        quit(1)
+        return
     DirAccess.remove_absolute(ProjectSettings.globalize_path(game.best_ghost.save_path))
     DirAccess.remove_absolute(ProjectSettings.globalize_path(c.save_path))
     DirAccess.remove_absolute(ProjectSettings.globalize_path(game.career.save_path))
@@ -321,6 +338,45 @@ func _verify() -> void:
         await process_frame
     quit(0)
 
+
+func _replay_fixture(game: Node3D, perk: String, layout: int,
+        splits: Array[float], finish: float, practice := -1) -> Dictionary:
+    game.return_to_menu()
+    assert(game.set_track(0))
+    game.race_variation = layout
+    game.start_race(perk,practice)
+    game.race_state = "RACING"
+    game.checkpoint_splits.assign(splits)
+    game.player.finished = finish > 0.0
+    game.player.finish_time = maxf(0.0,finish)
+    game._end_race()
+    await process_frame
+    return game.last_result.get("replay_guidance",{})
+
+func _verify_replay_guidance(game: Node3D) -> bool:
+    # First valid standard attempt has no same-session reference, even if a
+    # faster ghost is installed. Other layouts or perks never share a slot.
+    var first := await _replay_fixture(game,"Head Start",2,[8.0,17.0,26.0],35.0)
+    var other_layout := await _replay_fixture(game,"Head Start",1,[8.0,16.0,25.0],34.0)
+    var other_perk := await _replay_fixture(game,"Lead Core",2,[7.0,14.0,24.0],32.0)
+    if first != {"has_reference":false,"current_total_ms":35000} or (
+            other_layout.get("has_reference",true) or other_perk.get("has_reference",true)):
+        return false
+    var dnf := await _replay_fixture(game,"Head Start",2,[7.0,14.0],-1.0)
+    var invalid := await _replay_fixture(game,"Head Start",2,[7.0,6.0,25.0],34.0)
+    var practice := await _replay_fixture(game,"Head Start",2,[7.0,14.0,21.0],28.0,1)
+    if not dnf.is_empty() or not invalid.is_empty() or not practice.is_empty():
+        return false
+    # Overall faster, with one measured deficit in sector 2 only.
+    var paired := await _replay_fixture(game,"Head Start",2,[7.0,18.0,26.0],34.0)
+    if paired != {"has_reference":true,"current_total_ms":34000,
+            "previous_total_ms":35000,"sector":2,"loss_ms":2000}:
+        return false
+    var tied := await _replay_fixture(game,"Head Start",2,[7.003,18.004,26.005],34.006)
+    if tied.get("previous_total_ms",-1) != 34000 or tied.has("sector"):
+        return false
+    print("SAME_SESSION_REPLAY_PASS: valid prior standard run, layout/perk isolation, no legacy ghost")
+    return true
 
 func _verify_split_art(game: Node3D) -> void:
     game.career.unlocked = 3

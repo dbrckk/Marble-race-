@@ -423,6 +423,7 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/sector_timing.gd 2>&1 | tee sector-timing.log
           grep -Fq "SECTOR_TIMING_PASS:" sector-timing.log
+          grep -Fq "SAME_SESSION_REPLAY_PASS:" sector-timing.log
       - name: Portable Android career copy and restore with integrity checks
         shell: bash
         run: |
