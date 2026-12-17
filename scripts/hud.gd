@@ -251,6 +251,10 @@ var route_unit_cache: Dictionary[String,String] = {}
 const RACE_CUE_FR := {
     "DODGE! GO LEFT":"ÉVITE À GAUCHE", "DODGE! GO RIGHT":"ÉVITE À DROITE",
     "MAIN TRACK":"PISTE PRINCIPALE", "MAIN BUSY":"PISTE OCCUPÉE",
+    "NARROW, BOOST BONUS":"ÉTROIT, BONUS TURBO", "JUMP ON DECK":"SAUT PLUS LOIN",
+    "MORE GRIP LEFT":"PLUS D’ADHÉRENCE À GAUCHE", "MORE GRIP RIGHT":"PLUS D’ADHÉRENCE À DROITE",
+    "MORE GRIP CENTER":"PLUS D’ADHÉRENCE AU CENTRE",
+    "ICE LEFT":"GLACE À GAUCHE", "ICE RIGHT":"GLACE À DROITE",
     "BRIDGE BUSY":"PONT OCCUPÉ", "BOTH BUSY":"DEUX VOIES OCCUPÉES",
     "MERGE LEFT":"REVIENS À GAUCHE", "MERGE RIGHT":"REVIENS À DROITE",
     "MAIN PACK":"GROUPE SUR LA PISTE", "FOLLOW CURVE":"SUIS LE VIRAGE",
@@ -4759,11 +4763,20 @@ func update_hud() -> void:
         player_z > SHORTCUT_ROUTE.ENTRY_PORTAL_Z-SHORTCUT_ROUTE.PORTAL_HALF_LENGTH)
     if coaching and not opening_turbo:
         rare_item_label.hide()
+    # Improve a cue the player already needs to read; do not add another
+    # row or replace a closer warning, actual traffic advice or lesson.
+    var route_choice := false
+    if still_racing and not launch_card and not coaching and not opening_traffic_blocks and (
+            not opening_gap_visible and not timed_gate_backdrop.visible and not final_danger_active):
+        route_choice = _show_early_route_choice(route_hint,lane_hint,clean_route_emblem,
+            forward_speed,ordinary_gate_clear)
+    if route_choice and not direct_opening_pickup:
+        rare_item_label.hide()
     player_locator.set_pickup_preview(int(next_item["index"]) if rare_item_label.visible else -1)
     # Keep the actual closest rival locatable in the scene, but put route
     # instructions and teaching ahead of the optional chase caption/toasts.
     var quiet := still_racing and (launch_card or focus_warning or opening_gap_visible or (
-        opening_traffic_blocks or coaching))
+        opening_traffic_blocks or coaching or route_choice))
     if quiet or (rare_item_label.visible and shortcut_label.visible) or (shortcut_label.visible and biome_lane_label.visible):
         duel_label.hide()
     if quiet_driving_hud != quiet:
@@ -4782,12 +4795,44 @@ func update_hud() -> void:
     for cue: Label in driving_cue_backgrounds:
         if race_ui_fr and cue.visible:
             cue.text = _localize_live_cue(cue.text)
-            if cue == shortcut_label or (glacier_return_panel and cue == timed_gate_label):
+            if cue == shortcut_label or (cue == biome_lane_label and route_choice) or (
+                    glacier_return_panel and cue == timed_gate_label):
                 cue.text = _localize_route_units(cue.text)
         _refresh_driving_cue_background(cue)
     if practice_entry_pending or not practice_landmarks.is_empty() or practice_passage_bounds != Vector2.ZERO:
         _update_practice_sector(forward_speed)
         _refresh_race_notification()
+
+func _show_early_route_choice(route: Dictionary, surface: Dictionary, clean_emblem: int,
+        speed: float, ordinary_gate_clear: bool) -> bool:
+    if game.net.is_active() or game.airtime.airborne or speed < 5.0 or (
+            timed_gate_label.visible and not ordinary_gate_clear):
+        return false
+    if game.selected_track == 1 and biome_lane_label.visible and int(surface.get("index",-1)) == 0 and (
+            not surface.get("on_ice",false) and float(surface.get("eta",INF)) >= 0.60 and
+            float(surface.get("eta",INF)) <= 1.65):
+        # The ice's actual footprint and upcoming shutter determine this
+        # grip option. It is not a promise the lane is clear of rivals.
+        var grip := "CENTER" if surface["grip_center"] else str(surface["other"])
+        biome_lane_label.text = "ICE %s  •  MORE GRIP %s  •  %dm" % [surface["side"],grip,surface["distance"]]
+        return true
+    if not shortcut_label.visible or absi(clean_emblem) != 1 or route.get("mode","") != "fork":
+        return false
+    var distance := int(route.get("distance",0))
+    if distance < 12 or distance > 26 or float(distance)/speed > 2.45:
+        return false
+    # Earlier education, not a turn command: the final fork restores its
+    # exact arrows/timing, and the Forge's actual traffic advice wins.
+    var tag := "NARROW, BOOST BONUS" if game.selected_track == 0 else (
+        "JUMP ON DECK" if game.selected_track == 2 else "")
+    if tag.is_empty():
+        return false
+    var left := clean_emblem < 0
+    var main := _race_words("MAIN TRACK","PISTE")
+    var left_option := "↖ BRIDGE LEFT (%s)" % tag if left else "↑ "+main
+    var right_option := main+" ↑" if left else "BRIDGE RIGHT (%s) ↗" % tag
+    shortcut_label.text = "%s / %s  •  %dm" % [left_option,right_option,distance]
+    return true
 
 func _draw_route_emblem() -> void:
     if route_emblem == 0:

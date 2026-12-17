@@ -354,7 +354,9 @@ func _ice_grip_guides() -> void:
             grip_mark_origins.append(center)
             var road_basis := Basis(Vector3.RIGHT,pitch)
             for flank in [-1.0,1.0]:
-                var pose := road_basis*Basis(Vector3.UP,flank*0.58)
+                # Races go toward -Z: the joined tip belongs on the
+                # downstream side, never aimed back at the driver.
+                var pose := road_basis*Basis(Vector3.UP,-flank*0.58)
                 var at := center+Vector3(flank*0.47,0.0,0.0)
                 batch.set_instance_transform(slot,Transform3D(
                     pose.scaled_local(Vector3(1.25,0.022,0.34)),at))

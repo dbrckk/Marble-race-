@@ -340,13 +340,14 @@ func _paint_forge_phase(index: int, tint: Color) -> void:
     # The exact phase already used by the signal also changes the silhouette.
     # Across = blocked, diagonal = moving, separated dashes = retracted.
     # Marks identify the piston footprint only, never a guaranteed safe line.
-    var profile := Vector3(0.20,0.018,0.45)
+    var profile := Vector3(0.155,0.018,0.54)
     var lean := 0.0
     if tint == BLOCKED_COLOR:
-        profile = Vector3(0.742,0.018,0.26)
+        # Join the three strokes into a single transverse block.
+        profile = Vector3(0.75,0.018,0.33)
     elif tint == MOVING_COLOR:
-        profile = Vector3(0.51,0.018,0.37)
-        lean = side_at(index)*0.45
+        profile = Vector3(0.24,0.018,0.48)
+        lean = side_at(index)*0.67
     var stamp := Basis(Vector3.UP,lean).scaled_local(profile)
     var batch := forge_approach_paint[index].multimesh
     for row in range(3):

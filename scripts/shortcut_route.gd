@@ -561,7 +561,14 @@ func _fork_signage(signs: Array[Transform3D], paint: Array[Transform3D], colors:
     colors.append(FORK_BRIDGE_COLOR)
 
 func _append_fork_arrow(paint: Array[Transform3D], colors: Array[Color], arrow: Transform3D, bridge: bool) -> void:
-    paint.append(arrow)
+    # Woodworks: the elevated path has a longer, fuller directional
+    # head; the narrower straight main arrow is its own silhouette.
+    # Preserve the authored world-space mark anchors and collision gap.
+    var stamp := arrow
+    if course_id == 0:
+        stamp.basis = arrow.basis.scaled_local(
+            Vector3(1.09,1.0,1.20) if bridge else Vector3(0.84,1.0,1.0))
+    paint.append(stamp)
     colors.append(FORK_BRIDGE_COLOR if bridge else FORK_MAIN_COLOR)
     var marks := fork_bridge_marks if bridge else fork_main_marks
     marks.append(arrow.origin)
