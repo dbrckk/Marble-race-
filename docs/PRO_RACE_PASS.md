@@ -302,3 +302,13 @@ repeated square girders. The strongest frame sits before the later, quieter
 portals. The artwork remains one opaque mesh with the same quality cutaway;
 the asset has 2,632 triangles instead of 2,696. Race collision
 remains unchanged. The lowest central artwork remains vertically above 10.67 m.
+
+### Outcome-led results
+
+The measured race time is the primary line of the ticket, followed by
+the route and verified placement. The clock uses milliseconds for photo
+finishes and valid duels. A non-finish explicitly labels its elapsed time,
+and an invalid duel shows no official time. The occasional earned badge
+sits inside the ticket; one finishing marble no longer duplicates the
+rank and time in a separate podium row. Rivals still get a real podium.
+Layout, retry, details and share buttons keep their touch targets.

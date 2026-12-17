@@ -28,8 +28,11 @@ func _go() -> void:
             "The unattended racer must escape repeated wedges and finish "+game.track_title())
         assert(game.career.starts==track+1)
         var overview: Label = game.ui.result_overview
-        assert(overview.text.contains("%.2fs" % game.player.finish_time),
-            "Results use the instant the marble crosses the stripe")
+        var format := "%.3f" if game.ui.result_photo_finish.visible else "%.2f"
+        var expected := format % game.player.finish_time
+        expected = expected.replace(".",",")+" s" if game.ui.race_ui_fr else expected+"s"
+        assert(overview.text == expected,
+            "The main clock shows the stripe crossing, with milliseconds for a photo finish")
         assert(game.ui.replay_button_ref.is_visible_in_tree() and
             not game.ui.replay_button_ref.disabled,"Race again stays available")
         print("END",track,"time",game.race_time,"rank",game.player_rank(),"finish",game.player.finished,

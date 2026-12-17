@@ -53,7 +53,8 @@ func _check() -> void:
     assert("CAREER STARS: 3 / 3" in summary.text, "Persistent stars must be visible")
     assert("TOP 5" in summary.text, "Leaderboard header should match five displayed rows")
     assert(summary.text.contains("38.25s") and not summary.text.contains("Unfinished Rival"))
-    assert(game.ui.result_overview.text.contains("P2 / %d" % game.MARBLE_COUNT) and game.ui.result_overview.text.contains("43.00s"))
+    assert(game.ui.result_context.text.contains("P2 / %d" % game.MARBLE_COUNT) and
+        game.ui.result_overview.text == "43.00s")
     var layout: int = game.built_variation
     game.ui.replay_button_ref.pressed.emit()
     assert(game.built_variation == layout and game.race_state == "COUNTDOWN")
@@ -65,9 +66,9 @@ func _check() -> void:
         "An incomplete result may never inherit a reward or photo finish")
     assert(game.ui.result_next_title.text == "NEXT ATTEMPT" and
         game.ui.result_next_hint.text.contains("between the rails"))
-    assert(game.ui.result_overview.text.contains("OFF TRACK") and
-        game.ui.result_overview.text.contains("ELAPSED 15.00 s") and
-        not game.ui.result_overview.text.contains("P%d" % game.MARBLE_COUNT))
+    assert(game.ui.result_context.text.contains("OFF TRACK") and
+        game.ui.result_overview.text == "ELAPSED 15.00s" and
+        not game.ui.result_context.text.contains("P%d" % game.MARBLE_COUNT))
     assert(game.ui.result_attempt.is_visible_in_tree() and is_zero_approx(game.ui.result_attempt_progress.value) and
         not game.ui.next_layout_button.visible and not game.ui.duel_share_button.visible,
         "An incomplete result never presents an official time, unlock or different layout as the next action")
@@ -75,7 +76,7 @@ func _check() -> void:
     assert(game.built_variation == layout and game.race_state == "COUNTDOWN")
     game.race_time = game.current_timeout()
     game._end_race()
-    assert(game.ui.result_overview.text.contains("TIME OUT"))
+    assert(game.ui.result_context.text.contains("TIME OUT"))
     game.ui.show_race_ui()
     game.race_state = "RACING"
     game.ui.last_seen_rank = game.MARBLE_COUNT
@@ -90,7 +91,7 @@ func _check() -> void:
     game.player.finished = true
     game.player.finish_time = 40.0
     game._end_race()
-    assert(game.ui.result_header.text == "DUEL  •  TIED")
+    assert(game.ui.result_header.text == "DUEL  •  TIED" and game.ui.result_overview.text == "40.000s")
     assert(game.ui.result_next_title.text == "TARGET  40.000s" and
         game.ui.result_next_hint.text.contains("sector 2 (+1.750s)"))
     assert(not game.ui.result_map_shortcut.visible and game.ui.duel_share_button.visible and
