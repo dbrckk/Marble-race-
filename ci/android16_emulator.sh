@@ -71,9 +71,32 @@ EOF
     grep -Fq "native-code: 'x86_64'" build/android16-badging.txt
     ;;
   smoke)
-    cutout="com.android.internal.display.cutout.emulation.tall"
-    trap 'adb shell dumpsys window > build/android16-windows.txt || true; adb exec-out screencap -p > build/android16-final.png || true; adb logcat -d > build/android16-logcat.txt || true; adb shell cmd overlay disable --user 0 "$cutout" || true; adb shell wm size reset || true' EXIT
     [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 36 ]]
+    # Do not change any setting on a handset. This script owns a CI emulator.
+    boot_qemu="$(adb shell getprop ro.boot.qemu | tr -d '\r')"
+    kernel_qemu="$(adb shell getprop ro.kernel.qemu | tr -d '\r')"
+    [[ "$boot_qemu" == 1 || "$kernel_qemu" == 1 ]]
+    [[ "$(adb shell am get-current-user | tr -d '\r')" == 0 ]]
+    cutout="com.android.internal.display.cutout.emulation.tall"
+    immersive="$(adb shell settings --user 0 get secure immersive_mode_confirmations | tr -d '\r')"
+    [[ -z "$immersive" || "$immersive" == null || "$immersive" == confirmed ]]
+    cleanup() {
+      adb shell dumpsys window > build/android16-windows.txt || true
+      adb exec-out screencap -p > build/android16-final.png || true
+      adb logcat -d > build/android16-logcat.txt || true
+      adb shell cmd overlay disable --user 0 "$cutout" || true
+      adb shell wm size reset || true
+      if [[ "$immersive" == null || -z "$immersive" ]]; then
+        adb shell settings --user 0 delete secure immersive_mode_confirmations || true
+      else
+        adb shell settings --user 0 put secure immersive_mode_confirmations "$immersive" || true
+      fi
+    }
+    trap cleanup EXIT
+    # Fresh Android 16 shows an OS “Viewing full screen / Got it” tutorial
+    # which owns touch focus. Pre-acknowledge it only on this disposable VM.
+    adb shell settings --user 0 put secure immersive_mode_confirmations confirmed
+    [[ "$(adb shell settings --user 0 get secure immersive_mode_confirmations | tr -d '\r')" == confirmed ]]
     # Phone-shaped 16:9 drawable instead of hiding the notch inside a letterbox.
     adb shell wm size 720x1280
     adb shell cmd overlay enable-exclusive --user 0 --category "$cutout"
@@ -103,11 +126,23 @@ EOF
       echo "Missing marker $marker" >&2
       return 1
     }
+    await_game_focus() {
+      local focus
+      for attempt in {1..20}; do
+        adb shell dumpsys window windows | tr -d '\r' > build/android16-tap-focus.txt
+        focus="$(grep -F 'mCurrentFocus=' build/android16-tap-focus.txt || true)"
+        if [[ "$focus" == *"$pkg/"* && "$focus" != *"ImmersiveModeConfirmation"* ]]; then return; fi
+        sleep 1
+      done
+      echo "System window owns touch focus: $focus" >&2
+      return 1
+    }
     tap_marker() {
       local x y extra point
       point="$(wait_marker "$1")"
       read -r x y extra <<< "$point"
       [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ && -z "${extra:-}" ]]
+      await_game_focus
       adb exec-out screencap -p > build/android16-before-start.png
       adb shell input tap "$x" "$y"
     }
@@ -115,6 +150,7 @@ EOF
     wait_marker MR36_RACING
     pid="$(adb shell pidof "$pkg" | tr -d '\r')"
     [[ "$pid" =~ ^[0-9]+$ ]]
+    await_game_focus
     adb shell input keyevent KEYCODE_BACK
     point="$(wait_marker MR36_RESUME)"
     adb shell dumpsys activity activities | tr -d '\r' > build/android16-paused-activity.txt
@@ -122,6 +158,7 @@ EOF
     [[ "$(adb shell pidof "$pkg" | tr -d '\r')" == "$pid" ]]
     read -r x y extra <<< "$point"
     [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ && -z "${extra:-}" ]]
+    await_game_focus
     adb shell input tap "$x" "$y"
     wait_marker ANDROID36_BACK_PASS
     adb logcat -d -s godot:I | grep -F 'ANDROID36_BACK_PASS:' > build/android16-proof.txt
