@@ -148,3 +148,25 @@ display percentage can be rounded). Compare Balanced on the same route as a
 diagnostic; a failed warm Balanced measurement is not a reason to degrade a
 passing Economy profile. An unreached bridge, paused app or mismatched route
 is a rerun, not a pass. Log whether the upper bridge was actually taken.
+
+### Check a collected series
+
+Paste each complete report into its own UTF-8 text file. For one route/layout,
+pass the three cold reports and the three reports collected after 15 minutes
+to the offline checker (Python 3.9+):
+
+```bash
+python3 tools/performance/android_release_gate.py \
+  --commit "$BUILD_COMMIT" --apk-sha256 "$APK_SHA256" \
+  --cold cold-{1,2,3}.txt --warm warm-{1,2,3}.txt
+```
+
+Record the SHA-256 of the extracted **APK**, not the downloadable ZIP, and
+keep the APK identity receipt with the six reports. The checker distinguishes
+**threshold met** (0), **threshold missed** (1), and an **incomplete or
+incomparable series** (2). It rejects missing rows, brief samples, interrupted
+runs, obvious emulator reports, duplicate text, and mismatched routes or
+settings. It compares exact stall counts, not rounded percentages. Repeat
+separately for another course or route. An operator still has to attest the
+physical handset, build, camera and temperature; a pasted text file cannot
+prove any of those on its own. No report is sent anywhere.

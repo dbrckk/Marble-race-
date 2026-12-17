@@ -96,10 +96,10 @@ func _finger_event(id: int, at: Vector2, pressed: bool) -> void:
             _set_boost(false)
         queue_redraw()
         return
-    var viewport_size := get_viewport_rect().size
-    if not at.is_finite() or viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+    if not at.is_finite() or size.x <= 0.0 or size.y <= 0.0:
         return
-    var v := at / viewport_size
+    var local := get_global_transform_with_canvas().affine_inverse()*at
+    var v := local / size
     if v.y < 0.55 or v.y > 1.0 or v.x < 0.0 or v.x > 1.0:
         return
     # Input arrives before the GUI. A mirrored joystick would otherwise take
@@ -109,8 +109,8 @@ func _finger_event(id: int, at: Vector2, pressed: bool) -> void:
         return
     if _joystick_side(v.x) and joystick_finger == -1:
         joystick_finger = id
-        joystick_origin = at
-        joystick_tip = at
+        joystick_origin = local
+        joystick_tip = local
         _set_steer(0.0)
     elif _boost_side(v.x) and v.y >= 0.69 and boost_finger == -1:
         boost_finger = id
@@ -123,7 +123,8 @@ func _move_finger(id: int, at: Vector2) -> void:
             _finger_event(id,Vector2.ZERO,false)
             return
         var radius := steering_radius()
-        joystick_tip = joystick_origin + Vector2(clampf(at.x-joystick_origin.x,-radius,radius),0)
+        var local := get_global_transform_with_canvas().affine_inverse()*at
+        joystick_tip = joystick_origin + Vector2(clampf(local.x-joystick_origin.x,-radius,radius),0)
         var normalized := (joystick_tip.x-joystick_origin.x)/radius
         # Glacier's slippery bridge merge depends on the original fine
         # counter-steering curve. Preserve it until all traffic trials pass.

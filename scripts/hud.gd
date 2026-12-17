@@ -83,6 +83,9 @@ var duel_share_button: Button
 
 var game: Node3D
 var root: Control
+const HUD_SAFE_AREA = preload("res://scripts/hud_safe_area.gd")
+var _safe_margins := Vector4.ZERO
+var _full_view_controls: Array[Control] = []
 const PREMIUM_COLLECTION = preload("res://scripts/temporary_skins.gd")
 const SKIN_SHOWROOM = preload("res://scripts/skin_showroom.gd")
 var skin_preview: Control
@@ -413,6 +416,45 @@ func attach_game(owner_game: Node3D) -> void:
     get_window().focus_exited.connect(_release_after_focus_loss)
     get_window().go_back_requested.connect(_system_back)
     _load_controls_config()
+    if OS.has_feature("android"):
+        get_window().size_changed.connect(_refresh_android_safe_area.call_deferred)
+        get_window().focus_entered.connect(_refresh_android_safe_area.call_deferred)
+        # Insets can arrive after the resize signal or change with system bars
+        # while the render window keeps its size. No work on other platforms.
+        var safe_refresh := Timer.new()
+        safe_refresh.wait_time = 0.75
+        safe_refresh.autostart = true
+        safe_refresh.timeout.connect(_refresh_android_safe_area)
+        add_child(safe_refresh)
+        _refresh_android_safe_area.call_deferred()
+
+func _refresh_android_safe_area() -> void:
+    _apply_safe_area(Rect2(DisplayServer.get_display_safe_area()))
+
+func _apply_safe_area(safe: Rect2) -> void:
+    var view := get_window()
+    var margins := HUD_SAFE_AREA.logical_margins(view.get_visible_rect(),safe,
+        view.get_final_transform())
+    if margins == _safe_margins:
+        return
+    _safe_margins = margins
+    # A rotated or resized touch region cannot inherit a prior gesture.
+    if is_instance_valid(touch_controls) and hud_layer.visible:
+        touch_controls.release_all()
+    _set_safe_offsets(root,margins)
+    for control in _full_view_controls:
+        if is_instance_valid(control):
+            _set_safe_offsets(control,-margins)
+
+func _keep_full_view(control: Control) -> void:
+    _full_view_controls.append(control)
+    _set_safe_offsets(control,-_safe_margins)
+
+func _set_safe_offsets(control: Control, margins: Vector4) -> void:
+    control.offset_left = margins.x
+    control.offset_top = margins.y
+    control.offset_right = -margins.z
+    control.offset_bottom = -margins.w
 
 func _surface(bg: Color, border: Color = Color(1,1,1,0.09), radius: int = 12) -> StyleBoxFlat:
     var style = StyleBoxFlat.new()
@@ -468,6 +510,7 @@ func _shade() -> ColorRect:
     shade.color = Color(0.035,0.025,0.030,0.60)
     shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     shade.mouse_filter = Control.MOUSE_FILTER_STOP
+    _keep_full_view(shade)
     return shade
 
 func _column(gap: int = 12) -> VBoxContainer:
@@ -2125,6 +2168,8 @@ func _build_race_hud() -> void:
     player_locator.name = "LocalMarbleLocator"
     hud_layer.add_child(player_locator)
     player_locator.configure(game)
+    # unproject_position gives full viewport coordinates, not HUD-local ones.
+    _keep_full_view(player_locator)
 
     # Give the timer top billing and tuck position/speed into one chassis.
     # This leaves the centre of the race open, with no new touch target.

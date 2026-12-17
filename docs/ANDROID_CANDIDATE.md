@@ -1,43 +1,41 @@
-# Android consolidated candidate — 2026-12-15
+# Android release evidence — 2026-12-17
 
-## Validated reference
+## Last tested APK
 
-- QA version: 1.163.0-rc, Android versionCode 177.
-- Package: com.dbrckk.marble_race.
-- Source: `281411f271b7b1162ff7896f03441541d91cabbd`.
-- [Successful main build 49545020608](https://github.com/dbrckk/Marble-race-/actions/runs/49545020608).
-- [Debug artifact 16881623437](https://github.com/dbrckk/Marble-race-/actions/runs/49545020608/artifacts/16881623437).
-- Artifact ZIP SHA-256: `f7e899ce0c74c65ec7204530ecb1c553be2861452c90e4dc9bc1e551ff8e54fc`.
-- ZIP size: 41,222,701 bytes. Expires 5 January 2027 at 13:03 UTC.
-- The ZIP digest is not the APK's certificate fingerprint. Check the enclosed build identity before upgrading.
+- Source: `f2e27ffed81042bcc196f6e7616d0c0ff0d236c5`, draft [PR #114](https://github.com/dbrckk/Marble-race-/pull/114), not main or Play.
+- Package: `com.dbrckk.marble_race`; debug name `1.163.0-rc`, versionCode 177.
+- [Verify + debug APK](https://github.com/dbrckk/Marble-race-/actions/runs/49982977106/artifacts/17084222939); archive 39,071,662 bytes, expires January 7, 2027 at 05:29 UTC.
+- Archive SHA-256: `604b2494d0d93c4b351b27256779767d25f6424c20f127cc75eaec1c0b9dd4ed`. This is neither the extracted APK hash nor its certificate fingerprint.
 
-## Included improvements
-
-- Nine layouts across three worlds, 30 physical marbles.
-- Improved biome art, lighting, sound, landing effects, AI forecasts and result presentation.
-- Six human-only arcade powers across solo layouts, four pickups per race. Online retains the original four powers.
-- Five remixed late-sector solo layouts; Forge's sensitive second layout retains its original geometry.
-- Adaptive graphics based on delivered frames and sustained stutter.
-- Compacted contact shadows, physical bridge-plane alignment and reused pickup sampling structures.
-
-## Acceptance and outstanding gates
+## What passed, and what did not run
 
 | Gate | Recorded evidence |
 | --- | --- |
-| Consolidated main verification | Passed, run 49545020608 |
-| APK artifact | Available, debug signing |
-| Stable distribution hardening | PR #74, full build passed; emulator rerun pending |
-| Upgrade on emulator | Last #74 attempt failed before the seed proof appeared; no successful upgrade inferred from that attempt |
-| Phone performance and touch | Not yet measured on a physical Android handset |
-| Permanent signing and Play AAB | Not established by this debug artifact |
-| Store publication | Not performed |
+| Godot regressions and debug export | [49982977106](https://github.com/dbrckk/Marble-race-/actions/runs/49982977106), exact source above. Adaptive graphics, AI, course mechanics and finish ranking passed. |
+| Android API 30 emulator | [49982977186](https://github.com/dbrckk/Marble-race-/actions/runs/49982977186), same source. First race/controls, Back, Home/resume, recap, camera, career backup, in-place upgrade and duel clipboard/gallery/share passed. Upgrade used two packages signed with the same temporary key **within the run**. |
+| Native render work | [Viewport benchmark](VIEWPORT_BENCHMARK.md) reports submitted geometry and image comparisons. Software Mesa, not handset frame time. |
+| Android 16 cutouts and system Back | This branch adds safe layout and touch remapping; native Godot synthetic insets passed 960×540 and 1000×450 (fit and expanded). No-inset menu pixels matched the reference. An actual API 36 Android run and system Back remain open. |
+| Economy fluidity and touch on a physical Android | Open. Collect separate cold and warm runs with [the physical test protocol](ANDROID_PERFORMANCE.md). |
+| First race with new players | Open. The [French script](PLAYTEST_FIRST_RACE_FR.md) is not evidence that beginners passed. |
+| Two physical Android devices and network | Open. Emulated sharing and loopback multiplayer do not verify a camera handoff between two phones or the production endpoint. |
+| Google Play bundle | [Dry run 49946851059](https://github.com/dbrckk/Marble-race-/actions/runs/49946851059) passed on earlier commit `5deb92f`, with a disposable signer. Exact production AAB, authorized signature, upgrade version and publication are open. |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.164.0-rc and proposed versionCode 178; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Use [the Android update checklist](ANDROID_UPDATES.md). Keep the career export
+outside the game before changing builds. Compare package, versionCode and
+signing certificate to the installed copy. Do not uninstall a functioning copy
+just to try a debug APK; a matching package name does not make the signatures
+compatible. Set the next production versionCode only after checking the highest
+one already distributed.
 
-## Physical handset acceptance
+### Android 16 preflight
 
-Run the same solo layout and perk in Balanced, Economy and AUTO. Record the built-in performance summary, verify touch steering and boost remain responsive, and compare the final sector and bridge return. Exercise the six powers in their respective layouts, pause/resume, complete a race, reopen the game and confirm career and settings persistence. Check for severe thermal throttling or sustained stutter during consecutive races. No measured phone performance is claimed before these observations.
-
-## Safe installation
-
-Use [Android updates](ANDROID_UPDATES.md). Copy the career export code to an external note. Compare the package, versionCode and certificate against the current installation. Do not uninstall a functioning installation merely to try a debug candidate. The same package name alone does not ensure a compatible update. Never distribute an ephemeral CI signing key or assume a debug APK can replace a Play-signed installation.
+Use a build whose inspected manifest targets API 36. On Android 16, check
+full-screen landscape in both directions, on a flat display and with a
+short-edge cutout (a simulated cutout is suitable for the emulator check).
+Use gesture navigation and three-button navigation. Confirm **Start**, both
+steering presets, **Turbo**, **Pause** and **Resume** actually respond, not
+just that they are visible. With Android's back gesture during a solo race,
+expect one transition to pause, not an exit or an immediate unpause. Check
+the setup menu and online leave confirmation separately. A documented
+[Android 16 behavior change](https://developer.android.com/about/versions/16/behavior-changes-16#edge-to-edge)
+makes a lower Android API test insufficient for this release gate.
