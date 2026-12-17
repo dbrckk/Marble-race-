@@ -111,6 +111,10 @@ var stage: Node3D
 var course_id := 0
 var _portal_rendering: MultiMeshInstance3D
 var _sign_plate_finish: ShaderMaterial
+var _sign_plate_rendering: MultiMeshInstance3D
+var _sign_post_stock: Array[Transform3D] = []
+var _sign_post_mounted: Array[Transform3D] = []
+var _sign_detail_applied := false
 var _deck_finish: ShaderMaterial
 var _guard_finish: ShaderMaterial
 var _guard_rendering: MultiMeshInstance3D
@@ -235,6 +239,7 @@ func setup(owner: Node3D, track: int) -> void:
         Color("#493224"),Color("#21374f"),Color("#422b29")][course_id],false)
     panel.set_shader_parameter("wayfinding_plate",true)
     _batch("RouteSignPlates",signs,panel)
+    _sign_plate_rendering = get_node("RouteSignPlates") as MultiMeshInstance3D
     _sign_plate_finish = panel
     _arrow_batch("RouteDirectionArrows",paint,colors)
     set_art_quality(stage.graphics_quality)
@@ -466,6 +471,11 @@ func set_art_quality(quality: int) -> void:
         _guard_finish.set_shader_parameter("guard_detail",authored != null)
     if is_instance_valid(_sign_plate_finish):
         _sign_plate_finish.set_shader_parameter("wayfinding_detail",quality > 0)
+        if _sign_detail_applied != (quality > 0):
+            _sign_detail_applied = quality > 0
+            var posts := _sign_post_mounted if _sign_detail_applied else _sign_post_stock
+            for i in range(posts.size()):
+                _sign_plate_rendering.multimesh.set_instance_transform(i*2+1,posts[i])
     if not is_instance_valid(_portal_rendering):
         return
     var legacy := ARCHITECTURE.portal(course_id,BRIDGE_ARCH_HALF_SPAN)
@@ -528,7 +538,8 @@ func _batch(label: String, instances: Array[Transform3D],
 func _fork_signage(signs: Array[Transform3D], paint: Array[Transform3D], colors: Array[Color]) -> void:
     var entry_z := ENTRY_PORTAL_Z+0.7
     var entry_x: float = point_at(entry_z).x+float(side)*1.65
-    var title := "↖  BRIDGE" if side < 0 else "BRIDGE  ↗"
+    var bridge := "PONT" if TranslationServer.get_locale().begins_with("fr") else "BRIDGE"
+    var title := "↖  "+bridge if side < 0 else bridge+"  ↗"
     _route_sign("ShortcutEntranceArrow",title,Vector3(
         entry_x,stage.height_at(entry_z)+2.08,entry_z),FORK_BRIDGE_COLOR,signs)
 
@@ -569,7 +580,8 @@ func _return_markings(signs: Array[Transform3D], paint: Array[Transform3D],
         colors: Array[Color]) -> void:
     var tint := GLACIER_RETURN_COLOR
     var sign_z := EXIT_Z+3.1
-    _route_sign("ShortcutMergeArrow","MERGE  ↗" if side < 0 else "↖  MERGE",
+    var merge := "RETOUR" if TranslationServer.get_locale().begins_with("fr") else "MERGE"
+    _route_sign("ShortcutMergeArrow",merge+"  ↗" if side < 0 else "↖  "+merge,
         point_at(sign_z)+Vector3(side*1.58,1.52,0.0),tint,signs)
     # Follow the deck from its straight portion to the return lip.
     var returns: Array[Transform3D] = []
@@ -622,7 +634,18 @@ func _arrow_batch(batch_name: String, paint: Array[Transform3D], colors: Array[C
 func _route_sign(label_name: String, message: String, at: Vector3, color: Color,
         plates: Array[Transform3D]) -> void:
     plates.append(Transform3D(Basis().scaled(Vector3(2.18,0.60,0.19)),at))
-    plates.append(Transform3D(Basis().scaled(Vector3(0.17,1.43,0.24)),at-Vector3.UP*0.71))
+    var stock_post := Transform3D(Basis().scaled(Vector3(0.17,1.43,0.24)),at-Vector3.UP*0.71)
+    plates.append(stock_post)
+    _sign_post_stock.append(stock_post)
+    # Anchor the enhanced mount to the actual banked bridge surface under
+    # the sign: its original post ended part-way up the fork approach.
+    var index := clampi(int((ENTRY_Z-at.z)/(ENTRY_Z-EXIT_Z)*SEGMENTS),0,SEGMENTS-1)
+    var deck := decks[index]
+    var up := deck.basis.y
+    var foot := deck.position.y+(0.28-up.x*(at.x-deck.position.x)-up.z*(at.z-deck.position.z))/up.y-0.045
+    var post_height := maxf(0.45,at.y-foot)
+    var origin := at-Vector3.UP*(post_height*0.5)
+    _sign_post_mounted.append(Transform3D(Basis().scaled(Vector3(0.17,post_height,0.24)),origin))
     var title := Label3D.new()
     title.name = label_name
     title.text = message

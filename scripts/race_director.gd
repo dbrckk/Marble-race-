@@ -12,6 +12,12 @@ const FEEDBACK = preload("res://scripts/race_feedback.gd")
 const LAYOUT_OFFSETS := [[0.0,0.0,0.0],[-4.0,5.0,-4.0],[4.0,-5.0,4.0]]
 const BIOME_OFFSETS := [[0.0,0.0,0.0],[2.0,-2.0,3.0],[-2.0,3.0,-2.0]]
 const EVENT_NAMES := ["SWEEPING ARM","ICE SHUTTER","FORGE PISTON"]
+const FRENCH_SIGN_NAMES := ["BRAS MOBILE","BARRIÈRE","PISTON"]
+const SIGN_CUES := {
+    "OPEN":"OUVERT", "GET READY":"ATTENTION", "RISING":"MONTE",
+    "BLOCKED":"BLOQUÉ", "FALLING":"DESCEND", "SWEEP LEFT":"VERS GAUCHE",
+    "SWEEP RIGHT":"VERS DROITE", "REVERSING":"DEMI-TOUR"
+}
 const EVENT_COLORS := [Color("#edbe72"),Color("#a5ecf4"),Color("#ff9c63")]
 const OPEN_COLOR := Color("#91f4cd")
 const MOVING_COLOR := Color("#ffcf79")
@@ -49,6 +55,7 @@ var variation := 0
 var obstacles: Array[AnimatableBody3D] = []
 var warning_rings: Array[MeshInstance3D] = []
 var signs: Array[Label3D] = []
+var _sign_captions: Array[Dictionary] = []
 var forge_approach_paint: Array[MultiMeshInstance3D] = []
 var _forge_approach_decks: Array[Transform3D] = []
 var awarded: Dictionary = {}
@@ -68,6 +75,8 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
     biome = clampi(track,0,2)
     variation = posmod(layout,3)
     name = "ReactiveRaceDirector"
+    var french := TranslationServer.get_locale().begins_with("fr")
+    var sign_name: String = FRENCH_SIGN_NAMES[biome] if french else EVENT_NAMES[biome]
     var metal := StandardMaterial3D.new()
     metal.vertex_color_use_as_albedo = true
     metal.vertex_color_is_srgb = true
@@ -164,15 +173,31 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
             _mark_gate_approach(i,floor_plate,floor_paint)
         var notice := Label3D.new()
         notice.name = "TimedHazardSign_%02d" % i
-        notice.text = EVENT_NAMES[biome]
+        notice.text = sign_name
         notice.font_size = 30
         notice.pixel_size = 0.009
         notice.outline_size = 8
         notice.modulate = EVENT_COLORS[biome]
         notice.billboard = BaseMaterial3D.BILLBOARD_ENABLED
         notice.position = Vector3(x,game.height_at(z)+2.25,z)
-        if biome == 2 and i == FORGE_EXIT_GATE:
+        var shoulder := biome == 2 and i == FORGE_EXIT_GATE
+        var separator := "\n" if shoulder else " / "
+        var captions := {}
+        for cue: String in SIGN_CUES:
+            captions[cue] = sign_name+separator+(String(SIGN_CUES[cue]) if french else cue)
+        if shoulder:
             _forge_exit_telegraph(notice,z,side,steel)
+            # Fit the longest line and its outline on the existing metal
+            # plaque without shrinking cap height or adding a second label.
+            var font := ThemeDB.fallback_font
+            var widest := font.get_string_size(sign_name,HORIZONTAL_ALIGNMENT_LEFT,
+                -1,notice.font_size).x
+            for cue: String in ["OPEN","GET READY","RISING","BLOCKED","FALLING"]:
+                var phase_text: String = SIGN_CUES[cue] if french else cue
+                widest = maxf(widest,font.get_string_size(phase_text,
+                    HORIZONTAL_ALIGNMENT_LEFT,-1,notice.font_size).x)
+            notice.scale.x = minf(1.0,1.82/((widest+2.0*notice.outline_size)*notice.pixel_size))
+        _sign_captions.append(captions)
         add_child(notice)
         signs.append(notice)
     ring_flash_end.resize(obstacles.size())
@@ -549,6 +574,7 @@ func animate(elapsed: float) -> void:
     # than colliders. Never index parallel presentation arrays past their end.
     var cue_count: int = mini(obstacles.size(),
         mini(warning_rings.size(),mini(signs.size(),ring_flash_end.size())))
+    cue_count = mini(cue_count,_sign_captions.size())
     cue_count = mini(cue_count,ring_flash_strength.size())
     if biome == 2:
         cue_count = mini(cue_count,forge_approach_paint.size())
@@ -611,8 +637,7 @@ func animate(elapsed: float) -> void:
                 signal_material.albedo_color = signal_tint
                 signal_material.emission = signal_tint
         var cue := "GET READY" if preparing else hazard_phase_cue(biome,extension,motion)
-        var separator := "\n" if biome == 2 and i == FORGE_EXIT_GATE else " / "
-        var sign_text: String = EVENT_NAMES[biome]+separator+cue
+        var sign_text: String = _sign_captions[i][cue]
         if signs[i].text != sign_text:
             signs[i].text = sign_text
         if signs[i].modulate != tint:
@@ -708,7 +733,7 @@ func tick(racers: Array[RigidBody3D], net: Node) -> void:
             if not is_instance_valid(marble) or marble.finished or marble.eliminated or marble.freeze:
                 continue
             var position: Vector3 = marble.global_position
-            if not position.is_finite() or not marble.linear_velocity.is_finite():
+            if not position.is_finite():
                 continue
             var dz: float = position.z-event_position.z
             if dz > -0.35 or dz < -EVENT_LENGTH:
@@ -716,13 +741,14 @@ func tick(racers: Array[RigidBody3D], net: Node) -> void:
             var lateral: float = absf(position.x-event_position.x)
             if lateral < 1.36 or lateral > 2.36 or absf(position.y-event_position.y) > 1.6:
                 continue
-            if marble.linear_velocity.z > -0.85:
+            var velocity := marble.linear_velocity
+            if not velocity.is_finite() or velocity.z > -0.85:
                 continue
             var key: String = "%d:%d" % [i,marble.racer_id]
             if awarded.has(key):
                 continue
             awarded[key] = true
-            var grade: float = precision_grade(lateral,-marble.linear_velocity.z)
+            var grade: float = precision_grade(lateral,-velocity.z)
             var precise: bool = grade >= PRECISION_THRESHOLD
             var streak := 1
             if precise:

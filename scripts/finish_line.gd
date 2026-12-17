@@ -91,26 +91,13 @@ static func _build(biome: int,showcase: ArrayMesh = null) -> ArrayMesh:
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     var palette: Array = PALETTES[biome]
     var dark: Color = [Color("#342a27"),Color("#17354f"),Color("#302730")][biome]
-    var tile_depth := 0.52 if biome == 0 else 0.38
     var white: Color = [Color("#f8ecd5"),Color("#f1f8fb"),Color("#f8e9da")][biome]
-    # Two flush contrasting rows straddle z=0. Take the horizontal paint
-    # directly from the timing plane, not from hidden box bottoms.
-    _floor_patch(surface,-6.37,6.37,-tile_depth-0.144,tile_depth+0.144,
-        0.050,Color("#171c27"))
-    for row in range(2):
-        var near := float(row-1)*tile_depth
-        for tile in range(12):
-            var x := float(tile-6)*1.06
-            var paint := white if (tile+row)%2 == 0 else Color("#212833")
-            _floor_patch(surface,x,x+1.06,near,near+tile_depth,0.058,paint)
-    for edge in [-1.0,1.0]:
-        var z: float = edge*(tile_depth+0.076)
-        for block in range(3):
-            var x := float(block-1)*4.12
-            _floor_patch(surface,x-1.94,x+1.94,z-0.024,z+0.024,0.057,palette[2])
-    if showcase != null:
-        # Keep the original plinth/checker/timing paint above, and append the
-        # two original Blender towers to that same single opaque surface.
+    if showcase == null:
+        _stock_apron(surface,biome,palette[2],white)
+    else:
+        _timing_apron(surface,biome)
+        # Keep the new flush timing paint and original Blender towers in
+        # the same single opaque surface. No collision or tracker is attached.
         VertexArt.stamp(surface,showcase,Transform3D.IDENTITY)
         surface.index()
         var detailed := surface.commit()
@@ -143,6 +130,51 @@ static func _build(biome: int,showcase: ArrayMesh = null) -> ArrayMesh:
                 Vector3(0.218,0.074,0.074),tint)
     surface.index()
     return surface.commit()
+
+static func _stock_apron(surface: SurfaceTool, biome: int, accent: Color, white: Color) -> void:
+    var tile_depth := 0.52 if biome == 0 else 0.38
+    _floor_patch(surface,-6.37,6.37,-tile_depth-0.144,tile_depth+0.144,
+        0.050,Color("#171c27"))
+    for row in range(2):
+        var near := float(row-1)*tile_depth
+        for tile in range(12):
+            var x := float(tile-6)*1.06
+            var paint := white if (tile+row)%2 == 0 else Color("#212833")
+            _floor_patch(surface,x,x+1.06,near,near+tile_depth,0.058,paint)
+    for edge in [-1.0,1.0]:
+        var z: float = edge*(tile_depth+0.076)
+        for block in range(3):
+            var x := float(block-1)*4.12
+            _floor_patch(surface,x-1.94,x+1.94,z-0.024,z+0.024,0.057,accent)
+
+static func _timing_apron(surface: SurfaceTool, biome: int) -> void:
+    # Ivory timing ceramic in a material-matched face: bronze/ebony,
+    # porcelain/slate or pale alloy/oxide. Positive Z faces the racers.
+    # Two equal-depth checker rows still meet exactly at the timing plane.
+    const DARK := [Color("#30262a"),Color("#172737"),Color("#201e29")]
+    const LIGHT := [Color("#fff0cf"),Color("#eafaff"),Color("#fff1dc")]
+    const INLAY := [Color("#d39958"),Color("#80d0e0"),Color("#df9464")]
+    const LAND := [Color("#5a4034"),Color("#304c64"),Color("#53333c")]
+    const DEPTH := 0.74
+    _floor_patch(surface,-6.37,6.37,-0.98,0.98,0.050,LAND[biome])
+    for row in range(2):
+        var near := float(row-1)*DEPTH
+        for tile in range(12):
+            var x := float(tile-6)*1.06
+            var paint: Color = LIGHT[biome] if (tile+row)%2 == 0 else DARK[biome]
+            # A soft longitudinal shine within the tiles, no directional
+            # arrow or animation. Opposite rows mirror about z=0.
+            var shaded := paint.darkened(0.13) if (tile+row)%2 == 0 else paint.lightened(0.08)
+            _floor_patch(surface,x,x+1.06,near,near+DEPTH,0.058,
+                shaded if row == 0 else paint,paint if row == 0 else shaded,true)
+    for edge in [-1.0,1.0]:
+        var z: float = edge*0.86
+        # Reuse the six old accent quads, with a wider satin band in
+        # three matching segments. The center break is never a route cue.
+        for block in range(3):
+            var x := float(block-1)*4.12
+            var tint: Color = INLAY[biome] if block == 1 else INLAY[biome].darkened(0.12)
+            _floor_patch(surface,x-1.94,x+1.94,z-0.055,z+0.055,0.057,tint)
 
 static func _timber_wing(surface: SurfaceTool, x: float, side: float,
         palette: Array, dark: Color) -> void:
@@ -219,11 +251,12 @@ static func _medal(surface: SurfaceTool, x: float, side: float, center: Vector2,
     _profile(surface,x,side,outline,z,thickness,tint)
 
 static func _floor_patch(surface: SurfaceTool,left: float,right: float,
-        near: float,far: float,y: float,paint: Color) -> void:
+        near: float,far: float,y: float,paint: Color,
+        far_paint := Color.WHITE,blend := false) -> void:
     var points := [Vector3(left,y,near),Vector3(right,y,near),
         Vector3(right,y,far),Vector3(left,y,far)]
     for corner in [0,1,2,0,2,3]:
-        surface.set_color(paint)
+        surface.set_color(far_paint if blend and corner >= 2 else paint)
         surface.set_normal(Vector3.UP)
         surface.add_vertex(points[corner])
 

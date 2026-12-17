@@ -34,6 +34,25 @@ void vertex() {
     route_z = (MODEL_MATRIX * vec4(VERTEX,1.0)).z;
     display_board = (wayfinding_plate && wayfinding_detail) ?
         step(1.0,length(MODEL_MATRIX[0].xyz)) : 0.0;
+    if (wayfinding_plate && wayfinding_detail) {
+        float upright = VERTEX.y+0.5;
+        if (display_board > 0.5) {
+            // Machined board nose: the front is inset into a wider case
+            // silhouette. The lettering remains on its original plane.
+            float square = theme == 2 ? 0.08 : (theme == 1 ? 0.16 : 0.12);
+            VERTEX.x *= (0.985-square*upright)*(1.0-0.042*(VERTEX.z+0.5));
+            VERTEX.y *= 1.28-0.11*(VERTEX.z+0.5);
+            if (theme == 1) {
+                VERTEX.x += 0.045*upright;
+            }
+        } else {
+            // A splayed boot and a visible tenon grow out of the same
+            // twelve triangles, not a second plate or extra draw.
+            float spread = theme == 0 ? 2.30 : (theme == 1 ? 2.56 : 2.70);
+            VERTEX.x *= mix(spread,0.87,upright);
+            VERTEX.z *= mix(1.43,0.92,upright);
+        }
+    }
 }
 
 void fragment() {
@@ -57,8 +76,8 @@ void fragment() {
             vec2 p = abs(box_position.xy);
             float aa = max(aa_x,aa_y);
             float bevel = smoothstep(0.407-aa,0.48+aa,max(p.x,p.y))*n.z;
-            float lip = max(band(p.x,0.476,0.014,aa_x),
-                band(p.y,0.464,0.014,aa_y))*n.z;
+            float lip = max(band(p.x,0.468,0.024,aa_x),
+                band(p.y,0.447,0.030,aa_y))*n.z;
             float socket = 1.0-smoothstep(0.047-aa,0.047+aa,length(head_pos));
             float cap = 1.0-smoothstep(0.030-aa,0.030+aa,length(head_pos));
             float head_slot = band(head_pos.y+0.38*head_pos.x,0.0,0.008,aa_y);
@@ -67,6 +86,14 @@ void fragment() {
             ALBEDO = mix(ALBEDO,tint.rgb*0.40,socket*n.z*0.60);
             ALBEDO = mix(ALBEDO,edge_metal.rgb,cap*n.z*(0.66-head_slot*0.42));
             ROUGHNESS = mix(ROUGHNESS,0.40,max(lip,cap)*n.z);
+            EMISSION = edge_metal.rgb*lip*0.041;
+        } else if (wayfinding_detail) {
+            float cuff = 1.0-smoothstep(-0.33-aa_y,-0.28+aa_y,box_position.y);
+            float joint = band(box_position.y,0.31,0.053,aa_y);
+            float spine = band(abs(box_position.x),0.36,0.065,aa_x)*n.z;
+            float metal = max(0.62*cuff,max(0.8*joint,0.43*spine));
+            ALBEDO = mix(tint.rgb*0.90,edge_metal.rgb,metal);
+            ROUGHNESS = mix(0.64,0.42,metal);
         }
     } else if (guard) {
         float aa_z = max(0.03,fwidth(route_z)*0.8);
