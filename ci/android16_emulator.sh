@@ -129,7 +129,7 @@ EOF
     await_game_focus() {
       local focus
       for attempt in {1..20}; do
-        adb shell dumpsys window windows | tr -d '\r' > build/android16-tap-focus.txt
+        adb shell dumpsys window | tr -d '\r' > build/android16-tap-focus.txt
         focus="$(grep -F 'mCurrentFocus=' build/android16-tap-focus.txt || true)"
         if [[ "$focus" == *"$pkg/"* && "$focus" != *"ImmersiveModeConfirmation"* ]]; then return; fi
         sleep 1

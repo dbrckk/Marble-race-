@@ -1,5 +1,5 @@
 """Marble Race midcourse room shells: one render surface per biome.
-blender -b -t 2 -noaudio --python-exit-code 1 --python tools/blender/biome_chamber.py -- assets/models
+blender -b -t 2 -noaudio --python-exit-code 1 --python tools/blender/biome_chamber.py -- assets/models/chambers
 Blender (x,-depth,z) maps to Godot (x,z,depth). Anchor the room at course z=-71.
 """
 import json, math, struct, sys
@@ -115,20 +115,44 @@ def forge():
         beam('Lengthwise forged chassis overhead',(x,-17.85,12.38),(x,17.85,12.38),
              1.58,1.31,'6a5258',.106)
         beam('Linear broad copper power bus arc',(x,-17.87,11.87),(x,17.87,11.87),.43,.47,'b67b54',.051)
-        for y in (-14.3,-10.07,-5.84,-1.61,2.62,6.85,11.08,15.31):
+        for y in (-14.3,-5.84,2.62,11.08):
             box('Wide cast cooling ribs on conductor rails',(x,y,12.17),(2.43,.43,1.54),'8e665c',0)
-            box('Dark metal base face inside cast ribs',(x,y,11.39),(1.92,.31,.14),'593e48')
-    for y in (-14.15,-7.12,-.09,6.94,13.97):
-        beam('Cross-course massive foundry crane transfer bridge',(-15.49,y,10.51),(15.49,y,10.51),
-             1.04,1.55,'65515a',.095)
-        beam('Warm thin face strip to read the overhead silhouettes',(-15.43,y-.79,10.20),(15.43,y-.79,10.20),
-             .19,.135,'ba8564',.027)
-        box('Centered exposed transmission housing',(0,y,10.39),(3.69,2.42,1.88),'52434d',.077)
-        for i in (-1,0,1):
-            box('Amber cross housing heat fins',(i*.83,y-.87,9.49),(.53,.37,.31),'bd8c70',0)
+    # Crane gantries define an unmistakable room instead of an evenly repeated
+    # ceiling grid. The first is a massive transfer portal; the other two taper
+    # in value and mass so the eye follows the real road to the back of the bay.
+    for y, iron, copper, weight in [
+            (-9.1,'67525e','ae795b',1.0),(1.85,'5f4e59','966c58',.76),
+            (12.55,'574954','805e53',.59)]:
+        beam('Heavy upper crane crown',(-12.95,y,12.95),(12.95,y,12.95),
+             .75+weight*.65,1.10,iron,.075)
+        beam('Continuous copper-faced track',(-9.0,y-.59,11.38),(9.0,y-.59,11.38),
+             .35+weight*.36,.50,copper,.035)
+        beam('Dark load channel',(-9.4,y,11.62),(9.4,y,11.62),.69,.75,'4d414e',.05)
         for side in (-1,1):
-            beam('Asymmetric brace over the course flank',(side*15.42,y,10.7),(side*6.38,y,12.48),
-                 .56,.68,'8e695c',.038)
+            beam('Splayed crane haunch', (side*15.46,y,8.15),(side*9.45,y,12.95),
+                 1.10+weight*.56,1.45,iron,.088 if weight==1.0 else 0.)
+            beam('Interior copper brace face',(side*15.27,y-.72,8.22),(side*9.52,y-.72,12.65),
+                 .24,.35,copper,.03)
+            beam('Shear web under crane crown',(side*8.95,y,11.5),(side*6.37,y,12.90),
+                 .50,.62,iron)
+            beam('Short outer web',(side*10.2,y,12.90),(side*8.95,y,11.5),
+                 .48,.53,iron)
+            box('Cast riveted shoulder clamp',(side*10.10,y,12.38),
+                (1.14,1.52,1.20), copper if weight==1.0 else iron,.06)
+        if weight==1.0:
+            # One large machinery silhouette at the first arch, not a row of
+            # details duplicated into the receding perspective.
+            box('Crane trolley main carriage',(0,y-.12,11.75),(3.36,1.82,1.52),'56444f',.09)
+            box('Horizontal bronze bevel breastplate',(0,y-1.0,11.53),
+                (2.84,.26,.56),'b48161',.06)
+            for x in (-1.20,1.20):
+                box('Carriage counterweight endblock',(x,y-.45,11.13),
+                    (.67,.93,.91),'725760',.05)
+            for x in (-.68,0,.68):
+                box('Wide cast trolley vent',(x,y-1.15,11.56),(.38,.12,.27),'4d414e')
+        else:
+            box('Receding gantry carriage',(0,y,11.70),
+                (2.6*weight,1.10,.96),'594952',.055)
 
 def export(stem):
     high_wood=('Long bold','Warm lower','Massive kingpost','Inlaid rafter','Oak queenpost',

@@ -286,3 +286,19 @@ removes only that duel, not the other saved invites. The original single-slot
 save opens without conversion loss. If a replacement save cannot be written,
 the game does not claim that a record was saved. New invitations remind players
 to use the same game version; their MR1 text and QR token format have not changed.
+
+### Circuit selection art
+
+The selected circuit gets a full-width photo captured from the shipped scene.
+Its shaded caption sits within the actual card; the two alternatives stay in
+compact rows with visible unlocked/locked states. This reuses the three webp
+photos and adds one untextured menu-only scrim to the selection, with no change
+to race rendering, routes, controls or physics. The circuit titles remain the
+world names; the statuses, progression and identities appear in French when
+the interface is French.
+
+In Forge, three differently framed overhead crane gantries replace the
+repeated square girders. The strongest frame sits before the later, quieter
+portals. The artwork remains one opaque mesh with the same quality cutaway;
+the asset has 2,632 triangles instead of 2,696. Race collision
+remains unchanged. The lowest central artwork remains vertically above 10.67 m.

@@ -342,6 +342,11 @@ var track_buttons: Array[Button] = []
 var track_images: Array[TextureRect] = []
 var track_card_labels: Array[Label] = []
 var track_card_states: Array[Label] = []
+var track_card_backdrops: Array[ColorRect] = []
+var track_card_copy: Array[VBoxContainer] = []
+var track_card_scrims: Array[ColorRect] = []
+var track_card_names: Array[Label] = []
+const TRACK_CARD_SCRIM = preload("res://shaders/circuit_card_scrim.gdshader")
 const TRACK_CARD_IMAGES := [
     "res://assets/textures/circuit_woodworks.webp",
     "res://assets/textures/circuit_switchback.webp",
@@ -356,6 +361,7 @@ var menu_world_flavor: Label
 const MENU_WORLD_ACCENTS := [Color("#ffcc83"),Color("#98e9ff"),Color("#ffa478")]
 const MENU_WORLD_BACKS := [Color("#352423"),Color("#132d40"),Color("#392228")]
 const MENU_WORLD_FLAVORS := ["TIMBER WORKSHOP","GLACIER PASS","EMBER FORGE"]
+const MENU_WORLD_FLAVORS_FR := ["ATELIER DU BOIS","COL GLACÉ","FORGE ARDENTE"]
 
 var menu_controls_hint: Label
 var career_label: Label
@@ -728,7 +734,7 @@ func _refresh_menu_identity() -> void:
     menu_brand.add_theme_stylebox_override("panel",plate)
     menu_world_tag.text = "%02d  /  %s" % [track+1,game.TRACK_NAMES[track]]
     menu_world_tag.add_theme_color_override("font_color",accent)
-    menu_world_flavor.text = MENU_WORLD_FLAVORS[track]
+    menu_world_flavor.text = MENU_WORLD_FLAVORS_FR[track] if race_ui_fr else MENU_WORLD_FLAVORS[track]
     var variants: Array[Color] = [accent,accent.lightened(0.16),accent.darkened(0.15)]
     var states := ["normal","hover","pressed"]
     for i in range(states.size()):
@@ -1357,7 +1363,9 @@ func _build_track_picker() -> void:
     menu_layer.add_child(panel)
     var col := _column(6)
     panel.add_child(col)
-    col.add_child(_track_card_line("CHOOSE YOUR CIRCUIT",23,ORANGE))
+    col.add_child(_track_card_line(_race_words("CHOOSE YOUR CIRCUIT","CHOISIS TON CIRCUIT"),23,ORANGE))
+    var scrim_material := ShaderMaterial.new()
+    scrim_material.shader = TRACK_CARD_SCRIM
     for i in range(game.TRACK_NAMES.size()):
         var tint: Color = TRACK_CARD_COLORS[i]
         var button := _action("",Color("#203142"))
@@ -1376,6 +1384,7 @@ func _build_track_picker() -> void:
         backdrop.offset_bottom = -3
         backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
         button.add_child(backdrop)
+        track_card_backdrops.append(backdrop)
         var photo := TextureRect.new()
         photo.name = "CircuitPhoto"
         photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1386,6 +1395,14 @@ func _build_track_picker() -> void:
             photo.texture = load(TRACK_CARD_IMAGES[i]) as Texture2D
         backdrop.add_child(photo)
         track_images.append(photo)
+        var scrim := ColorRect.new()
+        scrim.name = "CircuitPhotoScrim"
+        scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+        scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        scrim.material = scrim_material
+        scrim.hide()
+        backdrop.add_child(scrim)
+        track_card_scrims.append(scrim)
         var number_plate := PanelContainer.new()
         number_plate.add_theme_stylebox_override("panel",_surface(Color("#111a27",0.9),Color(tint,0.70),5))
         number_plate.position = Vector2(6,5)
@@ -1410,10 +1427,13 @@ func _build_track_picker() -> void:
         copy.offset_right = -8
         copy.alignment = BoxContainer.ALIGNMENT_CENTER
         button.add_child(copy)
+        track_card_copy.append(copy)
         var state := _track_card_line("",16,tint)
         copy.add_child(state)
         track_card_states.append(state)
-        copy.add_child(_track_card_line(str(game.TRACK_NAMES[i]),24))
+        var track_name := _track_card_line(str(game.TRACK_NAMES[i]),24)
+        copy.add_child(track_name)
+        track_card_names.append(track_name)
         var stats := _track_card_line("",16,Color("#bfced9"))
         copy.add_child(stats)
         track_card_labels.append(stats)
@@ -1435,14 +1455,27 @@ func _refresh_career_menu() -> void:
         var selected: bool = i == game.selected_track and available
         var accent: Color = TRACK_CARD_COLORS[i]
         var button := track_buttons[i]
+        # Exactly one wide photo. Keep locked routes compact and tappable
+        # without introducing a scroll, a new asset or a render-to-texture.
+        button.custom_minimum_size.y = 152 if selected else 76
+        track_card_backdrops[i].anchor_right = 1.0 if selected else 0.38
+        track_card_backdrops[i].offset_right = -3.0 if selected else 0.0
+        track_card_copy[i].anchor_left = 0.0 if selected else 0.38
+        track_card_copy[i].offset_left = 16.0 if selected else 10.0
+        track_card_copy[i].anchor_top = 0.38 if selected else 0.0
+        track_card_copy[i].offset_top = 0.0
+        track_card_copy[i].offset_bottom = -8.0 if selected else 0.0
+        track_card_names[i].add_theme_font_size_override("font_size",29 if selected else 24)
+        track_card_scrims[i].visible = selected
         var stats := ""
         if available:
-            stats = "%d/3 LAYOUTS" % game.career.layouts_completed(i)
+            stats = _race_words("%d/3 LAYOUTS","%d/3 TRACÉS") % game.career.layouts_completed(i)
             if best > 0:
                 stats += "  ·  #%d  %.1fs  %s" % [best,game.career.track_time[i],"★".repeat(stars)]
         else:
-            stats = "TOP %d ON %s" % [game.career.TARGETS[i-1],game.TRACK_NAMES[i-1]]
-        track_card_states[i].text = "✓  SELECTED" if selected else ("AVAILABLE" if available else "LOCKED")
+            stats = _race_words("TOP %d ON %s","TOP %d SUR %s") % [game.career.TARGETS[i-1],game.TRACK_NAMES[i-1]]
+        track_card_states[i].text = _race_words("✓  SELECTED","✓  SÉLECTIONNÉ") if selected else (
+            _race_words("AVAILABLE","DISPONIBLE") if available else _race_words("LOCKED","VERROUILLÉ"))
         track_card_states[i].add_theme_color_override("font_color",accent if available else Color("#abb9c4"))
         track_card_labels[i].text = stats
         track_images[i].modulate = Color.WHITE if selected else (Color("#dce8f0") if available else Color("#8696a5"))
@@ -1467,13 +1500,13 @@ func _refresh_career_menu() -> void:
         menu_quick_race_info.text = _race_words("%s  •  LAYOUT %d/3  •  %s",
             "%s  •  TRACÉ %d/3  •  %s") % [
             game.track_title(),game.race_variation+1,_quick_perk().to_upper()]
-    career_label.text = "RACES %d   WINS %d   FINISHES %d" % [
+    career_label.text = _race_words("RACES %d   WINS %d   FINISHES %d","COURSES %d   VICTOIRES %d   ARRIVÉES %d") % [
         game.career.starts,game.career.victories,game.career.finishes]
-    career_label.text += "\nMASTERY  %d/9  ·  MARBLE STYLES  %d/5" % [
+    career_label.text += _race_words("\nMASTERY  %d/9  ·  MARBLE STYLES  %d/5","\nOBJECTIFS  %d/9  ·  STYLES  %d/5") % [
         game.career.mastery_count(),game.career.unlocked_style_count()]
-    career_label.text += "\nLEAGUE  %s  ·  LAYOUTS %d/9" % [
+    career_label.text += _race_words("\nLEAGUE  %s  ·  LAYOUTS %d/9","\nLIGUE  %s  ·  TRACÉS %d/9") % [
         game.career.league_progress_label(),game.career.layouts_completed()]
-    career_label.text += "\nPRECISION  %d / 9 SKILL STARS  ·  %d PERFECT RUNS" % [
+    career_label.text += _race_words("\nPRECISION  %d / 9 SKILL STARS  ·  %d PERFECT RUNS","\nPRÉCISION  %d/9  ·  %d COURSES PARFAITES") % [
         game.career.precision_best[0]+game.career.precision_best[1]+(
             game.career.precision_best[2]),game.career.precision_perfect_runs]
 
