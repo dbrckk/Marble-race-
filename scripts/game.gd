@@ -211,7 +211,7 @@ var showroom_wall_material: ShaderMaterial
 var showroom_ceiling_material: ShaderMaterial
 var hanging_fixtures: Node3D
 var pendant_atmosphere: PendantAtmosphere
-var secondary_showroom_art: Array[MeshInstance3D] = []
+var secondary_showroom_art: Array[GeometryInstance3D] = []
 const ShowroomChamber = preload("res://scripts/showroom_chamber.gd")
 const ShowroomWallBatches = preload("res://scripts/showroom_wall_batches.gd")
 var midcourse_chamber: ShowroomChamber
@@ -2194,11 +2194,6 @@ func _floating_sign(message: String, location: Vector3, parent: Node3D = null) -
     holder.add_child(label)
     return label
 
-func _secondary_showroom_box(location: Vector3, dimensions: Vector3,
-        material: Material, tilt := false) -> void:
-    var holder := _box(board,location,dimensions,material,false,tilt)
-    secondary_showroom_art.append(holder.get_child(0) as MeshInstance3D)
-
 func _decorations() -> void:
     track_surface.install_supports(self,board)
 
@@ -2234,15 +2229,8 @@ func _showroom() -> void:
     elif selected_track == 2:
         footing = _mat(Color("#403431"),0.78,0.25)
     var sill_material := _mat([Color("#957052"),Color("#63849d"),Color("#815b4b")][selected_track],0.64)
-    for i in range(SEGMENTS):
-        var z = 8.0 - i * SEGMENT_LENGTH
-        _secondary_showroom_box(Vector3(0,height_at(z)-3.7,z),
-            Vector3(35.0,0.75,SEGMENT_LENGTH+0.12),footing,true)
-        for side in [-1.0,1.0]:
-            var base_x = side * 17.0
-            if i%2==0:
-                _secondary_showroom_box(Vector3(base_x-side*0.73,height_at(z)+0.5,z),
-                    Vector3(0.2,0.28,SEGMENT_LENGTH-0.6),sill_material)
+    secondary_showroom_art.append_array(
+        ShowroomWallBatches.install_footings_and_sills(board,self,footing,sill_material))
     ShowroomWallBatches.install(board,self,wall)
     hanging_fixtures = Node3D.new()
     hanging_fixtures.name = "WorkshopFixtures"

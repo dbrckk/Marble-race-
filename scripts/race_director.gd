@@ -58,6 +58,9 @@ var game: Node3D
 var biome := 0
 var variation := 0
 var obstacles: Array[AnimatableBody3D] = []
+# Position-only scratch: a gate reward changes velocity, never position.
+# The same live poses can serve every active gate in this physics tick.
+var _near_miss_positions := PackedVector3Array()
 var warning_rings: Array[MeshInstance3D] = []
 var signs: Array[Label3D] = []
 var _sign_captions: Array[Dictionary] = []
@@ -734,6 +737,7 @@ func event_ahead(z: float, downstream_limit := INF, reach := HAZARD_LOOKAHEAD) -
 func tick(racers: Array[RigidBody3D], net: Node) -> void:
     if net.role == "client" or not collisions_enabled:
         return
+    var sampled := false
     for i in range(obstacles.size()):
         var event: AnimatableBody3D = obstacles[i]
         if not is_instance_valid(event) or not event.is_inside_tree():
@@ -746,18 +750,36 @@ func tick(racers: Array[RigidBody3D], net: Node) -> void:
         var event_position: Vector3 = event.global_position
         if not event_position.is_finite():
             continue
-        for marble in racers:
-            if not is_instance_valid(marble) or marble.finished or marble.eliminated or marble.freeze:
-                continue
-            var position: Vector3 = marble.global_position
-            if not position.is_finite():
-                continue
+        # Woodworks and Glacier always evaluate their multiple moving
+        # gates. Forge often has only one extended piston, so keep its
+        # direct path and avoid a scratch write/read for a single visit.
+        var reuse := biome != 2
+        var cached := reuse and sampled
+        if reuse and not sampled:
+            sampled = true
+            _near_miss_positions.resize(racers.size())
+        for j in range(racers.size()):
+            var position := Vector3.INF
+            if cached:
+                position = _near_miss_positions[j]
+            else:
+                var candidate := racers[j]
+                if is_instance_valid(candidate) and not candidate.finished and (
+                        not candidate.eliminated and not candidate.freeze):
+                    var world := candidate.global_position
+                    if world.is_finite():
+                        position = world
+                if reuse:
+                    _near_miss_positions[j] = position
+            # The infinity sentinel is rejected by this same overlap test.
+            # Gate/reward order and live velocities are unchanged.
             var dz: float = position.z-event_position.z
             if dz > -0.35 or dz < -EVENT_LENGTH:
                 continue
             var lateral: float = absf(position.x-event_position.x)
             if lateral < 1.36 or lateral > 2.36 or absf(position.y-event_position.y) > 1.6:
                 continue
+            var marble := racers[j]
             var velocity := marble.linear_velocity
             if not velocity.is_finite() or velocity.z > -0.85:
                 continue

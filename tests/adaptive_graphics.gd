@@ -104,7 +104,20 @@ func _check_showroom(game: Node3D, mode: GeometryInstance3D.ShadowCastingSetting
     assert(roof.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
         "The room's large shadow still defines the track lighting")
     # The 24 standalone pillars were replaced by one shadow-free batch.
-    assert(game.secondary_showroom_art.size() == 40+game.SEGMENTS+2*ceili(game.SEGMENTS/2.0))
+    var boxes := 0
+    var footings := 0
+    var sills := 0
+    for art in game.secondary_showroom_art:
+        if art is MultiMeshInstance3D:
+            boxes += 1
+            assert(art.multimesh.instance_count in [1,2])
+            assert(art.multimesh.mesh.get_surface_count() == 1)
+            if str(art.name).begins_with("ShowroomFootings_"):
+                footings += art.multimesh.instance_count
+            else:
+                sills += art.multimesh.instance_count
+    assert(game.secondary_showroom_art.size()-boxes == 40)
+    assert(footings == game.SEGMENTS and sills == 2*ceili(game.SEGMENTS/2.0))
     var trestles := game.board.get_node("DeckTrestles_Instanced") as MultiMeshInstance3D
     assert(trestles != null and trestles.is_visible_in_tree() and
         trestles.get_child_count() == 0 and trestles.multimesh.instance_count == 12 and
@@ -114,7 +127,7 @@ func _check_showroom(game: Node3D, mode: GeometryInstance3D.ShadowCastingSetting
     assert(game.midcourse_reliefs.size() == 4 and is_instance_valid(game.midcourse_chamber))
     var kit := STUDIO.kit(game.selected_track)
     for art in game.secondary_showroom_art:
-        var replaced: bool = game.midcourse_reliefs.has(art)
+        var replaced: bool = art is MeshInstance3D and game.midcourse_reliefs.has(art)
         if replaced:
             assert((art.mesh == kit["shell"] or art.mesh == kit["emblem"]) and
                 game.midcourse_chamber.owns_relief_at(art.position.z))

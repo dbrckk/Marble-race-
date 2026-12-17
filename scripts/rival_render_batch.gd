@@ -10,6 +10,7 @@ var pools: Array[MultiMesh] = []
 var material: ShaderMaterial
 var distant_material: ShaderMaterial
 var slot_ids := PackedInt32Array()
+var _slot_poses: Array[Transform3D] = []
 var quality := -1
 
 func _ready() -> void:
@@ -20,6 +21,7 @@ func _ready() -> void:
     distant_material.set_shader_parameter("visual_quality",0.0)
     slot_ids.resize(CAPACITY*2)
     slot_ids.fill(-1)
+    _slot_poses.resize(CAPACITY*2)
     for i in 2:
         var pool := MultiMesh.new()
         pool.transform_format = MultiMesh.TRANSFORM_3D
@@ -71,10 +73,15 @@ func refresh(racers: Array[RigidBody3D], camera: Camera3D) -> void:
         if slot >= CAPACITY:
             continue
         var pool := pools[lod]
-        pool.set_instance_transform(slot,pose)
         var cached := lod*CAPACITY+slot
-        if slot_ids[cached] != rival.racer_id:
-            var id := rival.racer_id
+        var id := rival.racer_id
+        var changed_slot := slot_ids[cached] != id
+        # A frozen grid or two render frames sharing one physics pose do
+        # not need a transform upload. Keep visibility and bounds fresh.
+        if changed_slot or _slot_poses[cached] != pose:
+            pool.set_instance_transform(slot,pose)
+            _slot_poses[cached] = pose
+        if changed_slot:
             slot_ids[cached] = id
             var accent: Color = Racer.PALETTE[(id*7+5)%Racer.PALETTE.size()]
             pool.set_instance_color(slot,Racer.PALETTE[id%Racer.PALETTE.size()])

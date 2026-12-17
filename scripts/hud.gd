@@ -358,6 +358,9 @@ var race_notification_backdrop: Panel
 var speed_stripes: Array[ColorRect] = []
 var speed_stripe_opacity := 0.0
 var speed_streak_material: ShaderMaterial
+var speed_streak_sent_pace := -1.0
+var speed_streak_sent_shape := -1.0
+var speed_streak_sent_room := -2
 var speed_streak_phase := 0.0
 var speed_streak_shape := 0.0
 var moment_remaining := 0.0
@@ -2709,6 +2712,9 @@ func _build_race_hud() -> void:
     # Four noninteractive screen streaks cost only four UI rectangles,
     # keep joystick/boost touch targets clear, and disappear in ECONOMY.
     speed_streak_material = ShaderMaterial.new()
+    speed_streak_sent_pace = -1.0
+    speed_streak_sent_shape = -1.0
+    speed_streak_sent_room = -2
     speed_streak_material.shader = preload("res://shaders/speed_streak.gdshader")
     var streak_x := [0.095,0.165,0.817,0.887]
     for i in range(streak_x.size()):
@@ -4364,12 +4370,11 @@ func update_hud() -> void:
     speed_stripe_opacity = move_toward(speed_stripe_opacity,target,stripe_step) if (
         playing and game.graphics_quality > 0) else 0.0
     var speed_tint := Color("#ffce8c") if turbo else Color("#9bdfff").lerp(Color("#a9ffe2"),released)
-    speed_label.self_modulate = Color.WHITE.lerp(Color("#a9ffe2"),released).lerp(
-        Color("#80dcff"),maxf(ice_entry,0.80 if ice_drift != 0 else 0.0))
-    if grip_return:
-        speed_label.self_modulate = Color("#ffe3a8")
-    elif ice_impact:
-        speed_label.self_modulate = Color("#ffb2b9")
+    var speed_ink := Color("#ffe3a8") if grip_return else Color("#ffb2b9") if ice_impact else (
+        Color.WHITE.lerp(Color("#a9ffe2"),released).lerp(
+            Color("#80dcff"),maxf(ice_entry,0.80 if ice_drift != 0 else 0.0)))
+    if speed_label.self_modulate != speed_ink:
+        speed_label.self_modulate = speed_ink
     var stripe_visible := not reduced_motion and speed_stripe_opacity >= 0.01
     speed_streak_shape = move_toward(speed_streak_shape,1.0 if turbo else 0.0,
         clampf(elapsed,0.0,0.10)*(7.0 if turbo else 4.0)) if stripe_visible else 0.0
@@ -4379,10 +4384,16 @@ func update_hud() -> void:
         var pace := clampf(-velocity.z/24.0,0.0,1.0)
         speed_streak_phase = fposmod(speed_streak_phase+clampf(elapsed,0.0,0.10)*pace*1.65,1.0)
         speed_streak_material.set_shader_parameter("flow_phase",speed_streak_phase)
-        speed_streak_material.set_shader_parameter("flow_pace",pace)
-        speed_streak_material.set_shader_parameter("boost_shape",speed_streak_shape)
+        if pace != speed_streak_sent_pace:
+            speed_streak_sent_pace = pace
+            speed_streak_material.set_shader_parameter("flow_pace",pace)
+        if speed_streak_shape != speed_streak_sent_shape:
+            speed_streak_sent_shape = speed_streak_shape
+            speed_streak_material.set_shader_parameter("boost_shape",speed_streak_shape)
         var local_room: int = -1 if game.net.is_active() else int(game.selected_track)
-        speed_streak_material.set_shader_parameter("boost_room",local_room)
+        if local_room != speed_streak_sent_room:
+            speed_streak_sent_room = local_room
+            speed_streak_material.set_shader_parameter("boost_room",local_room)
     var stripe_color := Color(speed_tint,speed_stripe_opacity)
     for line in speed_stripes:
         if line.visible != stripe_visible:

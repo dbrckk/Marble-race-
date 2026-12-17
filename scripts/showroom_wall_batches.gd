@@ -37,3 +37,46 @@ static func install(parent: Node3D, stage: Node3D, paint: Material) -> Node3D:
         slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
         holder.add_child(slab)
     return holder
+
+
+static func install_footings_and_sills(parent: Node3D, stage: Node3D, floor_paint: Material,
+        sill_paint: Material) -> Array[GeometryInstance3D]:
+    var section_length: float = stage.SEGMENT_LENGTH
+    # Preserve the beveled box's object-space coordinates, which are also
+    # the footing wood shader's texture coordinates.
+    var footing := VISUALS.rounded_box(Vector3(35.0,0.75,section_length+0.12),0.09)
+    var sill := VISUALS.rounded_box(Vector3(0.2,0.28,section_length-0.6),0.024)
+    var floor_positions: Array[Vector3] = []
+    var left: Array[Vector3] = []
+    var right: Array[Vector3] = []
+    for section in range(stage.SEGMENTS):
+        var z := 8.0-float(section)*section_length
+        var y: float = stage.height_at(z)
+        floor_positions.append(Vector3(0.0,y-3.7,z))
+        if section%2 == 0:
+            left.append(Vector3(-16.27,y+0.5,z))
+            right.append(Vector3(16.27,y+0.5,z))
+    var batches: Array[GeometryInstance3D] = []
+    # Small longitudinal groups retain individual-side culling and avoid
+    # submitting long stretches of the room to nearby directional lights.
+    for family in [[floor_positions,footing,floor_paint,"Footings"],
+            [left,sill,sill_paint,"SillsLeft"],[right,sill,sill_paint,"SillsRight"]]:
+        var points: Array[Vector3] = family[0]
+        for first in range(0,points.size(),2):
+            var group := MultiMesh.new()
+            group.transform_format = MultiMesh.TRANSFORM_3D
+            group.mesh = family[1]
+            group.instance_count = mini(2,points.size()-first)
+            for slot in range(group.instance_count):
+                var point := points[first+slot]
+                var basis := Basis.IDENTITY
+                if family[3] == "Footings":
+                    basis = Basis.from_euler(Vector3(-atan(stage.track_grade_at(point.z)),0.0,0.0))
+                group.set_instance_transform(slot,Transform3D(basis,point))
+            var node := MultiMeshInstance3D.new()
+            node.name = "Showroom%s_%02d" % [family[3],first]
+            node.multimesh = group
+            node.material_override = family[2]
+            parent.add_child(node)
+            batches.append(node)
+    return batches
