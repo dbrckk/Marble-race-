@@ -94,6 +94,7 @@ jobs:
           set -euo pipefail
           XDG_DATA_HOME="$(mktemp -d)" timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --fixed-fps 60 --quit-after 600 --path . --script res://tests/woodworks_opening.gd 2>&1 | tee woodworks-opening.log
           grep -Fq "WOODWORKS_OPENING_PASS:" woodworks-opening.log
+          grep -Fq "SPINNER_AXLE_CONTACT_PASS:" woodworks-opening.log
       - name: Nine race layouts, starting signal and opening obstacle guidance
         shell: bash
         run: |

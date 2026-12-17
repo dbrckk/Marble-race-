@@ -194,11 +194,58 @@ func _run() -> void:
         "Clean approach, crossing and exit must earn a single skill reward")
     game.retry_current_layout()
     assert(game.late_vane_awarded.is_empty() and game.late_vane_samples.is_empty())
+    if not await _verify_spinner_contact(game):
+        push_error("The rotating spinner axle contact or open overflight regressed")
+        quit(1)
+        return
     game.queue_free()
     await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path("user://qa_woodworks_opening.cfg"))
     print("WOODWORKS_OPENING_PASS: controls, pickup handoff, occluded fork arrows, bridge camera, persistence, replay, network parity")
     quit()
+
+func _verify_spinner_contact(game: Node3D) -> bool:
+    game.return_to_menu()
+    game.race_variation = 0
+    game.start_race("Grip Tape")
+    # Keep the real mechanism and rigid-body physics, but prevent AI drive
+    # and scripted boosts from changing the three matched approaches.
+    var paddle := game.board.get_node_or_null("Course_02/KineticPaddle_02") as AnimatableBody3D
+    var human: RigidBody3D = game.player
+    if game.race_state != "COUNTDOWN" or paddle == null or human == null:
+        return false
+    for racer: RigidBody3D in game.racers:
+        racer.freeze = true
+        if racer != human:
+            racer.collision_layer = 0
+            racer.collision_mask = 0
+    human.contact_monitor = true
+    human.max_contacts_reported = 12
+    var impact: Array[Vector3] = []
+    human.body_entered.connect(func(body: Node):
+        if body == paddle:
+            impact.append(human.global_position-paddle.global_position))
+    for trial in [Vector3(24.0,1.015,1.0),Vector3(12.0,1.015,1.0),Vector3(24.0,1.31,0.0)]:
+        human.freeze = true
+        human.gravity_scale = trial.z
+        human.linear_damp = 0.0
+        human.global_position = paddle.global_position+Vector3(0,trial.y,1.24)
+        human.linear_velocity = Vector3.ZERO
+        await physics_frame
+        await physics_frame
+        impact.clear()
+        human.freeze = false
+        human.linear_velocity = Vector3(0,0,-trial.x)
+        for step in range(24):
+            game._physics_process(1.0/60.0)
+            await physics_frame
+        if trial.z > 0.0:
+            if impact.is_empty() or impact[0].z <= 0.0:
+                return false
+        elif not impact.is_empty() or human.global_position.z >= paddle.global_position.z-1.0:
+            return false
+    print("SPINNER_AXLE_CONTACT_PASS: rotating hub at 12 and 24 m/s; clean overflight")
+    return true
 
 func _refresh(game: Node3D) -> void:
     # Teleporting scripted probes must sample the 30 Hz locator before

@@ -2042,6 +2042,17 @@ func _add_spinner(parent: Node3D, z: float, n: int) -> void:
         MechanismArt.stripe_arm(spoke,arm_size, _mat(Color("#242936"),0.37,0.24))
     if selected_track == 2:
         _register_exit_obstacle(pivot,Vector2.ONE*sweep_radius,"PADDLE SWEEP",true,true)
+    # The metal axle crown above the paddles is solid, unlike the
+    # painted sweep and its floor flange. Match only that upper section
+    # so jumps cannot clip the crown and ground contact stays unchanged.
+    var axle_contact := CollisionShape3D.new()
+    axle_contact.name = "SpinnerAxleContact"
+    axle_contact.position.y = 0.465
+    var axle_shape := CylinderShape3D.new()
+    axle_shape.radius = 0.43
+    axle_shape.height = 0.37
+    axle_contact.shape = axle_shape
+    pivot.add_child(axle_contact)
     var axle = MeshInstance3D.new()
     var cyl = CylinderMesh.new()
     cyl.height = 1.3

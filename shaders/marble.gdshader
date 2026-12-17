@@ -469,4 +469,24 @@ void fragment() {
     if (race_glaze && race_hero) {
         EMISSION += paint_vein*(ceramic_edge*0.055+optical_bubbles*0.062);
     }
+    if (race_hero && !instanced_rivals && skin_radiance <= 0.001) {
+        // A two-tone rim on the opaque surface itself, never a screen
+        // overlay. Geometry in front still hides both glass and rim.
+        // Use the physical normal, not the rolling optical perturbation,
+        // so the neutral contour stays stable with every earned palette.
+        float edge_view = clamp(dot(normalize(NORMAL),normalize(VIEW)),0.0,1.0);
+        float outer_ink = 1.0-smoothstep(0.35,0.54,edge_view);
+        float inner_ivory = smoothstep(0.36,0.51,edge_view)*
+            (1.0-smoothstep(0.65,0.78,edge_view));
+        vec3 neutral_dark = vec3(0.047,0.050,0.061);
+        vec3 neutral_light = vec3(0.89,0.89,0.86);
+        ALBEDO = mix(ALBEDO,neutral_dark,outer_ink*0.92);
+        ALBEDO = mix(ALBEDO,neutral_light,inner_ivory*0.78);
+        // A little steady return holds the bright lip in deep shade, while
+        // the shadow contour remains dark even when turbo lights the core.
+        EMISSION = EMISSION*(1.0-outer_ink*0.87)+neutral_light*inner_ivory*0.21;
+        ROUGHNESS = mix(ROUGHNESS,0.28,outer_ink*0.82);
+        CLEARCOAT *= 1.0-outer_ink*0.68;
+        SPECULAR *= 1.0-outer_ink*0.53;
+    }
 }

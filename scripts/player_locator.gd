@@ -5,6 +5,7 @@ const Racer = preload("res://scripts/marble.gd")
 const FONT = preload("res://assets/fonts/Rajdhani-Bold.ttf")
 const INK := Color("#111722")
 const ACCENT := Color("#fff1b2")
+const BADGE_TEXT := Color("#fff8ef")
 const FONT_SIZE := 23
 const BADGE_HEIGHT := 27.0
 const GRID_HANDOFF := 0.5
@@ -55,7 +56,7 @@ func configure(stage: Node3D) -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     badge.bg_color = Color(INK,0.95)
-    badge.border_color = Color(ACCENT,0.88)
+    badge.border_color = Color(BADGE_TEXT,0.88)
     badge.set_border_width_all(1)
     badge.set_corner_radius_all(7)
     bracket_mesh = _make_brackets()
@@ -345,7 +346,7 @@ func _draw() -> void:
     # Keep the confirmation on the existing player badge, inside its usual bounds.
     var effect: int = game.race_items.active_speed_item() if game.race_state == "RACING" and (
         is_instance_valid(game.race_items)) else -1
-    var accent: Color = ITEMS.COLORS[effect] if effect >= 0 else ACCENT
+    var accent: Color = ITEMS.COLORS[effect] if effect >= 0 else BADGE_TEXT
     var pointer := Vector2(clampf(screen_center.x,label_rect.position.x+7.0,label_rect.end.x-7.0),label_rect.end.y)
     if pointer.y < screen_center.y-screen_radius:
         draw_colored_polygon(PackedVector2Array([pointer+Vector2(-6.0,-1.0),
@@ -372,7 +373,7 @@ func _draw() -> void:
         glyph_width = 18.0
     var baseline := (BADGE_HEIGHT+FONT.get_ascent(FONT_SIZE)-FONT.get_descent(FONT_SIZE))*0.5
     draw_string(FONT,label_rect.position+Vector2(glyph_width,baseline),badge_text,
-        HORIZONTAL_ALIGNMENT_CENTER,badge_width-glyph_width,FONT_SIZE,ACCENT)
+        HORIZONTAL_ALIGNMENT_CENTER,badge_width-glyph_width,FONT_SIZE,BADGE_TEXT)
 
     if bracket_strength > 0.0:
         var scale := Vector2.ONE*(screen_radius+5.0)
