@@ -49,6 +49,11 @@ const URGENT_GATE_SECONDS := 1.45
 const PISTON_PREPARE_PHASE := 0.78
 const VERTICAL_DUTY := 0.47
 
+# Per-course, double-precision geometry shared by live and predicted poses.
+var _anchor_z := PackedFloat64Array()
+var _anchor_center := PackedFloat64Array()
+var _anchor_height := PackedFloat64Array()
+
 var game: Node3D
 var biome := 0
 var variation := 0
@@ -113,15 +118,23 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
             piston_signals.append(_forge_piston_frame(floor_plate,true,side))
         steel.albedo_color = Color("#797d80")
         steel.metallic = 0.54
+    _anchor_z.clear()
+    _anchor_center.clear()
+    _anchor_height.clear()
     for i in range(EVENT_Z.size()):
         var z: float = event_z(i)
+        var center: float = game.track_center_at(z)
+        var height: float = game.height_at(z)
+        _anchor_z.append(z)
+        _anchor_center.append(center)
+        _anchor_height.append(height)
         var side: float = side_at(i)
-        var x: float = game.track_center_at(z)+side*(3.26 if biome == 2 else 3.22)
+        var x: float = center+side*(3.26 if biome == 2 else 3.22)
         var flank := int(side > 0.0)
         var body := AnimatableBody3D.new()
         body.name = "ReactiveHazard_%02d" % i
         body.sync_to_physics = true
-        body.position = Vector3(x,game.height_at(z)+0.42,z)
+        body.position = Vector3(x,height+0.42,z)
         var contact := PhysicsMaterial.new()
         contact.friction = 0.30
         contact.bounce = 0.24 if biome == 2 else 0.12
@@ -163,7 +176,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
         if biome == 2:
             marker.transform = _forge_deck_frame(z,x)
         else:
-            marker.position = Vector3(x,game.height_at(z)+0.10,z)
+            marker.position = Vector3(x,height+0.10,z)
         marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         add_child(marker)
         warning_rings.append(marker)
@@ -179,7 +192,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
         notice.outline_size = 8
         notice.modulate = EVENT_COLORS[biome]
         notice.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-        notice.position = Vector3(x,game.height_at(z)+2.25,z)
+        notice.position = Vector3(x,height+2.25,z)
         var shoulder := biome == 2 and i == FORGE_EXIT_GATE
         var separator := "\n" if shoulder else " / "
         var captions := {}
@@ -418,9 +431,12 @@ func position_at(index: int, elapsed: float) -> Vector3:
 
 func _gate_position(index: int, phase: float, extension: float) -> Vector3:
     var z: float = event_z(index)
-    var center: float = game.track_center_at(z)
+    # Edited/test layouts or partially initialized nodes use the original
+    # curve, never a cached anchor belonging to a different longitudinal key.
+    var cached := index >= 0 and index < _anchor_z.size() and _anchor_z[index] == z
+    var center: float = _anchor_center[index] if cached else game.track_center_at(z)
     var x := _gate_x(index,center,phase)
-    var height: float = game.height_at(z)
+    var height: float = _anchor_height[index] if cached else game.height_at(z)
     if biome == 2:
         # Fully buried below the track when inactive. The circular warning
         # stays visible so competitors understand the timing of the piston.

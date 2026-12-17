@@ -256,18 +256,44 @@ void fragment() {
                 chamber = mix(chamber,case_color.rgb*0.48,max(shelf*0.59,falloff*0.34));
                 pocket = glow_color.rgb*(0.016+shard*0.038)*snow;
             } else {
-                // The hoist crosses a dark furnace well. Only a low ember seam
-                // remains bright, away from the roadside race signals.
-                float brick = (h+0.62)/1.07;
-                float mortar = fill(abs(fract(brick+0.5)-0.5)*1.07-0.035,aa)*detail;
-                float bond = fract((z+mod(floor(brick+0.5),2.0)*1.05)/2.10);
-                mortar = max(mortar,fill(abs(bond-0.5)*2.1-0.032,aa)*detail);
+                // Recessed casting service vaults share the three crane
+                // bays above the track. Only the backing plane is parallaxed:
+                // the thick cast header remains fixed to the real side wall.
+                float bay = fract((z+61.9)/10.8+0.5)*10.8-5.4;
+                vec2 casing = vec2(bay,h-5.1);
+                float hull = round_box(casing,vec2(4.65,3.54),0.58);
+                float facade = fill(hull,aa);
+                float niche = fill(hull+0.52,aa);
+                float surround = max(facade-niche,0.0);
+                float near_face = smoothstep(-1.0,2.50,casing.y);
+                vec3 steel = mix(case_color.rgb*0.49,inset_color.rgb,0.46+0.23*plinth);
+                vec3 cast_bevel = mix(case_color.rgb*0.50,trim_color.rgb,
+                    0.39+near_face*0.43);
+                chamber = mix(steel,cast_bevel,surround);
+                float view_angle = clamp((CAMERA_POSITION_WORLD.z-z)/
+                    max(9.0,abs(CAMERA_POSITION_WORLD.x-bay_origin.x)),-1.7,1.7);
+                vec2 recess = casing+vec2(view_angle*0.43,-0.23);
+                float interior = round_box(recess,vec2(3.84,2.62),0.41);
+                float inner_plane = fill(interior,aa);
+                float duct_slot = abs(fract((recess.x+0.11)/1.32+0.5)-0.5)*1.32;
+                float fin = fill(duct_slot-0.18,aa)*inner_plane;
+                float fin_highlight = fill(abs(duct_slot-0.13)-0.05,aa)*inner_plane;
+                float inner_falloff = smoothstep(-2.2,0.43,recess.y)
+                    *(1.0-smoothstep(1.33,2.68,recess.y));
+                vec3 back = mix(case_color.rgb*0.36,inset_color.rgb*0.80,
+                    inner_plane*(0.40+inner_falloff*0.36));
+                back *= 1.0-fin*0.38;
+                back = mix(back,trim_color.rgb*0.85,fin_highlight*0.36);
+                chamber = mix(chamber,back,niche);
+                // The lip is exterior to the cavity and never sets pace
+                // or points to a lane. The glow remains deep in the recess.
+                float lip = max(fill(hull+0.10,aa)-fill(hull+0.22,aa),0.0);
+                chamber = mix(chamber,trim_color.rgb,lip*(0.43+near_face*0.34));
+                float shoulder = smoothstep(-0.15,0.58,h)*(1.0-smoothstep(1.47,1.82,h));
+                chamber = mix(chamber,trim_color.rgb*0.64,shoulder*(1.0-0.62*facade));
                 float coal = smoothstep(-3.4,-1.7,h)*(1.0-smoothstep(-1.3,-0.27,h));
-                float heat = coal*(0.49+0.29*sin(z*0.66)+0.20*sin(z*1.1));
-                chamber = mix(case_color.rgb*0.56,inset_color.rgb,0.43+0.31*plinth);
-                chamber *= 1.0-mortar*0.29-falloff*0.19;
-                chamber = mix(chamber,trim_color.rgb,coal*0.45);
-                pocket = glow_color.rgb*heat*0.115;
+                float heat = coal*(0.50+0.29*sin(z*0.66)+0.20*sin(z*1.1));
+                pocket = glow_color.rgb*(heat*0.078+niche*inner_plane*inner_falloff*(1.0-fin)*0.041);
             }
             surface = mix(surface,chamber,room);
             led *= 1.0-room;
