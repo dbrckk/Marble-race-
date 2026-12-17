@@ -377,7 +377,15 @@ func _draw() -> void:
 
     if bracket_strength > 0.0:
         var scale := Vector2.ONE*(screen_radius+5.0)
-        draw_mesh(bracket_mesh,null,Transform2D(0.0,scale,0.0,screen_center),
+        var center := screen_center
+        if game.race_state == "RACING" and game.cam_mode == 0:
+            # A 2D bracket around the body looks like an X-ray when a rival
+            # or course object covers the sphere. Emphasize the identity
+            # plaque instead; the actual body's opaque shader owns its rim.
+            # Keep the arcs inside the existing five-pixel cue clearance.
+            scale = Vector2((label_rect.size.x*0.5+4.0)/1.20,BADGE_HEIGHT*0.83)
+            center = label_rect.get_center()
+        draw_mesh(bracket_mesh,null,Transform2D(0.0,scale,0.0,center),
             Color(1.0,1.0,1.0,bracket_strength))
 
 func _draw_pickup_marker() -> void:

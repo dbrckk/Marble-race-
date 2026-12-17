@@ -488,5 +488,22 @@ void fragment() {
         ROUGHNESS = mix(ROUGHNESS,0.28,outer_ink*0.82);
         CLEARCOAT *= 1.0-outer_ink*0.68;
         SPECULAR *= 1.0-outer_ink*0.53;
+    } else if (race_hero && !instanced_rivals &&
+            skin_signature != 2.0 && skin_signature != 8.0) {
+        // The rim identifies most equipped premium glass in a crowd.
+        // Dark Void/Obsidian already separate better without a light lip.
+        // Keep the distinctive core, color and garage look unchanged.
+        float edge_view = clamp(dot(glass_normal,normalize(VIEW)),0.0,1.0);
+        float ink = 1.0-smoothstep(0.31,0.49,edge_view);
+        float lip = smoothstep(0.33,0.50,edge_view)*
+            (1.0-smoothstep(0.62,0.72,edge_view));
+        vec3 neutral_dark = vec3(0.052,0.056,0.066);
+        vec3 local_ivory = mix(vec3(0.91,0.92,0.90),paint_vein,0.12);
+        ALBEDO = mix(ALBEDO,neutral_dark,ink*0.86);
+        ALBEDO = mix(ALBEDO,local_ivory,lip*0.74);
+        EMISSION = EMISSION*(1.0-ink*0.82)+local_ivory*lip*0.23;
+        ROUGHNESS = mix(ROUGHNESS,0.27,ink*0.78);
+        CLEARCOAT *= 1.0-ink*0.64;
+        SPECULAR *= 1.0-ink*0.53;
     }
 }
