@@ -64,6 +64,8 @@ var biome := 0
 var variation := 0
 var banks: Array[StaticBody3D] = []
 var bank_roots: Array[Vector3] = []
+var _apex_probe_z := PackedFloat64Array()
+var _apex_probe_offsets := PackedFloat64Array()
 var bank_surfaces: MultiMeshInstance3D
 var bank_tooling: ShaderMaterial
 var bank_deck_paint: ShaderMaterial
@@ -153,6 +155,8 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
     game = owner
     biome = clampi(track,0,2)
     variation = posmod(layout,3)
+    _apex_probe_z.clear()
+    _apex_probe_offsets.clear()
     _banked_racing_apexes()
     _world_passage_vaults()
     apex_flash.resize(BANK_SECTIONS.size())
@@ -170,6 +174,8 @@ func _banked_racing_apexes() -> void:
     for section in BANK_SECTIONS:
         var z: float = bank_z(section,variation)
         var side: float = bank_side(section,biome,variation)
+        _apex_probe_z.append(z)
+        _apex_probe_offsets.append(side*BANK_OFFSET)
         var center_x: float = game.track_center_at(z)+side*BANK_OFFSET
         bank_roots.append(Vector3(center_x,game.height_at(z),z))
         var friction := PhysicsMaterial.new()
@@ -377,20 +383,24 @@ func tick(racers: Array[RigidBody3D], net: Node) -> void:
         if not position.is_finite() or (
                 marble.linear_velocity.z > -APEX_MIN_FORWARD_SPEED):
             continue
-        for index in range(BANK_SECTIONS.size()):
-            var z: float = bank_z(BANK_SECTIONS[index],variation)
-            if absf(position.z-z) > APEX_Z_WINDOW:
+        # Cached double-precision anchors are identical to the layout
+        # formula. They descend in track order, so an unreached bank
+        # excludes every later bank without more lookups.
+        for index in range(_apex_probe_z.size()):
+            var distance: float = position.z-_apex_probe_z[index]
+            if distance > APEX_Z_WINDOW:
+                break
+            if distance < -APEX_Z_WINDOW:
+                continue
+            var x: float = game.track_center_at(position.z)+_apex_probe_offsets[index]
+            if absf(position.x-x) > APEX_LANE_WINDOW:
                 continue
             var key: String = "%d:%d" % [index,marble.racer_id]
             if earned_apex.has(key):
                 continue
-            var x: float = game.track_center_at(position.z)+(
-                bank_side(BANK_SECTIONS[index],biome,variation)*BANK_OFFSET)
-            if absf(position.x-x) > APEX_LANE_WINDOW:
-                continue
             # Cheap geometric height rejection before querying physics.
-            if position.y < game.height_at(position.z)+0.20 or (
-                    position.y > game.height_at(position.z)+1.1):
+            var floor_y: float = game.height_at(position.z)
+            if position.y < floor_y+0.20 or position.y > floor_y+1.1:
                 continue
             var query := PhysicsRayQueryParameters3D.create(
                 position+Vector3(0.0,0.08,0.0),

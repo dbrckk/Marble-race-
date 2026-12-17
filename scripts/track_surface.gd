@@ -49,6 +49,12 @@ var grooves: Array[Transform3D] = []
 var batches: Array[MultiMeshInstance3D] = []
 var original_mesh_count := 0
 var _grid_materials: Array[ShaderMaterial] = []
+var _chase_stage: Node3D
+var _section_bounds: Array[AABB] = []
+var _section_has_bounds := PackedByteArray()
+var _rear_bounds: Array[AABB] = []
+var _section_counts: Array[PackedInt32Array] = []
+var _culled_through := -1
 
 func _basis(grade: float) -> Basis:
     return Basis(Vector3.RIGHT,-atan(grade))
@@ -75,10 +81,33 @@ func _batch(label_text: String, mesh: Mesh, material: Material,
     var has_codes := plank_codes.size() == transforms.size()
     geometry.use_custom_data = has_codes
     geometry.instance_count = transforms.size()
+    # A MultiMesh can draw one prefix only. Group sections from far to near
+    # without changing the order of neighbours or authored plank metadata.
+    var section_counts := PackedInt32Array()
+    section_counts.resize(_section_bounds.size())
+    var buckets: Array[Array] = []
+    for section in range(_section_bounds.size()):
+        buckets.append([])
     for i in range(transforms.size()):
-        geometry.set_instance_transform(i,transforms[i])
-        if has_codes:
-            geometry.set_instance_custom_data(i,plank_codes[i])
+        var at := transforms[i].origin.z
+        var bin := clampi(roundi((8.0-at)/LEN),0,_section_bounds.size()-1)
+        buckets[bin].append(i)
+    var slot := 0
+    var bounds := mesh.get_aabb()
+    for section in range(_section_bounds.size()-1,-1,-1):
+        section_counts[section] = slot
+        for i: int in buckets[section]:
+            geometry.set_instance_transform(slot,transforms[i])
+            if has_codes:
+                geometry.set_instance_custom_data(slot,plank_codes[i])
+            var aabb := transforms[i]*bounds
+            if _section_has_bounds[section] > 0:
+                _section_bounds[section] = _section_bounds[section].merge(aabb)
+            else:
+                _section_bounds[section] = aabb
+                _section_has_bounds[section] = 1
+            slot += 1
+    _section_counts.append(section_counts)
     var art := MultiMeshInstance3D.new()
     art.name = label_text
     art.multimesh = geometry
@@ -289,6 +318,9 @@ func set_start_signal(stage: int) -> void:
         wood.set_shader_parameter("grid_signal_stage",stage)
 
 func finish(wood_materials: Array, biome: int, groove_material: Material) -> void:
+    _chase_stage = get_parent().get_parent() as Node3D
+    _section_bounds.resize(int(_chase_stage.SEGMENTS))
+    _section_has_bounds.resize(_section_bounds.size())
     var plank_mesh := Visuals.rounded_box(PLANK,0.078)
     var groove_mesh := Visuals.rounded_box(GROOVE,0.00144)
     _configure_start_grid(wood_materials)
@@ -303,6 +335,58 @@ func finish(wood_materials: Array, biome: int, groove_material: Material) -> voi
         inlay.roughness = 0.64
         groove_material = inlay
     _batch("GrooveInlays",groove_mesh,groove_material,grooves)
+    _rear_bounds.resize(_section_bounds.size())
+    var rear := _section_bounds[0]
+    for i in range(_section_bounds.size()):
+        if _section_has_bounds[i] > 0:
+            rear = rear.merge(_section_bounds[i])
+        _rear_bounds[i] = rear
+    set_process(not ProjectSettings.get_setting("physics/common/physics_interpolation",false))
+
+func _set_culled_through(section: int) -> void:
+    if section == _culled_through:
+        return
+    _culled_through = section
+    for i in range(batches.size()):
+        # Never lower visible_instance_count unless original art casts no
+        # shadows. Even rear geometry can cast a shadow in front of camera.
+        var art := batches[i]
+        art.multimesh.visible_instance_count = (-1 if section < 0 or art.cast_shadow !=
+            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else _section_counts[i][section])
+
+func _process(_delta: float) -> void:
+    if not is_instance_valid(_chase_stage) or _chase_stage.race_state != "RACING" or (
+            _chase_stage.cam_mode != 0 or _chase_stage.net.role == "server"):
+        _set_culled_through(-1)
+        return
+    var camera := _chase_stage.camera as Camera3D
+    var player := _chase_stage.player as RigidBody3D
+    if not is_instance_valid(camera) or not is_instance_valid(player) or (
+            player.finished or player.eliminated or not camera.current or (
+            camera.projection != Camera3D.PROJECTION_PERSPECTIVE)):
+        _set_culled_through(-1)
+        return
+    var eye := camera.get_camera_transform()
+    var origin := to_local(eye.origin)
+    var normal := global_basis.transposed()*(-eye.basis.z)
+    if not origin.is_finite() or not normal.is_finite() or normal.z >= -0.5:
+        _set_culled_through(-1)
+        return
+    # A perspective camera cannot see anything behind its eye plane.
+    # Cull only when every corner of all omitted instances is behind it,
+    # including bevel, curvature, track slopes and a 1 m safety margin.
+    var positive := Vector3(signf(normal.x),signf(normal.y),signf(normal.z))
+    var lo := 0
+    var hi := _rear_bounds.size()
+    while lo < hi:
+        var mid: int = (lo+hi)/2
+        var bounds := _rear_bounds[mid]
+        var corner := bounds.get_center()+bounds.size*0.5*positive
+        if normal.dot(corner-origin) < -1.0:
+            lo = mid+1
+        else:
+            hi = mid
+    _set_culled_through(lo-1)
 
 func set_detail_quality(quality: int) -> void:
     # Keep the main track visible in every preset, suppress only small etchings.

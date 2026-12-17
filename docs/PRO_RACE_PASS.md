@@ -193,6 +193,36 @@ Source baseline: `ce38b87f` on `main`. This candidate consolidates PRs #111 (tra
   test. Compare on-device at two comfortable volume settings before the
   release is signed off.
 
+## Pack simulation cost
+
+- Rivals now use the same scalar hazard-distance lookup as the chase
+  camera before choosing a pass. It preserves the exact distance,
+  thresholds, and bot decision cadence without constructing a forecast
+  notice or sampling its phase just to reject an overtake.
+- Built banking anchors are cached at the original 64-bit precision.
+  The apex check knows when all remaining banks are still ahead, samples
+  the floor once, and reaches the existing physics ray and reward code
+  only for a marble in the same original lane/window. No ray, reward,
+  steering protocol, or race timer changes.
+- Matched 30-body fixtures compare both local CPU regions over all nine
+  layouts. Across alternating runs, median local bank-probe time was
+  79.79 → 25.65 μs per sampled 30-body step (P95 142.00 → 60.55 μs).
+  Median late-pack hazard clearance lookup was 9.99 → 6.51 μs
+  per query (P95 11.21 → 7.50 μs). These are isolated software
+  timings, not total frame time or a hardware performance pass.
+- Nine ordinary physics runs produced byte-identical sampled positions,
+  velocities, and finish flags/times before and after the CPU changes.
+  Positive bank rewards and full final packs passed separately.
+- The existing shadow-free road batches submit only their visible prefix
+  once all omitted sections are conservatively behind the chase camera.
+  They keep their draw count and full geometry in alternate cameras,
+  menus and results. The starting grid remains unchanged. The road-only
+  native A/B kept every pixel identical for the cull across 15 pairs;
+  resorting vs. stock differed by seven seam pixels across those 15
+  captures. Late-chase whole-scene submission fell by about 28–34%
+  at the sampled positions in Godot's software viewport. This is a
+  triangle-submission measurement, not phone frame pacing.
+
 ## Release gates
 
 | Gate | Measure on the final integrated revision |

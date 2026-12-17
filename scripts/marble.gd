@@ -371,12 +371,10 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
             if traffic_safe:
                 var hazard_clearance: float = clampf(
                     maxf(0.0,-velocity.z)*0.65+2.5,4.0,15.0)
-                var next_hazard: Dictionary = course_owner.upcoming_hazard(origin.z)
-                if not next_hazard.is_empty():
-                    var hazard_distance: float = float(next_hazard.get(
-                        "distance",999.0))
-                    traffic_safe = hazard_distance < 0.0 or (
-                        hazard_distance >= hazard_clearance)
+                # Passing only needs distance, not text, side or gate phase.
+                # This is the same rounded lookup used by the chase camera.
+                var hazard_distance: float = course_owner.upcoming_hazard_distance(origin.z)
+                traffic_safe = hazard_distance < 0.0 or hazard_distance >= hazard_clearance
 
             if traffic_safe:
                 # Staggered 2.5-3 Hz scans; no physics simulation or network
