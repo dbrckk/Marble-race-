@@ -716,8 +716,18 @@ func on_separate_deck(location: Vector3, end_z := OUTER_END) -> bool:
     # nearby marbles on the two paths are distinct competitors.
     if location.z < end_z or location.z > OUTER_START:
         return false
-    var deck := point_at(location.z)
-    return absf(location.x-deck.x) < WIDTH*0.5+0.65 and location.y >= deck.y-0.25
+    if location.z < OUTER_END or not is_instance_valid(stage):
+        # The extended Forge window can include the curved part of the merge.
+        var deck := point_at(location.z)
+        return absf(location.x-deck.x) < WIDTH*0.5+0.65 and location.y >= deck.y-0.25
+    # Most nearby marbles are on the main road. Test the fixed-offset
+    # span's width before evaluating its height and sinusoidal lift.
+    # Vector2 stores the same real_t as point_at's Vector3 coordinates.
+    var deck_x := Vector2(stage.track_center_at(location.z)+float(side)*OUTER_OFFSET,0.0).x
+    if not absf(location.x-deck_x) < WIDTH*0.5+0.65:
+        return false
+    var deck_y := Vector2(stage.height_at(location.z)-0.28+bridge_lift_at(location.z),0.0).x
+    return location.y >= deck_y-0.25
 
 func forge_camera_weight(location: Vector3) -> float:
     if course_id != 2 or location.z > OUTER_START or location.z < EXIT_Z:

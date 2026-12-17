@@ -27,6 +27,8 @@ const SOLO_LINES := [
     ]
 ]
 const PICKUP_RADIUS_SQUARED := 3.1
+# Conservative longitudinal broad phase; the exact radius remains sqrt(3.1).
+const PICKUP_SEARCH_HALF_LENGTH := 2.0
 const PACK_MARK_MIN_DISTANCE := 2.3
 const PACK_MARK_REACH := 15.0
 # The physical shockwave is a true radial, same-deck interaction. Remote
@@ -401,13 +403,17 @@ func _update_activation() -> void:
 func _process(delta: float) -> void:
     if not is_finite(delta) or delta <= 0.0:
         return
-    # The authority ticks pickups in physics. Remote clients never run
-    # that path, but must see the same animated collectible presentation.
-    if is_instance_valid(game) and game.net.is_client() and game.race_state == "RACING":
-        for i in range(items.size()):
-            var pickup := items[i]
-            if is_instance_valid(pickup) and pickup.visible:
-                _animate_pickup(pickup,i,game.race_time)
+    # Write only the visible pose once per rendered frame. The authority
+    # still supplies the same last completed physics time, even at 30 FPS
+    # with more than one physics tick per rendered frame.
+    if is_instance_valid(game) and game.race_state == "RACING" and game.net.role != "server":
+        var replica: bool = game.net.is_client()
+        if replica or clock > 0.0:
+            var phase: float = game.race_time if replica else clock
+            for i in range(items.size()):
+                var pickup := items[i]
+                if is_instance_valid(pickup) and pickup.visible:
+                    _animate_pickup(pickup,i,phase)
     _update_aegis_visual()
     if activation_remaining > 0.0:
         activation_remaining = maxf(0.0,activation_remaining-delta)
@@ -544,18 +550,22 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
         var pickup := items[i]
         if not is_instance_valid(pickup) or (offline and not pickup.visible):
             continue
-        _animate_pickup(pickup,i,clock)
+        var center := pickup.global_position
         for marble in eligible_collectors:
+            var at := marble.global_position
+            var previous: Vector3 = collector_segments.get(marble.racer_id,at)
+            # If the entire sampled segment is in front or behind this
+            # conservative slab it cannot enter the actual pickup sphere.
+            if minf(previous.z,at.z) > center.z+PICKUP_SEARCH_HALF_LENGTH or (
+                    maxf(previous.z,at.z) < center.z-PICKUP_SEARCH_HALF_LENGTH):
+                continue
             var key := "%d:%d" % [i,marble.racer_id]
             if used.has(key):
                 continue
-            var at := marble.global_position
-            var previous: Vector3 = collector_segments.get(marble.racer_id,at)
             var closest := at
             if previous.distance_squared_to(at) > 0.000001:
-                closest = Geometry3D.get_closest_point_to_segment(
-                    pickup.global_position,previous,at)
-            if closest.distance_squared_to(pickup.global_position) > PICKUP_RADIUS_SQUARED:
+                closest = Geometry3D.get_closest_point_to_segment(center,previous,at)
+            if closest.distance_squared_to(center) > PICKUP_RADIUS_SQUARED:
                 continue
             used[key] = true
             var kind: String = ITEM_KINDS[current_effect(i)]

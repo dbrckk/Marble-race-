@@ -110,11 +110,30 @@ func _await_android_resume(game: Node3D) -> bool:
     var frames := 0
     var paused_frames := 0
     var unfocused_frames := 0
-    while game.race_state == "COUNTDOWN" and Time.get_ticks_msec() < deadline:
+    var last_progress_at := started
+    var last_countdown := initial_countdown
+    var extended := false
+    while game.race_state == "COUNTDOWN":
+        var now := Time.get_ticks_msec()
+        if now >= deadline:
+            # Software-rendered CI can take just over 30 wall seconds to
+            # simulate the genuine 3.3-second countdown. Only an observed,
+            # focused countdown already near GO can earn one short extension.
+            if extended or paused_frames != 0 or unfocused_frames != 0 or (
+                    tree.paused or not tree.root.has_focus() or now-last_progress_at > 3000 or (
+                    not is_finite(last_countdown) or last_countdown <= 0.0 or last_countdown > 0.75 or
+                    initial_countdown-last_countdown < 2.0)):
+                break
+            extended = true
+            deadline += 15000
+            print("ANDROID_QA_COUNTDOWN_PROGRESS: extending a live near-finish emulator countdown")
         await tree.process_frame
         frames += 1
         paused_frames += int(tree.paused)
         unfocused_frames += int(not tree.root.has_focus())
+        if is_finite(game.countdown) and float(game.countdown) < last_countdown:
+            last_countdown = game.countdown
+            last_progress_at = Time.get_ticks_msec()
     if game.race_state != "RACING":
         var wall_ms := Time.get_ticks_msec() - started
         var progressed := maxf(0.0,initial_countdown-float(game.countdown))

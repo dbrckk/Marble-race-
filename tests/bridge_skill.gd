@@ -54,6 +54,7 @@ func _check() -> void:
             game.race_state = "RACING"
             assert(game.built_variation == layout and game.racers.size() == game.MARBLE_COUNT)
             var road: Node3D = game.shortcut_route
+            _verify_detached_deck(road)
             var marks := road.get_node_or_null(
                 "BypassPrecisionSkillStripes") as MultiMeshInstance3D
             var stripe_count := 9 if biome == 0 else 3
@@ -195,3 +196,19 @@ func _check() -> void:
         "user://qa_three_bridge_gates.cfg"))
     print("BRIDGE_SKILL_PASS: 27 consecutive real gates over 9 layouts, authentic AI fairness, tamper-resistant replay and client-only presentation")
     quit(0)
+
+func _verify_detached_deck(road: Node3D) -> void:
+    # Preserve the cutoffs, including f32 rounding and the optional Forge
+    # extension into the taper. The path itself is untouched.
+    var edge: float = BYPASS.WIDTH*0.5+0.65
+    for end_z in [BYPASS.OUTER_END,BYPASS.EXIT_Z]:
+        for z in [BYPASS.OUTER_START+0.001,BYPASS.OUTER_START,-64.25,-76.25,
+                BYPASS.OUTER_END,BYPASS.OUTER_END-0.001,BYPASS.EXIT_Z]:
+            var deck: Vector3 = road.point_at(z)
+            for x in [-edge-0.001,-edge,-edge+0.001,0.0,edge-0.001,edge,edge+0.001]:
+                for y in [-0.251,-0.25,-0.249,0.40]:
+                    var at := deck+Vector3(x,y,0.0)
+                    var expected := at.z >= float(end_z) and at.z <= BYPASS.OUTER_START and (
+                        absf(at.x-deck.x) < edge and at.y >= deck.y-0.25)
+                    assert(road.on_separate_deck(at,float(end_z)) == expected,
+                        "Bridge/main-road classification must match the original full 3D sample")

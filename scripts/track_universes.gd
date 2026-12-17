@@ -38,6 +38,12 @@ const NEAR_SHOULDER := 13.35
 const GLOW_SHOULDER := 19.5
 var depth_ridges: MultiMeshInstance3D
 var near_forms: MultiMeshInstance3D
+var _foreground_stage: Node3D
+var _foreground_poses: Array[Transform3D] = []
+var _foreground_ink: PackedColorArray = []
+var _foreground_corners: Array[AABB] = []
+var _foreground_mask := -1
+var _foreground_limit := 0
 var accent_lights: MultiMeshInstance3D
 var course_beacons: MultiMeshInstance3D
 var signature_landmarks: MultiMeshInstance3D
@@ -259,13 +265,25 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
     near_forms = _scenic_partition("BiomeSpecificForeground_36",prop_mesh,
         near_transforms,stage,original_order)
     near_forms.material_override = prop_material
+    _foreground_stage = stage
+    _foreground_poses.clear()
+    _foreground_ink.clear()
+    _foreground_corners.clear()
+    _foreground_mask = -1
+    # Match the established road culling policy when render poses can be
+    # interpolated between successive camera transforms.
+    set_process(DisplayServer.get_name() != "headless" and not
+        ProjectSettings.get_setting("physics/common/physics_interpolation",false))
     for index in range(near_transforms.size()):
         var variation_tint: float = 0.5+0.5*sin(
             float(original_order[index])*2.39996+float(theme)*1.31)
         var shade: Color = [Color("#bfd4b5"),Color("#c1def2"),
             Color("#e2c0a7")][theme]
-        near_forms.multimesh.set_instance_color(index,
-            shade.lerp(Color.WHITE,variation_tint))
+        var pose := near_transforms[original_order[index]]
+        var tint := shade.lerp(Color.WHITE,variation_tint)
+        _foreground_poses.append(pose)
+        _foreground_ink.append(tint)
+        near_forms.multimesh.set_instance_color(index,tint)
 
     var accent := BoxMesh.new()
     accent.size = Vector3.ONE
@@ -777,6 +795,62 @@ func _course_beacons(theme: int, stage: Node3D) -> void:
         var code := (float(beacon_directions[source])+1.0)*0.5
         course_beacons.multimesh.set_instance_custom_data(index,Color(code,0.0,0.0,1.0))
 
+func _process(_delta: float) -> void:
+    if not is_instance_valid(near_forms):
+        return
+    var full := (1 << _foreground_limit)-1
+    var stage := _foreground_stage
+    if not is_instance_valid(stage) or stage.race_state != "RACING" or (
+            stage.cam_mode != 0 or stage.net.role == "server") or near_forms.cast_shadow != (
+                GeometryInstance3D.SHADOW_CASTING_SETTING_OFF):
+        _pack_foreground(full)
+        return
+    var camera := stage.camera as Camera3D
+    var player := stage.player as RigidBody3D
+    if not is_instance_valid(camera) or not is_instance_valid(player) or (
+            player.finished or player.eliminated or not camera.current or (
+            camera.projection != Camera3D.PROJECTION_PERSPECTIVE)):
+        _pack_foreground(full)
+        return
+    var eye := camera.get_camera_transform()
+    var origin := near_forms.to_local(eye.origin)
+    var axis := near_forms.global_basis.transposed()*(-eye.basis.z)
+    if not origin.is_finite() or not axis.is_finite() or axis.z >= -0.5:
+        _pack_foreground(full)
+        return
+    _pack_foreground(_foreground_depth_mask(origin,axis,camera.far))
+
+
+func _foreground_depth_mask(origin: Vector3, normal: Vector3, far_plane: float) -> int:
+    var allowed := 0
+    var absolute_normal := normal.abs()
+    var eye_plane := normal.dot(origin)
+    for i in range(_foreground_limit):
+        var bounds := _foreground_corners[i]
+        var center_depth := normal.dot(bounds.get_center())-eye_plane
+        var half_depth := absolute_normal.dot(bounds.size)*0.5
+        # Both depth planes are exact for the current pinhole camera. Keep
+        # an additional world-meter margin against rounding at both ends.
+        if center_depth+half_depth >= -1.0 and center_depth-half_depth <= far_plane+1.0:
+            allowed |= 1 << i
+    return allowed
+
+
+func _pack_foreground(mask: int) -> void:
+    if mask == _foreground_mask:
+        return
+    var instances := near_forms.multimesh
+    var slot := 0
+    for i in range(_foreground_poses.size()):
+        if mask & (1 << i) == 0:
+            continue
+        instances.set_instance_transform(slot,_foreground_poses[i])
+        instances.set_instance_color(slot,_foreground_ink[i])
+        slot += 1
+    instances.visible_instance_count = slot
+    _foreground_mask = mask
+
+
 func set_quality(quality: int) -> void:
     visual_quality = clampi(quality,0,2)
     # Physical route and original primary silhouettes stay on all tiers.
@@ -794,6 +868,20 @@ func set_quality(quality: int) -> void:
             palisade_mesh(near_biome))
         if near_forms.multimesh.mesh != sculpt:
             near_forms.multimesh.mesh = sculpt
+            _foreground_corners.clear()
+        if _foreground_corners.is_empty():
+            # Use this tier's actual transformed mesh, including overhangs.
+            # Do not load the detailed asset merely to get Economy bounds.
+            var painted_bounds := sculpt.get_aabb()
+            for pose in _foreground_poses:
+                _foreground_corners.append(pose*painted_bounds)
+        _foreground_limit = int(scenic_cleared.get(
+            near_forms,_foreground_poses.size())) if visual_quality > 0 else _foreground_poses.size()
+        # Restore the complete transform slots on a mode switch (some
+        # native tools inspect these slots even when hidden for the vignette).
+        _pack_foreground((1 << _foreground_poses.size())-1)
+        near_forms.multimesh.visible_instance_count = _foreground_limit
+        _foreground_mask = (1 << _foreground_limit)-1
     if is_instance_valid(accent_lights):
         accent_lights.visible = visual_quality >= 2
     if is_instance_valid(course_beacons):

@@ -108,6 +108,7 @@ var super_jump_launched := false
 var super_jump_launch_frame := -1.0
 var super_jump_target: MeshInstance3D
 var landing_query := PhysicsShapeQueryParameters3D.new()
+var _floor_query := PhysicsRayQueryParameters3D.new()
 var gravity := Vector3.ZERO
 var world_damping := 0.0
 
@@ -198,6 +199,7 @@ func configure(owner: Node3D) -> void:
     sphere.radius = RADIUS
     landing_query.shape = sphere
     landing_query.collision_mask = 1
+    _floor_query.collision_mask = 1
     set_quality(owner.graphics_quality)
 
 func set_quality(value: int) -> void:
@@ -271,6 +273,7 @@ func reset_round() -> void:
             if is_instance_valid(marble):
                 ignored_rids.append(marble.get_rid())
     landing_query.exclude = ignored_rids
+    _floor_query.exclude = ignored_rids
     for i in range(RIPPLE_POOL):
         ripple_age[i] = 0.0
         ripple_lifetime[i] = PULSE_LIFETIME
@@ -360,19 +363,20 @@ func sample_motion(dt: float, touching: bool, clearance: float,
 func probe_floor(marble: RigidBody3D) -> Dictionary:
     if not is_instance_valid(game) or not is_instance_valid(marble):
         return {}
-    var start: Vector3 = marble.global_position+Vector3.UP*0.12
-    var query := PhysicsRayQueryParameters3D.create(
-        start,start+Vector3.DOWN*3.2,1)
-    query.exclude = ignored_rids
+    var at := marble.global_position
+    var start := at+Vector3.UP*0.12
+    # Reuse the same query and racer exclusions for the whole round.
+    # The origin/end, mask and contact thresholds remain unchanged.
+    _floor_query.from = start
+    _floor_query.to = start+Vector3.DOWN*3.2
     physics_probes += 1
-    var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(
-        query)
+    var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(_floor_query)
     if hit.is_empty() or not (hit.get("collider") is StaticBody3D) or (
             (hit["normal"] as Vector3).y < 0.55):
         return {"touching":false,"clearance":maxf(0.0,
-            marble.global_position.y-game.height_at(marble.global_position.z)-RADIUS)}
+            at.y-game.height_at(at.z)-RADIUS)}
     var ground: Vector3 = hit["position"]
-    var separation: float = marble.global_position.y-ground.y
+    var separation: float = at.y-ground.y
     var collider: StaticBody3D = hit["collider"]
     var material := collider.physics_material_override
     return {

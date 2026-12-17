@@ -72,7 +72,17 @@ func _run() -> void:
         var human: RigidBody3D = game.player
         ai.global_position = pickup.global_position
         human.global_position = Vector3(0.0,game.height_at(10.0)+0.7,10.0)
+        var held_shell := shell.transform
         game.race_items.tick(0.016,game.racers,game.net)
+        game.race_items.tick(0.016,game.racers,game.net)
+        assert(shell.transform == held_shell,
+            "Repeated physics ticks no longer push an invisible intermediate pose")
+        game.race_state = "RACING"
+        game.race_items._process(0.032)
+        assert(is_equal_approx(shell.position.y,sin(game.race_items.clock*2.5)*0.16) and
+            is_equal_approx(shell.rotation.y,sin(game.race_items.clock*1.65)*0.52) and
+            pickup.global_position == authored_center,
+            "Render samples the latest completed physics phase at the unchanged pickup location")
         assert(game.race_items.used.is_empty(),"AI may not collect rare items")
         assert(game.race_items.activation_remaining == 0.0 and not game.race_items.pulse_ring.visible)
         human.global_position = pickup.global_position
