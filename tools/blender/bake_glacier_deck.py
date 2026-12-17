@@ -127,9 +127,9 @@ def bake_seed_material():
                     g.sum(g.op("SINE", angle_u), -1.32),
                     g.sum(g.mul(g.op("COSINE", angle_v), 0.68), 2.65))
     fw = g.sum(g.mul(g.op("SINE", angle_v), 0.68), 0.43)
-    veils = g.cells(faceted, fw, 1.48)
-    cell = g.cells(faceted, fw, 1.48, "F1")
-    seal = g.mul(g.smooth(veils, 0.030, 0.188, 1.0, 0.0),
+    veils = g.cells(faceted, fw, 1.16)
+    cell = g.cells(faceted, fw, 1.16, "F1")
+    seal = g.mul(g.smooth(veils, 0.018, 0.087, 1.0, 0.0),
                  g.smooth(cloud, 0.28, 0.66, 0.40, 0.99))
     facet_plane = g.smooth(cell, 0.36, 0.93, 1.0, 0.0)
     interior_scatter = g.mul(g.smooth(cloud, 0.3, 0.73, 0.13, 1.0),
@@ -139,9 +139,14 @@ def bake_seed_material():
     micro_edge = g.smooth(g.cells(torus, w, 9.6), 0.018, 0.13, 1.0, 0.0)
     frost = g.mul(micro_edge, g.mul(interior_scatter, g.smooth(mist, 0.35, 0.69, 0.11, 0.95)))
     flakes = g.mul(g.smooth(powder, 0.69, 0.81), interior_scatter)
-    pigment = g.sum(0.42, g.mul(cloud, 0.094), g.mul(mist, 0.039),
-                    g.mul(facet_plane, 0.145), g.mul(interior_scatter, 0.037),
-                    g.mul(seal, -0.148), g.mul(frost, 0.056), g.mul(flakes, 0.125))
+    # Wider pale pockets of entrapped air sit under transparent blue ice.
+    # An offset toroidal domain keeps the shapes organic and seamless.
+    inclusions = g.smooth(g.noise(faceted, g.sum(fw, 7.64), 1.19, 1.6, 0.48),
+                          0.34, 0.68, 0.0, 1.0)
+    translucence = g.mul(inclusions, g.smooth(veils, 0.029, 0.20, 0.12, 1.0))
+    pigment = g.sum(0.40, g.mul(translucence, 0.23), g.mul(cloud, 0.094), g.mul(mist, 0.039),
+                    g.mul(facet_plane, 0.18), g.mul(interior_scatter, 0.037),
+                    g.mul(seal, -0.123), g.mul(frost, 0.042), g.mul(flakes, 0.125))
     height = g.sum(0.36, g.mul(facet_plane, 0.098), g.mul(cloud, 0.035),
                    g.mul(seal, -0.024), g.mul(frost, 0.083),
                    g.mul(flakes, 0.044), g.mul(grain, 0.027))
@@ -178,7 +183,7 @@ def wrap_blur(a):
 def pack(pigment, height):
     # Keep useful near-camera color contrast and a neutral distance mip.
     pigment = np.clip(0.562+(pigment-np.mean(pigment))*
-                      (0.091/np.std(pigment)), 0.326, 0.824)
+                      (0.111/np.std(pigment)), 0.309, 0.846)
     height = wrap_blur(height)
     dx = (np.roll(height, -1, axis=1)-np.roll(height, 1, axis=1))*0.5
     dy = (np.roll(height, -1, axis=0)-np.roll(height, 1, axis=0))*0.5

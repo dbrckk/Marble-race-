@@ -229,6 +229,17 @@ void fragment() {
             SPECULAR = 0.45;
             ROUGHNESS = clamp(mix(0.52,0.32,pigment)-polish_map*resolve*0.075,0.28,0.53);
             CLEARCOAT = 0.18+polish_map*resolve*0.10;
+            if (use_bake) {
+                // Darker blue for dense ice; pale, matte interiors for trapped
+                // bubbles. Same packed pigment, never an extra texture read.
+                // Keep all warning paint and the grip slab independently shaded.
+                float cloudy = smoothstep(0.28,0.84,pigment);
+                vec3 transmission = mix(vec3(0.55,0.80,1.02),vec3(1.20,1.18,1.09),cloudy);
+                ALBEDO *= transmission;
+                ROUGHNESS = mix(0.34,0.57,cloudy)-resolve*0.03;
+                CLEARCOAT = mix(0.29,0.12,cloudy);
+                SPECULAR = 0.42;
+            }
         } else {
             ALBEDO = timber_color.rgb * (0.74 + pigment*0.48);
             METALLIC = 0.34;

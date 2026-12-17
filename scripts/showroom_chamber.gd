@@ -5,6 +5,7 @@ extends MeshInstance3D
 const ANCHOR_Z := -71.0
 const SPAN := Vector2(-91.0,-51.0)
 const PAINT := preload("res://shaders/sector_paint.gdshader")
+const TIMBER_PAINT := preload("res://shaders/woodworks_chamber.gdshader")
 const MODELS := [
     "res://assets/models/chambers/chamber_woodworks.glb",
     "res://assets/models/chambers/chamber_glacier.glb",
@@ -45,7 +46,7 @@ func install(theme: int, road_y: float) -> bool:
     position = Vector3(0,road_y,ANCHOR_Z)
     cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     var paint := ShaderMaterial.new()
-    paint.shader = PAINT
+    paint.shader = TIMBER_PAINT if theme == 0 else PAINT
     paint.set_shader_parameter("baked_roughness",[0.57,0.38,0.51][theme])
     paint.set_shader_parameter("baked_metallic",[0.11,0.04,0.38][theme])
     material_override = paint

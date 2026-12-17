@@ -117,20 +117,31 @@ void fragment() {
             float boss = length(vec2(abs(cell.x)-2.55,abs(cell.y)-5.20));
             surface = mix(surface,band_color.rgb,ceiling_fill(boss-0.108,aa)*distance_detail*0.62);
         } else if (theme == 1) {
-            // Inset frosted glazing with chamfered ends and structural ribs.
+            // Frosted skylights sit below an ice shelf. A smoked border
+            // and an oblique seam read as depth at racing distance.
             vec2 pane = vec2(x-5.8,panel_z);
-            float frame = coffer(pane,vec2(2.13,5.30),0.56);
+            float frame = coffer(pane,vec2(2.40,5.30),0.66);
             float frame_mask = ceiling_fill(frame,aa)*coverage;
-            float glass = ceiling_fill(frame+0.23,aa);
-            float mullion = max(stripe(pane.x,0.071,aa_x),stripe(pane.y,0.13,aa_z));
-            float facet = smoothstep(-1.6,1.9,pane.x+pane.y*0.27);
-            vec3 frame_rgb = mix(recess_color.rgb,band_color.rgb,0.11);
-            vec3 frost = mix(main_color.rgb,band_color.rgb,0.50+facet*0.43);
-            frost = mix(frost,frame_rgb,mullion*0.91);
+            float glass = ceiling_fill(frame+0.29,aa);
+            float gasket = ceiling_fill(frame+0.15,aa)-glass;
+            float mullion = max(stripe(pane.x,0.082,aa_x),stripe(pane.y,0.15,aa_z));
+            float bay_side = step(0.0,p.x)*2.0-1.0;
+            float seam = pane.x+bay_side*0.26*pane.y;
+            float deep = smoothstep(-1.85,1.85,seam);
+            float prism = smoothstep(-0.31,0.25,seam+0.09*pane.y);
+            float fractured = 1.0-smoothstep(0.23,0.42,abs(seam+0.46));
+            float drift_snow = 1.0-smoothstep(0.16,1.95,abs(pane.x+bay_side*0.36*pane.y+0.49));
+            vec3 frame_rgb = recess_color.rgb*0.67;
+            vec3 sky = mix(vec3(0.145,0.27,0.47),vec3(0.36,0.70,0.80),deep);
+            sky = mix(sky,vec3(0.66,0.79,0.91),fractured*0.40);
+            sky = mix(sky,vec3(0.34,0.49,0.68),prism*0.22);
+            vec3 frost = mix(mix(main_color.rgb,sky,0.79),frame_rgb,mullion*0.94);
+            float glazing = glass*(1.0-mullion)*coverage;
             surface = mix(surface,mix(frame_rgb,frost,glass),frame_mask);
-            reflected += glass*(1.0-mullion)*coverage*(0.044+facet*0.061);
-            float seal = stripe(frame+0.16,0.046,aa)*distance_detail;
-            surface = mix(surface,band_color.rgb,seal*0.50);
+            surface = mix(surface,band_color.rgb,gasket*0.35);
+            vec3 daylight = mix(vec3(0.17,0.32,0.58),vec3(0.35,0.68,0.78),deep);
+            bounced += daylight*glazing*(0.14+0.084*drift_snow+0.065*fractured);
+            reflected += glazing*(0.045+deep*0.037);
         } else {
             // Broad extraction trunk, real-looking louver blades and a
             // bolted copper saddle. Keep louvers broad enough for mobile.
@@ -157,7 +168,7 @@ void fragment() {
         surface = mix(surface,band_color.rgb,seat*0.62);
         surface *= 1.0-clamp(contact,0.0,0.44);
         surface = mix(surface,practical,pool*0.34);
-        bounced = practical*pool*(0.080+0.020*min(visual_quality,2.0));
+        bounced += practical*pool*(0.080+0.020*min(visual_quality,2.0));
         bounced += practical*pool*wash*(1.0-beam)*0.073;
     }
     ALBEDO = surface;

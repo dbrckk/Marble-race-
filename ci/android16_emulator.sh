@@ -122,7 +122,7 @@ EOF
     for attempt in {1..20}; do
       adb shell dumpsys window displays | tr -d '\r' > build/android16-displays.txt
       if grep -Eq 'cur=1280x720([[:space:]]|$)' build/android16-displays.txt &&
-          grep -Eq 'Display\{#0 state=ON size=1280x720 ROTATION_90\}' build/android16-displays.txt &&
+          grep -Eq '^[[:space:]]*mCurrentRotation=ROTATION_90([[:space:]]|$)' build/android16-displays.txt &&
           grep -Eq 'DisplayCutout\{insets=Rect\(([1-9][0-9]*, [0-9]+ - [0-9]+|[0-9]+, [0-9]+ - [1-9][0-9]*), [0-9]+\)' build/android16-displays.txt; then
         stable_landscape=$((stable_landscape+1))
         if [[ "$stable_landscape" -ge 2 ]]; then break; fi
@@ -133,6 +133,7 @@ EOF
     done
     if [[ "$stable_landscape" -lt 2 ]]; then
       echo "Android 16 CI display did not settle with its landscape cutout before launch" >&2
+      grep -E 'cur=|mCurrentRotation=|DisplayCutout\{insets=' build/android16-displays.txt >&2 || true
       exit 1
     fi
     adb install --no-streaming "$apk"
