@@ -23,6 +23,14 @@ var _rivet_source: PackedFloat32Array = []
 var _rivet_rear: Array[AABB] = []
 var _rivet_far: Array[AABB] = []
 var _rivet_range := Vector2i(0,TRACK_LENGTH)
+# Lane paint groups share the same conservative depth test as the rivets.
+# The two ordered source buffers remain immutable for exact restoration.
+var _paint_batches: Array[Dictionary] = []
+var _paint_sections: Array[AABB] = []
+var _paint_present: PackedByteArray = []
+var _paint_rear: Array[AABB] = []
+var _paint_far: Array[AABB] = []
+var _paint_range := Vector2i(0,TRACK_LENGTH)
 
 var clock := 0.0
 var checkpoint_flashes := [0.0,0.0,0.0]
@@ -280,6 +288,7 @@ func _update_rivet_visibility(stage: Node3D) -> void:
     if stage.race_state != "RACING" or stage.cam_mode != 0 or stage.net.role == "server" or (
             _rivet_art.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF):
         _set_rivet_range(0,TRACK_LENGTH)
+        _set_paint_range(0,TRACK_LENGTH)
         return
     var camera := stage.camera as Camera3D
     var player := stage.player as RigidBody3D
@@ -287,18 +296,25 @@ func _update_rivet_visibility(stage: Node3D) -> void:
             player.finished or player.eliminated or not camera.current or (
             camera.projection != Camera3D.PROJECTION_PERSPECTIVE)):
         _set_rivet_range(0,TRACK_LENGTH)
+        _set_paint_range(0,TRACK_LENGTH)
         return
     var eye := camera.get_camera_transform()
     var origin := _rivet_art.to_local(eye.origin)
     var normal := _rivet_art.global_basis.transposed()*(-eye.basis.z)
     if not origin.is_finite() or not normal.is_finite() or normal.z >= -0.5:
         _set_rivet_range(0,TRACK_LENGTH)
+        _set_paint_range(0,TRACK_LENGTH)
         return
     var distance := normal.dot(origin)
     var first := _outside_rivet_sections(_rivet_rear,normal,distance-RIVET_CULL_MARGIN)
     var end := TRACK_LENGTH-_outside_rivet_sections(
         _rivet_far,-normal,-distance-camera.far-RIVET_CULL_MARGIN)
     _set_rivet_range(first,maxi(end,first))
+    if not _paint_batches.is_empty():
+        var paint_first := _outside_rivet_sections(_paint_rear,normal,distance-RIVET_CULL_MARGIN)
+        var paint_end := TRACK_LENGTH-_outside_rivet_sections(
+            _paint_far,-normal,-distance-camera.far-RIVET_CULL_MARGIN)
+        _set_paint_range(paint_first,maxi(paint_end,paint_first))
 
 
 static func _outside_rivet_sections(groups: Array[AABB], normal: Vector3,
@@ -341,7 +357,15 @@ func _thin_line(location: Vector3, size: Vector3, color: Color, emission := 0.0,
         "position":location, "size":size, "color":color, "emission":emission, "angle":angle
     })
 
+func _paint_group(z: float) -> int:
+    return clampi(roundi((8.0-z)/12.0),0,TRACK_LENGTH-1)
+
+
 func _build_line_batches() -> void:
+    var can_cull := is_instance_valid(_rivet_art)
+    if can_cull:
+        _paint_sections.resize(TRACK_LENGTH)
+        _paint_present.resize(TRACK_LENGTH)
     # All lane symbols share a unit BoxMesh and are scaled with transforms.
     # Color comes from per-instance vertex color, so a few hundred decorations
     # cost only two GPU draw calls instead of one call per colored marking.
@@ -367,19 +391,103 @@ func _build_line_batches() -> void:
         mm.use_colors = true
         mm.mesh = art
         mm.instance_count = details.size()
+        var groups := PackedInt32Array()
+        var batch_box := AABB()
+        if can_cull:
+            groups.resize(details.size())
         for i in range(details.size()):
             var item: Dictionary = details[i]
             var stage := get_parent().get_parent() as Node3D
             var location: Vector3 = item["position"]
             var pitch := Basis(Vector3.RIGHT,-atan(float(stage.track_grade_at(location.z))))
             var basis := pitch * Basis(Vector3.UP,float(item["angle"])) * Basis.from_scale(item["size"])
-            mm.set_instance_transform(i,Transform3D(basis,location))
+            var pose := Transform3D(basis,location)
+            mm.set_instance_transform(i,pose)
             mm.set_instance_color(i,item["color"])
+            if can_cull:
+                var group := _paint_group(location.z)
+                groups[i] = group
+                var box := pose * art.get_aabb()
+                batch_box = batch_box.merge(box) if i > 0 else box
+                _paint_sections[group] = _paint_sections[group].merge(box) if (
+                    _paint_present[group] != 0) else box
+                _paint_present[group] = 1
         var instance := MultiMeshInstance3D.new()
         instance.name = "LanePaintInstanced_%d" % int(emission*100)
         instance.multimesh = mm
         instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         add_child(instance)
+        if can_cull:
+            var bytes := mm.buffer
+            if bytes.size() == groups.size()*RIVET_BUFFER_STRIDE:
+                mm.custom_aabb = batch_box
+                _paint_batches.append({"node":instance,"source":bytes,"groups":groups})
+    if not _paint_batches.is_empty():
+        _make_paint_prefix(_paint_rear,false)
+        _make_paint_prefix(_paint_far,true)
+
+
+func _make_paint_prefix(out: Array[AABB], reverse: bool) -> void:
+    var box := AABB()
+    var valid := false
+    for i in TRACK_LENGTH:
+        var group := TRACK_LENGTH-i-1 if reverse else i
+        if _paint_present[group] != 0:
+            box = box.merge(_paint_sections[group]) if valid else _paint_sections[group]
+            valid = true
+        # A leading empty bucket must not move the conservative envelope
+        # towards the middle of the scene. The next populated bucket is
+        # safe to include early; this can only retain extra paint.
+        out.append(box)
+        if valid:
+            for j in i:
+                if out[j].size == Vector3.ZERO:
+                    out[j] = box
+                else:
+                    break
+
+
+
+func _set_paint_range(first: int, end: int) -> void:
+    if _paint_batches.is_empty():
+        return
+    # Guard the same no-shadow contract if future art changes the policy.
+    for entry in _paint_batches:
+        if entry.node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+            first = 0
+            end = TRACK_LENGTH
+            break
+    var next := Vector2i(first,end)
+    if next == _paint_range:
+        return
+    for entry in _paint_batches:
+        var mm: MultiMesh = entry.node.multimesh
+        var source: PackedFloat32Array = entry.source
+        var groups: PackedInt32Array = entry.groups
+        if first == 0 and end == TRACK_LENGTH:
+            mm.buffer = source
+            mm.visible_instance_count = groups.size()
+            continue
+        var visible := PackedFloat32Array()
+        var start := -1
+        # Copy whole contiguous retained runs, never reorder paint or
+        # regenerate transforms, colors, or intersections between marks.
+        for i in groups.size():
+            if groups[i] >= first and groups[i] < end:
+                if start < 0:
+                    start = i
+            elif start >= 0:
+                visible.append_array(source.slice(start*RIVET_BUFFER_STRIDE,i*RIVET_BUFFER_STRIDE))
+                start = -1
+        if start >= 0:
+            visible.append_array(source.slice(start*RIVET_BUFFER_STRIDE))
+        var count: int = visible.size()/RIVET_BUFFER_STRIDE
+        if count > 0:
+            visible.resize(source.size())
+            mm.buffer = visible
+        mm.visible_instance_count = count
+    _paint_range = next
+
 
 func _road_markings() -> void:
     # Real-world toy car/slot-race markings: directional speed chevrons and lane markers.

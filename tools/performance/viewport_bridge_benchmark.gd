@@ -2,6 +2,8 @@ extends SceneTree
 ## Frozen, matched native viewport captures on the actual first obstacle
 ## and bridge return for all three circuits. Submission counters, not FPS.
 ## MR_COMPARE_CULL=yes captures the same candidate scene full, then culled.
+## MR_COMPARE_PAINT=yes compares the two lane paint batches in a frozen
+## scene, including the final straight. MR_PAINT_LAYOUT=0/1/2 (default 0).
 const ROUTE=preload("res://scripts/shortcut_route.gd")
 var game
 var out: String
@@ -32,15 +34,28 @@ func _capture() -> void:
     game.set_process(false)
     game.set_physics_process(false)
     game.career.unlocked=3
+    var compare_paint := OS.get_environment("MR_COMPARE_PAINT") == "yes"
+    var requested_layout := OS.get_environment("MR_PAINT_LAYOUT")
+    if compare_paint and not requested_layout in ["","0","1","2"]:
+        quit(2)
+        return
+    var layout := int(requested_layout) if compare_paint else 0
     for biome in range(3):
         paused=false
         game.return_to_menu()
         assert(game.set_track(biome))
-        game.race_variation=0
+        game.race_variation=layout
         game.set_graphics_quality(quality)
         game.ui.menu_quick_race.pressed.emit()
-        await process_frame
-        assert(game.racers.size()==30 and game.cam_mode==0)
+        # A first visit to a layout draws a preparation frame before
+        # reconstructing the board. Wait for the real countdown state.
+        for frame in range(12):
+            if game.race_state=="COUNTDOWN":break
+            await process_frame
+        if game.race_state!="COUNTDOWN" or game.racers.size()!=30 or game.cam_mode!=0:
+            printerr("Could not start layout %d on circuit %d"%[layout,biome])
+            quit(2)
+            return
         for typename in ["GPUParticles3D","CPUParticles3D"]:
             for n in game.find_children("*",typename,true,false): n.hide()
         game.countdown=.008
@@ -50,7 +65,9 @@ func _capture() -> void:
         paused=true
         var obstacle_z: float=game.first_obstacle_entry_z
         assert(is_finite(obstacle_z))
-        for row in [["first",obstacle_z+1.5,2.4,false],["bridge_return",float(ROUTE.EXIT_Z)+3.6,13.4,true]]:
+        var rows := [["first",obstacle_z+1.5,2.4,false],["bridge_return",float(ROUTE.EXIT_Z)+3.6,13.4,true]]
+        if compare_paint:rows.append(["last_sprint",-173.3,53.0,false])
+        for row in rows:
             var z0: float=row[1]
             var on_branch: bool=row[3]
             for i in range(game.racers.size()):
@@ -76,6 +93,11 @@ func _capture() -> void:
             game.ui.label_timer=1.0
             game.ui.update_hud()
             prof_tag="%d-%s"%[biome,row[0]]
+            if compare_paint:
+                if not await _compare_paint():
+                    quit(3)
+                    return
+                continue
             var world: Node3D
             for node in game.board.get_children():
                 if node.name.begins_with("World_"):
@@ -97,6 +119,38 @@ func _capture() -> void:
     paused=false
     await process_frame
     quit()
+
+func _compare_paint() -> bool:
+    var art=game.board.get_node("PolishedToyDetails")
+    if art._paint_batches.size()!=2:return false
+    art.set_process(false)
+    art._update_rivet_visibility(game)
+    var retained:Vector2i=art._paint_range
+    art._set_paint_range(0,art.TRACK_LENGTH)
+    await capture_frame(prof_tag+"-full")
+    art._update_rivet_visibility(game)
+    if art._paint_range!=retained:return false
+    print("MR_PAINT ",prof_tag," ",art._paint_range," ",
+        art._paint_batches.map(func(entry):return [entry.groups.size(),entry.node.multimesh.visible_instance_count]))
+    for entry in art._paint_batches:
+        var mm:MultiMesh=entry.node.multimesh
+        var source:PackedFloat32Array=entry.source
+        var groups:PackedInt32Array=entry.groups
+        var actual:=mm.buffer
+        var offset:=0
+        for i in groups.size():
+            if groups[i]<retained.x or groups[i]>=retained.y:continue
+            if actual.slice(offset,offset+16)!=source.slice(i*16,(i+1)*16):return false
+            offset+=16
+        if mm.visible_instance_count*16!=offset:return false
+    await capture_frame(prof_tag)
+    game.cam_mode=2
+    art._update_rivet_visibility(game)
+    if art._paint_range!=Vector2i(0,art.TRACK_LENGTH):return false
+    for entry in art._paint_batches:
+        if entry.node.multimesh.buffer!=entry.source:return false
+    game.cam_mode=0
+    return true
 
 func capture_frame(label: String) -> void:
     var columns: Array=[]

@@ -1,0 +1,7 @@
+# Les marquages hors champ ne sont plus soumis au rendu
+
+Les deux lots de peinture, leur géométrie, l'ordre des marques, leurs couleurs et les signaux restent identiques. En course, en caméra de poursuite, on écarte les sections dont la boîte entière se trouve devant le plan lointain ou derrière la caméra, avec une marge de 1 mètre. Les instances restantes gardent les octets et l'ordre du lot original. Les autres vues, la fin de course et un moteur utilisant l'interpolation restaurent le lot complet. Les ombres, les colliders et les règles de course ne changent pas.
+
+Godot 4.5.1 Compatibility, Mesa logiciel, 960 × 540 et 30 billes : 36 paires de vues figées, départ, retour du pont et dernier sprint de chaque univers. Les neuf tracés sont couverts en Économie, et les trois univers en Équilibré. Les 36 captures sont identiques pixel pour pixel sous temps visuel figé. Les soumissions d'objets, appels de dessin, ombres et interface sont identiques. Le rendu soumet 1 176 à 2 448 triangles de moins par image selon la pose, soit 0,65 à 2,62 % en Économie et 0,42 à 1,53 % en Équilibré. Ce ne sont ni des FPS ni une mesure du Redmi.
+
+Pour reproduire, utiliser le banc natif `tools/performance/viewport_bridge_benchmark.gd` avec `MR_COMPARE_PAINT=yes`, `MR_PAINT_LAYOUT=0`, `1` ou `2`, `MR_QUALITY=0` ou `1`, un répertoire `MR_OUT` isolé et `--time-scale 0.000001` pour figer l'animation visuelle des autres matériaux. Ne pas réutiliser les profils de sauvegarde.
