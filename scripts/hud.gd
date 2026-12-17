@@ -424,6 +424,13 @@ var course_strategy_label: Label
 var briefing_notes: Label
 var next_course_button: Button
 var backup_layer: Control
+var audio_settings_dialog: Control
+var audio_done_button: Button
+var menu_audio_button: Button
+var audio_master_button: Button
+var audio_music_slider: HSlider
+var audio_effects_slider: HSlider
+var audio_settings_status: Label
 var backup_status: Label
 var backup_input: TextEdit
 var backup_confirm_button: Button
@@ -459,6 +466,7 @@ func attach_game(owner_game: Node3D) -> void:
     root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(root)
     _build_menu()
+    _build_audio_settings()
     _build_skin_shop()
     _build_perks()
     _build_race_hud()
@@ -716,19 +724,16 @@ func _build_menu() -> void:
     menu_controls_hint.name = "CurrentTouchLayoutHint"
     col.add_child(menu_controls_hint)
     _refresh_menu_controls_hint()
-    var sound := _action(_setting_toggle("SOUND","SON",game.audio.enabled),Color("#292e39"))
-    sound.name = "SoundPreference"
-    sound.accessibility_name = sound.text
-    sound.custom_minimum_size.y = 37
-    sound.pressed.connect(func():
-        var active = game.audio.toggle_sound()
-        _set_setting_caption(sound,_setting_toggle("SOUND","SON",active))
-    )
+    menu_audio_button = _action(_audio_menu_caption(),Color("#292e39"))
+    menu_audio_button.name = "SoundPreference"
+    menu_audio_button.accessibility_name = menu_audio_button.text
+    menu_audio_button.custom_minimum_size.y = 42
+    menu_audio_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    menu_audio_button.add_theme_font_size_override("font_size",17)
+    menu_audio_button.pressed.connect(_show_audio_settings)
     var feedback_row := HBoxContainer.new()
     feedback_row.add_theme_constant_override("separation",8)
-    sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    sound.add_theme_font_size_override("font_size",17)
-    feedback_row.add_child(sound)
+    feedback_row.add_child(menu_audio_button)
     var haptics := _action(_setting_toggle("VIBRATION","VIBRATION",game.audio.haptics_enabled),Color("#292e39"))
     haptics.accessibility_name = haptics.text
     haptics.name = "VibrationPreference"
@@ -834,6 +839,107 @@ func _style_duel_dialog(dialog: ConfirmationDialog) -> void:
         panel.bg_color = Color("#13202f")
         panel.border_color = Color("#628797")
         dialog.add_theme_stylebox_override("panel",panel)
+
+func _audio_menu_caption() -> String:
+    if game.audio.enabled:
+        return _race_words("AUDIO","AUDIO")
+    return _race_words("AUDIO: MUTED","AUDIO : MUET")
+
+func _build_audio_settings() -> void:
+    # Keep Android and desktop on one in-game input surface. Embedded
+    # windows can resize or route Back differently across render backends.
+    audio_settings_dialog = Control.new()
+    audio_settings_dialog.name = "AudioSettingsDialog"
+    audio_settings_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    root.add_child(audio_settings_dialog)
+    audio_settings_dialog.add_child(_shade())
+    var panel := _panel()
+    panel.anchor_left = 0.5
+    panel.anchor_right = 0.5
+    panel.anchor_top = 0.5
+    panel.anchor_bottom = 0.5
+    panel.offset_left = -241
+    panel.offset_right = 241
+    panel.offset_top = -170
+    panel.offset_bottom = 170
+    audio_settings_dialog.add_child(panel)
+    var content := _column(6)
+    panel.add_child(content)
+    var title := _text(_race_words("AUDIO MIX","RÉGLAGES AUDIO"),28,ORANGE)
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.autowrap_mode = TextServer.AUTOWRAP_OFF
+    content.add_child(title)
+    audio_master_button = _action(_setting_toggle("ALL SOUND","TOUT LE SON",game.audio.enabled),
+        Color("#42615f"))
+    audio_master_button.name = "AudioMasterPreference"
+    audio_master_button.custom_minimum_size.y = 48
+    audio_master_button.pressed.connect(func():
+        game.audio.toggle_sound()
+        _refresh_audio_controls()
+    )
+    content.add_child(audio_master_button)
+    audio_music_slider = _audio_slider(content,"MusicVolume",_race_words("Music","Musique"),
+        int(game.audio.music_percent))
+    audio_effects_slider = _audio_slider(content,"EffectsVolume",_race_words("Game sounds","Sons du jeu"),
+        int(game.audio.effects_percent))
+    audio_settings_status = _text(_race_words(
+        "Game sounds include impacts and danger alerts.",
+        "Les sons du jeu incluent les chocs et les alertes."),16,DIM)
+    audio_settings_status.autowrap_mode = TextServer.AUTOWRAP_OFF
+    audio_settings_status.custom_minimum_size.y = 34
+    content.add_child(audio_settings_status)
+    audio_done_button = _action(_race_words("DONE","TERMINÉ"),Color("#42615f"))
+    audio_done_button.name = "CloseAudioSettings"
+    audio_done_button.accessibility_name = audio_done_button.text
+    audio_done_button.pressed.connect(_close_audio_settings)
+    content.add_child(audio_done_button)
+    var controls: Array[Control] = [
+        audio_master_button,audio_music_slider,audio_effects_slider,audio_done_button]
+    for i in range(controls.size()):
+        controls[i].focus_next = controls[i].get_path_to(controls[(i+1)%controls.size()])
+        controls[i].focus_previous = controls[i].get_path_to(controls[posmod(i-1,controls.size())])
+    audio_settings_dialog.hide()
+
+func _audio_slider(content: VBoxContainer, slider_name: String, caption: String, value: int) -> HSlider:
+    var headline := _text("%s : %d%%" % [caption,value],19)
+    headline.autowrap_mode = TextServer.AUTOWRAP_OFF
+    content.add_child(headline)
+    var slider := HSlider.new()
+    slider.name = slider_name
+    slider.min_value = 0.0
+    slider.max_value = 100.0
+    slider.step = 5.0
+    slider.value = value
+    slider.custom_minimum_size.y = 49
+    slider.accessibility_name = caption
+    slider.value_changed.connect(func(level: float):
+        headline.text = "%s : %d%%" % [caption,int(level)]
+        game.audio.set_audio_levels(int(audio_music_slider.value),int(audio_effects_slider.value))
+    )
+    content.add_child(slider)
+    return slider
+
+func _refresh_audio_controls() -> void:
+    _set_setting_caption(audio_master_button,
+        _setting_toggle("ALL SOUND","TOUT LE SON",game.audio.enabled))
+    _set_setting_caption(menu_audio_button,_audio_menu_caption())
+
+func _show_audio_settings() -> void:
+    _refresh_audio_controls()
+    audio_settings_status.text = _race_words(
+        "Game sounds include impacts and danger alerts.",
+        "Les sons du jeu incluent les chocs et les alertes.")
+    audio_settings_dialog.show()
+    audio_master_button.grab_focus()
+
+func _close_audio_settings() -> void:
+    if game.audio.save_audio_levels() != OK:
+        audio_settings_status.text = _race_words(
+            "These levels could not be saved.",
+            "Impossible d’enregistrer ces volumes.")
+        return
+    audio_settings_dialog.hide()
+    menu_audio_button.grab_focus()
 
 func _build_duel_dialog() -> void:
     duel_dialog = ConfirmationDialog.new()
@@ -3145,6 +3251,10 @@ func _toggle_pause() -> void:
         pause_race()
 
 func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel") and audio_settings_dialog.visible:
+        _close_audio_settings()
+        get_viewport().set_input_as_handled()
+        return
     if event.is_action_pressed("ui_cancel") and sector_map_panel.is_visible_in_tree():
         _close_sector_map()
         get_viewport().set_input_as_handled()
@@ -3158,7 +3268,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _system_back() -> void:
     # Android Back is navigation, not a command to discard the current race.
     # Dismiss the topmost overlay before inspecting the gameplay state.
-    if duel_card_dialog.visible:
+    if audio_settings_dialog.visible:
+        _close_audio_settings()
+    elif duel_card_dialog.visible:
         duel_card_dialog.hide()
     elif duel_dialog.visible:
         duel_dialog.hide()
@@ -3851,6 +3963,8 @@ func _hide_all() -> void:
         duel_card_dialog.hide()
     if is_instance_valid(duel_dialog):
         duel_dialog.hide()
+    if is_instance_valid(audio_settings_dialog) and audio_settings_dialog.visible:
+        _close_audio_settings()
     if is_instance_valid(lan_layer):
         lan_layer.visible = false
     if is_instance_valid(pause_layer):
@@ -3873,6 +3987,7 @@ func _quick_perk() -> String:
 func _quick_solo_race() -> void:
     if game.race_state != "MENU" or game.net.is_active() or not menu_layer.visible or (
         backup_layer.visible or skin_shop_layer.visible or duel_dialog.visible or
+        audio_settings_dialog.visible or
         not game.career.is_unlocked(game.selected_track)):
         return
     game.start_race(_quick_perk())

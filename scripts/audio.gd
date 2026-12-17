@@ -1,6 +1,6 @@
 extends Node3D
 ## Offline CC0 Foley (Kenney), plus original composed loop and tonal race cues.
-## Eight pooled voice channels prevent hard-cutting a sound every time a marble collides.
+## Fixed 2D and 3D voice pools; Music and GameEffects stay independently adjustable.
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const HazardAudio = preload("res://scripts/hazard_audio.gd")
 const SCORE = preload("res://assets/audio/music/marble_workshop.ogg")
@@ -14,7 +14,20 @@ const THEME_SCORES = [
 ]
 const THEME_TITLES := ["WOODLAND OVERTURE","GLACIER PRISM","FORGE VELOCITY"]
 const MUSIC_FADE_SECONDS := 0.92
-const ROLL = preload("res://assets/audio/sfx/wood_roll.ogg")
+const MUSIC_BUS := &"Music"
+const EFFECTS_BUS := &"GameEffects"
+const RESULT_FOCUS_SECONDS := 1.10
+const RESULT_FOCUS_DB := 3.8
+const ROAD_ROLLS = [
+    preload("res://assets/audio/sfx/road_timber_roll.ogg"),
+    preload("res://assets/audio/sfx/road_stone_roll.ogg"),
+    preload("res://assets/audio/sfx/road_alloy_roll.ogg")
+]
+const MECHANISM_LOOPS = [
+    preload("res://assets/audio/sfx/motor_clockwork.ogg"),
+    preload("res://assets/audio/sfx/motor_shutter.ogg"),
+    preload("res://assets/audio/sfx/motor_piston.ogg")
+]
 const BRIDGE_ROLLS := [
     preload("res://assets/audio/sfx/bridge_timber_roll.ogg"),
     preload("res://assets/audio/sfx/bridge_ice_roll.ogg"),
@@ -50,6 +63,14 @@ const GLASS_HITS = [
     preload("res://assets/audio/sfx/glass_2.ogg"),
     preload("res://assets/audio/sfx/glass_3.ogg")
 ]
+const JUMP = preload("res://assets/audio/sfx/jump.ogg")
+const LANDINGS = [
+    preload("res://assets/audio/sfx/landing_wood.ogg"),
+    preload("res://assets/audio/sfx/landing_ice.ogg"),
+    preload("res://assets/audio/sfx/landing_metal.ogg")
+]
+const LANDING_PERFECT = preload("res://assets/audio/sfx/landing_perfect.ogg")
+const LANDING_BIG_AIR = preload("res://assets/audio/sfx/landing_big_air.ogg")
 const TONES = {
     "count": preload("res://assets/audio/sfx/count.ogg"),
     "start": preload("res://assets/audio/sfx/start.ogg"),
@@ -105,6 +126,9 @@ var hazard_cooldown := 0.0
 var hazard_voice: AudioStreamPlayer
 var target_marble: RigidBody3D
 var enabled := true
+var music_percent := 100
+var effects_percent := 100
+var result_focus := 0.0
 var collision_delay := 0.0
 var boost_delay := 0.0
 var turbo_requested := false
@@ -147,7 +171,11 @@ func _ready() -> void:
     if cfg.load("user://marble_settings.cfg") == OK:
         enabled = bool(cfg.get_value("audio","enabled",true))
         haptics_enabled = bool(cfg.get_value("audio","haptics",true))
+        music_percent = _read_percent(cfg.get_value("audio","music_percent",100))
+        effects_percent = _read_percent(cfg.get_value("audio","effects_percent",100))
+    _apply_audio_buses()
     music = AudioStreamPlayer.new()
+    music.bus = MUSIC_BUS
     music.name = "OriginalSoundtrack"
     music.stream = SCORE
     if music.stream is AudioStreamOggVorbis:
@@ -156,6 +184,7 @@ func _ready() -> void:
     add_child(music)
     music.play()
     music_previous = AudioStreamPlayer.new()
+    music_previous.bus = MUSIC_BUS
     music_previous.name = "CrossfadePreviousTheme"
     music_previous.volume_db = -80.0
     add_child(music_previous)
@@ -170,6 +199,7 @@ func _ready() -> void:
             score.loop_end = int(round(score.get_length()*score.mix_rate))
             score.loop_mode = AudioStreamWAV.LOOP_FORWARD
     percussion = AudioStreamPlayer.new()
+    percussion.bus = MUSIC_BUS
     percussion.name = "AdaptiveRacePercussion"
     percussion.stream = PERCUSSION
     if percussion.stream is AudioStreamOggVorbis:
@@ -178,6 +208,7 @@ func _ready() -> void:
     add_child(percussion)
     percussion.play()
     air = AudioStreamPlayer.new()
+    air.bus = EFFECTS_BUS
     air.name = "WindAtHighSpeed"
     air.stream = AIR
     if air.stream is AudioStreamOggVorbis:
@@ -188,28 +219,31 @@ func _ready() -> void:
     # The local player's rolling belongs to the driver. Changing cameras
     # should not move it further from the listener. Impacts stay spatial.
     rolling = AudioStreamPlayer.new()
-    rolling.name = "WoodenMarbleRolling"
-    rolling.stream = ROLL
+    rolling.bus = EFFECTS_BUS
+    rolling.name = "PlayerMarbleRolling"
+    rolling.stream = ROAD_ROLLS[0]
     if rolling.stream is AudioStreamOggVorbis:
         (rolling.stream as AudioStreamOggVorbis).loop = true
     rolling.volume_db = -55
     add_child(rolling)
     bridge_rolling = AudioStreamPlayer.new()
+    bridge_rolling.bus = EFFECTS_BUS
     bridge_rolling.name = "BridgeMarbleRolling"
     bridge_rolling.volume_db = -80.0
     add_child(bridge_rolling)
     mechanism = AudioStreamPlayer3D.new()
+    mechanism.bus = EFFECTS_BUS
     mechanism.name = "KineticToyMotor"
-    mechanism.stream = preload("res://assets/audio/sfx/mechanism_loop.ogg")
+    mechanism.stream = MECHANISM_LOOPS[0]
     if mechanism.stream is AudioStreamOggVorbis:
         (mechanism.stream as AudioStreamOggVorbis).loop = true
     mechanism.volume_db = -80.0
     mechanism.max_distance = 28.0
     mechanism.unit_size = 4.0
     add_child(mechanism)
-    mechanism.play()
     for n in range(7):
         var spatial := AudioStreamPlayer3D.new()
+        spatial.bus = EFFECTS_BUS
         spatial.name = "ImpactSpatial_%02d" % n
         spatial.max_distance = 34.0
         spatial.unit_size = 4.0
@@ -218,6 +252,7 @@ func _ready() -> void:
         spatial_channels.append(spatial)
     for n in range(10):
         var ch = AudioStreamPlayer.new()
+        ch.bus = EFFECTS_BUS
         ch.name = "SFX_%02d" % n
         ch.volume_db = -16
         add_child(ch)
@@ -308,17 +343,11 @@ func touchdown(grade: String, impact_speed: float) -> void:
     impact_speed = clampf(impact_speed,0.0,12.0) if is_finite(impact_speed) else 0.0
     var weight := smoothstep(0.6,6.0,impact_speed)
     if grade == "BIG AIR":
-        _voice(TONES["finish"],-23.0,1.43)
-        _voice(TONES["checkpoint"],lerpf(-23.0,-17.0,weight),1.30)
+        _voice(LANDING_BIG_AIR,lerpf(-22.0,-16.0,weight))
     elif grade == "PERFECT LANDING":
-        _voice(TONES["checkpoint"],-20.0,1.54)
-        _voice(GLASS_HITS[0],lerpf(-30.0,-23.0,weight),1.16)
+        _voice(LANDING_PERFECT,lerpf(-24.0,-18.0,weight))
     else:
-        # Match the underlying biome even on an ordinary landing, using
-        # the already imported Foley rather than another streamed asset.
-        var landing: AudioStream = [WOOD_HITS[1],GLASS_HITS[1],METAL_HITS[0]][track_theme]
-        _voice(landing,lerpf(-29.0,-19.0,weight),lerpf(1.05,0.87,weight)*[
-            1.0,1.08,0.90][track_theme])
+        _voice(LANDINGS[track_theme],lerpf(-29.0,-16.0,weight),lerpf(1.05,0.92,weight))
     collision_delay = maxf(collision_delay,0.12)
     if grade == "BIG AIR" and impact_speed >= 3.0:
         _haptic_pulse(16,0.42)
@@ -346,7 +375,9 @@ func _process(delta: float) -> void:
     # Restore the score and Foley gradually after the cue, not on its onset.
     if hazard_cooldown <= 0.12:
         hazard_duck = move_toward(hazard_duck,0.0,delta*19.0)
-    var priority_duck := maxf(collision_duck,hazard_duck)
+    var result_duck := RESULT_FOCUS_DB*smoothstep(0.0,0.42,result_focus)
+    result_focus = maxf(0.0,result_focus-elapsed)
+    var priority_duck := maxf(maxf(collision_duck,hazard_duck),result_duck)
     var warning_active := hazard_cooldown > 0.0
     var turbo_target := 1.0 if turbo_requested and not warning_active else 0.0
     turbo_mix = lerpf(turbo_mix,turbo_target,RaceFeedback.smooth_factor(delta,9.0))
@@ -658,6 +689,17 @@ func tone(key: String) -> void:
 
 func set_track_theme(track: int) -> void:
     track_theme = clampi(track,0,2)
+    if is_instance_valid(rolling) and rolling.stream != ROAD_ROLLS[track_theme]:
+        var resume_rolling := rolling.playing
+        rolling.stop()
+        rolling.stream = ROAD_ROLLS[track_theme]
+        (rolling.stream as AudioStreamOggVorbis).loop = true
+        if resume_rolling:
+            rolling.play()
+    if is_instance_valid(mechanism) and mechanism.stream != MECHANISM_LOOPS[track_theme]:
+        _reset_mechanism_sound()
+        mechanism.stream = MECHANISM_LOOPS[track_theme]
+        (mechanism.stream as AudioStreamOggVorbis).loop = true
     var next_score: AudioStream = THEME_SCORES[track_theme]
     if is_instance_valid(music) and music.stream != next_score:
         # Keep the old composition phase alive just long enough for a
@@ -687,6 +729,7 @@ func set_track_theme(track: int) -> void:
         air.pitch_scale = [1.0,0.93,1.10][track_theme]
 
 func begin_race() -> void:
+    result_focus = 0.0
     flight_intensity = 0.0
     flight_intensity_target = 0.0
     warned_timed_gates.clear()
@@ -740,6 +783,11 @@ func update_progress(ratio: float) -> void:
 func finish_fanfare(place := 1) -> void:
     # One clear resolution per outcome instead of two competing cues.
     # A non-finisher gets a quiet neutral close, not a victory fanfare.
+    if enabled and effects_percent > 0 and place > 0:
+        result_focus = RESULT_FOCUS_SECONDS
+        var dip := maxf(0.0,RESULT_FOCUS_DB-maxf(collision_duck,hazard_duck))
+        for layer: AudioStreamPlayer in [music,music_previous,percussion]:
+            _prime_warning_layer(layer,dip)
     if place == 1:
         _voice(FANFARE,-11.0,1.0)
     elif place >= 2 and place <= 3:
@@ -815,8 +863,7 @@ func course_event(kind: String) -> void:
             _voice(TONES["boost"],-10.0,1.35)
             _voice(TONES["checkpoint"],-15.0,1.02)
         "jump":
-            _voice(TONES["boost"],-18.0,1.58)
-            _voice(GLASS_HITS[0],-22.0,1.30)
+            _voice(JUMP,-16.5)
         "apex":
             # Two already-bundled cues, no extra player or streaming asset.
             _voice(TONES["checkpoint"],-17.0,1.52)
@@ -839,7 +886,8 @@ func course_event(kind: String) -> void:
             _voice(TONES["boost"],-19.0,1.30)
 
 func _ducks_for_hazard(stream: AudioStream) -> bool:
-    return stream == TONES["boost"] or pickup_cues.find_key(stream) != null
+    return stream == TONES["boost"] or stream == JUMP or stream == LANDING_BIG_AIR or (
+        stream == LANDING_PERFECT or pickup_cues.find_key(stream) != null)
 
 func item_pickup(kind: String) -> void:
     var cue: AudioStreamWAV = pickup_cues.get(kind)
@@ -922,6 +970,7 @@ func toggle_haptics() -> bool:
 
 func toggle_sound() -> bool:
     enabled = not enabled
+    _apply_audio_buses()
     var cfg = ConfigFile.new()
     cfg.load("user://marble_settings.cfg")
     cfg.set_value("audio","enabled",enabled)
@@ -937,6 +986,7 @@ func toggle_sound() -> bool:
     rolling.volume_db = -80 if not enabled else -36
     _reset_mechanism_sound()
     if not enabled:
+        result_focus = 0.0
         _reset_priority_mix()
         _clear_bridge_roll()
         for speaker in channels:
@@ -944,3 +994,35 @@ func toggle_sound() -> bool:
         for speaker in spatial_channels:
             speaker.stop()
     return enabled
+
+static func _read_percent(value: Variant) -> int:
+    if value is int:
+        return clampi(value,0,100)
+    if value is float and is_finite(value):
+        return roundi(clampf(value,0.0,100.0))
+    return 100
+
+func set_audio_levels(next_music: int, next_effects: int) -> void:
+    music_percent = clampi(next_music,0,100)
+    effects_percent = clampi(next_effects,0,100)
+    _apply_audio_buses()
+
+func save_audio_levels() -> Error:
+    var cfg := ConfigFile.new()
+    var error := cfg.load("user://marble_settings.cfg")
+    if error != OK and error != ERR_FILE_NOT_FOUND:
+        return error
+    cfg.set_value("audio","music_percent",music_percent)
+    cfg.set_value("audio","effects_percent",effects_percent)
+    return cfg.save("user://marble_settings.cfg")
+
+func _apply_audio_buses() -> void:
+    _apply_audio_bus(MUSIC_BUS,music_percent)
+    _apply_audio_bus(EFFECTS_BUS,effects_percent)
+
+func _apply_audio_bus(bus_name: StringName, percent: int) -> void:
+    var index := AudioServer.get_bus_index(bus_name)
+    if index < 0:
+        return
+    AudioServer.set_bus_volume_db(index,linear_to_db(maxf(0.001,float(percent)/100.0)))
+    AudioServer.set_bus_mute(index,not enabled or percent == 0)

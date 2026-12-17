@@ -360,7 +360,7 @@ func _verify_race_mix(stage: Node3D, opponent: RigidBody3D, hammer: Node3D) -> b
         var landing_channel: int = sound.current_channel
         sound.touchdown("LANDING",3.0)
         var landing: AudioStreamPlayer = sound.channels[landing_channel]
-        assert(landing.stream == [sound.WOOD_HITS[1],sound.GLASS_HITS[1],sound.METAL_HITS[0]][theme],
+        assert(landing.stream == sound.LANDINGS[theme],
             "A normal landing uses the current biome's actual Foley")
     sound.track_theme = original_theme
     sound.enabled = false
