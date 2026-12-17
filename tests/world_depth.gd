@@ -322,8 +322,13 @@ func _run() -> void:
                 assert(stage.obstacle_finish.visible == (quality > 0))
                 assert(backdrop_finish.get_shader_parameter("gallery_detail") == (quality > 0))
                 assert(finish.mesh == premium_finish if quality > 0 else finish.mesh != premium_finish)
-                assert(finish.mesh.get_faces().slice(0,186) == premium_finish.get_faces().slice(0,186),
-                    "The opening and upgraded finish must share exactly the original timing apron")
+                assert(finish.mesh.get_surface_count() == 1 and
+                    finish.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+                assert(finish.find_children("*","CollisionObject3D",true,false).is_empty())
+                assert(is_equal_approx(finish.position.z,stage.FINISH_Z) and
+                    finish.position.is_equal_approx(stage.finish_origin))
+                assert(_valid_timing_apron(finish.mesh.get_faces(),biome,quality > 0),
+                    "Timing paint must preserve the flush checker seam, lane width and triangle budget")
                 for i in signs.size():
                     assert((finish.get_child(i) as Label3D).position == signs[i])
                 if quality > 0:
@@ -438,3 +443,42 @@ func _run() -> void:
     print("SHOWROOM_WALL_BATCH_PASS: 36 original pieces in six shadowed batches, no bodies")
     print("WORLD_DEPTH_PASS: nine 3D layouts, nine world batches at most, zero physics and safe quality LOD")
     quit(0)
+
+
+func _valid_timing_apron(faces: PackedVector3Array, biome: int, detailed: bool) -> bool:
+    # Validate both tiers against independent bounds, not against one another.
+    # The patterned rows meet at the same local timing plane; only their
+    # outer depth, the backing and the outboard inlays are allowed to differ.
+    const QUADS := 31
+    if faces.size() < QUADS*6:
+        return false
+    var depth := 0.74 if detailed else (0.52 if biome == 0 else 0.38)
+    var backing := 0.98 if detailed else depth+0.144
+    if not _apron_quad(faces,0,-6.37,6.37,-backing,backing,0.050):
+        return false
+    for row in range(2):
+        var near := float(row-1)*depth
+        for tile in range(12):
+            var x := float(tile-6)*1.06
+            if not _apron_quad(faces,1+row*12+tile,x,x+1.06,near,near+depth,0.058):
+                return false
+    var lip := 0.86 if detailed else depth+0.076
+    var half_width := 0.055 if detailed else 0.024
+    for side in range(2):
+        var center := lip*float(side*2-1)
+        for block in range(3):
+            var x := float(block-1)*4.12
+            if not _apron_quad(faces,25+side*3+block,x-1.94,x+1.94,
+                    center-half_width,center+half_width,0.057):
+                return false
+    return true
+
+func _apron_quad(faces: PackedVector3Array, quad: int, left: float, right: float,
+        near: float, far: float, height: float) -> bool:
+    var corners := [Vector3(left,height,near),Vector3(right,height,near),
+        Vector3(right,height,far),Vector3(left,height,far)]
+    var order := [0,1,2,0,2,3]
+    for slot in order.size():
+        if not faces[quad*6+slot].is_equal_approx(corners[order[slot]]):
+            return false
+    return true
