@@ -9,6 +9,7 @@ const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const SHORTCUT = preload("res://scripts/shortcut_route.gd")
 const SCULPTURE = preload("res://scripts/course_sculptures.gd")
 const TrackSurface = preload("res://scripts/track_surface.gd")
+const PerformanceBudget = preload("res://scripts/performance_budget.gd")
 
 const SAMPLE_PERIOD := 0.050
 const RADIUS := 0.39
@@ -660,6 +661,13 @@ func tick_physics(delta: float) -> void:
         return
     course_grounded = bool(hit["touching"]) and (
         hit.get("bridge",false) or is_finite(hit.get("bank_exit",NAN)) or _is_main_road(hit["ground"]))
+    if game.show_fps and not game.net.is_active() and hit["touching"] and (
+            position.z <= SHORTCUT.OUTER_START and
+            position.z >= SHORTCUT.EXIT_Z-PerformanceBudget.BRIDGE_RETURN_HALF_LENGTH):
+        var on_bridge: bool = hit.get("bridge",false)
+        game.performance_budget.observe_bridge_floor(position.z,SHORTCUT.EXIT_Z,velocity.z < -0.5,
+            on_bridge,on_bridge and game.shortcut_route.on_separate_deck(position),
+            not on_bridge and _is_main_road(hit["ground"]))
     var event := sample_motion(dt,bool(hit["touching"]),float(hit["clearance"]),position,velocity,not replica)
     _sample_super_jump(hit,position,velocity)
     if game.cam_mode == 0 and (hit["touching"] or airborne):

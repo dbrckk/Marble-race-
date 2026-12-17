@@ -38,6 +38,11 @@ func _run() -> void:
 func _await_first_touch(game: Node3D) -> bool:
     await get_tree().process_frame
     await get_tree().process_frame
+    var shipped_url := FileAccess.get_file_as_string("res://config/online_server.txt").strip_edges()
+    if not shipped_url.begins_with("wss://") or game.net.online_url() != shipped_url:
+        push_error("ONLINE_DEFAULT_QA: clean Android install did not load the packaged online address")
+        return false
+    print("ANDROID_PACKAGED_ONLINE_PASS: clean install loaded the shipped default address without network access")
     var launch: Button = game.ui.menu_quick_race
     if not launch.is_visible_in_tree() or launch.size.y < 48.0:
         push_error("FIRST_RACE_QA: the launch button is not visible or too small")

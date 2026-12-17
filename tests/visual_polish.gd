@@ -63,11 +63,16 @@ func _check() -> void:
     assert("DNF" in game.ui.result_header.text,"DNF must not show medals")
     assert(not game.ui.result_highlight_panel.visible and not game.ui.result_photo_finish.visible,
         "An incomplete result may never inherit a reward or photo finish")
-    assert(game.ui.result_next_title.text == "FINISH THIS LAYOUT" and
+    assert(game.ui.result_next_title.text == "NEXT ATTEMPT" and
         game.ui.result_next_hint.text.contains("between the rails"))
-    assert(game.ui.result_overview.text.contains("OFF TRACK") and not game.ui.result_overview.text.contains("P%d" % game.MARBLE_COUNT))
-    game.ui.next_layout_button.pressed.emit()
-    assert(game.built_variation == (layout+1)%3 and game.race_state == "COUNTDOWN")
+    assert(game.ui.result_overview.text.contains("OFF TRACK") and
+        game.ui.result_overview.text.contains("ELAPSED 15.00 s") and
+        not game.ui.result_overview.text.contains("P%d" % game.MARBLE_COUNT))
+    assert(game.ui.result_attempt.is_visible_in_tree() and is_zero_approx(game.ui.result_attempt_progress.value) and
+        not game.ui.next_layout_button.visible and not game.ui.duel_share_button.visible,
+        "An incomplete result never presents an official time, unlock or different layout as the next action")
+    game.ui.replay_button_ref.pressed.emit()
+    assert(game.built_variation == layout and game.race_state == "COUNTDOWN")
     game.race_time = game.current_timeout()
     game._end_race()
     assert(game.ui.result_overview.text.contains("TIME OUT"))

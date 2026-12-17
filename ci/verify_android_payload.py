@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Fail the Android handoff if required plain-text resources were dropped."""
+import argparse
+import hashlib
+from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
+from zipfile import BadZipFile, ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+DEVELOPMENT = ("docs/", "tests/", "tools/")
+WORLD_ENTRY_POINTS = ("project.binary", "scenes/main.tscn.remap", "scripts/internet_session.gd.remap")
+
+
+def verify(path, flavor, resource_pack):
+    prefix = "" if resource_pack else ("base/assets/" if flavor == "play" else "assets/")
+    with ZipFile(path) as archive:
+        resources = {
+            entry[len(prefix):]: entry for entry in archive.namelist()
+            if entry.startswith(prefix)
+        }
+        forbidden = [entry for entry in resources if entry.startswith(DEVELOPMENT)]
+        # Godot may export imported screenshots under a hidden path that no
+        # longer has the docs/ prefix. Match their original imported names.
+        dev_root = ROOT / "docs" / "screenshots"
+        dev_imports = set()
+        for source in dev_root.glob("*"):
+            if source.is_file() and source.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}:
+                uri = "res://" + source.relative_to(ROOT).as_posix()
+                digest = hashlib.md5(uri.encode("utf-8"), usedforsecurity=False).hexdigest()
+                dev_imports.add(f"{source.name}-{digest}")
+        forbidden += [
+            entry for entry in resources
+            if entry.startswith(".godot/imported/") and
+            PurePosixPath(entry).stem in dev_imports
+        ]
+        if forbidden:
+            raise ValueError(f"{len(forbidden)} development-only entries, e.g. {forbidden[0]}")
+        for entry in WORLD_ENTRY_POINTS:
+            if entry not in resources:
+                raise ValueError(f"missing game resource {entry}")
+        required = ["config/online_server.txt", "assets/licenses/Rajdhani-OFL.txt",
+                    "assets/licenses/Kenney-UI-CC0.txt", "assets/licenses/ASSET-SOURCES.md"]
+        if flavor == "play":
+            required.append("monetization_config.cfg")
+        elif "monetization_config.cfg" in resources:
+            raise ValueError("the debug export must not carry Play store configuration")
+        for entry in required:
+            if entry not in resources or archive.read(resources[entry]) != (ROOT / entry).read_bytes():
+                raise ValueError(f"missing or incorrect packaged resource {entry}")
+        address = urlsplit(archive.read(resources["config/online_server.txt"]).decode("utf-8").strip())
+        if address.scheme != "wss" or not address.hostname or address.username or address.password:
+            raise ValueError("the packaged default online endpoint must be a public secure WebSocket URL")
+    print(f"ANDROID_PAYLOAD_PASS: {flavor} configuration retained and development files excluded")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--flavor", choices=("debug", "play"), required=True)
+    parser.add_argument("--resource-pack", action="store_true", help="inspect a Godot resource ZIP")
+    args = parser.parse_args()
+    try:
+        verify(args.archive, args.flavor, args.resource_pack)
+    except (OSError, ValueError, BadZipFile) as exc:
+        raise SystemExit(f"ANDROID_PAYLOAD_BLOCKED: {exc}") from exc
+
+
+if __name__ == "__main__":
+    main()

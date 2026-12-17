@@ -17,6 +17,11 @@ const FIRST_OBSTACLE_HALF_LENGTH := 4.0
 const BRIDGE_RETURN_HALF_LENGTH := 8.0
 const FOCUS_NAMES := ["FIRST 5s","BRIDGE RETURN ±8 m","GRID LAST 1.15s","FIRST OBSTACLE ±4 m",
     "GAUNTLET BRIDGE JUMP"]
+# Absolute limits are supplied by ShortcutRoute, the owner of the actual deck.
+# Observe the last two meters before merge; a ray after the merge no longer
+# proves how the player arrived. Wait for a downstream main-road contact.
+const FINAL_UPPER_METERS := 2.0
+const POST_MERGE_METERS := 0.6
 enum Focus { LAUNCH, BRIDGE_RETURN, GRID, FIRST_OBSTACLE, FORGE_BRIDGE_JUMP, NONE }
 
 class PhaseSamples:
@@ -92,6 +97,11 @@ var quality_mask := 0
 var current_quality := -1
 var current_bridge_overlap := false
 var sampling_gaps := 0
+var upper_midspan := false
+var upper_final_approach := false
+var main_return := false
+var left_upper_early := false
+var upper_merged := false
 
 func reset() -> void:
     frame_ms.clear()
@@ -108,12 +118,47 @@ func reset() -> void:
     current_quality = -1
     current_bridge_overlap = false
     sampling_gaps = 0
+    upper_midspan = false
+    upper_final_approach = false
+    main_return = false
+    left_upper_early = false
+    upper_merged = false
     previous_frame_us = -1
 
 func suspend() -> void:
     if previous_frame_us >= 0:
         sampling_gaps += 1
     previous_frame_us = -1
+
+func observe_bridge_floor(z: float, exit_z: float, forward: bool, on_bridge: bool,
+        on_separate_deck: bool, on_main_road: bool) -> void:
+    if not forward or upper_merged:
+        return
+    if on_bridge:
+        if on_separate_deck:
+            upper_midspan = true
+        if z <= exit_z+FINAL_UPPER_METERS and z >= exit_z and upper_midspan and not left_upper_early:
+            upper_final_approach = true
+    elif on_main_road and absf(z-exit_z) <= BRIDGE_RETURN_HALF_LENGTH:
+        main_return = true
+        if z > exit_z:
+            # Main-road contact before the end of the upper deck cannot be
+            # used as proof of a later upper merge, even after a rejoin.
+            if upper_midspan and (not upper_final_approach or z > exit_z+1.0):
+                left_upper_early = true
+                upper_final_approach = false
+        elif z <= exit_z-POST_MERGE_METERS and upper_final_approach and not left_upper_early:
+            upper_merged = true
+
+func bridge_route_summary(entry_observed: bool) -> String:
+    var status := "UNKNOWN"
+    if upper_merged:
+        status = "VIA UPPER DECK VERIFIED"
+    elif main_return and not upper_final_approach:
+        status = "MAIN / DROPPED FROM UPPER" if entry_observed or upper_midspan else "VIA MAIN OBSERVED"
+    return "ROUTE | FORK ENTRY %s | UPPER MIDSPAN %s | RETURN %s" % [
+        "OBSERVED (ELIGIBILITY ONLY)" if entry_observed else "NOT RECORDED",
+        "CONTACT VERIFIED" if upper_midspan else "NOT VERIFIED",status]
 
 static func focus_at(race_time: float, z: float, bridge_exit_z: float) -> Focus:
     if race_time < LAUNCH_SECONDS:

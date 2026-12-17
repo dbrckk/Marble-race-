@@ -512,6 +512,7 @@ jobs:
         run: |
           set -euo pipefail
           ./Godot_v4.5.1-stable_linux.x86_64 --headless --path . --export-debug Android build/marble-race-debug.apk 2>&1 | tee godot-export.log
+          python3 ci/verify_android_payload.py build/marble-race-debug.apk --flavor debug
       - name: Verify Android debug APK signature
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/marble-race-debug.apk

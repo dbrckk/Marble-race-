@@ -149,6 +149,9 @@ var result_podium: HBoxContainer
 var result_podium_cards: Array[PanelContainer] = []
 var result_podium_ranks: Array[Label] = []
 var result_podium_names: Array[Label] = []
+var result_attempt: PanelContainer
+var result_attempt_caption: Label
+var result_attempt_progress: ProgressBar
 var result_next_title: Label
 var result_next_hint: Label
 var result_map_shortcut: Button
@@ -2859,6 +2862,26 @@ func _build_results() -> void:
         name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
         caption.add_child(name_label)
         result_podium_names.append(name_label)
+    # A partial attempt has route progress but never a finish position.
+    # This is fixed in the synopsis, not another scroll or result action.
+    result_attempt = PanelContainer.new()
+    result_attempt.name = "PartialAttemptProgress"
+    result_attempt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var attempt_style := _surface(Color("#182734"),Color("#48617a",0.58),9)
+    attempt_style.content_margin_top = 8
+    attempt_style.content_margin_bottom = 9
+    result_attempt.add_theme_stylebox_override("panel",attempt_style)
+    var attempt_col := _column(4)
+    result_attempt.add_child(attempt_col)
+    result_attempt_caption = _text("",17,Color("#cfdeed"))
+    result_attempt_caption.name = "RecordedCheckpointCount"
+    attempt_col.add_child(result_attempt_caption)
+    result_attempt_progress = _progress_bar(Color("#94d8c9"))
+    result_attempt_progress.name = "RecordedCheckpointProgress"
+    result_attempt_progress.custom_minimum_size.y = 8
+    attempt_col.add_child(result_attempt_progress)
+    result_attempt.hide()
+    result_focus.add_child(result_attempt)
     result_focus.add_child(result_rec_analysis)
     var focus_column := _column(7)
     result_rec_analysis.add_child(focus_column)
@@ -4773,12 +4796,29 @@ func _result_outcome_text(outcome: String) -> String:
 
 func _first_woodworks_retry_hint(outcome: String) -> String:
     if outcome == "OFF TRACK":
-        return "Reste entre les rails. Près d’un bord, corrige doucement."
+        return _race_words("Stay between the rails. Make small moves near an edge.",
+            "Reste entre les rails. Près d’un bord, corrige doucement.")
     if not woodworks_steered:
-        return "Glisse de côté pour diriger ta bille vers une ouverture."
+        return _race_words("Move sideways to steer your marble towards a gap.",
+            "Glisse de côté pour diriger ta bille vers une ouverture.")
     if not woodworks_boosted:
-        return "Maintiens le turbo avec l’autre pouce quand la voie est libre."
-    return "Suis les chevrons verts. Garde le turbo pour une voie libre."
+        return _race_words("Hold boost with your other thumb when the lane is open.",
+            "Maintiens le turbo avec l’autre pouce quand la voie est libre.")
+    return _race_words("Follow the mint chevrons. Save boost for an open lane.",
+        "Suis les chevrons verts. Garde le turbo pour une voie libre.")
+
+func _show_partial_attempt(show: bool, status: Dictionary) -> void:
+    result_attempt.visible = show
+    if not show:
+        return
+    var sectors: Array = status.get("sector_times",[])
+    var total: int = game.CHECKPOINT_Z.size()
+    var recorded := clampi(sectors.size(),0,total)
+    result_attempt_caption.text = _race_words("CHECKPOINTS RECORDED  ·  %d / %d",
+        "PASSAGES ENREGISTRÉS  ·  %d / %d") % [recorded,total]
+    result_attempt_progress.max_value = maxi(1,total)
+    result_attempt_progress.step = 1.0
+    result_attempt_progress.value = recorded
 
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
@@ -4791,6 +4831,8 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var status: Dictionary = game.last_result
     var finished: bool = bool(status.get("finished",false))
     var duel: bool = not game.friend_challenge.is_empty()
+    var solo_incomplete: bool = not finished and not duel and not game.net.is_active()
+    _show_partial_attempt(solo_incomplete,status)
     var photo: bool = finished and not duel and is_instance_valid(rival) and is_finite(time) and (
         is_finite(rival.finish_time) and rival.finish_time > 0.0)
     result_photo_finish.visible = photo
@@ -4831,6 +4873,12 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         result_detail = _race_words("FINISHED","ARRIVÉE") if duel else "P%d / %d" % [place,game.MARBLE_COUNT]
     result_overview.text = _race_words("%s  •  %.2fs  •  %s","%s  •  %.2f s  •  %s") % [
         result_detail,time,course]
+    if solo_incomplete:
+        var elapsed := "%.2f" % time if is_finite(time) and time >= 0.0 else "—"
+        if race_ui_fr:
+            elapsed = elapsed.replace(".",",")
+        result_overview.text = _race_words("%s  •  ELAPSED %s s  •  %s",
+            "%s  •  DURÉE %s s  •  %s") % [result_detail,elapsed,course]
     var measurements: String = game.performance_budget.race_summary(game.selected_track == 2) if (
         game.show_fps) else ""
     performance_text = measurements
@@ -4857,8 +4905,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         if not game.net.is_active() and is_instance_valid(game.player) and (
             is_instance_valid(game.shortcut_route)):
             var crossed_entry: bool = game.shortcut_route.entered.has(game.player.racer_id)
-            performance_text += "ROUTE | %s\n" % (
-                "UPPER BRIDGE ENTRY OBSERVED" if crossed_entry else "NO UPPER ENTRY RECORDED")
+            performance_text += game.performance_budget.bridge_route_summary(crossed_entry)+"\n"
         performance_text += measurements
         performance_text += "\n>33.3 ms: nominal 30 FPS budget; cap jitter can affect it. >50 ms: longer frame stalls."
         copy_performance.text = "COPY FPS REPORT"
@@ -4876,7 +4923,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             award += " / "+(_race_words("3 STARS","3 ÉTOILES") if place <= 3 else (
                 _race_words("2 STARS","2 ÉTOILES") if place <= 10 else _race_words("1 STAR","1 ÉTOILE")))
     var result_tint := Color("#efadab") if not finished else Color("#a6d9eb")
-    var ribbon := "DNF" if not finished else ("P%d" % place if place > 0 else "FIN")
+    var ribbon := _race_words("DNF","NC") if not finished else ("P%d" % place if place > 0 else "FIN")
     if finished and place >= 1 and place <= 3:
         result_tint = [Color("#ffcf76"),Color("#bed4ea"),Color("#e6a98a")][place-1]
         ribbon = (["1er","2e","3e"] if race_ui_fr else ["1ST","2ND","3RD"])[place-1]
@@ -4995,11 +5042,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var first_woodworks_try: bool = not online and not duel and game.selected_track == 0 and (
         game.career.finishes == 0)
     if first_woodworks_try and not finished and is_instance_valid(summary):
-        var recovery := "Follow the mint chevrons. Save boost for an open lane."
-        if outcome == "OFF TRACK":
-            recovery = "Stay between the rails. Make small moves near an edge."
-        if race_ui_fr:
-            recovery = _first_woodworks_retry_hint(outcome)
+        var recovery := _first_woodworks_retry_hint(outcome)
         summary.text = _race_words("NEXT TRY\n","PROCHAIN ESSAI\n")+recovery+"\n\n"+summary.text
     if online:
         # Solo challenge counters are not available on a display-only
@@ -5012,7 +5055,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         _race_words("CHALLENGE A FRIEND","DÉFIER UN AMI"))
     replay_button_ref.text = _race_words("RETRY DUEL","REJOUER LE DUEL") if duel else (
         _race_words("RETRY SAME LAYOUT","REJOUER CE TRACÉ"))
-    next_layout_button.visible = not duel
+    next_layout_button.visible = not duel and not solo_incomplete
     var focus_title: String = game.career.layout_goal(game.selected_track,game.built_variation)
     var focus_hint := "Retry this layout or take on the next one."
     if finished and sector_results.visible:
@@ -5034,13 +5077,21 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         focus_title = "FINISH THIS LAYOUT"
         focus_hint = "Stay between the rails. Make small moves near an edge." if outcome == "OFF TRACK" else (
             "Follow the track markers. Boost when the lane ahead is clear.")
-    if race_ui_fr and first_woodworks_try and not finished:
-        focus_title = "TERMINE CE TRACÉ"
-        focus_hint = _first_woodworks_retry_hint(outcome)
-    elif race_ui_fr and not online and not duel and finished and game.selected_track == 0 and (
+    if solo_incomplete:
+        focus_title = _race_words("NEXT ATTEMPT","PROCHAIN ESSAI")
+        if first_woodworks_try:
+            focus_hint = _first_woodworks_retry_hint(outcome)
+        elif outcome == "OFF TRACK":
+            focus_hint = _race_words("Stay between the rails. Make small moves near an edge.",
+                "Reste entre les rails. Près d’un bord, corrige doucement.")
+        else:
+            focus_hint = _race_words("Follow the track markers. Boost when the lane is clear.",
+                "Suis les repères au sol. Utilise le turbo quand la voie est libre.")
+    elif not online and not duel and finished and game.selected_track == 0 and (
             game.career.finishes == 1 and bool(status.get("layout_first",false)) and game.practice_sector < 0):
-        focus_title = "PREMIÈRE ARRIVÉE"
-        focus_hint = "Rejoue le même tracé pour améliorer ton premier temps."
+        focus_title = _race_words("FIRST FINISH","PREMIÈRE ARRIVÉE")
+        focus_hint = _race_words("Race the same layout again to improve your first time.",
+            "Rejoue le même tracé pour améliorer ton premier temps.")
     if duel:
         var target_ms: int = status.get("duel_target_ms",0)
         var elapsed_ms: int = status.get("duel_time_ms",0)
@@ -5110,7 +5161,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     result_details_button.visible = not online
     _set_result_details(online)
     replay_button_ref.get_parent().visible = not online
-    next_course_button.visible = not online and not duel and game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1)
+    next_course_button.visible = not online and not duel and finished and game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1)
     results_exit_button.text = _race_words("LEAVE ROOM","QUITTER LE SALON") if online else (
         _race_words("MAIN MENU","MENU PRINCIPAL"))
     update_online_rematch()

@@ -112,6 +112,7 @@ adb logcat -G 4M || true
 adb logcat -c
 adb install --no-incremental "$base_apk"
 wait_for_game seed "$base_apk"
+adb logcat -d -s godot:V | grep -F "ANDROID_PACKAGED_ONLINE_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_FIRST_RACE_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_HOME_RESUME_PASS:"
 adb logcat -d -s godot:V | grep -F "ANDROID_RACE_RECAP_PASS:"

@@ -9,6 +9,7 @@ on:
       - 'ci/build_play_release.sh'
       - 'ci/inspect_play_bundle.sh'
       - 'ci/inspect_play_manifest.py'
+      - 'ci/verify_android_payload.py'
       - 'ci/verify_play_aab_dry_run.sh'
       - '.github/workflows/play-native-sdk-check.yml'
   workflow_dispatch:

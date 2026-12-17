@@ -50,10 +50,13 @@ render profile. The profile affects rendering only.
    and whether the same refresh-rate setting was used. Keep the **FIRST 5s**
    and **BRIDGE RETURN** rows separate. Run three clean attempts per
    preset both cold and warm; save the reports together with the APK link.
-   Compare the same bridge route. **UPPER BRIDGE ENTRY OBSERVED** indicates
-   a confirmed entry, not proof of an entire clean bridge run. A missing or
-   brief window is not a pass; cross the segment again rather than fill it
-   from the overall average.
+   Compare only matching observed return routes: **VIA UPPER DECK VERIFIED**
+   requires floor contact on the detached span, near the end of the upper
+   deck, then on the main road after the merge. **VIA MAIN OBSERVED** and
+   **MAIN / DROPPED FROM UPPER** are not upper-deck samples; **UNKNOWN** is
+   inconclusive. The fork-entry flag alone does not prove a route. The ±8 m
+   timing window is unchanged. A missing or brief window is not a pass;
+   cross the segment again rather than fill it from the overall average.
 
 ### Auto and fixed profiles
 

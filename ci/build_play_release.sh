@@ -26,6 +26,7 @@ GODOT_BIN="${GODOT_BIN:-./Godot_v4.5.1-stable_linux.x86_64}"
 "$GODOT_BIN" --headless --path . --export-release "Android Play" \
   build/marble-race-play.aab
 test -s build/marble-race-play.aab
+python3 ci/verify_android_payload.py build/marble-race-play.aab --flavor play
 # Android App Bundles are ZIP/JAR-signed with an *upload certificate*,
 # normally self-signed, not with a public TLS CA chain. jarsigner -strict
 # incorrectly rejects legitimate self-signed Play upload keys. Verify all
