@@ -1,12 +1,24 @@
 extends Node3D
 ## Full 3D toy race stage, deterministic course layout, 30 simulated rigidbodies.
-## Android-friendly: no downloaded textures, no runtime network, GLES3 compatibility.
+## Android-friendly: all textures ship in-repo (CC0 PBR pack packed offline
+## by tools/build_pbr_pack.py), no runtime network, GLES3 compatibility.
 
 const Racer = preload("res://scripts/marble.gd")
 const HUD = preload("res://scripts/hud.gd")
 const WOOD_SHADER = preload("res://shaders/wood.gdshader")
-const OAK = preload("res://assets/textures/oak_albedo.png")
-const OAK_NORMAL = preload("res://assets/textures/oak_normal.png")
+## Authored PBR detail pack (CC0 photo scans packed by tools/build_pbr_pack.py):
+## albedo PNGs carry roughness in the alpha channel, normals are OpenGL.
+const SURFACE_ALBEDO := [
+    preload("res://assets/textures/pbr/wood_detail_albedo_rough.png"),
+    preload("res://assets/textures/pbr/ice_detail_albedo_rough.png"),
+    preload("res://assets/textures/pbr/alloy_detail_albedo_rough.png")
+]
+const SURFACE_NORMAL := [
+    preload("res://assets/textures/pbr/wood_detail_normal.png"),
+    preload("res://assets/textures/pbr/ice_detail_normal.png"),
+    preload("res://assets/textures/pbr/alloy_detail_normal.png")
+]
+const SURFACE_NORMAL_STRENGTH := [1.35,1.5,1.0]
 const Audio = preload("res://scripts/audio.gd")
 const Visuals = preload("res://scripts/visuals.gd")
 const TrackFX = preload("res://scripts/track_fx.gd")
@@ -1257,11 +1269,13 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
         return render_materials[key]
     var m = ShaderMaterial.new()
     m.shader = WOOD_SHADER
+    var finish: int = selected_track if road else 0
     m.set_shader_parameter("timber_color", color)
-    m.set_shader_parameter("oak_albedo", OAK)
-    m.set_shader_parameter("oak_normal", OAK_NORMAL)
+    m.set_shader_parameter("surface_albedo", SURFACE_ALBEDO[finish])
+    m.set_shader_parameter("surface_normal", SURFACE_NORMAL[finish])
+    m.set_shader_parameter("normal_strength", SURFACE_NORMAL_STRENGTH[finish])
     m.set_shader_parameter("grain_offset", float(render_materials.size() % 8)*0.13)
-    m.set_shader_parameter("surface_finish",selected_track if road else 0)
+    m.set_shader_parameter("surface_finish",finish)
     m.set_shader_parameter("visual_quality",float(graphics_quality))
     render_materials[key] = m
     return m

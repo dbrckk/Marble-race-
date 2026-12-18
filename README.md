@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.171.0-rc, versionCode 185)
+## Current state: Android QA build (v1.172.0-rc, versionCode 186)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -68,6 +68,14 @@ soundscape on top of the retention pass:
   activation (never sweeps in from the menu), eases with the racer, and is
   hidden with zero energy in Economy, menus, after finishing and while
   eliminated; it adds no shadow map or draw call.
+- **Authored PBR detail pack** (`assets/textures/pbr/`, `tools/build_pbr_pack.py`,
+  `shaders/wood.gdshader`, `tests/pbr_surfaces.gd`): the road, rooms and timber
+  props now sample CC0 photo-scanned detail sets — Poly Haven `wood_planks`,
+  ambientCG `Ice004`/`Metal011` — packed offline (albedo + roughness in alpha,
+  GL normal, authored brushing for the alloy). Each biome binds its own set;
+  `timber_color` still multiplies the detail so the calibrated palette is
+  unchanged; Balanced/Ultra use the normal relief, Economy skips it; all
+  textures are mipmapped RGBA. See `assets/licenses/ASSET-SOURCES.md`.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

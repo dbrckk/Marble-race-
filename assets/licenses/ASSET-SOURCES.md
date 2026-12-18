@@ -7,6 +7,7 @@ Only the following third-party files ship with the game. All other game code, 3D
 | `assets/audio/sfx/glass_*.ogg`, `wood_*.ogg`, `plank.ogg`, `bell.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), as mirrored with source attribution in [GeorgeQLe/assets-sfx-combat](https://github.com/GeorgeQLe/assets-sfx-combat) | Creative Commons Zero **CC0 1.0** |
 | `assets/audio/sfx/ui_click.ogg`, `ui_select.ogg` | [Kenney UI Audio](https://kenney.nl/assets/ui-audio), mirrored in [Calinou/kenney-ui-audio](https://github.com/Calinou/kenney-ui-audio) | **CC0 1.0**, see `Kenney-UI-CC0.txt` |
 | `assets/fonts/Rajdhani-Bold.ttf` and `Rajdhani-Medium.ttf` | [Google Fonts: Rajdhani](https://github.com/google/fonts/tree/main/ofl/rajdhani) | **SIL Open Font License 1.1**, see `Rajdhani-OFL.txt` |
+| `assets/textures/pbr/*_detail_*.png` (wood, ice, alloy) | CC0 photo scans: Poly Haven **wood_planks** (polyhaven.com/a/wood_planks) and ambientCG **Ice004** / **Metal011** (ambientcg.com/a/Ice004, ambientcg.com/a/Metal011) | Creative Commons Zero **CC0 1.0** |
 
 Kenney CC0 does not require attribution but we credit the maker. The font has an attribution/license preservation requirement. If replacing a source sample, verify its license before publishing.
 
@@ -34,3 +35,7 @@ The mixer (`scripts/audio.gd`) references these stems at a shared -16..-19 LUFS 
 ### Original v0.10 satin lacquer map
 
 `assets/textures/lacquer_micro.png` is an original deterministic procedural texture. Recreate it with `tools/generate_lacquer_micro.py`; no third-party sample/image assets are included.
+
+### CC0 PBR surface detail pack (v1.172)
+
+`assets/textures/pbr/wood_detail_*`, `ice_detail_*`, `alloy_detail_*` were built offline from the three CC0 1.0 photo-scanned material sets listed in the table above by `tools/build_pbr_pack.py` (1K source maps -> 1024/512 PNG). The script re-tones the albedo luminance around the previous procedural means so existing per-biome `timber_color` tints keep their calibrated brightness, stretches the scanned roughness into the finish bands read by `shaders/wood.gdshader`, boosts the tangent-space normals, rotates the plank set 90 degrees so boards run along the track, and adds authored anisotropic brushing (albedo, roughness and micro normal slope) to the alloy set. Albedo PNGs carry roughness in the alpha channel; normal PNGs are OpenGL tangent-space maps. Only the packed PNGs ship; the CC0 originals are not redistributed.
