@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.178.0-rc, versionCode 192)
+## Current state: Android QA build (v1.179.0-rc, versionCode 193)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -134,6 +134,17 @@ soundscape on top of the retention pass:
   (soft 0.22 emission for Glacier/Forge) with the original primitives as
   fallback; still 8 world batches, 36 instances each, shadowless and visible
   on every quality tier. `tests/authored_world.gd` guards the contract.
+- **Blender-authored pinball kicker column** (`bumper_column` → `.glb` +
+  `.res`, 504 verts, 964 tris, 7 chrome/lacquer tones): the
+  `BouncyLacquerColumns` batch (6 physical spring posts on every course)
+  now draws a stepped plinth, chrome collars, lacquer barrel with machined
+  grooves, domed shoulder, crown cap, centre stud and six top bolts, all
+  inside the physical 0.67 m × 1.34 m cylinder envelope.
+  `arcade_bumpers.gd` binds it (`AUTHORED_COLUMN` + `_authored_column()`),
+  keeps the plain cylinder as fallback and flips `vertex_color_is_srgb` so
+  the per-instance spring-tier tint still modulates the authored tones;
+  batches, counts, colliders and pulses are unchanged.
+  `tests/bumper_art.gd` guards the contract across the three biomes.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

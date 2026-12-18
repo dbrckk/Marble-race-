@@ -577,6 +577,29 @@ def crown_forge():
     return p
 
 
+def bumper_column():
+    """Arcade pinball kicker post (replaces the plain r 0.67 x 1.34 column
+    collider): stepped plinth, lacquer barrel with chrome collars and
+    machined grooves, domed shoulder, crown cap, centre stud and six top
+    bolts. Stays inside the physical cylinder envelope (r <= 0.67, y ±0.67);
+    near-white vertex tones are multiplied by the biome lacquer tint."""
+    p = []
+    prism(p, 0.62, 0.54, 0.21, (0, -0.555, 0), "e6e6e6", 16, smooth=True)
+    torus(p, 0.560, 0.040, (0, -0.420, 0), "ffffff", 16, 5)
+    prism(p, 0.560, 0.500, 0.70, (0, -0.080, 0), "bcbcbc", 16, smooth=True)
+    torus(p, 0.545, 0.028, (0, -0.180, 0), "888888", 16, 4)
+    torus(p, 0.520, 0.026, (0, 0.100, 0), "969696", 16, 4)
+    torus(p, 0.490, 0.045, (0, 0.255, 0), "ffffff", 16, 5)
+    prism(p, 0.480, 0.340, 0.22, (0, 0.365, 0), "f2f2f2", 16, smooth=True)
+    prism(p, 0.320, 0.220, 0.13, (0, 0.510, 0), "ededed", 14, smooth=True)
+    prism(p, 0.150, 0.095, 0.09, (0, 0.605, 0), "ffffff", 10, smooth=True)
+    for k in range(6):
+        a = float(k) * math.tau / 6.0 + 0.3
+        dx, dz = radial(a, 0.265)
+        prism(p, 0.062, 0.038, 0.062, (dx, 0.565, dz), "ffffff", 6, smooth=True)
+    return p
+
+
 def build(name, parts):
     bpy.ops.object.select_all(action="DESELECT")
     for o in parts:
@@ -618,7 +641,8 @@ def main():
                           ("spire_glacier", spire_glacier),
                           ("shrub_glacier", shrub_glacier),
                           ("spire_forge", spire_forge),
-                          ("crown_forge", crown_forge)]:
+                          ("crown_forge", crown_forge),
+                          ("bumper_column", bumper_column)]:
         parts = builder()
         build(name, parts)
     print("HERO_MODELS_DONE")

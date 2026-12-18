@@ -11,6 +11,10 @@ const HEIGHT := 1.34
 const EDGE_X := 4.65
 const BOUNCE := [0.76,0.87,0.98]
 const COLORS := [Color("#f5bf71"),Color("#8feeff"),Color("#ff9a72")]
+## Blender-authored lacquer kicker column (tools/blender_hero_models.py,
+## baked by tools/bake_authored_heroes.gd); the plain collider-matched
+## cylinder stays as fallback if the resource is absent.
+const AUTHORED_COLUMN := "res://assets/models/bumper_column.res"
 
 var biome := 0
 var layout := 0
@@ -33,6 +37,19 @@ var pulse_strength: Array[float] = []
 var pulse_cooldowns: Array[float] = []
 var pulse_events := 0
 var quality_level := 1
+
+static func _authored_column(fallback: Mesh) -> Mesh:
+    if not ResourceLoader.exists(AUTHORED_COLUMN):
+        return fallback
+    var res: Resource = load(AUTHORED_COLUMN)
+    if res is ArrayMesh:
+        var mesh := res as ArrayMesh
+        if mesh.get_surface_count() == 1:
+            var arrays: Array = mesh.surface_get_arrays(0)
+            var valid: bool = arrays[Mesh.ARRAY_VERTEX] != null and arrays[Mesh.ARRAY_NORMAL] != null and arrays[Mesh.ARRAY_COLOR] != null
+            if valid:
+                return mesh
+    return fallback
 
 static func station_z(index: int, next_layout: int) -> float:
     # At real module seams, away from peg gardens, moving gates and fork exits.
@@ -118,7 +135,12 @@ func setup(track: int, next_layout: int, is_solo: bool) -> void:
     metal.emission = COLORS[biome]
     metal.emission_energy_multiplier = 0.27
     metal.vertex_color_use_as_albedo = true
-    cylinders = _batch("BouncyLacquerColumns",barrel,metal,posts)
+    var column_mesh := _authored_column(barrel)
+    if column_mesh != barrel:
+        # Authored shading tones are authored in sRGB; the per-instance
+        # spring tier tint multiplies them through the same material.
+        metal.vertex_color_is_srgb = true
+    cylinders = _batch("BouncyLacquerColumns",column_mesh,metal,posts)
     for index in range(spring_tints.size()):
         cylinders.multimesh.set_instance_color(index,spring_tints[index])
     # Distinctive recessed metallic waistbands, shared across all six posts.

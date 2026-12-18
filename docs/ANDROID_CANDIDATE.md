@@ -1,6 +1,6 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.178.0-rc, versionCode 192
+## Next candidate (unverified upload gate) — 1.179.0-rc, versionCode 193
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
@@ -94,6 +94,10 @@ below until the full `verify.yml` run is green.
   biome (0.22 emission for Glacier/Forge); Woodworks understory uses a
   fuller (0.95, 0.90, 0.95) canopy scale inside the spire clearance;
   `tests/authored_world.gd` wired into `verify.yml`.
+- Blender-authored pinball kicker column: `bumper_column.res` (504 verts,
+  964 tris, palette 7) bound to `BouncyLacquerColumns` via
+  `_authored_column()` with sRGB vertex tones and the original cylinder as
+  fallback; `tests/bumper_art.gd` wired into `verify.yml`.
 
 Local validation: the 61 mapped headless suites pass with a clean
 `XDG_DATA_HOME`; the 4-worker local run reported `arcade_items` failing a
@@ -132,7 +136,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.178.0-rc and proposed versionCode 192; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.179.0-rc and proposed versionCode 193; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

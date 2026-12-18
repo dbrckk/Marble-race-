@@ -22,6 +22,7 @@ const SOURCES := [
     ["shrub_glacier", "res://assets/models/shrub_glacier.glb"],
     ["spire_forge", "res://assets/models/spire_forge.glb"],
     ["crown_forge", "res://assets/models/crown_forge.glb"],
+    ["bumper_column", "res://assets/models/bumper_column.glb"],
 ]
 
 func _initialize() -> void:
