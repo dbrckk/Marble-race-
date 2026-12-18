@@ -24,6 +24,7 @@ const SOURCES := [
     ["crown_forge", "res://assets/models/crown_forge.glb"],
     ["bumper_column", "res://assets/models/bumper_column.glb"],
     ["sector_sign", "res://assets/models/sector_sign.glb"],
+    ["sector_post", "res://assets/models/sector_post.glb"],
 ]
 
 func _initialize() -> void:

@@ -621,6 +621,32 @@ def sector_sign():
     return p
 
 
+def sector_post():
+    """Checkpoint flank post (ground origin, readable face +Z, replaces the
+    merged pillar/plaque/lip boxes): stepped footing, banded pillar with
+    front flute, moulded plaque frame with inset face and corner rivets,
+    top cap and a sconce cradle where the pulsing beacon lens sits."""
+    p = []
+    box(p, (0.56, 0.24, 0.62), (0, 0.12, 0), "d2d2d2", bevel=0.03)
+    box(p, (0.44, 0.10, 0.50), (0, 0.30, 0), "bfbfbf", bevel=0.02)
+    box(p, (0.28, 1.64, 0.40), (0, 1.14, 0), "ededed", bevel=0.025)
+    box(p, (0.33, 0.08, 0.45), (0, 0.62, 0), "d6d6d6", bevel=0.015)
+    box(p, (0.33, 0.08, 0.45), (0, 1.80, 0), "d6d6d6", bevel=0.015)
+    box(p, (0.06, 1.06, 0.035), (0, 1.18, 0.212), "c8c8c8", bevel=0.01)
+    box(p, (0.18, 0.10, 0.10), (0, 1.95, 0), "d0d0d0", bevel=0.02)
+    box(p, (1.58, 0.92, 0.20), (0, 2.38, 0), "e6e6e6", bevel=0.04)
+    box(p, (1.30, 0.66, 0.07), (0, 2.38, 0.105), "9c9c9c", bevel=0.015)
+    for side in (-1.0, 1.0):
+        box(p, (0.10, 0.84, 0.11), (side * 0.725, 2.38, 0.055), "cfcfcf", bevel=0.02)
+    box(p, (1.68, 0.075, 0.32), (0, 2.845, 0.01), "f4f4f4", bevel=0.02)
+    torus(p, 0.155, 0.026, (0, 2.905, 0.01), "dcdcdc", 12, 5)
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            cyl(p, 0.046, 0.05, (sx * 0.705, 2.38 + sy * 0.34, 0.115), "f6f6f6", 8,
+                direction=(0, 0, 1))
+    return p
+
+
 def build(name, parts):
     bpy.ops.object.select_all(action="DESELECT")
     for o in parts:
@@ -664,7 +690,8 @@ def main():
                           ("spire_forge", spire_forge),
                           ("crown_forge", crown_forge),
                           ("bumper_column", bumper_column),
-                          ("sector_sign", sector_sign)]:
+                          ("sector_sign", sector_sign),
+                          ("sector_post", sector_post)]:
         parts = builder()
         build(name, parts)
     print("HERO_MODELS_DONE")

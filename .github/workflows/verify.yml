@@ -160,6 +160,12 @@ jobs:
           set -euo pipefail
           timeout 60s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/sector_signs.gd 2>&1 | tee sector-signs.log
           grep -Fq "SECTOR_SIGNS_PASS:" sector-signs.log
+      - name: Blender-authored checkpoint flank posts
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/sector_posts.gd 2>&1 | tee sector-posts.log
+          grep -Fq "SECTOR_POSTS_PASS:" sector-posts.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

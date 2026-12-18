@@ -1,6 +1,6 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.183.0-rc, versionCode 197
+## Next candidate (unverified upload gate) — 1.184.0-rc, versionCode 198
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
@@ -114,6 +114,11 @@ below until the full `verify.yml` run is green.
   on one `SectorSignPlates` batch for the six fixed, lane-angled
   `SectionMarker_*` labels; box fallback kept; `tests/sector_signs.gd` wired
   into `verify.yml`.
+- Blender-authored checkpoint flank posts: `sector_post.res` (1 276 verts,
+  palette 12) replaces the merged pillar/plaque/lip boxes in the six
+  `<Biome>SectorPostBatch` instances with authored foot, banded pillar,
+  plaque frame + wider inset, rivets, cap and beacon cradle; labels set to
+  30 px / 0.0082; `tests/sector_posts.gd` wired into `verify.yml`.
 
 Local validation: the 61 mapped headless suites pass with a clean
 `XDG_DATA_HOME`; the 4-worker local run reported `arcade_items` failing a
@@ -152,7 +157,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.183.0-rc and proposed versionCode 197; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.184.0-rc and proposed versionCode 198; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

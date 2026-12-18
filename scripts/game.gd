@@ -81,6 +81,10 @@ const PLANK_SPACING := 1.34
 const FINISH_HALF_WIDTH := ((PLANK_COUNT-1)*PLANK_SPACING+TrackSurface.PLANK.x)*0.5
 const FINISH_AIR_CLEARANCE := 8.0
 const CHECKPOINT_Z := [-46.0,-106.0,-166.0]
+## Blender-authored checkpoint flank posts (tools/blender_hero_models.py,
+## baked by tools/bake_authored_heroes.gd). The merged box primitives stay
+## as fallback; the sector label anchors are unchanged.
+const AUTHORED_SECTOR_POST := "res://assets/models/sector_post.res"
 const RACE_TIMEOUT := 155.0
 const TRACK_NAMES := ["WOODWORKS","SWITCHBACK","GAUNTLET"]
 const SHOWROOM_ROOF_HEIGHT := 14.0
@@ -2038,6 +2042,19 @@ func finish_crossing_fraction(previous: Vector3, current: Vector3) -> float:
     return fraction if absf(crossing.x) <= FINISH_HALF_WIDTH and (
         crossing.y >= 0.0 and crossing.y <= FINISH_AIR_CLEARANCE) else -1.0
 
+static func _authored_sector_post(fallback: Mesh, path: String = AUTHORED_SECTOR_POST) -> Mesh:
+    if not ResourceLoader.exists(path):
+        return fallback
+    var res: Resource = load(path)
+    if res is ArrayMesh:
+        var mesh := res as ArrayMesh
+        if mesh.get_surface_count() == 1:
+            var arrays: Array = mesh.surface_get_arrays(0)
+            var valid: bool = arrays[Mesh.ARRAY_VERTEX] != null and arrays[Mesh.ARRAY_NORMAL] != null and arrays[Mesh.ARRAY_COLOR] != null
+            if valid:
+                return mesh
+    return fallback
+
 func _edge_checkpoint_markers() -> void:
     var forge := selected_track == 2
     var biome_name: String = ["Woodworks","Glacier","Forge"][selected_track]
@@ -2056,9 +2073,15 @@ func _edge_checkpoint_markers() -> void:
     assembly.append_from(plaque,0,Transform3D(Basis(),Vector3.UP*sign_y))
     assembly.append_from(lip,0,Transform3D(Basis(),Vector3.UP*(sign_y+0.43)))
     var mesh := assembly.commit()
+    var authored_mesh := _authored_sector_post(mesh)
+    if authored_mesh != mesh:
+        # Authored wood/steel tones are sRGB; the biome shell albedo still
+        # paints the whole post through one shared material.
+        shell.vertex_color_use_as_albedo = true
+        shell.vertex_color_is_srgb = true
     var posts := MultiMesh.new()
     posts.transform_format = MultiMesh.TRANSFORM_3D
-    posts.mesh = mesh
+    posts.mesh = authored_mesh
     posts.instance_count = CHECKPOINT_Z.size()*2
     var post_art := MultiMeshInstance3D.new()
     post_art.name = biome_name+"SectorPostBatch"
@@ -2080,8 +2103,8 @@ func _edge_checkpoint_markers() -> void:
                 Basis(),marker.position+Vector3(side*post_x,0,0)))
             var number := _floating_sign("SECTOR %02d" % (sector+1),
                 Vector3(side*post_x,sign_y,0.148),marker)
-            number.font_size = 32
-            number.pixel_size = 0.0085
+            number.font_size = 30
+            number.pixel_size = 0.0082
             number.billboard = BaseMaterial3D.BILLBOARD_DISABLED
             var stripe := _box(marker,Vector3(side*5.35,0.055,0),
                 Vector3(0.98,0.02,0.32),enamel,false)
