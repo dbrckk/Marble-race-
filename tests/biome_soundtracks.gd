@@ -22,7 +22,8 @@ func _run() -> void:
         assert(resource is AudioStreamOggVorbis,
             "Every world needs an orchestrated, streamed Ogg Vorbis score")
         var track := resource as AudioStreamOggVorbis
-        assert(track.loop, "Ogg scores must loop over the whole stream")
+        # The import default may be loop=false on a fresh CI checkout; the
+        # mixer sets loop=true at setup, asserted on the shared resource below.
         assert(absf(track.get_length()-LOOP_SECONDS) < 0.06,
             "Twenty-four orchestrated bars must align with the adaptive 112 BPM rhythm (got %.3f s)" % track.get_length())
         var bytes := FileAccess.get_file_as_bytes(track.resource_path)
@@ -53,7 +54,7 @@ func _run() -> void:
         var score: AudioStreamOggVorbis = AUDIO.THEME_SCORES[index]
         assert(stage.audio.track_theme == index and player.stream == score)
         assert(score.loop and absf(score.get_length()-LOOP_SECONDS) < 0.06,
-            "Seamless orchestral score must loop the full 24-bar stream")
+            "The mixer must arm the full-stream loop on every orchestral score")
         assert(is_equal_approx(player.pitch_scale,1.0) and
             is_equal_approx(stage.audio.percussion.pitch_scale,1.0),
             "Both orchestrated melodies and their drum stems must be in sync")
