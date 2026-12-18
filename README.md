@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.185.0-rc, versionCode 199)
+## Current state: Android QA build (v1.186.0-rc, versionCode 200)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -196,6 +196,11 @@ soundscape on top of the retention pass:
   inset and bands escape the silhouette, and the pulsing beacons run hotter
   (1.25 idle, 0.85–1.90 pulse). `tests/hud_legibility.gd` + the extended
   `tests/sector_posts.gd` guard both.
+- **Live leaderboard header + card QA**: the top-right card is born as
+  `TOP RACERS` (no more transient `LEADERBOARD` placeholder before the
+  first throttled HUD tick); verified with a populated live race (header +
+  three names + star line fit the 18 px rows) and the tightened race card
+  with the longest callout (`CLEAN OVERTAKE!  ·  Cinnamon`) on one line.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

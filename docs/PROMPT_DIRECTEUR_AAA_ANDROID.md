@@ -879,6 +879,13 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - Tests : nouveau `tests/hud_legibility.gd` (verify.yml + citests) — tailles minimales (23/22/19/21/18/16/16), hauteur de carte 0.070–0.088, ancres gauche, libellés ≥ 22 ; `tests/sector_posts.gd` étendu — matériau biome `lightened(0.28)`, métal 0,42 / rugosité 0,40, 6 matériaux de beacon émissifs ≥ 0,8. Suites : `hud_legibility`, `sector_posts`, `hud_label_pills`, `race_moments`, `timed_gate_hud`, `ui_regression`, `sculpted_passages`, `sector_timing`, `smoke`, `rare_item_navigation`, `finish_crossing` : **11/11 succès**.
 - QA visuelle : capture HUD live → « **Pass** — hiérarchie claire (23 > 22 > 19), en-tête 21 et TOP RACERS 18 lisibles sans clippage ; observer la liste remplie en course » ; vue libre du poteau → « **Pass / conditional** — plus de tache noire, cadre/panneau/bandeaux lisibles, `SECTOR 01` net, beacon nettement allumé sans éclat ».
 
+### 2026-12-18 — Carte TOP RACERS dès la 1re frame + QA liste remplie / carte resserrée (1.186.0-rc)
+
+- `scripts/hud.gd` : le libellé initial de la carte de classement passe de `LEADERBOARD` à `TOP RACERS` (le tableau vivant remplace le texte dès le 1er tick à 0,11 s ; plus de placeholder transitoire).
+- QA en jeu (après ≥14 frames pour laisser `update_hud()` remplir le tableau) : « **Yes** — en-tête `TOP RACERS`, `01 YOU ★`, `02 Saffron`, `03 Mint` tiennent dans la carte arrondie 18 px avec marges confortables, aucune ligne coupée ni collision de bordure » ; le cas 5 lignes (`NN YOU ★` hors top 3) garde la même marge basse que QA précédente.
+- QA de la carte resserrée (0,084) avec le plus long appel courant `CLEAN OVERTAKE!  ·  Cinnamon` : « **Yes** — texte complet sur une ligne, marges gauche/droite égales, aucun clippage ni coin serré ».
+- `tests/hud_legibility.gd` étendu : en-tête `TOP RACERS` dès la construction (`begins_with`), sonde de largeur du plus long appel ≤ 300 px dans la carte. Suites : `hud_legibility`, `race_moments`, `timed_gate_hud`, `ui_regression`, `smoke` : **5/5 succès**.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

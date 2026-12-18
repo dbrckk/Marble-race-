@@ -20,6 +20,8 @@ func _run() -> void:
     for i in range(3):
         await process_frame
     var ui = game.ui
+    assert(ui.leaderboard.text.begins_with("TOP RACERS"),
+        "Leaderboard card must carry its TOP RACERS header from the first frame")
     assert(_font_size(ui.clock_label) >= 23, "Timer stays the primary readout")
     assert(_font_size(ui.place_label) >= 22, "Rank readout keeps its weight")
     assert(_font_size(ui.speed_label) >= 19,
@@ -36,6 +38,13 @@ func _run() -> void:
         "Notification card hugs short callouts without cramping long ones (%.3f)" % height)
     assert(is_equal_approx(backdrop.anchor_left, 0.016) and is_equal_approx(backdrop.anchor_right, 0.268),
         "Notification card keeps its left column placement")
+    # Longest common callout still fits the tightened card on one line.
+    var long_text := "CLEAN OVERTAKE!  ·  Cinnamon"
+    var probe: Label = ui.race_moment_label
+    probe.text = long_text
+    assert(probe.get_theme_font("font").get_string_size(long_text,
+        HORIZONTAL_ALIGNMENT_LEFT,-1,_font_size(probe)).x <= 300.0,
+        "Longest race callout must fit inside the card width")
     # The card still renders the live callout text and hides cleanly.
     for label: Label in [ui.position_feedback, ui.race_moment_label, ui.checkpoint_label, ui.practice_sector_label]:
         assert(_font_size(label) >= 22)
