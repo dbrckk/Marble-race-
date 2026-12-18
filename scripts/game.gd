@@ -3044,7 +3044,10 @@ func change_steer(value: float) -> void:
     steer_target = clampf(value,-1.0,1.0) if is_finite(value) else 0.0
 
 func change_boost(value: bool) -> void:
+    var was_boosting := boosting
     boosting = value and boost_energy > 0.03
+    if boosting and not was_boosting and race_state == "RACING" and is_instance_valid(airtime):
+        airtime.boost_ignite(player)
 
 func _unhandled_input(event: InputEvent) -> void:
     if race_state != "RACING" or ui.online_leave_layer.visible or (

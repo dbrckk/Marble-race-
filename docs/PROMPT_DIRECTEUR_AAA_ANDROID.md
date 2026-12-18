@@ -717,6 +717,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - `scripts/audio.gd` : `MUSIC_TRIM_DB=20`, `PERC_TRIM_DB=14`, `AIR_TRIM_DB=24`, `ROLL_TRIM_DB=18` rendent le fond audible à côté des impacts ; toutes les règles de priorité, atténuations, fondus, crossfades et sourdine restent inchangées (la montée du vent passe à 26 dB/s pour atteindre sa cible dans la même fenêtre).
 - Nouveau test `tests/audio_mix.gd` (niveaux du fond en course, silence sur sourdine) câblé dans `verify.yml`. `biome_soundtracks`, `race_feedback`, `airtime_director`, `pack_dynamics` : succès. Validation locale 61 suites : 60 succès dans l'exécution parallèle, `arcade_items` repasse seul avec un `XDG_DATA_HOME` propre.
 
+### 2026-12-17 — VFX léger : anneau d'allumage du turbo (1.166.0-rc)
+
+- `scripts/airtime_director.gd` : `BOOST_IGNITION` / `BOOST_PULSE_LIFETIME = 0.44 s` réutilise le lot instancié de trois anneaux existant : `boost_ignite()` sonde le vrai sol (une sonde unique à l'appui), trace un anneau cyan (teinte mixée au biome) qui s'étend puis s'efface, et ne fait rien en l'air, en Économie ou si l'appui est maintenu. `scripts/game.gd` appelle le déclencheur uniquement sur un front montant en course.
+- Nouveau test `tests/boost_vfx.gd` : appui au sol = une sonde + un anneau (index 0, durée 0.44 s), appui maintenu sans nouvel anneau ni sonde, Économie sans anneau mais boost conservé, bille en l'air sans anneau, expiration de l'anneau. Câblé dans `verify.yml`.
+- Aucun nouvel appel de dessin, aucun nouveau corps physique, aucun changement de physique, de réseau ni de classement.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

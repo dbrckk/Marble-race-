@@ -31,6 +31,12 @@ const ICE_IMPACT_SECONDS := 0.34
 const GRIP_RETURN_SECONDS := 0.42
 const LANDING_CONTROL := 1
 const LANDING_GRIP_RIPPLE := 5
+## Local boost ignition paints one cyan ring at the real floor contact using
+## the existing pooled ripple batch: no extra draw call, no extra probe on the
+## physics cadence (only on a fresh press) and no effect while airborne or in
+## Economy. Its shorter lifetime keeps it distinct from landing pulses.
+const BOOST_IGNITION := 6
+const BOOST_PULSE_LIFETIME := 0.44
 const CONTROL_RETURN_SECONDS := 0.38
 const RETURN_WINDOW := 0.36
 const GLACIER_ICE_FRICTION := 0.15
@@ -712,12 +718,27 @@ func _show_landing(event: Dictionary, announce := true) -> void:
         shake = minf(0.105,shake+0.016)
     game.camera_shake = maxf(game.camera_shake,shake)
 
+## Local boost ignition: one pooled cyan ring at the real floor contact.
+## Called only when the local player presses boost, so the physics probe
+## stays off the steady sampling cadence. Airborne or offline grass can
+## never receive a ring: the floor probe must confirm a real touch first.
+func boost_ignite(marble: RigidBody3D) -> void:
+    if quality <= 0 or not is_instance_valid(game) or not is_instance_valid(marble):
+        return
+    var hit := probe_floor(marble)
+    if hit.is_empty() or not bool(hit.get("touching", false)):
+        return
+    _emit_ripple(hit["ground"], "BOOST", BOOST_IGNITION, hit["normal"], 0.9)
+
 func _emit_ripple(ground_point: Vector3, grade: String, transition := 0,
         normal := Vector3.UP, strength := 0.5) -> void:
     var index: int = ripple_head
     ripple_head = (ripple_head+1)%RIPPLE_POOL
     ripple_transition[index] = transition
-    ripple_lifetime[index] = BRIDGE_PULSE_LIFETIME if transition != 0 else PULSE_LIFETIME
+    if transition == BOOST_IGNITION:
+        ripple_lifetime[index] = BOOST_PULSE_LIFETIME
+    else:
+        ripple_lifetime[index] = BRIDGE_PULSE_LIFETIME if transition != 0 else PULSE_LIFETIME
     if grade == "BIG AIR":
         ripple_lifetime[index] *= 1.15
     ripple_age[index] = ripple_lifetime[index]
@@ -738,7 +759,9 @@ func _animate_ripple(index: int) -> void:
     # already pooled and instanced; no additional draw call or allocation.
     var expansion: float = 1.0-pow(1.0-progress,2.2)
     var radius: float = 0.75+expansion*(2.4 if quality == 2 else 1.7)*lerpf(0.65,1.35,strength)
-    if transition != 0:
+    if transition == BOOST_IGNITION:
+        radius = 0.62+expansion*(2.15 if quality == 2 else 1.62)
+    elif transition != 0:
         radius = 0.77+expansion*0.94
     var floor_plane := Basis(Quaternion(Vector3.UP,ripple_normal[index]))
     var pose := Transform3D(floor_plane.scaled_local(Vector3(radius,1.0,radius)),ripple_position[index])
@@ -751,6 +774,8 @@ func _animate_ripple(index: int) -> void:
         tint = BRIDGE_TINTS[biome].lightened(0.28)
     elif transition == ICE_ENTRY:
         tint = Color("#36bcf1")
+    elif transition == BOOST_IGNITION:
+        tint = Color("#8fe8ff").lerp(TRACK_TINTS[biome],0.22)
     if transition == LANDING_GRIP_RIPPLE:
         tint = Color("#b5ffe0")
     elif ripple_grade[index] == "PERFECT LANDING":

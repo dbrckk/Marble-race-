@@ -88,6 +88,12 @@ jobs:
           set -euo pipefail
           timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 400 --path . --script res://tests/audio_mix.gd 2>&1 | tee audio-mix.log
           grep -Fq "AUDIO_MIX_PASS:" audio-mix.log
+      - name: Boost ignition pooled ripple on real floors
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 400 --path . --script res://tests/boost_vfx.gd 2>&1 | tee boost-vfx.log
+          grep -Fq "BOOST_VFX_PASS:" boost-vfx.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |
