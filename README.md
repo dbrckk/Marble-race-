@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.169.0-rc, versionCode 183)
+## Current state: Android QA build (v1.170.0-rc, versionCode 184)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -53,6 +53,15 @@ soundscape on top of the retention pass:
   splash, plus a HUD-free feature-graphic frame (`race_*_clean.png`, HUD and
   in-world labels hidden while the capture freezes processing) used by
   `build_store_assets.py`.
+- **Lens post pass + FXAA-lite** (`shaders/screen_post.gdshader`,
+  `tests/screen_post.gd`): the gradient vignette is replaced by one fullscreen
+  screen-texture pass on a CanvasLayer below the HUD. Per biome it applies a
+  filmic S-curve, tint, shadow split tone and radial vignette; Balanced/Ultra
+  add luma-edge anti-aliasing; Ultra adds a faint grain and a wider chromatic
+  split; the `pulse` uniform rises with boost and top speed and stays calm in
+  the showroom. Economy skips the pass entirely (no backbuffer read). Lighting
+  contrast is deeper (key 1.26-1.30 with specular 0.62, ambient 0.41-0.43,
+  stronger contact shadow) without any new light or shadow map.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

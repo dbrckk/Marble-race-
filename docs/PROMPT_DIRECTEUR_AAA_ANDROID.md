@@ -742,6 +742,14 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - `docs/store/` régénéré : `phone/01..06` (1920×1080), `feature_graphic_1024x500.png`, `icon-hero-512.png`, `boot_splash.png` ; icône 512 inchangée. Relecture des captures : menu unifié et carte d'options alignée, bannière sans HUD ni texte fantôme.
 - Aucun changement de gameplay, de rendu en jeu ni de test ; le workflow reste à 66 étapes.
 
+### 2026-12-18 — Passe lentille plein écran, FXAA-lite et contraste lumière (1.170.0-rc)
+
+- `shaders/screen_post.gdshader` (nouveau) : un seul quad plein écran sur `CanvasLayer` 0, sous le HUD (`CanvasLayer` 1). Lecture unique du backbuffer (+ 4 sondes de luminance pour l'anti-crénelage FXAA-lite) : courbe S filmique, teinte + split-tone des ombres par biome, vignette radiale, aberration chromatique latérale, grain (Ultra), `pulse` 0→1 piloté par le boost et la vitesse de pointe. En Économie, le nœud est masqué : aucune lecture de backbuffer.
+- `scripts/game.gd` : `ScreenFinish` remplacé par `ScreenPost` (`screen_post_rect`, `screen_post_material`), `SCREEN_GRADES` par biome (Woodworks chaud / Glacier cyan-violet / Forge ambre-suie), `_update_screen_pulse(delta)` avec écriture d'uniform par seuil ; `_apply_graphics_quality()` règle les paramètres par palier (Économie masqué, Équilibré FXAA léger + aberration 0,0009, Ultra grain 0,011 + aberration 0,0016).
+- Contraste lumière : énergie de la lumière clé 1,26–1,30 et `light_specular` 0,62, énergie ambiante 0,41–0,43, énergie de contre-jour 0,30–0,36 et spéculaire nulle ; réglages d'environnement adoucis pour ne pas doubler la saturation ; ombres de contact plus présentes (alpha 0,56). Aucune lumière, carte d'ombre ni appel de dessin 3D ajouté.
+- Nouveau test `tests/screen_post.gd` : couche sous le HUD, `mouse_filter` ignoré, shader attendu, Économie masqué + pulse remis à zéro, valeurs Équilibré/Ultra, rethème par biome via `set_track`, montée/retour du pulse. Captures 1280×720 relues : HUD net, pas de frange, scène plus riche ; réglages affinés (vignette 0,33–0,34, Glacier exposition 1,01, Forge contraste 1,06) après relecture (bords qui s'écrasaient).
+- Suites liées : `adaptive_graphics`, `world_depth`, `visual_polish`, `performance_budget`, `smoke`, `ui_regression`, `race_feedback` : succès.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

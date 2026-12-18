@@ -73,6 +73,28 @@ const TRACK_NAMES := ["WOODWORKS","SWITCHBACK","GAUNTLET"]
 const SHOWROOM_ROOF_HEIGHT := 14.0
 const SHOWROOM_ROOF_THICKNESS := 0.8
 const BALANCED_SHADOW_RANGES := [36.0,47.0,33.0]
+## One fullscreen lens pass above the 3D viewport and below the HUD.
+const SCREEN_POST_SHADER := "res://shaders/screen_post.gdshader"
+## Per-biome filmic grade: exposure/contrast/saturation, a tint, a shadow
+## split tone and the vignette strength + colour. All parameters are plain
+## uniforms of the single screen shader (no extra passes, no lights).
+const SCREEN_GRADES := [
+    {   # Woodworks — warm amber key, quiet olive-teal shadows
+        "exposure":1.02,"contrast":1.07,"saturation":1.09,
+        "tint":Color(1.035,1.006,0.955),"shadow_tone":Color(0.014,0.02,0.022),
+        "vignette_strength":0.33,"vignette_color":Color("#0b0d0a")
+    },
+    {   # Glacier — crisp cyan-mint highlights, violet-blue shadows
+        "exposure":1.01,"contrast":1.06,"saturation":1.08,
+        "tint":Color(0.958,1.004,1.062),"shadow_tone":Color(0.006,0.014,0.032),
+        "vignette_strength":0.34,"vignette_color":Color("#060c14")
+    },
+    {   # Forge — hot amber highlights, sooty plum shadows
+        "exposure":1.0,"contrast":1.06,"saturation":1.06,
+        "tint":Color(1.044,0.994,0.948),"shadow_tone":Color(0.026,0.011,0.009),
+        "vignette_strength":0.33,"vignette_color":Color("#120a08")
+    }
+]
 const TRACK_SUBTITLES := [
     "Woodland workshop & flowing chicanes",
     "Glacier pass & moving gates",
@@ -172,6 +194,11 @@ var finish_origin := Vector3.ZERO
 var track_physics_material: PhysicsMaterial
 var primary_light: DirectionalLight3D
 var world_environment: Environment
+var screen_post_layer: CanvasLayer
+var screen_post_rect: ColorRect
+var screen_post_material: ShaderMaterial
+var screen_pulse := 0.0
+var screen_pulse_applied := 0.0
 var graphics_quality := 1
 var marble_detail_refresh := 0.0
 var graphics_setting := 1 # 0 economy, 1 balanced, 2 ultra, 3 auto
@@ -268,36 +295,28 @@ func _ready() -> void:
     _apply_graphics_quality()
     ui.show_menu()
 
-## Lens-style screen finish: one additively cheap radial vignette above the
-## 3D viewport and below the HUD. It frames the race without touching the
-## renderer's lights, shadow maps or draw-call budget.
+## One lens-style screen finish above the 3D viewport and below the HUD (this
+## CanvasLayer is layer 0 while the HUD is its own CanvasLayer on top). A
+## single fullscreen screen-texture read performs the per-biome filmic grade,
+## shadow split tone, radial vignette, boost/speed chromatic pulse and the
+## Ultra-only grain; `_apply_graphics_quality()` hides it in Economy and
+## retunes it per biome. No light, shadow map or extra 3D draw call.
 func _make_screen_finish() -> void:
     var layer := CanvasLayer.new()
     layer.name = "ScreenFinish"
     layer.layer = 0
-    var gradient := Gradient.new()
-    gradient.offsets = PackedFloat32Array([0.0, 0.58, 0.86, 1.0])
-    gradient.colors = PackedColorArray([
-        Color(0.0, 0.0, 0.0, 0.0),
-        Color(0.0, 0.0, 0.0, 0.0),
-        Color(0.01, 0.015, 0.03, 0.24),
-        Color(0.01, 0.015, 0.03, 0.50)
-    ])
-    var texture := GradientTexture2D.new()
-    texture.gradient = gradient
-    texture.width = 256
-    texture.height = 256
-    texture.fill = GradientTexture2D.FILL_RADIAL
-    texture.fill_from = Vector2(0.5, 0.5)
-    texture.fill_to = Vector2(0.5, 1.0)
-    var vignette := TextureRect.new()
-    vignette.name = "LensVignette"
-    vignette.texture = texture
-    vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    vignette.stretch_mode = TextureRect.STRETCH_SCALE
-    vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    layer.add_child(vignette)
+    var rect := ColorRect.new()
+    rect.name = "ScreenPost"
+    rect.color = Color(1.0,1.0,1.0,1.0)
+    rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var mat := ShaderMaterial.new()
+    mat.shader = load(SCREEN_POST_SHADER)
+    rect.material = mat
+    layer.add_child(rect)
+    screen_post_layer = layer
+    screen_post_rect = rect
+    screen_post_material = mat
     add_child(layer)
 
 func _make_environment() -> void:
@@ -437,7 +456,8 @@ func _apply_graphics_quality() -> void:
     var fill := get_node_or_null("CoolFill") as DirectionalLight3D
     if is_instance_valid(fill):
         fill.light_color = [Color("#cee6ce"),Color("#c5eaff"),Color("#bdc6e5")][selected_track]
-        fill.light_energy = [0.34,0.42,0.38][selected_track]
+        fill.light_energy = [0.30,0.36,0.33][selected_track]
+        fill.light_specular = 0.0
         fill.light_energy *= 0.88 if graphics_quality == 0 else 1.0
     for key in render_materials:
         if str(key).begins_with("lacquer_"):
@@ -453,7 +473,10 @@ func _apply_graphics_quality() -> void:
             Vector3(-55.0,18.0,-5.0),
             Vector3(-43.0,-48.0,-10.0)
         ][selected_track]
-        primary_light.light_energy = [1.13,1.10,1.15][selected_track]
+        primary_light.light_energy = [1.30,1.26,1.30][selected_track]
+        # A little specular on the key light gives glossy lacquer, ice and
+        # brass a readable highlight without adding a reflection pass.
+        primary_light.light_specular = 0.62
         primary_light.shadow_enabled = graphics_quality > 0
         if balanced:
             primary_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -473,7 +496,7 @@ func _apply_graphics_quality() -> void:
         # Distinct key/fill palettes keep depth while preserving readable
         # track contrast, including when fog and glow are disabled.
         world_environment.ambient_light_color = [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][selected_track]
-        world_environment.ambient_light_energy = [0.46,0.49,0.47][selected_track]
+        world_environment.ambient_light_energy = [0.41,0.43,0.42][selected_track]
         world_environment.fog_light_color = [Color("#30352c"),Color("#263b4c"),Color("#392b31")][selected_track]
         world_environment.background_color = [Color("#191d19"),Color("#151f2c"),Color("#21191f")][selected_track]
         world_environment.glow_enabled = graphics_quality > 0
@@ -501,9 +524,28 @@ func _apply_graphics_quality() -> void:
         # contrast without extra lights or post-process passes. Ignored by
         # renderers that do not implement Environment adjustments.
         world_environment.adjustment_enabled = graphics_quality > 0
-        world_environment.adjustment_brightness = 1.03
-        world_environment.adjustment_contrast = 1.08
-        world_environment.adjustment_saturation = [1.14,1.16,1.12][selected_track]
+        world_environment.adjustment_brightness = 1.01
+        world_environment.adjustment_contrast = 1.04
+        world_environment.adjustment_saturation = [1.07,1.08,1.05][selected_track]
+    if is_instance_valid(screen_post_rect) and screen_post_material != null:
+        # Economy keeps the raw pipeline (no backbuffer read); Balanced gets
+        # the grade + vignette; Ultra adds a faint grain and a wider split.
+        screen_post_rect.visible = graphics_quality > 0
+        var grade: Dictionary = SCREEN_GRADES[selected_track]
+        screen_post_material.set_shader_parameter("exposure",float(grade["exposure"]))
+        screen_post_material.set_shader_parameter("contrast",float(grade["contrast"]))
+        screen_post_material.set_shader_parameter("saturation",float(grade["saturation"]))
+        screen_post_material.set_shader_parameter("tint",grade["tint"])
+        screen_post_material.set_shader_parameter("shadow_tone",grade["shadow_tone"])
+        screen_post_material.set_shader_parameter("vignette_strength",float(grade["vignette_strength"]))
+        screen_post_material.set_shader_parameter("vignette_color",grade["vignette_color"])
+        screen_post_material.set_shader_parameter("aberration",0.0016 if graphics_quality == 2 else 0.0009)
+        screen_post_material.set_shader_parameter("grain",0.011 if graphics_quality == 2 else 0.0)
+        screen_post_material.set_shader_parameter("aa_strength",1.0 if graphics_quality > 0 else 0.0)
+        if graphics_quality == 0:
+            screen_pulse = 0.0
+            screen_pulse_applied = 0.0
+            screen_post_material.set_shader_parameter("pulse",0.0)
     if is_instance_valid(contact_shadows):
         contact_shadows.visible = graphics_quality > 0
         contact_shadows.set_update_rate(60 if graphics_quality == 2 else 30)
@@ -549,6 +591,23 @@ func _apply_graphics_quality() -> void:
         if is_instance_valid(marble):
             marble.set_render_quality(graphics_quality)
     rival_render.set_quality(graphics_quality)
+
+## Smooths the lens pulse: full while boosting, a fraction at top speed in a
+## solo race, nothing in the showroom or Economy (hidden there). The uniform
+## is only written when the value actually moves.
+func _update_screen_pulse(delta: float) -> void:
+    if screen_post_material == null or not is_instance_valid(screen_post_rect) or not screen_post_rect.visible:
+        return
+    var target := 0.0
+    if race_state == "RACING":
+        if boosting:
+            target = 1.0
+        elif is_instance_valid(player) and not player.finished and not player.eliminated:
+            target = clampf((player.linear_velocity.length()-18.0)/46.0,0.0,0.42)
+    screen_pulse = lerpf(screen_pulse,target,1.0 - exp(-6.0 * delta))
+    if absf(screen_pulse-screen_pulse_applied) > 0.0015:
+        screen_pulse_applied = screen_pulse
+        screen_post_material.set_shader_parameter("pulse",screen_pulse)
 
 func set_track(index: int) -> bool:
     if index < 0 or index >= TRACK_NAMES.size() or not career.is_unlocked(index):
@@ -2437,6 +2496,7 @@ func return_to_menu() -> void:
 
 func _process(delta: float) -> void:
     _tick_auto_quality(delta)
+    _update_screen_pulse(delta)
     # Expiry works in menus, races and following Android resume.
     if is_instance_valid(skins):
         skins.remaining()

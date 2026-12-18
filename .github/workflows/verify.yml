@@ -100,6 +100,12 @@ jobs:
           set -euo pipefail
           timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/ad_pacing.gd 2>&1 | tee ad-pacing.log
           grep -Fq "AD_PACING_PASS:" ad-pacing.log
+      - name: Lens post pass, FXAA strength and Economy skip
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/screen_post.gd 2>&1 | tee screen-post.log
+          grep -Fq "SCREEN_POST_PASS:" screen-post.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode blend_mix, unshaded, cull_disabled, depth_draw_never;
-uniform vec4 shadow_color : source_color = vec4(0.15,0.09,0.06,0.45);
+uniform vec4 shadow_color : source_color = vec4(0.13,0.08,0.055,0.56);
 varying float contact_alpha;
 
 void vertex() {
