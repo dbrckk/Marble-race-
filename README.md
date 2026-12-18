@@ -28,7 +28,8 @@ soundscape on top of the retention pass:
   sixteenth gaps, echoing anvil answers on bars 3/7/11 and industrial steam
   releases at each four-bar section. Forge now masters through a −3.8 dBFS
   sample ceiling so its dense high end holds an inter-sample true peak of
-  −1.0 dBTP at −15.6 LUFS; the other two scores keep their existing masters.
+  −1.0 dBTP at −15.6 LUFS; the other two scores keep the default −1.5 dBFS
+  ceiling and their −16.0 LUFS target.
 - **Mixer levels corrected** (`scripts/audio.gd` trim constants): background
   music, wind, rolling and percussion now sit at an audible phone level beside
   impacts while every duck, crossfade, warning-priority and mute rule is
