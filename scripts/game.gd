@@ -26,6 +26,7 @@ const ContactShadows = preload("res://scripts/contact_shadows.gd")
 const RivalRenderBatch = preload("res://scripts/rival_render_batch.gd")
 const LACQUER_SHADER = preload("res://shaders/lacquer.gdshader")
 const LACQUER_MICRO = preload("res://assets/textures/lacquer_micro.png")
+const LACQUER_NORMAL = preload("res://assets/textures/lacquer_normal.png")
 const MechanismArt = preload("res://scripts/mechanism_art.gd")
 const CourseDressing = preload("res://scripts/course_dressing.gd")
 const ObstacleFinish = preload("res://scripts/obstacle_finish.gd")
@@ -1252,6 +1253,7 @@ func _lacquer(color: Color) -> ShaderMaterial:
     finish.set_shader_parameter("pigment",color)
     _configure_lacquer(finish)
     finish.set_shader_parameter("micro_texture",LACQUER_MICRO)
+    finish.set_shader_parameter("micro_normal",LACQUER_NORMAL)
     render_materials[key] = finish
     return finish
 
@@ -1261,6 +1263,8 @@ func _configure_lacquer(finish: ShaderMaterial) -> void:
     finish.set_shader_parameter("polish",[0.58,0.82,0.64][selected_track])
     finish.set_shader_parameter("metal_finish",[0.025,0.035,0.16][selected_track])
     finish.set_shader_parameter("surface_style",selected_track)
+    # Enamel relief strength: satin timber paint, glossy glacier, brushed forge.
+    finish.set_shader_parameter("normal_strength",[0.55,0.5,0.85][selected_track])
     finish.set_shader_parameter("visual_quality",float(graphics_quality))
 
 func _wood_mat(color: Color, road := false) -> ShaderMaterial:

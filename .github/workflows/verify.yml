@@ -118,6 +118,12 @@ jobs:
           set -euo pipefail
           timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/pbr_surfaces.gd 2>&1 | tee pbr-surfaces.log
           grep -Fq "PBR_SURFACES_PASS:" pbr-surfaces.log
+      - name: Enamel micro-normal binding, relief strength and Economy toggle
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/lacquer_normal.gd 2>&1 | tee lacquer-normal.log
+          grep -Fq "LACQUER_NORMAL_PASS:" lacquer-normal.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

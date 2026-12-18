@@ -34,7 +34,7 @@ The mixer (`scripts/audio.gd`) references these stems at a shared -16..-19 LUFS 
 
 ### Original v0.10 satin lacquer map
 
-`assets/textures/lacquer_micro.png` is an original deterministic procedural texture. Recreate it with `tools/generate_lacquer_micro.py`; no third-party sample/image assets are included.
+`assets/textures/lacquer_micro.png` (pigment grain / flecks / roughness) and `assets/textures/lacquer_normal.png` (tileable enamel orange-peel + scuff micro-normal) are original deterministic procedural textures. Recreate both with `tools/generate_lacquer_micro.py`; no third-party sample/image assets are included.
 
 ### CC0 PBR surface detail pack (v1.172)
 

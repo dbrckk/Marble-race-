@@ -1,6 +1,6 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.172.0-rc, versionCode 186
+## Next candidate (unverified upload gate) — 1.173.0-rc, versionCode 187
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
@@ -59,6 +59,11 @@ below until the full `verify.yml` run is green.
   `timber_color` tints preserved, authored alloy brushing, Economy relief
   toggle; `tests/pbr_surfaces.gd` wired into `verify.yml`; license recorded in
   `assets/licenses/ASSET-SOURCES.md`.
+- Enamel micro-normal for painted toys: original procedural 256px tileable
+  normal (`tools/generate_lacquer_micro.py`, mipmapped) bound as `micro_normal`
+  in the lacquer shader with per-biome relief strength and the existing
+  `visual_quality` Economy toggle; `tests/lacquer_normal.gd` wired into
+  `verify.yml`.
 
 Local validation: the 61 mapped headless suites pass with a clean
 `XDG_DATA_HOME`; the 4-worker local run reported `arcade_items` failing a
@@ -97,7 +102,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.172.0-rc and proposed versionCode 186; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.173.0-rc and proposed versionCode 187; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

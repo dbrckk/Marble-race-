@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.172.0-rc, versionCode 186)
+## Current state: Android QA build (v1.173.0-rc, versionCode 187)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -76,6 +76,13 @@ soundscape on top of the retention pass:
   `timber_color` still multiplies the detail so the calibrated palette is
   unchanged; Balanced/Ultra use the normal relief, Economy skips it; all
   textures are mipmapped RGBA. See `assets/licenses/ASSET-SOURCES.md`.
+- **Enamel micro-normal for painted toys** (`assets/textures/lacquer_normal.png`,
+  `shaders/lacquer.gdshader`, `tests/lacquer_normal.gd`): the lacquer obstacles,
+  pegs and paddles now sample an original procedural tileable normal map
+  (orange-peel bumps, broad lacquer waviness, micro grain and soft scuff
+  streaks) on the same triplanar projection as the pigment map, with per-biome
+  relief strength (satin timber 0.55, glossy glacier 0.5, brushed forge 0.85);
+  faded with the texture footprint and skipped in Economy.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

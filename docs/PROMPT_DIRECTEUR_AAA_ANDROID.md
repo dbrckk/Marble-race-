@@ -765,6 +765,14 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - Nouveau test `tests/pbr_surfaces.gd` : ressource liée par biome, `surface_finish`, force de normale, résolution 1024/512, mipmaps présents, alpha détecté, rugosité moyenne dans la bande du fini, cache de matériau, bois de salle toujours fini 0, bascule relief Économie/Équilibré. Suites liées : `smoke`, `world_depth`, `visual_polish`, `adaptive_graphics`, `screen_post`, `performance_budget`, `hero_light`, `race_feedback` : 8/8 succès.
 - Licence consignée dans `assets/licenses/ASSET-SOURCES.md` (CC0 1.0 ; seuls les PNG packés sont livrés, pas les originaux).
 
+### 2026-12-18 — Relief émaillé des jouets peints : micro-normale procédurale (1.173.0-rc)
+
+- `tools/generate_lacquer_micro.py` produit en plus `assets/textures/lacquer_normal.png` (256², tuile, RNG séparé pour laisser `lacquer_micro.png` identique) : bruit périodique FFT à trois échelles (pelure d'orange 1,6 px, ondulation large 5,5 px, micro-grain 0,8 px) + stries de frottement étirées (1,1×9,0) ; pente RMS normalisée à 0,16, encodage 0,5+0,5n (moyenne 127,5/127,5/253,5, écart 15,4/12,6/1,6 mesuré).
+- `shaders/lacquer.gdshader` : `micro_normal` (hint_normal) + `normal_strength` ; échantillonnage `textureGrad` sur les mêmes coordonnées triplanaires `uv*grain` que `micro_texture`, mélange au plat par `detail`, coupé si `visual_quality <= 0,5` ou détail nul : le relief n'ajoute aucun sampler en Économie et zéro appel de dessin.
+- `scripts/game.gd` : `LACQUER_NORMAL` préchargé, `_lacquer` lie `micro_normal`, `_configure_lacquer` règle la force par biome (bois 0,55 / glace 0,5 / forge 0,85).
+- `.gitignore` : whitelist `!/assets/textures/lacquer_normal.png.import` ; import régénéré avec mipmaps.
+- Nouveau test `tests/lacquer_normal.gd` : liaison par biome, `micro_texture` intact, force par biome, cache, bascule `visual_quality` Économie/Équilibré, 256² + mipmaps, normale centrée avec variance non nulle et bleu dominant. Suites liées : `visual_polish`, `world_depth`, `smoke`, `pbr_surfaces`, `adaptive_graphics` : 5/5 succès. Captures 1280×720 relues avant commit.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

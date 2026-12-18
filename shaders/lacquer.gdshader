@@ -7,6 +7,8 @@ uniform float polish = 0.68;
 uniform float visual_quality = 1.0;
 uniform float metal_finish = 0.045;
 uniform int surface_style = 0;
+uniform sampler2D micro_normal : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform float normal_strength = 0.6;
 varying vec3 local_p;
 varying vec3 local_normal;
 
@@ -69,4 +71,15 @@ void fragment() {
     METALLIC = metal_finish;
     SPECULAR = 0.86;
     CLEARCOAT = polish;
+    // Enamel orange-peel + soft scuff relief: one triplanar normal tap on the
+    // same projected coordinates as the micro albedo. Faded with the texture
+    // footprint and skipped in Economy so toy-paint highlights break up into
+    // glossy glints instead of flat plastic bands.
+    NORMAL_MAP = vec3(0.5,0.5,1.0);
+    NORMAL_MAP_DEPTH = 0.0;
+    if (visual_quality > 0.5 && detail > 0.01) {
+        NORMAL_MAP = mix(vec3(0.5,0.5,1.0),
+            textureGrad(micro_normal,uv*grain,dx*grain,dy*grain).rgb,detail);
+        NORMAL_MAP_DEPTH = normal_strength;
+    }
 }
