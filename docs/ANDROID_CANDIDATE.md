@@ -1,6 +1,6 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.166.0-rc, versionCode 180
+## Next candidate (unverified upload gate) — 1.167.0-rc, versionCode 181
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
@@ -30,6 +30,12 @@ below until the full `verify.yml` run is green.
 - Boost ignition ripple: one pooled cyan ring at the real floor contact on a
   fresh boost press (skipped airborne, in Economy and while held; no new draw
   call) with a dedicated `tests/boost_vfx.gd` regression wired into `verify.yml`.
+- Optional interstitial break with session-local pacing (`scripts/ad_pacing.gd`):
+  counted only when leaving the results screen of a completed solo race; one
+  candidate break after three finished solo races, ≥ 3 min apart, ≤ 5 per app
+  session; never online, never for DNF or plain menu visits. The bridge fails
+  closed without UMP consent, a native interstitial SDK and the optional
+  `interstitial_unit_id`; `tests/ad_pacing.gd` is wired into `verify.yml`.
 
 Local validation: the 61 mapped headless suites pass with a clean
 `XDG_DATA_HOME`; the 4-worker local run reported `arcade_items` failing a
@@ -68,7 +74,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.166.0-rc and proposed versionCode 180; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.167.0-rc and proposed versionCode 181; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

@@ -723,6 +723,14 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - Nouveau test `tests/boost_vfx.gd` : appui au sol = une sonde + un anneau (index 0, durée 0.44 s), appui maintenu sans nouvel anneau ni sonde, Économie sans anneau mais boost conservé, bille en l'air sans anneau, expiration de l'anneau. Câblé dans `verify.yml`.
 - Aucun nouvel appel de dessin, aucun nouveau corps physique, aucun changement de physique, de réseau ni de classement.
 
+### 2026-12-17 — Publicité interstitielle cadencée et sûre par défaut (1.167.0-rc)
+
+- `scripts/ad_pacing.gd` (logique pure, non persistée) : un candidat après 3 courses solo terminées, au moins 180 s après le précédent, 5 par session maximum ; `note_shown()` remet le compteur et le délai à zéro ; les deltas non finis ou négatifs n'avancent rien.
+- `scripts/monetization_bridge.gd` : `interstitial_unit_id` optionnel dans `monetization_config.cfg` ; chargement de l'interstitiel seulement après consentement UMP, initialisation Mobile Ads et présence du singleton/des scripts natifs (sinon inactif, comme le chemin récompensé testé). `can_show_interstitial()` exige consentement, annonce chargée, aucune autre annonce à l'écran. `maybe_show_interstitial(true)` compte la course puis ne montre que si `eligible()` et l'annonce est prête ; `show_interstitial()` appelle `pacing.note_shown()` avant l'affichage et `_interstitial_closed()` détruit l'annonce et recharge.
+- `scripts/game.gd` : seul `return_to_menu()` depuis l'écran de résultats d'une course solo terminée (hors ligne, joueur `finished`) appelle `maybe_show_interstitial(true)` ; aucun autre retour au menu, abandon, course en ligne ou DNF ne compte.
+- Nouveau test `tests/ad_pacing.gd` câblé dans `verify.yml` : arithmétique de cadencement, plafond par session + remise à zéro au relancement, garde-fous de consentement/chargement/écran occupé, inactivité sans SDK, comptage unique à la sortie des résultats. `freemium_skins`, `end_to_end`, `ui_regression`, `daily_dash`, `smoke`, `race_feedback`, `pause_lifecycle`, `career`, `woodworks_opening` : succès.
+- Aucun nouvel appel de dessin, aucune donnée collectée sans SDK, aucun ID en dépôt.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

@@ -2388,6 +2388,13 @@ func retry_current_layout(sector_to_practice := -1) -> void:
     start_race(selected_perk,sector_to_practice,previous_time,passages,target_passage)
 
 func return_to_menu() -> void:
+    # Optional interstitial break: only when leaving the results screen of a
+    # completed solo race. Online rooms, DNF runs, mid-race exits and plain
+    # menu visits never count. Without SDK, consent and unit id this is a
+    # no-op (fail closed).
+    if race_state == "RESULTS" and not net.is_active() and is_instance_valid(player) and (
+            player.finished) and monetization != null:
+        monetization.maybe_show_interstitial(true)
     # Leaving a Daily Dash restores the player's own unlocked circuit so a
     # locked daily preview can never become the selected solo circuit.
     if daily_mode:

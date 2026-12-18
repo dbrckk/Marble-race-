@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.166.0-rc, versionCode 180)
+## Current state: Android QA build (v1.167.0-rc, versionCode 181)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -34,6 +34,15 @@ soundscape on top of the retention pass:
   that expands and fades from the real surface hit (airborne, Economy and
   held-boost states are skipped; the ring reuses the existing three-instance
   batch, so no new draw call or steady physics probe).
+- **Optional interstitial break with pacing** (`scripts/ad_pacing.gd`,
+  `scripts/monetization_bridge.gd`, `tests/ad_pacing.gd`): leaving the results
+  screen of a completed solo race counts once, and a break becomes eligible
+  only after three finished solo races, at least three minutes after the
+  previous one, at most five per app session (counters are session-local and
+  never persisted). Online rooms, DNF runs and plain menu visits never count.
+  The bridge fails closed like the rewarded path: without UMP consent, a
+  native interstitial SDK and the optional `interstitial_unit_id` in
+  `monetization_config.cfg`, nothing is ever shown.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

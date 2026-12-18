@@ -94,6 +94,12 @@ jobs:
           set -euo pipefail
           timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 400 --path . --script res://tests/boost_vfx.gd 2>&1 | tee boost-vfx.log
           grep -Fq "BOOST_VFX_PASS:" boost-vfx.log
+      - name: Interstitial ad pacing, session cap and fail-closed consent seam
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/ad_pacing.gd 2>&1 | tee ad-pacing.log
+          grep -Fq "AD_PACING_PASS:" ad-pacing.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

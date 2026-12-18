@@ -5,6 +5,7 @@ extends Node
 ## verification + idempotent consumption. No ad IDs or private keys in Git.
 signal changed
 const SKINS = preload("res://scripts/temporary_skins.gd")
+const AdPacing = preload("res://scripts/ad_pacing.gd")
 const SETTINGS := "res://monetization_config.cfg"
 const ADS_ROOT := "res://addons/admob/gdscript/src/api/"
 const UMP_ROOT := "res://addons/admob/gdscript/src/ump/"
@@ -15,6 +16,15 @@ var rewarded_loader: Object
 var rewarded_loading := false
 var watching := false
 var rewarded_unit := ""
+## Optional interstitial at a natural break (completed solo race results).
+## Off by default: needs UMP consent, a native interstitial SDK and a live
+## unit id. Pacing is session-local arithmetic in scripts/ad_pacing.gd.
+var interstitial_unit := ""
+var interstitial_ad: Object
+var interstitial_loader: Object
+var interstitial_loading := false
+var interstitial_visible := false
+var pacing = AdPacing.new()
 var ump_consent_ready := false
 var rewarded_consumed := false
 var ads_initialized := false
@@ -38,6 +48,7 @@ var retry_remaining := 0.0
 
 func configure(lease_manager: Node) -> void:
     skins = lease_manager
+    pacing = AdPacing.new()
     _read_config()
     _read_consumed()
     _read_pending()
@@ -54,6 +65,7 @@ func _read_config() -> void:
     var cfg := ConfigFile.new()
     if cfg.load(SETTINGS) == OK:
         rewarded_unit = str(cfg.get_value("admob","rewarded_unit_id",""))
+        interstitial_unit = str(cfg.get_value("admob","interstitial_unit_id",""))
         verify_url = str(cfg.get_value("billing","verification_url",""))
     if not verify_url.begins_with("https://"):
         verify_url = ""
@@ -92,6 +104,8 @@ func _clear_pending() -> void:
     DirAccess.remove_absolute(ProjectSettings.globalize_path(PENDING_PATH))
 
 func _process(delta: float) -> void:
+    if pacing != null:
+        pacing.note_elapsed(delta)
     # This only polls when a REAL Google Play purchase is waiting for a
     # trusted backend reply. The ordinary ad-free game does no extra work.
     if pending_token == "" or verifying or billing == null or (
@@ -180,7 +194,8 @@ func _consent_complete(info_object: Object) -> void:
         # RewardedAd before this callback would crash Android SDK v5.
         initialized.set("on_initialization_complete",
             func(_status: Variant) -> void:
-                _load_rewarded_ad())
+                _load_rewarded_ad()
+                _load_interstitial_ad())
         mobile_ads_script.call("initialize",initialized)
 
 func _load_rewarded_ad() -> void:
@@ -244,6 +259,76 @@ func watch() -> bool:
         _ad_closed())
     rewarded_ad.show(listener)
     return true
+
+func _load_interstitial_ad() -> void:
+    # Same fail-closed contract as the rewarded loader: no consent, no unit
+    # id, no native singleton or no loader scripts means interstitials stay
+    # unavailable instead of crashing or substituting a fake screen.
+    if interstitial_loading or interstitial_ad != null or not ump_consent_ready or interstitial_unit == "":
+        return
+    for required in ["InterstitialAdLoader.gd","listeners/InterstitialAdLoadCallback.gd","core/AdRequest.gd"]:
+        if not ResourceLoader.exists(ADS_ROOT+required):
+            return
+    if not Engine.has_singleton("PoingGodotAdMobInterstitialAd"):
+        return
+    var loader_script: Script = load(ADS_ROOT+"InterstitialAdLoader.gd")
+    var callback_script: Script = load(ADS_ROOT+"listeners/InterstitialAdLoadCallback.gd")
+    var request_script: Script = load(ADS_ROOT+"core/AdRequest.gd")
+    interstitial_loader = loader_script.new()
+    var callback: Object = callback_script.new()
+    callback.set("on_ad_loaded",func(ad: Object) -> void:
+        interstitial_loading = false
+        interstitial_ad = ad
+        changed.emit())
+    callback.set("on_ad_failed_to_load",func(_err: Variant) -> void:
+        interstitial_loading = false
+        interstitial_ad = null
+        changed.emit())
+    interstitial_loading = true
+    interstitial_loader.load(interstitial_unit,request_script.new(),callback)
+
+func can_show_interstitial() -> bool:
+    # Readiness proof is the SDK's successful load callback (non-null ad),
+    # exactly like the rewarded path; consent and exclusive on-screen state
+    # are required as well.
+    return ump_consent_ready and interstitial_ad != null and (
+        not interstitial_loading and not interstitial_visible and not watching and
+        is_instance_valid(interstitial_ad))
+
+## Called by the game when leaving the results screen of a completed solo
+## race. Counting the race is harmless without an SDK; showing still needs
+## can_show_interstitial(). Returns true only when an interstitial started.
+func maybe_show_interstitial(completed_solo_race: bool = false) -> bool:
+    if completed_solo_race:
+        pacing.note_finished_solo_race()
+    if not pacing.eligible() or not can_show_interstitial():
+        return false
+    return show_interstitial()
+
+func show_interstitial() -> bool:
+    if not can_show_interstitial():
+        return false
+    interstitial_visible = true
+    pacing.note_shown()
+    var fullscreen: Variant = interstitial_ad.get("full_screen_content_callback")
+    if fullscreen != null:
+        fullscreen.set("on_ad_dismissed_full_screen_content",func() -> void:
+            _interstitial_closed())
+        fullscreen.set("on_ad_failed_to_show_full_screen_content",func(_error: Variant) -> void:
+            _interstitial_closed())
+    interstitial_ad.show()
+    return true
+
+func _interstitial_closed() -> void:
+    # Destroy the displayed creative and prepare the next paced break; a
+    # missing reload simply leaves the next break ad-free.
+    interstitial_visible = false
+    if is_instance_valid(interstitial_ad):
+        interstitial_ad.destroy()
+    interstitial_ad = null
+    if ump_consent_ready:
+        _load_interstitial_ad()
+    changed.emit()
 
 func _init_billing() -> void:
     if not ResourceLoader.exists(BILLING_CLIENT) or not Engine.has_singleton(
