@@ -91,5 +91,45 @@ func _run() -> void:
         "Rotor hub stays centred on the animated detail origin")
     assert(SIGNATURE._authored_mesh("res://assets/models/__missing__.res") == null,
         "Missing authored resources must fall back cleanly")
-    print("AUTHORED_HEROES_PASS: 3 Blender landmarks + rotor sail, single-surface colour contract, budgets, caches, fallback hook")
+    # Animated detail batches for Glacier & Forge now draw authored meshes too.
+    var game = load("res://scenes/main.tscn").instantiate()
+    root.add_child(game)
+    await process_frame
+    game.career.save_path = "user://qa_authored_heroes_career.cfg"
+    game.career.unlocked = 3
+    game.set_process(false)
+    game.set_physics_process(false)
+    for biome in [1, 2]:
+        assert(game.set_track(biome),"Track %d must be reachable" % biome)
+        var art: Node3D = game.board.get_node("TrackSignatureLandmarks")
+        var details: MultiMeshInstance3D = art.details
+        var expected: String = SIGNATURE.AUTHORED_DETAILS[biome]
+        assert(details.multimesh.mesh.resource_path == expected,
+            "Biome %d detail batch must draw the authored mesh" % biome)
+        assert(details.multimesh.mesh.get_surface_count() == 1)
+        var arr: Array = details.multimesh.mesh.surface_get_arrays(0)
+        var col: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+        var av: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+        assert(col.size() > 0 and col.size() == av.size())
+        assert(av.size() < 5000,"Authored detail must fit the batch budget")
+        var pals := {}
+        for c in col:
+            pals[c.to_html()] = true
+        assert(pals.size() >= 5,"Authored detail keeps its multi-tone palette")
+        var dmat: StandardMaterial3D = details.material_override
+        assert(dmat.vertex_color_use_as_albedo and dmat.vertex_color_is_srgb,
+            "Authored detail palettes must reach albedo")
+        assert(dmat.emission_enabled and dmat.emission_energy_multiplier > 0.0,
+            "Biome emission glow must stay enabled")
+        assert(details.multimesh.instance_count == (36 if biome == 1 else 24))
+        assert(not details.multimesh.use_colors,
+            "Instances keep the legacy no-per-instance-colour batching")
+    assert(game.set_track(0))
+    var art0: Node3D = game.board.get_node("TrackSignatureLandmarks")
+    assert(art0.details.multimesh.mesh.resource_path == SIGNATURE.AUTHORED_SAIL,
+        "Woodworks keeps the authored sail rotor")
+    assert(art0.hero.multimesh.mesh.resource_path == SIGNATURE.AUTHORED_HEROES[0])
+    game.queue_free()
+    await process_frame
+    print("AUTHORED_HEROES_PASS: 3 Blender landmarks + sail rotor + glacier/forge authored details, single-surface colour contract, budgets, caches, fallback hook")
     quit(0)

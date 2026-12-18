@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.175.0-rc, versionCode 189)
+## Current state: Android QA build (v1.176.0-rc, versionCode 190)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -101,6 +101,16 @@ soundscape on top of the retention pass:
   8-tone palette, 3.82 m span). `BiomeSignature.windmill_blade()` prefers the
   baked `.res` and keeps the old procedural blade as fallback; the rotating
   detail MultiMesh and its budgets are unchanged.
+- **Blender-authored glacier & forge detail meshes** (`detail_ice_branch`,
+  `detail_forge_collar` builders → `assets/models/detail_*.glb` + `.res`):
+  the animated glacier spurs are now faceted frost branches (mineral sleeve,
+  snow ring, frost-capped tip with snow lump, two side buds; 308 verts,
+  7 tones) and the forge collars are layered hot rings (soot steel base,
+  copper band, amber lip, brass rim, copper clamps, two rows of bold bolt
+  studs; 1 828 verts, 7 tones). `BiomeSignature` binds them for biomes 1/2
+  with white albedo + vertex-colour use and keeps the emission glow; the old
+  cone/torus primitives stay as fallback. 36 / 24 animated detail instances
+  and batching are unchanged.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

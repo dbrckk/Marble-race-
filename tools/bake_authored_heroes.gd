@@ -10,6 +10,8 @@ const SOURCES := [
     ["hero_glacier", "res://assets/models/hero_glacier.glb"],
     ["hero_forge", "res://assets/models/hero_forge.glb"],
     ["sail_woodworks", "res://assets/models/sail_woodworks.glb"],
+    ["detail_ice_branch", "res://assets/models/detail_ice_branch.glb"],
+    ["detail_forge_collar", "res://assets/models/detail_forge_collar.glb"],
 ]
 
 func _initialize() -> void:

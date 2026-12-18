@@ -1,6 +1,6 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.175.0-rc, versionCode 189
+## Next candidate (unverified upload gate) — 1.176.0-rc, versionCode 190
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
@@ -74,6 +74,12 @@ below until the full `verify.yml` run is green.
   `sail_woodworks.glb`, baked to `sail_woodworks.res` (1 228 verts, 8-tone
   palette, 3.82 m span) and bound by `BiomeSignature.windmill_blade()` with
   the procedural blade as fallback; `tests/authored_heroes.gd` extended.
+- Blender-authored Glacier/Forge detail meshes (`detail_ice_branch`,
+  `detail_forge_collar` builders baked via `bake_authored_heroes.gd`):
+  frost-branch spurs (308 verts) and layered riveted hot rings (1 828 verts)
+  bound for biomes 1/2 with white albedo + vertex-colour use, emission kept;
+  `tests/authored_heroes.gd` now also checks the detail batches, palettes and
+  material flags through a live stage.
 
 Local validation: the 61 mapped headless suites pass with a clean
 `XDG_DATA_HOME`; the 4-worker local run reported `arcade_items` failing a
@@ -112,7 +118,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.175.0-rc and proposed versionCode 189; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.176.0-rc and proposed versionCode 190; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

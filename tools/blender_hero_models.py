@@ -363,6 +363,53 @@ def windmill_sail():
     return p
 
 
+def ice_branch():
+    """Glacier detail: faceted frost spur cluster (replaces the plain cone
+    shard multiplied around each crystal landmark; centred on its origin)."""
+    p = []
+    # Main five-sided spire with a darker mineral sleeve and snow ring base.
+    prism(p, 0.34, 0.004, 2.90, (0, 0, 0), "86d5ea", 5)
+    prism(p, 0.37, 0.31, 0.98, (0, -0.93, 0), "589aba", 5)
+    prism(p, 0.42, 0.44, 0.12, (0, -1.38, 0), "d1f6ff", 7)
+    prism(p, 0.315, 0.275, 0.10, (0, -0.44, 0), "bfeefc", 5)
+    # Bright frost cap over the tip with a lumpy snow shoulder so it reads
+    # as accumulated frost rather than a clean arrowhead.
+    prism(p, 0.20, 0.155, 0.10, (0, 1.02, 0), "d1f6ff", 6)
+    sphere(p, 0.105, (0.045, 1.04, 0.05), "e6fbff", 1, (1.35, 0.68, 1.15), smooth=False)
+    prism(p, 0.15, 0.0, 0.46, (0, 1.24, 0), "e6fbff", 5)
+    # Two side buds growing out of the spire (bases buried inside it).
+    prism(p, 0.15, 0.004, 1.00, (0.21, -0.18, 0.06), "a3e6f4", 5, direction=(0.55, 0.90, 0.20))
+    prism(p, 0.12, 0.004, 0.82, (-0.18, 0.22, -0.07), "c4f4ff", 5, direction=(-0.50, 0.95, -0.15))
+    return p
+
+
+def forge_collar():
+    """Forge detail: layered hot collar ring (replaces the plain torus that
+    lifts and settles around each furnace stack; centred on its origin)."""
+    p = []
+    # Layered rings: soot steel base, copper band, glowing amber lip, brass rim.
+    torus(p, 0.745, 0.100, (0, 0.0, 0), "45464e", 14, 6)
+    torus(p, 0.700, 0.050, (0, -0.075, 0), "b17c4e", 14, 5)
+    torus(p, 0.760, 0.055, (0, 0.080, 0), "ff9d58", 14, 5)
+    torus(p, 0.860, 0.032, (0, 0.035, 0), "e0b45c", 14, 4)
+    # Riveted clamp blocks around the rim.
+    for k in range(3):
+        a = k * math.tau / 3.0 + 0.5
+        x, z = radial(a, 0.76)
+        box(p, (0.20, 0.17, 0.13), (x, 0.0, z), "c78d56", rz=a, bevel=0.03)
+    # Bold bolt studs between the clamps (clearly legible at game distance)
+    # plus a second row of smaller studs on the copper band below.
+    for k in range(9):
+        a = k * math.tau / 9.0 + 2.0 / 9.0 * math.pi
+        x, z = radial(a, 0.79)
+        sphere(p, 0.078, (x, 0.015, z), "f2dcb8", 1, smooth=False)
+    for k in range(12):
+        a = k * math.tau / 12.0
+        x, z = radial(a, 0.72)
+        sphere(p, 0.052, (x, -0.075, z), "ffd9a8", 1, smooth=False)
+    return p
+
+
 def build(name, parts):
     bpy.ops.object.select_all(action="DESELECT")
     for o in parts:
@@ -392,7 +439,9 @@ def main():
     for name, builder in [("hero_woodworks", tower_woodworks),
                           ("hero_glacier", crystal_glacier),
                           ("hero_forge", furnace_forge),
-                          ("sail_woodworks", windmill_sail)]:
+                          ("sail_woodworks", windmill_sail),
+                          ("detail_ice_branch", ice_branch),
+                          ("detail_forge_collar", forge_collar)]:
         parts = builder()
         build(name, parts)
     print("HERO_MODELS_DONE")

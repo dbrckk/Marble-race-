@@ -15,6 +15,11 @@ const AUTHORED_HEROES := [
 ]
 ## Blender-authored paired windmill sail rotor (see windmill_sail() script).
 const AUTHORED_SAIL := "res://assets/models/sail_woodworks.res"
+## Blender-authored animated detail meshes per biome (index = biome).
+const AUTHORED_DETAILS := {
+    1: "res://assets/models/detail_ice_branch.res",
+    2: "res://assets/models/detail_forge_collar.res"
+}
 static var hero_meshes: Dictionary = {}
 static var windmill_blade_mesh: ArrayMesh
 const CORE_NAMES := ["TimberWindmills","GlacierCrystalSpires","ForgeChimneys"]
@@ -76,19 +81,35 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
         accent.vertex_color_use_as_albedo = true
         accent.vertex_color_is_srgb = true
     elif biome == 1:
-        var shard := CylinderMesh.new()
-        shard.top_radius = 0.0
-        shard.bottom_radius = 0.36
-        shard.height = 2.9
-        shard.radial_segments = 5
-        detail_mesh = shard
+        var ice_branch := _authored_mesh(AUTHORED_DETAILS[1])
+        if ice_branch != null:
+            # Authored frost branch keeps its multi-tone vertex palette.
+            detail_mesh = ice_branch
+            accent.albedo_color = Color.WHITE
+            accent.vertex_color_use_as_albedo = true
+            accent.vertex_color_is_srgb = true
+        else:
+            var shard := CylinderMesh.new()
+            shard.top_radius = 0.0
+            shard.bottom_radius = 0.36
+            shard.height = 2.9
+            shard.radial_segments = 5
+            detail_mesh = shard
     else:
-        var collar := TorusMesh.new()
-        collar.inner_radius = 0.64
-        collar.outer_radius = 0.83
-        collar.rings = 14
-        collar.ring_segments = 7
-        detail_mesh = collar
+        var forge_collar := _authored_mesh(AUTHORED_DETAILS[2])
+        if forge_collar != null:
+            # Authored layered hot collar keeps its copper/amber palette.
+            detail_mesh = forge_collar
+            accent.albedo_color = Color.WHITE
+            accent.vertex_color_use_as_albedo = true
+            accent.vertex_color_is_srgb = true
+        else:
+            var collar := TorusMesh.new()
+            collar.inner_radius = 0.64
+            collar.outer_radius = 0.83
+            collar.rings = 14
+            collar.ring_segments = 7
+            detail_mesh = collar
     var core_at: Array[Transform3D] = []
     var detail_at: Array[Transform3D] = []
     var h: float = HERO_HEIGHTS[biome]

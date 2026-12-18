@@ -42,4 +42,4 @@ The mixer (`scripts/audio.gd`) references these stems at a shared -16..-19 LUFS 
 
 ### Original Blender-authored hero landmarks (v1.174)
 
-`assets/models/hero_woodworks.glb`, `hero_glacier.glb`, `hero_forge.glb` and their baked `.res` meshes are original artwork generated for this repository by `tools/blender_hero_models.py` (run with Blender 4.5 LTS; Blender itself is not redistributed) and baked by `tools/bake_authored_heroes.gd`. No third-party models, textures or scans are included in these files.
+All `assets/models/*.glb` meshes (`hero_woodworks`, `hero_glacier`, `hero_forge`, `sail_woodworks`, `detail_ice_branch`, `detail_forge_collar`) and their baked `.res` counterparts are original artwork generated for this repository by `tools/blender_hero_models.py` (run with Blender 4.5 LTS; Blender itself is not redistributed) and baked by `tools/bake_authored_heroes.gd`. No third-party models, textures or scans are included in these files.
