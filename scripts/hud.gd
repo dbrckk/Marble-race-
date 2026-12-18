@@ -294,6 +294,24 @@ func _column(gap: int = 12) -> VBoxContainer:
     col.add_theme_constant_override("separation", gap)
     return col
 
+## Adds a dark accent pill behind a floating HUD label so text never sits
+## raw over the 3D scene; the pill tracks the label rect as text resizes.
+func _label_pill(label: Label, accent: Color, alpha: float = 0.90) -> Panel:
+    var pill := Panel.new()
+    pill.name = "LabelPill"
+    pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    pill.show_behind_parent = true
+    var style := _surface(Color("#101b28",alpha),Color(accent,0.68),8)
+    style.border_width_bottom = 2
+    pill.add_theme_stylebox_override("panel",style)
+    label.add_child(pill)
+    pill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    pill.offset_left = -12.0
+    pill.offset_right = 12.0
+    pill.offset_top = -3.0
+    pill.offset_bottom = 3.0
+    return pill
+
 func _panel() -> PanelContainer:
     var panel = PanelContainer.new()
     var card := _surface(Color("#101b28",0.96),Color("#66869b",0.42),16)
@@ -1302,9 +1320,10 @@ func _build_race_hud() -> void:
     duel_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     duel_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     duel_label.add_theme_color_override("font_outline_color",Color("#121820"))
-    duel_label.add_theme_constant_override("outline_size",5)
+    duel_label.add_theme_constant_override("outline_size",3)
     duel_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     duel_label.visible = false
+    _label_pill(duel_label, Color("#8fe3e0"), 0.84)
     hud_layer.add_child(duel_label)
     rival_marker = Label3D.new()
     rival_marker.name = "LocalRivalMarker"
@@ -1510,8 +1529,12 @@ func _build_race_hud() -> void:
     boost_label.hide()
     boost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     boost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    boost_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     boost_label.anchor_top = 0.625
     boost_label.anchor_bottom = 0.666
+    boost_label.add_theme_color_override("font_outline_color", Color("#0c121a"))
+    boost_label.add_theme_constant_override("outline_size", 3)
+    _label_pill(boost_label, Color("#9fe9d9"))
     hud_layer.add_child(boost_label)
     var cam_button = _action("CAMERA", Color("#353944"))
     cam_button.anchor_left = 0.790

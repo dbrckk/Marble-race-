@@ -1,6 +1,6 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.181.0-rc, versionCode 195
+## Next candidate (unverified upload gate) — 1.182.0-rc, versionCode 196
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
@@ -106,6 +106,10 @@ below until the full `verify.yml` run is green.
   choir pad and aurora risers (Glacier), ghost snares, off-beat anvils and
   steam hiss (Forge) in `tools/generate_soundtracks.py`; Forge uses a
   −3.8 dBFS sample ceiling for −1.0 dBTP at −15.6 LUFS.
+- Floating HUD labels: `_label_pill()` helper adds tracked navy accent pills
+  behind the `DRAFT` tag and the closest-rival callout (mint outline, bottom
+  border weight, touch-ignored, dark outline on text); `tests/hud_label_pills.gd`
+  wired into `verify.yml`.
 
 Local validation: the 61 mapped headless suites pass with a clean
 `XDG_DATA_HOME`; the 4-worker local run reported `arcade_items` failing a
@@ -144,7 +148,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.181.0-rc and proposed versionCode 195; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.182.0-rc and proposed versionCode 196; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 
