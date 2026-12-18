@@ -600,6 +600,27 @@ def bumper_column():
     return p
 
 
+def sector_sign():
+    """Roadside sector board (replaces the raw billboard text): a beveled
+    steel plaque with dark inset slate face, two trim ribs, copper corner
+    rivets, crown block, mounting post with shoe and back bracket. Local +Z
+    is the readable face; origin is the board centre, post reaches -1.83."""
+    p = []
+    box(p, (0.12, 1.48, 0.12), (0, -1.16, -0.045), "4a535c", bevel=0.025)
+    box(p, (0.36, 0.16, 0.36), (0, -1.74, -0.045), "39414a", bevel=0.035)
+    box(p, (0.42, 0.10, 0.14), (0, -0.50, -0.045), "5a646f", bevel=0.025)
+    box(p, (2.66, 0.90, 0.09), (0, 0, 0), "5c6772", bevel=0.045)
+    box(p, (2.36, 0.62, 0.05), (0, 0, 0.06), "232f3c", bevel=0.02)
+    box(p, (2.15, 0.06, 0.07), (0, 0.36, 0.062), "97a3ae", bevel=0.02)
+    box(p, (2.15, 0.06, 0.07), (0, -0.36, 0.062), "97a3ae", bevel=0.02)
+    box(p, (0.40, 0.09, 0.26), (0, 0.485, -0.02), "6a7683", bevel=0.02)
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            cyl(p, 0.058, 0.05, (sx * 1.25, sy * 0.39, 0.085), "d8b070", 10,
+                direction=(0, 0, 1))
+    return p
+
+
 def build(name, parts):
     bpy.ops.object.select_all(action="DESELECT")
     for o in parts:
@@ -642,7 +663,8 @@ def main():
                           ("shrub_glacier", shrub_glacier),
                           ("spire_forge", spire_forge),
                           ("crown_forge", crown_forge),
-                          ("bumper_column", bumper_column)]:
+                          ("bumper_column", bumper_column),
+                          ("sector_sign", sector_sign)]:
         parts = builder()
         build(name, parts)
     print("HERO_MODELS_DONE")

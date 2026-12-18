@@ -23,6 +23,7 @@ const SOURCES := [
     ["spire_forge", "res://assets/models/spire_forge.glb"],
     ["crown_forge", "res://assets/models/crown_forge.glb"],
     ["bumper_column", "res://assets/models/bumper_column.glb"],
+    ["sector_sign", "res://assets/models/sector_sign.glb"],
 ]
 
 func _initialize() -> void:

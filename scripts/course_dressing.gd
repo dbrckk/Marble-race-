@@ -12,6 +12,11 @@ const PALETTES := [
     [Color("#a74731"),Color("#f0a449"),Color("#5e566d"),Color("#84483b")]
 ]
 const TRIMS := [Color("#f4d79a"),Color("#d9f6ff"),Color("#ffd19a")]
+## Blender-authored sector sign boards (tools/blender_hero_models.py, baked
+## by tools/bake_authored_heroes.gd): one GPU batch of six grounded plaques
+## replaces the raw billboard text. A plain box stays as fallback.
+const AUTHORED_SIGN := "res://assets/models/sector_sign.res"
+const SIGN_YAW := 0.42
 var theme := 0
 var _gold: StandardMaterial3D
 var _dark: StandardMaterial3D
@@ -91,6 +96,43 @@ func static_batch_instance_count() -> int:
         total += batch.multimesh.instance_count
     return total
 
+static func _authored_sign(fallback: Mesh) -> Mesh:
+    if not ResourceLoader.exists(AUTHORED_SIGN):
+        return fallback
+    var res: Resource = load(AUTHORED_SIGN)
+    if res is ArrayMesh:
+        var mesh := res as ArrayMesh
+        if mesh.get_surface_count() == 1:
+            var arrays: Array = mesh.surface_get_arrays(0)
+            var valid: bool = arrays[Mesh.ARRAY_VERTEX] != null and arrays[Mesh.ARRAY_NORMAL] != null and arrays[Mesh.ARRAY_COLOR] != null
+            if valid:
+                return mesh
+    return fallback
+
+func _sector_sign_plates(transforms: Array[Transform3D]) -> void:
+    var prim := BoxMesh.new()
+    prim.size = Vector3(2.66,0.9,0.09)
+    var authored := _authored_sign(prim)
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.mesh = authored
+    batch.instance_count = transforms.size()
+    for i in range(transforms.size()):
+        batch.set_instance_transform(i,transforms[i])
+    var plates := MultiMeshInstance3D.new()
+    plates.name = "SectorSignPlates"
+    plates.multimesh = batch
+    plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    if authored != prim:
+        var paint := StandardMaterial3D.new()
+        paint.albedo_color = Color.WHITE
+        paint.vertex_color_use_as_albedo = true
+        paint.vertex_color_is_srgb = true
+        paint.roughness = 0.46
+        paint.metallic = 0.30
+        plates.material_override = paint
+    add_child(plates)
+
 func _center(z: float) -> float:
     var stage := get_parent().get_parent() as Node3D
     return stage.track_center_at(z) if is_instance_valid(stage) else 0.0
@@ -116,20 +158,27 @@ func _modular_bracing() -> void:
         # 5mm-like runners below the wood structure.
         _decor_box("UndersideGoldRivetRail_%02d"%section,
             Vector3(_center(z),y-1.36,z),Vector3(14.9,0.045,0.13),_gold)
+    var sign_transforms: Array[Transform3D] = []
+    var facing := Vector3(sin(SIGN_YAW),0.0,cos(SIGN_YAW))
     for section in range(2,SEGMENTS,3):
         var z := 8.0 - section*LEN
         var y: float = _height(z)
-        # Side module numbers add navigational texture at a distance.
+        # Side module numbers add navigational texture at a distance. The
+        # label is now fixed to its authored board, angled toward the lane.
+        var board_pos := Vector3(-7.84+_center(z),y+1.82,z)
         var label := Label3D.new()
         label.name = "SectionMarker_%02d" % section
         label.text = "%02d  /  %02d" % [section+1,SEGMENTS]
         label.font_size = 48
         label.pixel_size = 0.010
         label.modulate = TRIMS[theme]
-        label.outline_size = 5
-        label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-        label.position = Vector3(-7.84+_center(z),y+1.82,z)
+        label.outline_size = 4
+        label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+        label.rotation.y = SIGN_YAW
+        label.position = board_pos + facing*0.10
         add_child(label)
+        sign_transforms.append(Transform3D(Basis(Vector3.UP,SIGN_YAW),board_pos))
+    _sector_sign_plates(sign_transforms)
 
 func _flags_and_plates() -> void:
     # Six flags share the same two immutable mesh resources.

@@ -154,6 +154,12 @@ jobs:
           set -euo pipefail
           timeout 60s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/hud_label_pills.gd 2>&1 | tee hud-label-pills.log
           grep -Fq "HUD_LABEL_PILLS_PASS:" hud-label-pills.log
+      - name: Blender-authored sector sign boards
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 60s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/sector_signs.gd 2>&1 | tee sector-signs.log
+          grep -Fq "SECTOR_SIGNS_PASS:" sector-signs.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.182.0-rc, versionCode 196)
+## Current state: Android QA build (v1.183.0-rc, versionCode 197)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -169,6 +169,14 @@ soundscape on top of the retention pass:
   (rounded mint border, bottom weight, offsets extending past the label rect,
   `mouse_filter = IGNORE`) instead of raw text over the 3D scene; labels also
   keep a dark outline. `tests/hud_label_pills.gd` guards the pill contract.
+- **Blender-authored sector sign boards** (`sector_sign` → `.glb` + `.res`,
+  848 verts): the six `SectionMarker_*` labels are no longer raw billboards —
+  each sits fixed on a grounded steel plaque (beveled frame, dark slate inset,
+  two trim ribs, four copper corner rivets, crown block, mounting post with
+  shoe and back bracket) angled toward the lane, all six drawn by one
+  `SectorSignPlates` GPU batch (`course_dressing.gd`, vertex-coloured painted
+  material, box fallback, one extra draw call). `tests/sector_signs.gd`
+  guards the board, labels, budget and fallback.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the
