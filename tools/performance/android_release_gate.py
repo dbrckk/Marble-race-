@@ -11,6 +11,9 @@ HEADER = re.compile(
     r"Android (.+?) \| RENDER (\d+x\d+) \| (.+?) \| LAYOUT ([1-3])"
     r" \| ([^|]+?) \| FINISHED \| 30 MARBLES"
 )
+BUILD_CONTEXT = re.compile(r"BUILD ([0-9a-f]{40}) \| CAMERA "
+                           r"(CHASE|DISTANT|OVERHEAD) \| MOTION (STANDARD|REDUCED)")
+REVISION_ENTRY = "assets/config/diagnostic-revision.txt"
 PHONE = re.compile(r"PHONE (.+?) \| DISPLAY ([1-9]\d*(?:\.\d+)? Hz)")
 ROUTE = re.compile(r"ROUTE \| FORK ENTRY [^|]+ \| UPPER MIDSPAN [^|]+ \| RETURN (.+)")
 ROW = re.compile(
@@ -30,9 +33,12 @@ def one(lines, starts, pattern):
     return match.groups()
 
 
-def inspect(raw):
+def inspect(raw, expected_revision):
     lines = raw.strip().splitlines()
     context = one(lines, "Android ", HEADER)
+    revision, camera, motion = one(lines, "BUILD ", BUILD_CONTEXT)
+    if revision != expected_revision:
+        raise ValueError("révision du rapport différente du reçu")
     phone, refresh = one(lines, "PHONE ", PHONE)
     if phone.strip().upper() == "UNKNOWN" or re.search(
         r"emulator|android sdk|sdk[_ ]|goldfish|ranchu|generic|virtual|gphone",
@@ -60,16 +66,19 @@ def inspect(raw):
                 or (overflow and p95 != 250) or not 0 <= stalls <= n:
             raise ValueError(f"{window}: mesures trop brèves ou incohérentes")
         rows.append((window, n, p95, bool(overflow), stalls, peak))
-    return (*context, phone, refresh, route), rows
+    return (*context, phone, refresh, route, camera, motion), rows
 
 
-def verify_apk(path, expected):
-    # Do not unpack or install it: only check root APK entries and bytes.
+def verify_apk(path, expected, revision):
+    # Never install it: read the embedded revision and verify APK bytes.
     try:
         with ZipFile(path) as artifact:
             for name in ("AndroidManifest.xml", "classes.dex"):
                 if not artifact.getinfo(name).file_size:
                     raise ValueError(f"{name} vide")
+            if artifact.namelist().count(REVISION_ENTRY) != 1 or (
+                    artifact.read(REVISION_ENTRY) != (revision + "\n").encode("ascii")):
+                raise ValueError("révision intégrée absente, dupliquée ou différente du reçu")
     except (BadZipFile, KeyError) as error:
         raise ValueError("APK extrait attendu (pas le ZIP d’artefact GitHub)") from error
     digest = hashlib.sha256()
@@ -94,7 +103,7 @@ def main():
         parser.error("attendu : SHA du commit (40 hex) et SHA-256 de l’APK (64 hex)")
     if args.apk is not None:
         try:
-            verify_apk(args.apk, args.apk_sha256)
+            verify_apk(args.apk, args.apk_sha256, args.commit.lower())
         except (OSError, ValueError) as error:
             print(f"IDENTITÉ APK NON VÉRIFIÉE : {error}", file=sys.stderr)
             return 2
@@ -110,12 +119,12 @@ def main():
                 if raw in seen:
                     raise ValueError("rapport dupliqué")
                 seen.add(raw)
-                key, rows = inspect(raw)
+                key, rows = inspect(raw, args.commit.lower())
                 if context is None:
                     context = key
                     print("Série : " + " | ".join(context))
                 elif key != context:
-                    raise ValueError("Android, réglages d’affichage, tracé, bonus ou trajet différents")
+                    raise ValueError("Android, affichage, tracé, bonus, trajet, caméra ou mouvements différents")
             except (OSError, ValueError) as error:
                 print(f"{series} {run} ({path.name}) : À REFAIRE ({error})")
                 invalid = True
@@ -128,7 +137,7 @@ def main():
                       f"(N={n}, P95={p95}{'+' if overflow else ''} ms, "
                       f">50 ms={stalls}/{n}, max={peak} ms)")
     print("SÉRIE INCOMPLÈTE" if invalid else ("SEUIL NON ATTEINT" if failed else "SEUIL ATTEINT"))
-    print("À attester séparément : téléphone physique, build, mode caméra et état thermique.")
+    print("À attester séparément : installation de cet APK, téléphone physique et état thermique.")
     return 2 if invalid else (1 if failed else 0)
 
 

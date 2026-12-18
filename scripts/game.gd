@@ -2850,6 +2850,9 @@ func _process(delta: float) -> void:
                 absf(z-ShortcutRoute.EXIT_Z) <= PerformanceBudget.BRIDGE_RETURN_HALF_LENGTH)
             performance_budget.record_frame(Time.get_ticks_usec(),phase,focus,course_focus,
                 graphics_quality,bridge_overlap)
+        if race_state == "RACING" or (race_state == "COUNTDOWN" and (
+                countdown <= PerformanceBudget.GRID_SECONDS)):
+            performance_budget.note_render_camera(cam_mode,ui.reduced_motion)
     _tick_auto_quality()
     if show_fps:
         performance_budget.current_quality = graphics_quality

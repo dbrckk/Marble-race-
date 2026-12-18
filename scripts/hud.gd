@@ -5973,6 +5973,8 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             performance_text += "PHONE %s | DISPLAY %s\n" % [
                 handset if not handset.is_empty() else "UNKNOWN",
                 "%.1f Hz" % refresh if refresh > 0.0 else "UNKNOWN"]
+        performance_text += "BUILD %s | CAMERA %s\n" % [
+            game.performance_budget.build_revision(),game.performance_budget.camera_context()]
         if not game.net.is_active() and is_instance_valid(game.player) and (
             is_instance_valid(game.shortcut_route)):
             var crossed_entry: bool = game.shortcut_route.entered.has(game.player.racer_id)

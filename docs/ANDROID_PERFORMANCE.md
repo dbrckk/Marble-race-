@@ -162,15 +162,21 @@ python3 tools/performance/android_release_gate.py \
 ```
 
 Record the SHA-256 of the extracted **APK**, not the downloadable ZIP, and
-keep the APK identity receipt with the six reports. The optional
-`--apk "$EXTRACTED_APK"` verifies that the local file is an extracted APK
-and that its digest matches the receipt before it reads any race reports;
-a mismatch exits 2. This does not inspect the phone or prove which commit
-built the supplied file. The checker distinguishes
-**threshold met** (0), **threshold missed** (1), and an **incomplete or
-incomparable series** (2). It rejects missing rows, brief samples, interrupted
-runs, obvious emulator reports, duplicate text, and mismatched routes or
-settings. It compares exact stall counts, not rounded percentages. Repeat
-separately for another course or route. An operator still has to attest the
-physical handset, build, camera and temperature; a pasted text file cannot
-prove any of those on its own. No report is sent anywhere.
+keep the APK identity receipt with the six reports.
+
+Les rapports du nouvel APK de test CI incluent la révision Git, le mode
+caméra et le réglage de mouvements. Garder la même caméra (par défaut, Suivi)
+et le même réglage sur les six courses. Une caméra ou un réglage modifié
+pendant l'échantillonnage donne `CAMERA MIXED` : refaire la course. Une
+compilation locale, un ancien APK et les exports non instrumentés ne peuvent
+pas remplir ce contrôle de sortie. Le rapport reste consultable.
+
+L'option `--apk "$EXTRACTED_APK"` vérifie le SHA-256 du fichier extrait et la
+révision intégrée, puis le vérificateur compare la révision de chacun des six
+rapports. Le fichier reçu ne prouve pas qu'il était installé sur le téléphone.
+Codes : seuil atteint (0), hors seuil (1), série incomplète ou incomparable
+(2). Les fenêtres brèves, pauses, doublons, trajets non vérifiés, émulateurs
+identifiables et configurations différentes sont refusés. Comparaison exacte
+des comptes d'intervalles, sans arrondir les pourcentages. L'appareil physique,
+l'installation et les conditions thermiques restent à attester séparément.
+Rien n'est envoyé automatiquement.

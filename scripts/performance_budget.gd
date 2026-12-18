@@ -9,6 +9,8 @@ const FRAME_BUCKET_LIMIT_MS := 250
 const FRAME_BUDGET_30_MS := 1000.0/30.0
 const STALL_MS := 50.0
 const MIN_COMPARABLE_FRAMES := 20
+const REVISION_PATH := "res://config/diagnostic-revision.txt"
+const CAMERA_NAMES := ["CHASE", "DISTANT", "OVERHEAD"]
 const PROFILE_LABELS := ["ECONOMY","BALANCED","ULTRA","UNKNOWN"]
 const UNKNOWN_PROFILE := 3
 const LAUNCH_SECONDS := 5.0
@@ -96,6 +98,7 @@ var current_course_focus := Focus.NONE
 var quality_mask := 0
 var current_quality := -1
 var current_bridge_overlap := false
+var camera_mask := 0
 var sampling_gaps := 0
 var upper_midspan := false
 var upper_final_approach := false
@@ -117,6 +120,7 @@ func reset() -> void:
     quality_mask = 0
     current_quality = -1
     current_bridge_overlap = false
+    camera_mask = 0
     sampling_gaps = 0
     upper_midspan = false
     upper_final_approach = false
@@ -211,6 +215,30 @@ func _record_window(focus: Focus, seconds: float, monitor_updated: bool) -> void
     elif window.monitor_samples == 0:
         # A fast crossing can be shorter than the one-second monitor interval.
         window.add_monitors(_physics_ms(),_draw_calls())
+
+func note_render_camera(mode: int, reduced_motion: bool) -> void:
+    if mode >= 0 and mode < CAMERA_NAMES.size():
+        camera_mask |= 1 << (mode * 2 + int(reduced_motion))
+
+func camera_context() -> String:
+    if camera_mask == 0:
+        return "UNKNOWN"
+    for mode in CAMERA_NAMES.size():
+        for motion in 2:
+            if camera_mask == 1 << (mode * 2 + motion):
+                return "%s | MOTION %s" % [CAMERA_NAMES[mode], "REDUCED" if motion else "STANDARD"]
+    return "MIXED"
+
+static func build_revision() -> String:
+    if not FileAccess.file_exists(REVISION_PATH):
+        return "UNSTAMPED"
+    var revision := FileAccess.get_file_as_string(REVISION_PATH).strip_edges()
+    if revision.length() != 40:
+        return "UNSTAMPED"
+    for index in revision.length():
+        if not "0123456789abcdef".contains(revision.substr(index,1)):
+            return "UNSTAMPED"
+    return revision
 
 func race_summary(include_forge_jump := false) -> String:
     var any_frames := false

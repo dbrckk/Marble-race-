@@ -520,8 +520,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Embed only the checked-out revision, not runner or signing information.
+          revision="$(git rev-parse HEAD)"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ && "$revision" == "$GITHUB_SHA" ]]
+          printf '%s\n' "$revision" > config/diagnostic-revision.txt
+          trap 'rm -f config/diagnostic-revision.txt' EXIT
           ./Godot_v4.5.1-stable_linux.x86_64 --headless --path . --export-debug Android build/marble-race-debug.apk 2>&1 | tee godot-export.log
-          python3 ci/verify_android_payload.py build/marble-race-debug.apk --flavor debug
+          python3 ci/verify_android_payload.py build/marble-race-debug.apk --flavor debug --revision "$revision"
       - name: Verify Android debug APK signature
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/marble-race-debug.apk
@@ -561,6 +566,7 @@ jobs:
           Package: com.dbrckk.marble_race
           Signing certificate SHA-256: $signer
           Git revision: $GITHUB_SHA
+          APK SHA-256: $(sha256sum build/marble-race-debug.apk | cut -d" " -f1)
           IMPORTANT: This is a TEST build. The debug signing certificate is
           generated on ephemeral GitHub runners and CAN DIFFER between runs.
           Do not uninstall the previous app to install this APK if you want

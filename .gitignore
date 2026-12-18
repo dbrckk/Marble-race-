@@ -17,4 +17,5 @@ dist/
 !/assets/textures/forge_brush.png.import
 __pycache__/
 .pytest_cache/
+/config/diagnostic-revision.txt
 *.tmp
