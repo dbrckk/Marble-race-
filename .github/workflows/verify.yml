@@ -136,6 +136,12 @@ jobs:
           set -euo pipefail
           timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/obstacle_details.gd 2>&1 | tee obstacle-details.log
           grep -Fq "OBSTACLE_DETAILS_PASS:" obstacle-details.log
+      - name: Blender-authored near-track world silhouettes
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/authored_world.gd 2>&1 | tee authored-world.log
+          grep -Fq "AUTHORED_WORLD_PASS:" authored-world.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

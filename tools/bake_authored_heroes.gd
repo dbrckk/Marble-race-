@@ -16,6 +16,12 @@ const SOURCES := [
     ["detail_bumper_cap", "res://assets/models/detail_bumper_cap.glb"],
     ["detail_block_top", "res://assets/models/detail_block_top.glb"],
     ["detail_block_foot", "res://assets/models/detail_block_foot.glb"],
+    ["spire_woodworks", "res://assets/models/spire_woodworks.glb"],
+    ["shrub_woodworks", "res://assets/models/shrub_woodworks.glb"],
+    ["spire_glacier", "res://assets/models/spire_glacier.glb"],
+    ["shrub_glacier", "res://assets/models/shrub_glacier.glb"],
+    ["spire_forge", "res://assets/models/spire_forge.glb"],
+    ["crown_forge", "res://assets/models/crown_forge.glb"],
 ]
 
 func _initialize() -> void:

@@ -478,6 +478,105 @@ def block_foot():
     return p
 
 
+def _shard(p, base, direction, height, radius, col, sides=6):
+    """Cone rooted at `base` pointing along `direction` (base buried)."""
+    d = Vector(direction)
+    dn = d.normalized()
+    center = Vector(base) + dn * (height * 0.5)
+    prism(p, radius, 0.012, height, tuple(center), col, sides, direction=direction)
+
+
+def spire_woodworks():
+    """Near-track forest pine (normalized to the old 3.8 m cone envelope):
+    root flare, bark trunk, five overlapping evergreen tiers and a pale tip."""
+    p = []
+    prism(p, 0.34, 0.20, 0.30, (0, -1.75, 0), "4e3623", 8)
+    prism(p, 0.21, 0.13, 1.15, (0, -1.30, 0), "5e422c", 7)
+    prism(p, 0.82, 0.18, 0.84, (0, -0.88, 0), "2c5a40", 8)
+    prism(p, 0.70, 0.12, 0.80, (0, -0.32, 0), "3a7049", 8)
+    prism(p, 0.58, 0.09, 0.76, (0, 0.22, 0), "478152", 8)
+    prism(p, 0.45, 0.05, 0.72, (0, 0.70, 0), "56925b", 7)
+    prism(p, 0.31, 0.0, 0.70, (0, 1.15, 0), "6da36c", 7)
+    prism(p, 0.18, 0.0, 0.52, (0, 1.60, 0), "8fc484", 6)
+    return p
+
+
+def shrub_woodworks():
+    """Low Woodworks shrub for the secondary batch (within r 0.45, y 1.1)."""
+    p = []
+    prism(p, 0.11, 0.07, 0.80, (0, -0.70, 0), "5e422c", 6)
+    sphere(p, 0.34, (0.0, -0.42, 0.0), "2c5a40", 1, (1.05, 0.80, 1.0))
+    sphere(p, 0.27, (0.10, -0.10, 0.05), "3a7049", 1, (1.0, 0.85, 1.0))
+    sphere(p, 0.24, (-0.13, 0.05, -0.05), "4b8855", 1, (1.0, 0.90, 1.05))
+    sphere(p, 0.20, (0.04, 0.30, 0.03), "5f9860", 1)
+    sphere(p, 0.14, (0.02, 0.56, 0.0), "7fb376", 1, (1.0, 1.05, 1.0))
+    return p
+
+
+def spire_glacier():
+    """Near-track glacier crystal cluster (within the old 3.8 m envelope)."""
+    p = []
+    prism(p, 0.46, 0.03, 3.55, (0, 0.03, 0), "86d5ea", 6)
+    prism(p, 0.53, 0.42, 0.90, (0, -1.40, 0), "589aba", 6)
+    prism(p, 0.62, 0.65, 0.16, (0, -1.82, 0), "d1f6ff", 7)
+    prism(p, 0.44, 0.39, 0.12, (0, -0.28, 0), "bfeefc", 6)
+    prism(p, 0.16, 0.0, 0.62, (0, 1.57, 0), "e6fbff", 6)
+    _shard(p, (0.16, -1.42, 0.04), (0.30, 1.0, 0.08), 1.60, 0.24, "73c3dc")
+    _shard(p, (-0.20, -1.45, -0.06), (-0.26, 1.0, -0.10), 1.35, 0.18, "a3e6f4")
+    _shard(p, (0.02, -1.50, 0.26), (0.08, 1.0, 0.42), 1.20, 0.16, "c4f4ff")
+    return p
+
+
+def shrub_glacier():
+    """Small frost crystal cluster for the secondary glacier batch."""
+    p = []
+    prism(p, 0.26, 0.02, 2.10, (0, -0.05, 0), "86d5ea", 6)
+    prism(p, 0.30, 0.25, 0.62, (0, -0.77, 0), "589aba", 6)
+    prism(p, 0.36, 0.38, 0.12, (0, -1.04, 0), "d1f6ff", 6)
+    _shard(p, (0.12, -1.04, 0.03), (0.30, 1.0, 0.10), 0.86, 0.13, "a3e6f4")
+    _shard(p, (-0.10, -1.04, -0.08), (-0.24, 1.0, -0.10), 0.74, 0.11, "73c3dc")
+    prism(p, 0.10, 0.0, 0.36, (0, 0.90, 0), "e6fbff", 6)
+    return p
+
+
+def spire_forge():
+    """Near-track foundry stack (within the old 3.8 m envelope): riveted
+    plinth, banded shaft with glowing ports, copper rim and dark throat."""
+    p = []
+    prism(p, 0.82, 0.72, 0.42, (0, -1.69, 0), "3a3f47", 8)
+    prism(p, 0.62, 0.60, 0.62, (0, -1.18, 0), "4a515a", 10, smooth=True)
+    torus(p, 0.615, 0.055, (0, -1.12, 0), "b17c4e", 12, 5)
+    prism(p, 0.60, 0.50, 0.95, (0, -0.42, 0), "5a636e", 10, smooth=True)
+    torus(p, 0.545, 0.060, (0, -0.58, 0), "ff9d58", 12, 5)
+    for k in range(4):
+        a = 0.40 + float(k) * math.tau / 4.0
+        dx, dz = radial(a, 0.560)
+        prism(p, 0.100, 0.084, 0.09, (dx, -0.18, dz), "ffcf85", 8, direction=(dx, 0.0, dz))
+    prism(p, 0.50, 0.38, 0.95, (0, 0.72, 0), "68717c", 10, smooth=True)
+    torus(p, 0.40, 0.060, (0, 1.19, 0), "c78d56", 12, 5)
+    prism(p, 0.38, 0.31, 0.46, (0, 1.48, 0), "4a515a", 9)
+    torus(p, 0.335, 0.045, (0, 1.70, 0), "9a5c3d", 12, 5)
+    prism(p, 0.285, 0.24, 0.16, (0, 1.79, 0), "1b2025", 9)
+    return p
+
+
+def crown_forge():
+    """Foundry stack crown for the secondary forge batch: flared collar,
+    copper brim, hot rim with glowing louvers and dark open throat."""
+    p = []
+    prism(p, 0.30, 0.34, 0.50, (0, -0.55, 0), "4a515a", 9)
+    torus(p, 0.345, 0.050, (0, -0.28, 0), "c78d56", 12, 5)
+    prism(p, 0.30, 0.42, 0.55, (0, 0.22, 0), "5a636e", 9)
+    torus(p, 0.39, 0.045, (0, 0.50, 0), "ff9d58", 12, 5)
+    prism(p, 0.30, 0.24, 0.34, (0, 0.68, 0), "1b2025", 9)
+    torus(p, 0.285, 0.045, (0, 0.86, 0), "9a5c3d", 12, 5)
+    for k in range(4):
+        a = 0.50 + float(k) * math.tau / 4.0
+        dx, dz = radial(a, 0.395)
+        prism(p, 0.075, 0.060, 0.08, (dx, 0.16, dz), "ffb066", 8, direction=(dx, 0.0, dz))
+    return p
+
+
 def build(name, parts):
     bpy.ops.object.select_all(action="DESELECT")
     for o in parts:
@@ -513,7 +612,13 @@ def main():
                           ("detail_bumper_band", bumper_band),
                           ("detail_bumper_cap", bumper_cap),
                           ("detail_block_top", block_top_plate),
-                          ("detail_block_foot", block_foot)]:
+                          ("detail_block_foot", block_foot),
+                          ("spire_woodworks", spire_woodworks),
+                          ("shrub_woodworks", shrub_woodworks),
+                          ("spire_glacier", spire_glacier),
+                          ("shrub_glacier", shrub_glacier),
+                          ("spire_forge", spire_forge),
+                          ("crown_forge", crown_forge)]:
         parts = builder()
         build(name, parts)
     print("HERO_MODELS_DONE")

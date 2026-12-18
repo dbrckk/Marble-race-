@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.177.0-rc, versionCode 191)
+## Current state: Android QA build (v1.178.0-rc, versionCode 192)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -122,6 +122,18 @@ soundscape on top of the retention pass:
   keeps the per-instance tints (vertex colours now flagged sRGB so the relief
   contrasts properly) and the exact four-batch draw count;
   `tests/obstacle_details.gd` guards budgets, silhouettes, tints and fallback.
+- **Blender-authored near-track silhouettes** (`spire_woodworks` /
+  `shrub_woodworks`, `spire_glacier` / `shrub_glacier`, `spire_forge` /
+  `crown_forge` → `.glb` + `.res`): the two flanking 36-instance world
+  batches (`SignatureWorldSpires`, `WorldAccentForms`) now draw authored
+  meshes instead of primitive cones — layered forest pine with understory
+  bush (328 + 96 verts), crystal cluster with a small frost shard (282 +
+  204 verts) and a riveted foundry stack with flared crown (648 + 534
+  verts, glowing ports and louvers). `track_universes.gd` binds them through
+  `AUTHORED_SPIRES` / `AUTHORED_ACCENTS` + one painted material per biome
+  (soft 0.22 emission for Glacier/Forge) with the original primitives as
+  fallback; still 8 world batches, 36 instances each, shadowless and visible
+  on every quality tier. `tests/authored_world.gd` guards the contract.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

@@ -13,6 +13,19 @@ const SLOPE := 0.085
 # Three original silhouettes with near/mid/far depth. World dressing is
 # 100% static and NON-COLLIDING, even along the elevated shortcut.
 const RIDGE_STATIONS := [1,4,7,10,13,16]
+## Blender-authored near-track silhouettes (tools/blender_hero_models.py,
+## baked by tools/bake_authored_heroes.gd). The 36-instance spire and accent
+## batches use these when present; the original primitives stay as fallback.
+const AUTHORED_SPIRES := [
+    "res://assets/models/spire_woodworks.res",
+    "res://assets/models/spire_glacier.res",
+    "res://assets/models/spire_forge.res"
+]
+const AUTHORED_ACCENTS := [
+    "res://assets/models/shrub_woodworks.res",
+    "res://assets/models/shrub_glacier.res",
+    "res://assets/models/crown_forge.res"
+]
 const FAR_SHOULDER := 28.0
 const NEAR_SHOULDER := 17.8
 const GLOW_SHOULDER := 19.5
@@ -75,6 +88,8 @@ func setup(track: int, stage: Node3D) -> void:
     secondary.height = 2.2
     secondary.radial_segments = 5 if theme == 1 else 7
     secondary.material = base if theme == 0 else accent
+    var spire_authored := _authored_silhouette(AUTHORED_SPIRES[theme])
+    var accent_authored := _authored_silhouette(AUTHORED_ACCENTS[theme])
     var bases: Array[Transform3D] = []
     var spires: Array[Transform3D] = []
     var tops: Array[Transform3D] = []
@@ -99,7 +114,12 @@ func setup(track: int, stage: Node3D) -> void:
                 Vector3(spire_x,spire_floor+0.25+1.9*high,spire_z)))
             if theme == 0:
                 # Evergreen canopy above short trunk, preserving the race sightline.
-                tops.append(Transform3D(Basis().scaled(Vector3(0.55,1.0,0.55)),
+                # The authored understory shrub uses a fuller footprint (still
+                # inside the 0.82 m bridge clearance of the tall spire).
+                var canopy_scale := Vector3(0.55,1.0,0.55)
+                if accent_authored != null:
+                    canopy_scale = Vector3(0.95,0.90,0.95)
+                tops.append(Transform3D(Basis().scaled(canopy_scale),
                     Vector3(spire_x,spire_floor+0.3,spire_z)))
             elif theme == 1:
                 var crystal_z := z+2.8
@@ -110,12 +130,45 @@ func setup(track: int, stage: Node3D) -> void:
                 tops.append(Transform3D(Basis().scaled(Vector3(0.8,0.42,0.8)),
                     Vector3(spire_x,spire_floor+4.1,spire_z)))
     _batch("RollingSideTerrain",slope_mesh,bases)
-    _batch("SignatureWorldSpires",pillar_mesh,spires)
-    _batch("WorldAccentForms",secondary,tops)
+    var spire_batch := _batch("SignatureWorldSpires",
+        spire_authored if spire_authored != null else pillar_mesh,spires)
+    var accent_batch := _batch("WorldAccentForms",
+        accent_authored if accent_authored != null else secondary,tops)
+    if spire_authored != null or accent_authored != null:
+        # Authored vertex paint needs one shared opaque material per biome;
+        # a soft emission keeps the glacier/forge silhouette glow without
+        # flattening the painted shading.
+        var painted := StandardMaterial3D.new()
+        painted.albedo_color = Color.WHITE
+        painted.vertex_color_use_as_albedo = true
+        painted.vertex_color_is_srgb = true
+        painted.roughness = [0.72,0.30,0.50][theme]
+        painted.metallic = [0.0,0.10,0.42][theme]
+        if theme > 0:
+            painted.emission_enabled = true
+            painted.emission = accent.albedo_color
+            painted.emission_energy_multiplier = 0.22
+        if spire_authored != null:
+            spire_batch.material_override = painted
+        if accent_authored != null:
+            accent_batch.material_override = painted
     _landscape_depth(theme,stage)
     _signature_landmarks(theme,stage)
     _course_beacons(theme,stage)
     set_quality(stage.graphics_quality)
+
+static func _authored_silhouette(path: String) -> ArrayMesh:
+    if not ResourceLoader.exists(path):
+        return null
+    var res: Resource = load(path)
+    if res is ArrayMesh:
+        var mesh := res as ArrayMesh
+        if mesh.get_surface_count() == 1:
+            var arrays: Array = mesh.surface_get_arrays(0)
+            var valid: bool = arrays[Mesh.ARRAY_VERTEX] != null and arrays[Mesh.ARRAY_NORMAL] != null and arrays[Mesh.ARRAY_COLOR] != null
+            if valid:
+                return mesh
+    return null
 
 static func bridge_safe_prop_x(route: Node3D, x: float, z: float, side: float, radius: float) -> float:
     if side != route.side or z-radius > Bridge.ENTRY_Z or z+radius < Bridge.EXIT_Z:
