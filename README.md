@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.167.0-rc, versionCode 181)
+## Current state: Android QA build (v1.168.0-rc, versionCode 182)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -43,6 +43,11 @@ soundscape on top of the retention pass:
   The bridge fails closed like the rewarded path: without UMP consent, a
   native interstitial SDK and the optional `interstitial_unit_id` in
   `monetization_config.cfg`, nothing is ever shown.
+- **Main-menu finish pass** (`scripts/hud.gd`): the six option buttons now sit
+  on a quiet backing card so the right column matches the left panel footprint,
+  circuit cards keep their biome accent on the left spine only, the active
+  circuit alone carries a full warm outline, and stat-chip captions are one
+  point larger.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

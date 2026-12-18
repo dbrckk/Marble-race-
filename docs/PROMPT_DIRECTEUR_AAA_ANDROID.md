@@ -731,6 +731,11 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - Nouveau test `tests/ad_pacing.gd` câblé dans `verify.yml` : arithmétique de cadencement, plafond par session + remise à zéro au relancement, garde-fous de consentement/chargement/écran occupé, inactivité sans SDK, comptage unique à la sortie des résultats. `freemium_skins`, `end_to_end`, `ui_regression`, `daily_dash`, `smoke`, `race_feedback`, `pause_lifecycle`, `career`, `woodworks_opening` : succès.
 - Aucun nouvel appel de dessin, aucune donnée collectée sans SDK, aucun ID en dépôt.
 
+### 2026-12-17 — Finition du menu principal : colonne unifiée et sélection lisible (1.168.0-rc)
+
+- `scripts/hud.gd` : carte de fond `MenuOptionsBacking` (Panel décoratif, `mouse_filter = IGNORE`) derrière la grille des six options pour aligner la colonne droite sur l'emprise du panneau gauche ; les cartes de circuit ne gardent le liseré de biome que sur la tranche gauche (plus de contour complet coloré) ; seule la carte sélectionnée porte un contour ambre complet de 2 px ; légendes de jetons de statistiques à 12 px.
+- Vérification : capture 1280×720 du menu (`menu_woodworks`, `menu_glacier`, `menu_forge`, `perks`) relue, `ui_regression`, `touch_controls`, `course_briefing`, `daily_dash`, `smoke`, `ad_pacing` : succès. Aucun changement de zone tactile ni de rect de bouton.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

@@ -349,7 +349,7 @@ func _stat_chip(caption: String, value: String, accent: Color = ORANGE) -> Panel
     var label := Label.new()
     label.text = caption
     label.add_theme_font_override("font", FONT_REGULAR)
-    label.add_theme_font_size_override("font_size", 11)
+    label.add_theme_font_size_override("font_size", 12)
     label.add_theme_color_override("font_color", DIM)
     label.clip_text = true
     box.add_child(figure)
@@ -470,6 +470,23 @@ func _build_menu() -> void:
     col.add_child(spring)
     col.add_child(feedback_row)
     _build_track_picker()
+    # The option grid sits on a quiet backing card so the right column reads as
+    # one framed dashboard (matching the left panel footprint) instead of six
+    # buttons floating over the 3D showcase. Purely decorative: mouse_filter
+    # IGNORE keeps every button hit area and the picker rect untouched.
+    var options_back := Panel.new()
+    options_back.name = "MenuOptionsBacking"
+    options_back.anchor_left = 0.462
+    options_back.anchor_right = 0.982
+    options_back.anchor_top = 0.598
+    options_back.anchor_bottom = 0.915
+    var back_style := _surface(Color("#101b28",0.86),Color("#66869b",0.34),14)
+    back_style.border_width_top = 2
+    back_style.shadow_color = Color("#050a10",0.35)
+    back_style.shadow_size = 4
+    options_back.add_theme_stylebox_override("panel",back_style)
+    options_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    menu_layer.add_child(options_back)
     var options := GridContainer.new()
     options.name = "MenuOptions"
     options.columns = 2
@@ -729,6 +746,8 @@ func _refresh_career_menu() -> void:
         track_buttons[i].disabled = not available
         # Biome-coloured left spine + warm selected fill replace the previous
         # uniform grey rows, while keeping the same button hit area and node.
+        # Only the spine carries the accent colour: an unselected circuit must
+        # not wear a bright full outline that competes with the selected card.
         var fill: Color = Color("#3d2f1f") if selected else (
             Color("#1b242e") if not available else Color("#23303c"))
         for state in ["normal","hover","pressed","disabled"]:
@@ -741,7 +760,17 @@ func _refresh_career_menu() -> void:
                 tone = Color("#19222b")
             var style := _surface(tone, Color(0,0,0,0), 10)
             style.border_width_left = 5 if available else 3
-            style.border_color = ORANGE if selected else accent
+            style.border_width_top = 0
+            style.border_width_right = 0
+            style.border_width_bottom = 0
+            if selected:
+                # The active circuit alone keeps a full warm outline so its
+                # state cannot be confused with a biome-accented spine.
+                style.border_width_top = 2
+                style.border_width_right = 2
+                style.border_width_bottom = 2
+            style.border_color = ORANGE if selected else (
+                Color("#4c5864") if not available else accent)
             style.content_margin_left = 18
             if state == "hover":
                 style.border_width_left = 7
