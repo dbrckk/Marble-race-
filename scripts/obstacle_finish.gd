@@ -2,6 +2,29 @@ extends Node3D
 ## Instanced toy obstacle detail for 100+ bumpers. All artwork is collision-free.
 ## Four batches rather than hundreds of extra MeshInstance3D draw calls.
 const BUMPER_BRASS := Color("#f4d9a0")
+## Blender-authored detail meshes (tools/blender_hero_models.py, baked by
+## tools/bake_authored_heroes.gd). Each batch keeps its original primitive
+## mesh as fallback if a resource is absent.
+const AUTHORED_MESHES := {
+    "PostChromeBands": "res://assets/models/detail_bumper_band.res",
+    "PostColorInlays": "res://assets/models/detail_bumper_cap.res",
+    "ObstacleInsetPlates": "res://assets/models/detail_block_top.res",
+    "ObstacleRubberFootings": "res://assets/models/detail_block_foot.res"
+}
+
+static func _authored(batch_name: String, fallback: Mesh) -> Mesh:
+    var path: String = AUTHORED_MESHES.get(batch_name, "")
+    if path != "" and ResourceLoader.exists(path):
+        var res: Resource = load(path)
+        if res is ArrayMesh:
+            var mesh := res as ArrayMesh
+            if mesh.get_surface_count() == 1:
+                var arrays: Array = mesh.surface_get_arrays(0)
+                var valid: bool = arrays[Mesh.ARRAY_VERTEX] != null and arrays[Mesh.ARRAY_NORMAL] != null and arrays[Mesh.ARRAY_COLOR] != null
+                if valid:
+                    return mesh
+    return fallback
+
 var posts: Array[Dictionary] = []
 var blocks: Array[Dictionary] = []
 var post_count := 0
@@ -17,9 +40,9 @@ func _make_batch(name_text: String, geometry: Mesh, count: int, metallic: float,
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color.WHITE
     mat.vertex_color_use_as_albedo = true
+    mat.vertex_color_is_srgb = true
     mat.metallic = metallic
     mat.roughness = roughness
-    geometry.material = mat
     var batch := MultiMesh.new()
     batch.transform_format = MultiMesh.TRANSFORM_3D
     batch.use_colors = true
@@ -28,6 +51,7 @@ func _make_batch(name_text: String, geometry: Mesh, count: int, metallic: float,
     var art := MultiMeshInstance3D.new()
     art.name = name_text
     art.multimesh = batch
+    art.material_override = mat
     art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(art)
     return batch
@@ -43,17 +67,19 @@ func rebuild() -> void:
         _build_block_details()
 
 func _build_post_details() -> void:
-    var rings := TorusMesh.new()
-    rings.inner_radius = 0.94
-    rings.outer_radius = 1.12
-    rings.rings = 12
-    rings.ring_segments = 7
+    var rings_prim := TorusMesh.new()
+    rings_prim.inner_radius = 0.94
+    rings_prim.outer_radius = 1.12
+    rings_prim.rings = 12
+    rings_prim.ring_segments = 7
+    var rings: Mesh = _authored("PostChromeBands", rings_prim)
     var batch_rings := _make_batch("PostChromeBands",rings,post_count*2,0.66,0.25)
-    var disks := CylinderMesh.new()
-    disks.top_radius = 0.80
-    disks.bottom_radius = 0.80
-    disks.height = 0.17
-    disks.radial_segments = 18
+    var disks_prim := CylinderMesh.new()
+    disks_prim.top_radius = 0.80
+    disks_prim.bottom_radius = 0.80
+    disks_prim.height = 0.17
+    disks_prim.radial_segments = 18
+    var disks: Mesh = _authored("PostColorInlays", disks_prim)
     var batch_disks := _make_batch("PostColorInlays",disks,post_count,0.23,0.30)
     for i in range(post_count):
         var item: Dictionary = posts[i]
@@ -72,12 +98,14 @@ func _build_post_details() -> void:
         batch_disks.set_instance_color(i,tint.lightened(0.24))
 
 func _build_block_details() -> void:
-    var plate_mesh := BoxMesh.new()
-    plate_mesh.size = Vector3.ONE
-    var dark_mesh := BoxMesh.new()
-    dark_mesh.size = Vector3.ONE
-    var top := _make_batch("ObstacleInsetPlates",plate_mesh,block_count,0.17,0.35)
-    var foot := _make_batch("ObstacleRubberFootings",dark_mesh,block_count,0.01,0.77)
+    var plate_prim := BoxMesh.new()
+    plate_prim.size = Vector3.ONE
+    var dark_prim := BoxMesh.new()
+    dark_prim.size = Vector3.ONE
+    var top_mesh: Mesh = _authored("ObstacleInsetPlates", plate_prim)
+    var foot_mesh: Mesh = _authored("ObstacleRubberFootings", dark_prim)
+    var top := _make_batch("ObstacleInsetPlates",top_mesh,block_count,0.17,0.35)
+    var foot := _make_batch("ObstacleRubberFootings",foot_mesh,block_count,0.01,0.77)
     for i in range(block_count):
         var item: Dictionary = blocks[i]
         var holder: Transform3D = item["transform"]
@@ -88,4 +116,4 @@ func _build_block_details() -> void:
         top.set_instance_transform(i,holder * Transform3D(top_scale,Vector3(0,size.y*0.5+0.024,0)))
         foot.set_instance_transform(i,holder * Transform3D(foot_scale,Vector3(0,-size.y*0.48,0)))
         top.set_instance_color(i,tint.lightened(0.17))
-        foot.set_instance_color(i,Color("#384047"))
+        foot.set_instance_color(i,Color("#46515e"))

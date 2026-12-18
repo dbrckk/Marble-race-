@@ -130,6 +130,12 @@ jobs:
           set -euo pipefail
           timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/authored_heroes.gd 2>&1 | tee authored-heroes.log
           grep -Fq "AUTHORED_HEROES_PASS:" authored-heroes.log
+      - name: Blender-authored obstacle kit detail batches
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 75s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/obstacle_details.gd 2>&1 | tee obstacle-details.log
+          grep -Fq "OBSTACLE_DETAILS_PASS:" obstacle-details.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

@@ -1,6 +1,6 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.176.0-rc, versionCode 190
+## Next candidate (unverified upload gate) — 1.177.0-rc, versionCode 191
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
@@ -80,6 +80,12 @@ below until the full `verify.yml` run is green.
   bound for biomes 1/2 with white albedo + vertex-colour use, emission kept;
   `tests/authored_heroes.gd` now also checks the detail batches, palettes and
   material flags through a live stage.
+- Blender-authored obstacle kit: `detail_bumper_band/cap` and
+  `detail_block_top/foot` builders baked via `bake_authored_heroes.gd` into
+  the four `PremiumObstacleFinishes` batches (460 / 382 / 656 / 624 verts,
+  single surface, 4–5-tone vertex palettes); `obstacle_finish.gd` keeps the
+  primitives as fallback, sets `vertex_color_is_srgb`, and lights the
+  footings at `#46515e`; `tests/obstacle_details.gd` wired into `verify.yml`.
 
 Local validation: the 61 mapped headless suites pass with a clean
 `XDG_DATA_HOME`; the 4-worker local run reported `arcade_items` failing a
@@ -118,7 +124,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.176.0-rc and proposed versionCode 190; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.177.0-rc and proposed versionCode 191; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

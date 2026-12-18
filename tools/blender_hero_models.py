@@ -410,6 +410,74 @@ def forge_collar():
     return p
 
 
+def bumper_band():
+    """Peg bumper band (unit radius 1.12, replaces TorusMesh inner .94 /
+    outer 1.12). Instance colour gives the brass upper or slate lower tint;
+    vertex tones keep bright machined faces and darker lower lip."""
+    p = []
+    torus(p, 1.02, 0.085, (0, 0.015, 0), "ffffff", 18, 6)
+    torus(p, 1.070, 0.040, (0, -0.088, 0), "bdbdbd", 16, 5)
+    torus(p, 0.980, 0.030, (0, 0.098, 0), "d2d2d2", 16, 5)
+    for k in range(8):
+        a = (float(k) + 0.5) * math.tau / 8.0
+        dx, dz = radial(a, 1.088)
+        build_dir = (dx, 0.0, dz)
+        prism(p, 0.050, 0.020, 0.062, (dx, 0.015, dz), "fafafa", 4,
+              rz=math.pi * 0.25, direction=build_dir)
+    return p
+
+
+def bumper_cap():
+    """Peg top cap (radius 0.80, replaces CylinderMesh r .80 h .17): drafted
+    cap, bright outer lip, recessed ring, domed centre boss and six radial
+    ticks. Instance colour keeps the per-peg pastel tint."""
+    p = []
+    prism(p, 0.742, 0.792, 0.155, (0, -0.005, 0), "e6e6e6", 20, smooth=True)
+    torus(p, 0.752, 0.030, (0, 0.070, 0), "ffffff", 18, 5)
+    torus(p, 0.500, 0.060, (0, 0.080, 0), "8f8f8f", 16, 5)
+    prism(p, 0.285, 0.200, 0.085, (0, 0.112, 0), "f8f8f8", 14, smooth=True)
+    for k in range(6):
+        a = float(k) * math.tau / 6.0 + 0.26
+        dx, dz = radial(a, 0.63)
+        prism(p, 0.070, 0.026, 0.070, (dx, 0.096, dz), "747474", 4, rz=a)
+    return p
+
+
+def block_top_plate():
+    """Unit-space top plate (scaled 0.79w x 0.043 x 0.72d per obstacle):
+    rounded slab, raised border frame, darker inset panel, four corner studs
+    and a centre boss. Instance colour multiplies the near-white palette."""
+    p = []
+    box(p, (0.992, 0.62, 0.992), (0, -0.12, 0), "eeeeee", bevel=0.035)
+    box(p, (0.700, 0.34, 0.700), (0, 0.26, 0), "9c9c9c", bevel=0.02)
+    for side in (-1.0, 1.0):
+        box(p, (0.90, 0.48, 0.085), (0, 0.44, side * 0.440), "ffffff", bevel=0.02)
+        box(p, (0.085, 0.48, 0.90), (side * 0.440, 0.44, 0), "ffffff", bevel=0.02)
+    for sx in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            prism(p, 0.100, 0.070, 0.24, (sx * 0.368, 0.54, sz * 0.368),
+                  "ffffff", 6, smooth=True)
+    prism(p, 0.230, 0.165, 0.26, (0, 0.54, 0), "c6c6c6", 10, smooth=True)
+    prism(p, 0.080, 0.052, 0.12, (0, 0.70, 0), "ffffff", 6, smooth=True)
+    return p
+
+
+def block_foot():
+    """Unit-space rubber footing (scaled 0.92w x 0.13 x 0.90d per obstacle):
+    beveled plinth, narrower top lip, two moulded groove bands and four
+    corner pads. Instance colour keeps the dark rubber tint."""
+    p = []
+    box(p, (0.990, 0.86, 0.990), (0, -0.07, 0), "f2f2f2", bevel=0.04)
+    box(p, (0.860, 0.17, 0.860), (0, 0.415, 0), "ffffff", bevel=0.03)
+    box(p, (0.998, 0.120, 0.998), (0, -0.205, 0), "565656", bevel=0.0)
+    box(p, (0.998, 0.090, 0.998), (0, 0.070, 0), "666666", bevel=0.0)
+    for sx in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            box(p, (0.175, 0.38, 0.175), (sx * 0.402, -0.02, sz * 0.402),
+                "e2e2e2", bevel=0.02)
+    return p
+
+
 def build(name, parts):
     bpy.ops.object.select_all(action="DESELECT")
     for o in parts:
@@ -441,7 +509,11 @@ def main():
                           ("hero_forge", furnace_forge),
                           ("sail_woodworks", windmill_sail),
                           ("detail_ice_branch", ice_branch),
-                          ("detail_forge_collar", forge_collar)]:
+                          ("detail_forge_collar", forge_collar),
+                          ("detail_bumper_band", bumper_band),
+                          ("detail_bumper_cap", bumper_cap),
+                          ("detail_block_top", block_top_plate),
+                          ("detail_block_foot", block_foot)]:
         parts = builder()
         build(name, parts)
     print("HERO_MODELS_DONE")
