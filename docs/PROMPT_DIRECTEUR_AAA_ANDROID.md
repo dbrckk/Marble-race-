@@ -886,6 +886,15 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - QA de la carte resserrée (0,084) avec le plus long appel courant `CLEAN OVERTAKE!  ·  Cinnamon` : « **Yes** — texte complet sur une ligne, marges gauche/droite égales, aucun clippage ni coin serré ».
 - `tests/hud_legibility.gd` étendu : en-tête `TOP RACERS` dès la construction (`begins_with`), sonde de largeur du plus long appel ≤ 300 px dans la carte. Suites : `hud_legibility`, `race_moments`, `timed_gate_hud`, `ui_regression`, `smoke` : **5/5 succès**.
 
+### 2026-12-18 — Outil de capture vidéo d'une partie complète (1.187.0-rc)
+
+- `tools/record_gameplay_video.gd` créé : lance une course solo Woodworks (`Grip Tape`), pilote automatiquement la bille joueur (cap sur `track_center_at(z − 7)` via `change_steer`, boost si énergie > 0,35 et écart < 1,2 m), attend `RESULTS` (garde 200 s), puis laisse 108 frames d'écran de résultats avant `quit()`. Destiné à Godot Movie Maker : `--write-movie <dir>/frame.png --fixed-fps 24 --disable-vsync --resolution 1280x720 --rendering-driver opengl3` sous Xvfb/llvmpipe (`xrun.sh`), `XDG_DATA_HOME` isolé.
+- Sortie Movie Maker : séquence `frame%08d.png` **1280×720** + `frame.wav` **48 kHz stéréo PCM s32** (mix réel du jeu capté, pas de synthèse). Coût mesuré : ~0,52 s/frame en qualité Balanced (1), 1 582 frames en ~14 min ; probe 40 frames : 26 s.
+- Course enregistrée réelle : countdown 3-2-1-GO, 30 billes, HUD vivant (timer/rang/TOP RACERS/cadran boost, prompts de secteur, PHOTO FINISH!), traverse complète des 18 sections (z −185 m atteint), ligne franchie **P17/30 en 56.36 s** (`finish_time`), écran de résultats nettoyé (P17/30 · 56.36 s · 4 temps de secteur étoilés · NEW BEST FINISH · boutons).
+- Encodage ffmpeg : `-framerate 24 -i frame%08d.png -i frame.wav -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest` → **65,92 s, 46,2 Mo**, H.264 1280×720 24 i/s + AAC 48 kHz stéréo. Audio mesuré : moyenne −15,8 dB, max −1,2 dB ; **−13,2 LUFS intégré, true peak −0,9 dBTP**.
+- QA : planche contact 6 frames (t=2/8/22/38/54/60) → toutes frames réelles propres, HUD constant, bille YOU visible et en mouvement, aucun noir/trou/overlay debug/caméra coupée ; frame t=63 → écran de résultats complet et lisible (P17/30, 56.36 s, 4 secteurs, PHOTO FINISH 0.287 s derrière Midnight, NEW BEST FINISH, boutons).
+- Fichier livré hors dépôt : `/opt/data/exports/marble-race-woodworks-full-race.mp4`.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

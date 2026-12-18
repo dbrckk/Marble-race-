@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.186.0-rc, versionCode 200)
+## Current state: Android QA build (v1.187.0-rc, versionCode 201)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -63,6 +63,16 @@ soundscape on top of the retention pass:
   splash, plus a HUD-free feature-graphic frame (`race_*_clean.png`, HUD and
   in-world labels hidden while the capture freezes processing) used by
   `build_store_assets.py`.
+- **Full-race gameplay video capture** (`tools/record_gameplay_video.gd`):
+  records one complete solo Woodworks race — countdown, full run to the
+  finish line, photo-finish banner and results screen — under Godot Movie
+  Maker at a locked 24 fps with the real OpenGL renderer and the live 48 kHz
+  stereo mix (`--write-movie <dir>/frame.png --fixed-fps 24`, frames +
+  `frame.wav`, then ffmpeg libx264/aac). A tiny autopilot steers the local
+  marble toward the lane centre (`track_center_at(z - 7)` through
+  `change_steer`) and fires boost on clean straights; the recorded reference
+  run finished P17 / 30 in 56.36 s (65.9 s clip, 1 582 frames, 1280×720,
+  −13.2 LUFS / −0.9 dBTP).
 - **Lens post pass + FXAA-lite** (`shaders/screen_post.gdshader`,
   `tests/screen_post.gd`): the gradient vignette is replaced by one fullscreen
   screen-texture pass on a CanvasLayer below the HUD. Per biome it applies a
