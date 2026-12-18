@@ -1,6 +1,6 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.187.0-rc, versionCode 201
+## Next candidate (unverified upload gate) — 1.188.0-rc, versionCode 202
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
@@ -133,6 +133,14 @@ below until the full `verify.yml` run is green.
   solo Woodworks race (countdown → finish → results) through Movie Maker
   (PNG + WAV, 1280×720 @ 24 fps, real renderer/mix); reference run 65.9 s,
   P17/30 in 56.36 s, audio −13.2 LUFS / −0.9 dBTP.
+- Orchestrated music: `tools/render_orchestral_soundtracks.py` renders the
+  three world scores, menu theme and adaptive percussion as 24-bar 112 BPM
+  Ogg Vorbis loops with GeneralUser GS samples (tinysoundfont + numpy,
+  circular convolution hall reverb, presence/air shelves, R128 mastering);
+  scores replaced WAV/QOA at 44.1 kHz stereo (≈4.0 MB total music Ogg),
+  `audio.gd` streams Ogg loop flags, `tests/biome_soundtracks.gd` updated
+  to 24-bar Ogg assertions. GeneralUser GS is build-time only; license text
+  added under `assets/licenses/`.
 
 Local validation: the 61 mapped headless suites pass with a clean
 `XDG_DATA_HOME`; the 4-worker local run reported `arcade_items` failing a
@@ -171,7 +179,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.187.0-rc and proposed versionCode 201; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.188.0-rc and proposed versionCode 202; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

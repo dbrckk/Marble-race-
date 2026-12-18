@@ -1,25 +1,32 @@
 # Third-party asset licensing (offline game)
 
-Only the following third-party files ship with the game. All other game code, 3D geometry, procedural textures, icon and synthesized soundtrack/tones are original to this repository.
+Only the following third-party files/samples influence the shipped game. All other game code, 3D geometry, procedural textures, icon, compositions and synthesized tones are original to this repository.
 
 | Assets used | Source | License |
 |---|---|---|
 | `assets/audio/sfx/glass_*.ogg`, `wood_*.ogg`, `plank.ogg`, `bell.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), as mirrored with source attribution in [GeorgeQLe/assets-sfx-combat](https://github.com/GeorgeQLe/assets-sfx-combat) | Creative Commons Zero **CC0 1.0** |
 | `assets/audio/sfx/ui_click.ogg`, `ui_select.ogg` | [Kenney UI Audio](https://kenney.nl/assets/ui-audio), mirrored in [Calinou/kenney-ui-audio](https://github.com/Calinou/kenney-ui-audio) | **CC0 1.0**, see `Kenney-UI-CC0.txt` |
 | `assets/fonts/Rajdhani-Bold.ttf` and `Rajdhani-Medium.ttf` | [Google Fonts: Rajdhani](https://github.com/google/fonts/tree/main/ofl/rajdhani) | **SIL Open Font License 1.1**, see `Rajdhani-OFL.txt` |
+| World scores, menu theme and percussion (`assets/audio/music/*.ogg`) — original compositions rendered with samples from **GeneralUser GS v2.0.3** by S. Christian Collins (soundfont itself **not** shipped) | [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) @ commit `97049183643d5fc5a9322a69c5b09efb667c6c3a` (SHA-256 `9575028c…688cfe`), rendered offline with tinysoundfont | **GeneralUser GS License v2.0** — unrestricted use for music creation, private or commercial, including profit from recordings; copy in `GeneralUser-GS-LICENSE.txt` |
 | `assets/textures/pbr/*_detail_*.png` (wood, ice, alloy) | CC0 photo scans: Poly Haven **wood_planks** (polyhaven.com/a/wood_planks) and ambientCG **Ice004** / **Metal011** (ambientcg.com/a/Ice004, ambientcg.com/a/Metal011) | Creative Commons Zero **CC0 1.0** |
 
 Kenney CC0 does not require attribution but we credit the maker. The font has an attribution/license preservation requirement. If replacing a source sample, verify its license before publishing.
 
-Music, loop beds and tonal cues were algorithmically authored for this game by `tools/generate_soundtracks.py` (no copyrighted commercial tracks or soundalikes). The generator renders every loop around the 112 BPM / 12-bar grid, folds reverb and echo tails around the loop boundary (no crossfade dip or seam click), masters each file to a measured EBU R128 target through FFmpeg and limits peaks below -1 dBFS (the Forge score uses a lower sample ceiling so its inter-sample true peak stays at -1 dBTP).
+All compositions are original to this game (no copyrighted commercial tracks or soundalikes). The world scores, menu theme and adaptive percussion stem are orchestrated with sampled instruments from the **GeneralUser GS v2.0.3** soundfont and rendered offline by `tools/render_orchestral_soundtracks.py` (the SF2 bank is a build-time tool, never included in the game or repository). Loop beds, short tonal cues and SFX remain synthesised by `tools/generate_soundtracks.py`. Every loop is rendered around the same 112 BPM / 24-bar (51.428571 s = 2 268 000 samples) grid with circular reverb wrap (no crossfade dip or seam click), presence/air tone shaping and FFmpeg-measured EBU R128 mastering with a true-peak guard below −1 dBTP.
 
-### Original soundtracks, loop beds and tonal cues (`tools/generate_soundtracks.py`)
+### Original soundtracks, loop beds and tonal cues
+
+Orchestrated pieces (`tools/render_orchestral_soundtracks.py`, GeneralUser GS samples, 24 bars @ 112 BPM, Ogg Vorbis 44.1 kHz stereo, looped as a whole stream):
 
 | Assets | Content | Format |
 |---|---|---|
-| `assets/audio/music/woodland_overture.wav`, `glacier_prism.wav`, `forge_velocity.wav` | Three distinct 12-bar world scores (F major marimba/rhodes toy-shop, B-minor glass-bell lydian, D-minor saw-bass forge drive) | 22.05 kHz mono 16-bit WAV mastered at -16 LUFS, imported as QOA |
-| `assets/audio/music/marble_workshop.ogg` | Stereo menu theme (G major marimba + rhodes + bells) | 44.1 kHz stereo Vorbis q6, -16 LUFS |
-| `assets/audio/music/pace_percussion.ogg` | Adaptive race drum stem (kick, clap, rim, hats, tom fills) | 44.1 kHz stereo Vorbis, 12 bars, -18.5 LUFS |
+| `assets/audio/music/woodland_overture.ogg` | Woodworks — G major storybook overture: piano broken chords, nylon guitar, flute melody, oboe counter-line, solo violin, strings + horns pad, acoustic bass, pizzicato, glockenspiel, harp glissandi | ~0.95 MB, −16.0 LUFS |
+| `assets/audio/music/glacier_prism.ogg` | Glacier — D major crystalline prism: celesta + music box + glockenspiel, vibraphone blooms, glassy crystal, flute interlude, solo violin, choir + strings pad, fretless/contrabass, harp glissandi | ~0.98 MB, −16.0 LUFS |
+| `assets/audio/music/forge_velocity.ogg` | Forge — C minor heroic drive: trumpet/brass-section theme, driving string + contrabass ostinato, picked electric bass, horns power chords, choir, trombone stabs, timpani, glockenspiel sparks | ~1.03 MB, −15.5 LUFS |
+| `assets/audio/music/marble_workshop.ogg` | Menu — C major welcome: piano melody + comping, strings, horns, flute B-section, celesta sparkles, harp, glockenspiel, solo violin, acoustic bass | ~1.08 MB, −16.0 LUFS |
+| `assets/audio/music/pace_percussion.ogg` | Adaptive race drum stem — hybrid Electronic kit (kick/snare/toms/crash/open hats), procedural 16th hats, shaker, clap and rim layers | ~0.9 MB, −18.0 LUFS |
+
+Procedural loop beds, SFX and short cues (`tools/generate_soundtracks.py`):
 | `assets/audio/sfx/airrush.ogg` | 5.6 s stereo wind bed, breathing noise bands | 44.1 kHz stereo Vorbis, -18 LUFS |
 | `assets/audio/sfx/wood_roll.ogg`, `bridge_timber_roll.ogg`, `bridge_ice_roll.ogg`, `bridge_steel_roll.ogg` | 3.0 s / 2.0 s stereo rolling loops per surface | 44.1 kHz stereo Vorbis, -17..-19 LUFS |
 | `assets/audio/sfx/mechanism_loop.ogg` | 2.0 s clockwork gear whirr with eight pawl clicks | 44.1 kHz stereo Vorbis, -19 LUFS |

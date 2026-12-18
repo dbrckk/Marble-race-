@@ -1,12 +1,13 @@
 extends SceneTree
-## Three genuinely different original soundtrack masters, not the same
-## backing OGG slowed down or sped up. Godot natively imports the WAV
-## masters as space-efficient QOA, but the loop uses decoded frames.
-## All share the 112 BPM drum grid and bounded decoder/voice costs.
+## Three genuinely different original soundtrack scores, orchestrated with
+## the GeneralUser GS soundfont (Ogg Vorbis, 44.1 kHz stereo) — not the same
+## backing OGG slowed down or sped up. Every score is a sample-exact 24-bar
+## 112 BPM loop rendered by tools/render_orchestral_soundtracks.py, so the
+## adaptive percussion stem stays in phase.
 const AUDIO = preload("res://scripts/audio.gd")
-const NOTE_SR := 22050
 const NOTE_BPM := 112
-const BARS := 12
+const BARS := 24
+const LOOP_SECONDS := 24.0 * 4.0 * 60.0 / 112.0
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -18,24 +19,23 @@ func _run() -> void:
     var max_total_bytes := 0
     for index in range(3):
         var resource: AudioStream = AUDIO.THEME_SCORES[index]
-        assert(resource is AudioStreamWAV,
-            "Every world needs an original, offline playable PCM score")
-        var track := resource as AudioStreamWAV
-        assert(track.mix_rate == NOTE_SR and
-            track.format in [AudioStreamWAV.FORMAT_QOA,AudioStreamWAV.FORMAT_16_BITS],
-            "Godot should import a valid, offline original WAV/QOA master")
-        assert(absf(track.get_length()-float(BARS*4)*60.0/float(NOTE_BPM)) < 0.02,
-            "Twelve original bars must align with the adaptive 112 BPM rhythm")
-        assert(track.data.size() > 100000 and track.data.size() < 1200000,
-            "Compact WAV/QOA score must remain in the mobile memory budget")
-        max_total_bytes += track.data.size()
+        assert(resource is AudioStreamOggVorbis,
+            "Every world needs an orchestrated, streamed Ogg Vorbis score")
+        var track := resource as AudioStreamOggVorbis
+        assert(track.loop, "Ogg scores must loop over the whole stream")
+        assert(absf(track.get_length()-LOOP_SECONDS) < 0.06,
+            "Twenty-four orchestrated bars must align with the adaptive 112 BPM rhythm (got %.3f s)" % track.get_length())
+        var bytes := FileAccess.get_file_as_bytes(track.resource_path)
+        assert(bytes.size() > 500000 and bytes.size() < 1500000,
+            "Compact stereo Vorbis score must stay inside the mobile size budget (%d B)" % bytes.size())
+        max_total_bytes += bytes.size()
         var fingerprint: int = 0
-        for pos in range(0,track.data.size(),101):
-            fingerprint = posmod(fingerprint*31+int(track.data[pos]),1000000007)
+        for pos in range(0,bytes.size(),101):
+            fingerprint = posmod(fingerprint*31+int(bytes[pos]),1000000007)
         assert(not fingerprints.has(fingerprint),
             "The same audio master must never be reused across biomes")
         fingerprints[fingerprint] = true
-    assert(max_total_bytes < 3500000,"Three offline soundtracks should cost under 3.5 MB of imported data")
+    assert(max_total_bytes < 4000000,"Three orchestral Ogg scores should cost under 4 MB on disk")
 
     var stage = load("res://scenes/main.tscn").instantiate()
     root.add_child(stage)
@@ -50,15 +50,13 @@ func _run() -> void:
     for index in range(3):
         assert(stage.set_track(index))
         var player: AudioStreamPlayer = stage.audio.music
-        var score: AudioStreamWAV = AUDIO.THEME_SCORES[index]
+        var score: AudioStreamOggVorbis = AUDIO.THEME_SCORES[index]
         assert(stage.audio.track_theme == index and player.stream == score)
-        assert(score.loop_mode == AudioStreamWAV.LOOP_FORWARD and
-            score.loop_begin == 0 and
-            score.loop_end == int(round(score.get_length()*score.mix_rate)),
-            "Seamless original score loop must play to the true sample boundary")
+        assert(score.loop and absf(score.get_length()-LOOP_SECONDS) < 0.06,
+            "Seamless orchestral score must loop the full 24-bar stream")
         assert(is_equal_approx(player.pitch_scale,1.0) and
             is_equal_approx(stage.audio.percussion.pitch_scale,1.0),
-            "Both independently composed melodies and their drum stems must be in sync")
+            "Both orchestrated melodies and their drum stems must be in sync")
         if index > 0:
             assert(stage.audio.music_fade < 0.01 and
                 stage.audio.music_previous.stream == AUDIO.THEME_SCORES[index-1],
@@ -94,5 +92,5 @@ func _run() -> void:
         await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path(
         "user://qa_original_music_career.cfg"))
-    print("BIOME_SCORES_PASS: three original 12-bar masters, 112 BPM alignment, native QOA, decoded-frame looping, crossfades and 30 marbles")
+    print("BIOME_SCORES_PASS: three orchestrated 24-bar Ogg scores, 112 BPM alignment, stream looping, crossfades and 30 marbles")
     quit(0)

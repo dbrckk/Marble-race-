@@ -1,27 +1,24 @@
 #!/usr/bin/env python3
-"""Original procedural soundtrack and loop library for Marble Race: Lost Tracks.
+"""Procedural loop beds, SFX and tonal cues for Marble Race: Lost Tracks.
 
-Every file is synthesised from scratch with numpy (no samples, no downloads):
+The world scores, the menu theme and the adaptive percussion stem are
+orchestrated from original compositions and rendered with the GeneralUser GS
+soundfont by tools/render_orchestral_soundtracks.py (see ASSET-SOURCES.md).
+This script keeps the procedural loop beds, short cues and compatibility
+helpers that still share the game's 112 BPM grid:
 
-  music/woodland_overture.wav  Woodworks score  22.05 kHz mono 16-bit seamless loop
-  music/glacier_prism.wav      Glacier score    22.05 kHz mono 16-bit seamless loop
-  music/forge_velocity.wav     Forge score      22.05 kHz mono 16-bit seamless loop
-  music/marble_workshop.ogg    Menu score       44.1 kHz stereo Vorbis seamless loop
-  music/pace_percussion.ogg    Adaptive drum stem 44.1 kHz stereo Vorbis, 12 bars
   sfx/airrush.ogg              High-speed wind bed, 5.6 s loop
   sfx/wood_roll.ogg            Wooden marble rolling loop, 3.0 s
   sfx/mechanism_loop.ogg       Clockwork mechanism loop, 2.0 s
   sfx/bridge_*_roll.ogg        Timber / ice / steel bridge rolling loops, 2.0 s
   sfx/boost.ogg, start.ogg, checkpoint.ogg, finish.ogg, count.ogg, fanfare.ogg
 
-All loops share the game's 112 BPM / 12-bar grid (25.714 s) so the adaptive
-percussion stem and the three world scores stay phase-locked. Notes are placed
-into a circular buffer and reverb/delay fold around the loop boundary, so
-there is no crossfade dip or click at the seam. Every file is mastered to a
-measured EBU R128 target through FFmpeg, with a soft limiter under -1 dBFS.
+Notes are placed into a circular buffer and reverb/delay fold around the loop
+boundary, so there is no crossfade dip or click at the seam. Every file is
+mastered to a measured EBU R128 target through FFmpeg.
 
-Usage (numpy + imageio-ffmpeg, or FFmpeg on PATH):
-    python3 tools/generate_soundtracks.py [woodland glacier forge menu perc loops sfx]
+Usage (numpy + FFmpeg on PATH):
+    python3 tools/generate_soundtracks.py [loops sfx]
 Set AUDIO_OUT to render into another directory (default: assets/audio).
 """
 from __future__ import annotations
@@ -1299,19 +1296,19 @@ def render_fanfare() -> np.ndarray:
 # ----------------------------------------------------------------------------
 
 def main() -> None:
-    wanted = sys.argv[1:] or ["woodland", "glacier", "forge", "menu", "perc", "loops", "sfx"]
-    if "woodland" in wanted:
-        write_wav_master("woodland_overture.wav", render_woodland(), -16.0, True, air_db=5.0)
-    if "glacier" in wanted:
-        write_wav_master("glacier_prism.wav", render_glacier(), -16.0, True, air_db=6.0)
-    if "forge" in wanted:
-        # Dense hats/anvils/steam need a lower sample ceiling to keep the
-        # inter-sample true peak under -1 dBTP after the air shelf.
-        write_wav_master("forge_velocity.wav", render_forge(), -15.5, True, air_db=3.0, ceiling_db=-3.8)
-    if "menu" in wanted:
-        write_ogg_master(MUSIC / "marble_workshop.ogg", render_menu(), -16.0, quality=6, air_db=5.0)
-    if "perc" in wanted:
-        write_ogg_master(MUSIC / "pace_percussion.ogg", render_percussion(), -18.0, quality=5, air_db=0.0)
+    """Loop beds, SFX and short tonal cues (procedural).
+
+    The three world scores, the menu theme and the adaptive percussion stem
+    are orchestrated and rendered from the GeneralUser GS soundfont by
+    tools/render_orchestral_soundtracks.py (original compositions); this
+    generator no longer overwrites them.
+    """
+    music_keys = {"woodland", "glacier", "forge", "menu", "perc"}
+    wanted = sys.argv[1:] or ["loops", "sfx"]
+    if music_keys & set(wanted):
+        print("World scores, menu theme and percussion are rendered by "
+              "tools/render_orchestral_soundtracks.py (GeneralUser GS soundfont).")
+    wanted = [w for w in wanted if w not in music_keys]
     if "loops" in wanted:
         write_ogg_master(SFX / "airrush.ogg", render_airrush(), -18.0, quality=5)
         write_ogg_master(SFX / "wood_roll.ogg", render_wood_roll(), -19.0, quality=5)

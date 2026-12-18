@@ -1,5 +1,7 @@
 extends Node3D
-## Offline CC0 Foley (Kenney), plus original composed loop and tonal race cues.
+## Offline CC0 Foley (Kenney), original compositions orchestrated with the
+## GeneralUser GS soundfont (rendered by tools/render_orchestral_soundtracks.py)
+## and procedural tonal race cues.
 ## Eight pooled voice channels prevent hard-cutting a sound every time a marble collides.
 const RaceFeedback = preload("res://scripts/race_feedback.gd")
 const HazardAudio = preload("res://scripts/hazard_audio.gd")
@@ -8,9 +10,9 @@ const SCORE = preload("res://assets/audio/music/marble_workshop.ogg")
 # same backing track retuned for every world. All three resolve to the
 # EXACT tempo/phrase grid of the existing original percussion stem.
 const THEME_SCORES = [
-    preload("res://assets/audio/music/woodland_overture.wav"),
-    preload("res://assets/audio/music/glacier_prism.wav"),
-    preload("res://assets/audio/music/forge_velocity.wav")
+    preload("res://assets/audio/music/woodland_overture.ogg"),
+    preload("res://assets/audio/music/glacier_prism.ogg"),
+    preload("res://assets/audio/music/forge_velocity.ogg")
 ]
 const THEME_TITLES := ["WOODLAND OVERTURE","GLACIER PRISM","FORGE VELOCITY"]
 const MUSIC_FADE_SECONDS := 0.92
@@ -165,16 +167,18 @@ func _ready() -> void:
     music_previous.name = "CrossfadePreviousTheme"
     music_previous.volume_db = -80.0
     add_child(music_previous)
-    # A WAV loops at its EXACT frame boundary, preserving the 112 BPM
-    # percussion phase over long Android play sessions and repeat races.
+    # Every world score is an exact 24-bar 112 BPM sample loop (rendered
+    # from the GeneralUser GS soundfont); Ogg Vorbis streams loop over the
+    # whole decoded stream, keeping the adaptive percussion stem in phase
+    # across long Android sessions and repeat races.
     for score in THEME_SCORES:
-        if score is AudioStreamWAV:
-            score.loop_begin = 0
-            # Godot imports WAV to QOA on Android by default. Byte size
-            # therefore is NOT the PCM sample count: loop against the
-            # decoded 12-bar frame boundary, or QOA loops at ~5 seconds.
-            score.loop_end = int(round(score.get_length()*score.mix_rate))
-            score.loop_mode = AudioStreamWAV.LOOP_FORWARD
+        if score is AudioStreamOggVorbis:
+            (score as AudioStreamOggVorbis).loop = true
+        elif score is AudioStreamWAV:
+            var wav := score as AudioStreamWAV
+            wav.loop_begin = 0
+            wav.loop_end = int(round(wav.get_length()*wav.mix_rate))
+            wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
     percussion = AudioStreamPlayer.new()
     percussion.name = "AdaptiveRacePercussion"
     percussion.stream = PERCUSSION
