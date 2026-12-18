@@ -13,6 +13,12 @@ func _run() -> void:
     root.add_child(stage)
     await process_frame
     stage.career.save_path = "user://qa_boost_vfx_career.cfg"
+    # The persisted video preference can come from another process sharing the
+    # user directory (Economy=0): pin a known profile without saving it.
+    stage.graphics_setting = 1
+    stage.graphics_quality = 1
+    stage._apply_graphics_quality()
+    assert(stage.graphics_quality == 1,"Boost VFX test needs the Balanced profile first")
     stage.set_process(false)
     stage.set_physics_process(false)
     stage.return_to_menu()
@@ -54,14 +60,18 @@ func _run() -> void:
 
     # Economy keeps the boost but skips the decorative ring.
     stage.change_boost(false)
-    stage.set_graphics_quality(0)
+    stage.graphics_setting = 0
+    stage.graphics_quality = 0
+    stage._apply_graphics_quality()
     flight.reset_round()
     head = flight.ripple_head
     stage.change_boost(true)
     assert(stage.boosting and flight.ripple_head == head,
         "Economy keeps boost while skipping the ripple")
     stage.change_boost(false)
-    stage.set_graphics_quality(1)
+    stage.graphics_setting = 1
+    stage.graphics_quality = 1
+    stage._apply_graphics_quality()
 
     # A real airborne marble (no floor inside the probe ray) receives no ring.
     flight.reset_round()
