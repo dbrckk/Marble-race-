@@ -66,6 +66,26 @@ func _capture() -> void:
 		for i in range(100 if fast else 150):
 			await process_frame
 		await _save("race_%d_a" % t)
+		# Clean frame with the HUD and in-world labels hidden for the Play
+		# feature graphic. Freeze processing while capturing so cue scripts
+		# cannot re-show a label between the hide and the screenshot.
+		stage.ui.visible = false
+		var hidden_labels: Array[Node] = []
+		for node in stage.find_children("*", "Label3D", true, false):
+			if node.is_visible_in_tree():
+				node.visible = false
+				hidden_labels.append(node)
+		var previous_mode: int = stage.process_mode
+		stage.process_mode = Node.PROCESS_MODE_DISABLED
+		await process_frame
+		await _save("race_%d_clean" % t)
+		stage.process_mode = previous_mode
+		for node in hidden_labels:
+			if is_instance_valid(node):
+				node.visible = true
+		stage.ui.visible = true
+		for i in range(2):
+			await process_frame
 		for i in range(120 if fast else 240):
 			await process_frame
 		await _save("race_%d_b" % t)

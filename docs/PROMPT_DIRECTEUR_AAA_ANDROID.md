@@ -736,6 +736,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - `scripts/hud.gd` : carte de fond `MenuOptionsBacking` (Panel décoratif, `mouse_filter = IGNORE`) derrière la grille des six options pour aligner la colonne droite sur l'emprise du panneau gauche ; les cartes de circuit ne gardent le liseré de biome que sur la tranche gauche (plus de contour complet coloré) ; seule la carte sélectionnée porte un contour ambre complet de 2 px ; légendes de jetons de statistiques à 12 px.
 - Vérification : capture 1280×720 du menu (`menu_woodworks`, `menu_glacier`, `menu_forge`, `perks`) relue, `ui_regression`, `touch_controls`, `course_briefing`, `daily_dash`, `smoke`, `ad_pacing` : succès. Aucun changement de zone tactile ni de rect de bouton.
 
+### 2026-12-17 — Kit Play Store rafraîchi depuis la build (1.169.0-rc)
+
+- `tools/capture_showcase.gd` enregistre en plus `race_{0,1,2}_clean.png` : HUD masqué, étiquettes `Label3D` masquées, traitement figé (`PROCESS_MODE_DISABLED`) le temps de la capture puis restauré. `tools/build_store_assets.py` utilise la vue propre pour la bannière 1024×500, avec repli sur `race_0_a.png`.
+- `docs/store/` régénéré : `phone/01..06` (1920×1080), `feature_graphic_1024x500.png`, `icon-hero-512.png`, `boot_splash.png` ; icône 512 inchangée. Relecture des captures : menu unifié et carte d'options alignée, bannière sans HUD ni texte fantôme.
+- Aucun changement de gameplay, de rendu en jeu ni de test ; le workflow reste à 66 étapes.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

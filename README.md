@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.168.0-rc, versionCode 182)
+## Current state: Android QA build (v1.169.0-rc, versionCode 183)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -48,6 +48,11 @@ soundscape on top of the retention pass:
   circuit cards keep their biome accent on the left spine only, the active
   circuit alone carries a full warm outline, and stat-chip captions are one
   point larger.
+- **Store kit refreshed from the current build** (`docs/store/`, `tools/`):
+  new 1280×720 renders for the six phone screenshots, the hero icon and the
+  splash, plus a HUD-free feature-graphic frame (`race_*_clean.png`, HUD and
+  in-world labels hidden while the capture freezes processing) used by
+  `build_store_assets.py`.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

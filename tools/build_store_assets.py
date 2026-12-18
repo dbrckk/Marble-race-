@@ -151,7 +151,9 @@ def main():
         else:
             print("skip missing", src)
 
-    race_a = os.path.join(cap, "race_0_a.png")
+    race_a = os.path.join(cap, "race_0_clean.png")
+    if not os.path.exists(race_a):
+        race_a = os.path.join(cap, "race_0_a.png")
     if os.path.exists(race_a):
         build_feature_graphic(race_a, os.path.join(out, "feature_graphic_1024x500.png"))
         print("feature graphic")
