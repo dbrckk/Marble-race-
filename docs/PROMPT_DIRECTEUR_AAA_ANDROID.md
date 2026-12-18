@@ -783,6 +783,14 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - `tools/preview_authored_heroes.gd` (outil dev, rendu Xvfb/llvmpipe 1280×720) : planche des 3 maillages avec le matériau à couleurs de sommets du jeu. Relectures : tour et fournaise validées (« intentional stylized assets »), cristaux d'abord rejetés (éclats flottants, embouts de neige décalés, base de colonne trop haute) → embouts recalculés sur l'axe des spires, spires ancrées au bas du socle neige (y=-2.42..-2.45), colonne principale descendue à -2.28 ; relecture finale « cohésion forte, ancrée au socle, aucun coin détaché ».
 - Aucune nouvelle lumière, aucun nouvel appel de dessin ; `.glb` sources + `.res` cuits versionnés, œuvre originale (le binaire Blender GPL n'est pas redistribué).
 
+### 2026-12-18 — Rotor d'éolienne modélisé dans Blender (1.175.0-rc)
+
+- `tools/blender_hero_models.py` : nouveau constructeur `windmill_sail()` → `assets/models/sail_woodworks.glb` (406 verts Blender) : mât fuselé 3,30 m + pointes à 4 pans (1,78 m), traverse arrière, moyeu cuivre 12 pans + bossage laiton + 4 boulons, par voile : lisses haute/basse et lisse externe, deux rangées de toile crème bicolores, liston côté mât, 3 nervures, gousset cuivre. Palette 8 tons bois/cuivre/toile.
+- `tools/bake_authored_heroes.gd` : 4e source, cuit `sail_woodworks.res` — 1 228 verts, 692 triangles, palette 8, AABB 1,09×3,82×0,30 m, centré sur l'axe du moyeu.
+- `scripts/biome_signature.gd` : `AUTHORED_SAIL` + `_authored_mesh(path)` factorisé (validation surface unique/normales/couleurs) ; `windmill_blade()` préfère le `.res` cuit et garde l'ancienne pale procédurale en repli ; `_authored_hero()` passe par le même validateur. Les 24 instances animées du détail, le matériau `accent` à couleurs de sommets et les budgets inchangés.
+- `tests/authored_heroes.gd` étendu : `.glb` présent, `.res` utilisé et caché, 1 surface, 200 < sommets < 4 000, palette ≥ 6, envergure 3,4–4,2 m, épaisseur < 0,8 m, moyeu centré, ressource manquante → repli nul. Suites liées : `biome_signature`, `smoke`, `visual_polish`, `world_depth`, `performance_budget` : 5/5 succès.
+- Aperçu dev du rotor croisé + capture de jeu 1280×720 de contrôle ; kit Play Store re-régénéré.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

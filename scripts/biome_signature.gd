@@ -13,6 +13,8 @@ const AUTHORED_HEROES := [
     "res://assets/models/hero_glacier.res",
     "res://assets/models/hero_forge.res"
 ]
+## Blender-authored paired windmill sail rotor (see windmill_sail() script).
+const AUTHORED_SAIL := "res://assets/models/sail_woodworks.res"
 static var hero_meshes: Dictionary = {}
 static var windmill_blade_mesh: ArrayMesh
 const CORE_NAMES := ["TimberWindmills","GlacierCrystalSpires","ForgeChimneys"]
@@ -293,9 +295,14 @@ static func hero_mesh(theme: int) -> ArrayMesh:
 static func _authored_hero(theme: int) -> ArrayMesh:
     if theme < 0 or theme >= AUTHORED_HEROES.size():
         return null
-    if not ResourceLoader.exists(AUTHORED_HEROES[theme]):
+    return _authored_mesh(AUTHORED_HEROES[theme])
+
+## Single-surface vertex-coloured baked Blender mesh, or null when the
+## resource is missing/malformed (the procedural builders stay as fallback).
+static func _authored_mesh(path: String) -> ArrayMesh:
+    if not ResourceLoader.exists(path):
         return null
-    var res: Resource = load(AUTHORED_HEROES[theme])
+    var res: Resource = load(path)
     if res is ArrayMesh:
         var mesh := res as ArrayMesh
         if mesh.get_surface_count() == 1:
@@ -308,6 +315,10 @@ static func _authored_hero(theme: int) -> ArrayMesh:
 static func windmill_blade() -> ArrayMesh:
     if is_instance_valid(windmill_blade_mesh):
         return windmill_blade_mesh
+    var authored := _authored_mesh(AUTHORED_SAIL)
+    if authored != null:
+        windmill_blade_mesh = authored
+        return authored
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     _append_box(surface,Vector3(0.16,3.4,0.20),Basis(),Vector3.ZERO,Color("#785335"))

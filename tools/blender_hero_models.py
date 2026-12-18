@@ -330,6 +330,39 @@ def furnace_forge():
     return p
 
 
+def windmill_sail():
+    """Timber windmill sail pair (4.0 m span): tapered spar, copper hub with
+    bolts, framed cream canvas sails on two-tone panels, ribs and end caps.
+    Instanced twice per tower by the game as the rotating rotor detail."""
+    p = []
+    # Tapered main spar + spear tips.
+    box(p, (0.15, 3.30, 0.16), (0, 0, 0), "7a5536", bevel=0.035)
+    prism(p, 0.11, 0.0, 0.26, (0, 1.78, 0), "8a6242", 4, direction=(0, 1, 0))
+    prism(p, 0.11, 0.0, 0.26, (0, -1.78, 0), "8a6242", 4, direction=(0, -1, 0))
+    box(p, (0.95, 0.11, 0.13), (0, 0, -0.02), "684a30", bevel=0.03)
+    # Copper hub, brass boss and four bolts facing +Z (the course front).
+    cyl(p, 0.215, 0.22, (0, 0, 0.02), "c78d56", 12, direction=(0, 0, 1))
+    cyl(p, 0.125, 0.30, (0, 0, 0.03), "e0b45c", 10, direction=(0, 0, 1))
+    for k in range(4):
+        a = k * math.tau / 4.0 + 0.5
+        sphere(p, 0.045, (math.sin(a) * 0.165, math.cos(a) * 0.165, 0.145), "6b4a32", 1)
+    for side in (-1.0, 1.0):
+        # Frame rails around each canvas.
+        box(p, (0.52, 0.07, 0.09), (0.30, side * 0.35, 0.0), "7a5536", bevel=0.022)
+        box(p, (0.52, 0.07, 0.09), (0.30, side * 1.59, 0.0), "7a5536", bevel=0.022)
+        box(p, (0.07, 1.31, 0.09), (0.575, side * 0.97, 0.0), "8a6242", bevel=0.022)
+        # Two-tone cream canvas rows.
+        box(p, (0.43, 0.58, 0.055), (0.30, side * 0.66, 0.025), "ead3a3", bevel=0.0)
+        box(p, (0.43, 0.58, 0.055), (0.30, side * 1.28, 0.025), "dcc18c", bevel=0.0)
+        # Spar-side canvas list and three ribs over the cloth.
+        box(p, (0.06, 1.24, 0.07), (0.075, side * 0.97, 0.03), "684a30", bevel=0.0)
+        for rib_y in (0.62, 0.97, 1.32):
+            box(p, (0.47, 0.05, 0.085), (0.30, side * rib_y, 0.045), "8a6242", bevel=0.0)
+        # Small corner gusset blocks at the sail tip.
+        box(p, (0.10, 0.10, 0.09), (0.55, side * 1.56, 0.0), "c78d56", bevel=0.0)
+    return p
+
+
 def build(name, parts):
     bpy.ops.object.select_all(action="DESELECT")
     for o in parts:
@@ -358,7 +391,8 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, builder in [("hero_woodworks", tower_woodworks),
                           ("hero_glacier", crystal_glacier),
-                          ("hero_forge", furnace_forge)]:
+                          ("hero_forge", furnace_forge),
+                          ("sail_woodworks", windmill_sail)]:
         parts = builder()
         build(name, parts)
     print("HERO_MODELS_DONE")

@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.174.0-rc, versionCode 188)
+## Current state: Android QA build (v1.175.0-rc, versionCode 189)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -93,6 +93,14 @@ soundscape on top of the retention pass:
   1 120 / 3 572 vertices, palettes of 17 / 12 / 17 authored tones, safely inside
   the 5 000-vertex and 5.4 m footprint budgets; procedural builder kept as
   fallback. `tests/authored_heroes.gd` guards the contract.
+- **Blender-authored windmill rotor** (`tools/blender_hero_models.py`
+  `windmill_sail()`, `assets/models/sail_woodworks.glb` + `.res`): the crossed
+  sail pair on the Woodworks towers is now an authored mesh — tapered spar
+  with spear tips, copper hub + brass boss and four bolts, framed two-tone
+  cream canvas panels with ribs, spar list and copper gussets (1 228 verts,
+  8-tone palette, 3.82 m span). `BiomeSignature.windmill_blade()` prefers the
+  baked `.res` and keeps the old procedural blade as fallback; the rotating
+  detail MultiMesh and its budgets are unchanged.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

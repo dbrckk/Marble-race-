@@ -64,5 +64,32 @@ func _run() -> void:
     # below stays the fallback for any future fourth biome.
     assert(SIGNATURE._authored_hero(-1) == null and SIGNATURE._authored_hero(3) == null,
         "Out-of-range themes must return no authored mesh so the procedural builder handles them")
-    print("AUTHORED_HEROES_PASS: 3 Blender-authored single-surface landmarks, budget-safe, cached, distinct, procedural fallback hook intact")
+    # Blender-authored paired windmill sail rotor (the animated detail batch
+    # of the Woodworks towers) uses the same single-surface colour contract.
+    assert(FileAccess.file_exists("res://assets/models/sail_woodworks.glb"))
+    var sail: ArrayMesh = SIGNATURE.windmill_blade()
+    assert(sail != null and sail.resource_path == SIGNATURE.AUTHORED_SAIL,
+        "The Blender-authored windmill sail must replace the procedural blade")
+    assert(SIGNATURE.windmill_blade() == sail,"Authored sail must be cached")
+    assert(sail.get_surface_count() == 1)
+    var sail_arrays: Array = sail.surface_get_arrays(0)
+    var sail_verts: PackedVector3Array = sail_arrays[Mesh.ARRAY_VERTEX]
+    var sail_colors: PackedColorArray = sail_arrays[Mesh.ARRAY_COLOR]
+    assert(sail_verts.size() > 200 and sail_verts.size() < 4000,
+        "Sail rotor must fit the mobile budget (got %d verts)" % sail_verts.size())
+    assert(sail_colors.size() == sail_verts.size())
+    var sail_palette := {}
+    for c in sail_colors:
+        sail_palette[c.to_html()] = true
+    assert(sail_palette.size() >= 6,
+        "Sail rotor keeps the warm timber/canvas/copper palette (got %d)" % sail_palette.size())
+    var sail_aabb := sail.get_aabb()
+    assert(sail_aabb.size.y > 3.4 and sail_aabb.size.y < 4.2,
+        "Sail span must match the old 3.4 m rotor silhouette (%.2f)" % sail_aabb.size.y)
+    assert(sail_aabb.size.x < 1.6 and sail_aabb.size.z < 0.8)
+    assert(absf(sail_aabb.position.y + sail_aabb.size.y * 0.5) < 0.15,
+        "Rotor hub stays centred on the animated detail origin")
+    assert(SIGNATURE._authored_mesh("res://assets/models/__missing__.res") == null,
+        "Missing authored resources must fall back cleanly")
+    print("AUTHORED_HEROES_PASS: 3 Blender landmarks + rotor sail, single-surface colour contract, budgets, caches, fallback hook")
     quit(0)
