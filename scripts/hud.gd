@@ -1303,12 +1303,12 @@ func _build_race_hud() -> void:
 
     clock_label = _small_panel_text("00:00.00", 23, Rect2(0.016,0.025,0.155,0.081))
     place_label = _small_panel_text("#—", 22, Rect2(0.016,0.115,0.155,0.082))
-    speed_label = _small_panel_text("00  SPEED", 17, Rect2(0.016,0.21,0.155,0.066))
-    remaining_label = _small_panel_text("WOODWORKS", 19, Rect2(0.335,0.02,0.330,0.080), HORIZONTAL_ALIGNMENT_CENTER)
-    leaderboard = _small_panel_text("LEADERBOARD", 16, Rect2(0.79,0.025,0.195,0.18))
-    network_quality_label = _small_panel_text("NET: CONNECTING",14,Rect2(0.79,0.32,0.195,0.060))
+    speed_label = _small_panel_text("00  SPEED", 19, Rect2(0.016,0.21,0.155,0.066))
+    remaining_label = _small_panel_text("WOODWORKS", 21, Rect2(0.335,0.02,0.330,0.080), HORIZONTAL_ALIGNMENT_CENTER)
+    leaderboard = _small_panel_text("LEADERBOARD", 18, Rect2(0.79,0.025,0.195,0.18))
+    network_quality_label = _small_panel_text("NET: CONNECTING",16,Rect2(0.79,0.32,0.195,0.060))
     network_quality_label.get_parent().visible = false
-    ghost_label = _small_panel_text("",14,Rect2(0.02,0.31,0.265,0.051))
+    ghost_label = _small_panel_text("",16,Rect2(0.02,0.31,0.265,0.051))
     ghost_label.name = "PersonalBestGhostPace"
     ghost_label.get_parent().visible = false
     duel_label = _text("",19,Color("#c4f2e7"))
@@ -1335,7 +1335,7 @@ func _build_race_hud() -> void:
     rival_marker.modulate = Color("#83e6ff")
     rival_marker.hide()
     add_child(rival_marker)
-    fps_label = _small_panel_text("FPS --",16,Rect2(0.865,0.43,0.119,0.060))
+    fps_label = _small_panel_text("FPS --",17,Rect2(0.865,0.43,0.119,0.060))
     fps_label.get_parent().visible = game.show_fps
     performance_label = _small_panel_text(
         "SAMPLING FRAMES...",13,Rect2(0.700,0.495,0.284,0.064))
@@ -1449,8 +1449,8 @@ func _build_race_hud() -> void:
     race_notification_backdrop.name = "RaceNotification"
     race_notification_backdrop.anchor_left = 0.016
     race_notification_backdrop.anchor_right = 0.268
-    race_notification_backdrop.anchor_top = 0.367
-    race_notification_backdrop.anchor_bottom = 0.474
+    race_notification_backdrop.anchor_top = 0.372
+    race_notification_backdrop.anchor_bottom = 0.456
     race_notification_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
     var notification_style := _surface(Color("#101b28",0.91),
         Color("#f2c684",0.75),9)

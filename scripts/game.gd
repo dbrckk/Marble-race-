@@ -2079,6 +2079,11 @@ func _edge_checkpoint_markers() -> void:
         # paints the whole post through one shared material.
         shell.vertex_color_use_as_albedo = true
         shell.vertex_color_is_srgb = true
+        # Lift the authored pylon out of silhouette shadows; the inset face
+        # and thinned metal keep the relief readable in all three biomes.
+        shell.albedo_color = shell.albedo_color.lightened(0.28)
+        shell.metallic = 0.42
+        shell.roughness = 0.40
     var posts := MultiMesh.new()
     posts.transform_format = MultiMesh.TRANSFORM_3D
     posts.mesh = authored_mesh

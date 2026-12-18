@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.184.0-rc, versionCode 198)
+## Current state: Android QA build (v1.185.0-rc, versionCode 199)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -187,6 +187,15 @@ soundscape on top of the retention pass:
   merged box primitives as fallback); the `SECTOR 0X` labels are scaled to
   30 px / 0.0082 and anchored on the inset face. Same six instances per
   course, one batch, no new colliders. `tests/sector_posts.gd` guards it.
+- **Legibility pass** (HUD type + checkpoint presence):
+  telemetry/leaderboard text sizes raised (`speed` 19, `remaining` 21,
+  `leaderboard` 18, `network`/`ghost` 16, `fps` 17) and the race
+  notification card tightened (anchors 0.372–0.456) so short callouts no
+  longer sit in a half-empty box; authored checkpoint posts use a lifted
+  biome shell (`lightened(0.28)`, metallic 0.42, roughness 0.40) so frame,
+  inset and bands escape the silhouette, and the pulsing beacons run hotter
+  (1.25 idle, 0.85–1.90 pulse). `tests/hud_legibility.gd` + the extended
+  `tests/sector_posts.gd` guard both.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

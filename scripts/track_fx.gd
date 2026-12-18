@@ -240,7 +240,7 @@ func _waypoint_lanterns() -> void:
             m.albedo_color=col
             m.emission_enabled=true
             m.emission=col
-            m.emission_energy_multiplier=1.0
+            m.emission_energy_multiplier=1.25
             m.metallic=0.18
             m.roughness=0.25
             var bulb=MeshInstance3D.new()
@@ -263,7 +263,7 @@ func reset_round() -> void:
     for i in range(checkpoint_flashes.size()):
         checkpoint_flashes[i] = 0.0
     for i in range(pulsing_materials.size()):
-        pulsing_materials[i].emission_energy_multiplier = 1.0
+        pulsing_materials[i].emission_energy_multiplier = 1.25
         beacons[i].scale = Vector3.ONE
 
 func pulse_checkpoint(index: int) -> void:
@@ -282,5 +282,5 @@ func _process(delta: float) -> void:
         var remaining: float = float(checkpoint_flashes[pair])/CHECKPOINT_FLASH_DURATION
         var celebration := smoothstep(0.0,0.82,remaining)
         var flash := celebration*(0.78+0.22*cos(remaining*TAU*2.0))
-        pulsing_materials[idx].emission_energy_multiplier=0.6+wave*1.0+flash*2.3
+        pulsing_materials[idx].emission_energy_multiplier=0.85+wave*1.05+flash*2.3
         beacons[idx].scale=Vector3.ONE*(0.88+wave*0.15+celebration*0.17)

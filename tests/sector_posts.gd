@@ -67,11 +67,22 @@ func _run() -> void:
         assert(face_z > 0.10 and face_z <= 0.146,
             "Inset plaque face stays behind the label anchor plane (%.3f)" % face_z)
         var mat := node.material_override as StandardMaterial3D
-        assert(mat != null and mat.albedo_color == shells[biome],
-            "Biome shell colour must still paint the post")
+        assert(mat != null and mat.albedo_color == shells[biome].lightened(0.28),
+            "Biome shell colour (lifted out of silhouette shadow) must paint the post")
+        assert(is_equal_approx(mat.metallic, 0.42) and is_equal_approx(mat.roughness, 0.40),
+            "Authored pylons thin the metal so relief reads in all biomes")
         assert(mat.vertex_color_use_as_albedo and mat.vertex_color_is_srgb,
             "Authored tones must reach albedo")
         assert(node.get_child_count() == 0)
+        # The pulsing checkpoint beacon was raised out of its matte band.
+        var fx: Node3D = game.board.get_node_or_null("PolishedToyDetails")
+        assert(fx != null and fx.pulsing_materials.size() == 6,
+            "Checkpoint beacons share one pulsing material per lens")
+        for lit in fx.pulsing_materials:
+            var beacon_mat := lit as StandardMaterial3D
+            assert(beacon_mat != null and beacon_mat.emission_enabled and
+                beacon_mat.emission_energy_multiplier >= 0.8,
+                "Beacon pulse must stay clearly emissive (%.2f)" % beacon_mat.emission_energy_multiplier)
         # Text label anchors still sit just in front of the inset face.
         var marker := game.board.get_node("%sSectorMarker%d" % [names[biome],biome + 1]) as Node3D
         var label := marker.get_node_or_null("SectorSignLabel") as Label3D
