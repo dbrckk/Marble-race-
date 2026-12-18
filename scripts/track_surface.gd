@@ -53,8 +53,13 @@ var _chase_stage: Node3D
 var _section_bounds: Array[AABB] = []
 var _section_has_bounds := PackedByteArray()
 var _rear_bounds: Array[AABB] = []
+var _far_bounds: Array[AABB] = []
 var _section_counts: Array[PackedInt32Array] = []
 var _culled_through := -1
+var _far_section := -1
+var _batch_sources: Array[PackedFloat32Array] = []
+var _batch_strides := PackedInt32Array()
+var _batch_buffer_starts := PackedInt32Array()
 var _support_batch: MultiMeshInstance3D
 var _support_rear_bounds: Array[AABB] = []
 
@@ -110,6 +115,9 @@ func _batch(label_text: String, mesh: Mesh, material: Material,
                 _section_has_bounds[section] = 1
             slot += 1
     _section_counts.append(section_counts)
+    _batch_sources.append(geometry.buffer)
+    _batch_strides.append(16 if has_codes else 12)
+    _batch_buffer_starts.append(0)
     var art := MultiMeshInstance3D.new()
     art.name = label_text
     art.multimesh = geometry
@@ -353,47 +361,95 @@ func finish(wood_materials: Array, biome: int, groove_material: Material) -> voi
         if _section_has_bounds[i] > 0:
             rear = rear.merge(_section_bounds[i])
         _rear_bounds[i] = rear
+    _far_bounds.resize(_section_bounds.size())
+    var far := _section_bounds[-1]
+    for i in range(_section_bounds.size()-1,-1,-1):
+        if _section_has_bounds[i] > 0:
+            far = far.merge(_section_bounds[i])
+        _far_bounds[i] = far
     set_process(not ProjectSettings.get_setting("physics/common/physics_interpolation",false))
 
-func _set_culled_through(section: int) -> void:
-    if section == _culled_through:
+func _set_visible_sections(rear: int, far: int = -1) -> void:
+    if rear == _culled_through and far == _far_section:
         return
-    _culled_through = section
+    _culled_through = rear
+    _far_section = far
     for i in range(batches.size()):
-        # Never lower visible_instance_count unless original art casts no
-        # shadows. Even rear geometry can cast a shadow in front of camera.
         var art := batches[i]
-        art.multimesh.visible_instance_count = (-1 if section < 0 or art.cast_shadow !=
-            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else _section_counts[i][section])
+        var pool := art.multimesh
+        var sources := _batch_sources[i]
+        var stride := _batch_strides[i]
+        var first := 0
+        var end := pool.instance_count
+        # Only the existing unshadowed deck, rail and groove instances.
+        # Keep the entire batch if a renderer cannot supply its buffer.
+        if art.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+            var offsets := _section_counts[i]
+            if far >= 0 and far < offsets.size() and sources.size() == end*stride:
+                first = end if far == 0 else offsets[far-1]
+            if rear >= 0:
+                end = offsets[rear]
+        if _batch_buffer_starts[i] != first:
+            # Sections run from far to near in the original buffer. Shift
+            # one contiguous slice only when crossing a far section, never
+            # once per frame. The rear cutoff only changes the draw count.
+            if first == 0:
+                pool.buffer = sources
+            else:
+                var retained := sources.slice(first*stride)
+                retained.resize(sources.size())
+                pool.buffer = retained
+            _batch_buffer_starts[i] = first
+        var count := maxi(0,end-first)
+        if count == pool.instance_count:count = -1
+        if pool.visible_instance_count != count:
+            pool.visible_instance_count = count
+
+static func _far_cutoff(cumulative: Array[AABB], origin: Vector3,
+        normal: Vector3, nearest: Vector3, plane_distance: float) -> int:
+    var lo := 0
+    var hi := cumulative.size()
+    while lo < hi:
+        var mid: int = (lo+hi)/2
+        var bounds := cumulative[mid]
+        var corner := bounds.get_center()+bounds.size*0.5*nearest
+        if normal.dot(corner-origin) > plane_distance:
+            hi = mid
+        else:
+            lo = mid+1
+    return lo
 
 func _process(_delta: float) -> void:
-    if not is_instance_valid(_chase_stage) or _chase_stage.race_state != "RACING" or (
+    if not is_instance_valid(_chase_stage) or _chase_stage.race_state not in ["RACING","COUNTDOWN"] or (
             _chase_stage.cam_mode != 0 or _chase_stage.net.role == "server"):
-        _set_culled_through(-1)
+        _set_visible_sections(-1)
         _set_support_cutoff(0)
         return
     var camera := _chase_stage.camera as Camera3D
     var player := _chase_stage.player as RigidBody3D
     if not is_instance_valid(camera) or not is_instance_valid(player) or (
             player.finished or player.eliminated or not camera.current or (
-            camera.projection != Camera3D.PROJECTION_PERSPECTIVE)):
-        _set_culled_through(-1)
+            camera.projection != Camera3D.PROJECTION_PERSPECTIVE or not is_finite(camera.far))):
+        _set_visible_sections(-1)
         _set_support_cutoff(0)
         return
     var eye := camera.get_camera_transform()
     var origin := to_local(eye.origin)
     var normal := global_basis.transposed()*(-eye.basis.z)
     if not origin.is_finite() or not normal.is_finite() or normal.z >= -0.5:
-        _set_culled_through(-1)
+        _set_visible_sections(-1)
         _set_support_cutoff(0)
         return
     # A perspective camera cannot see anything behind its eye plane.
     # Cull only when every corner of all omitted instances is behind it,
     # including bevel, curvature, track slopes and a 1 m safety margin.
     var positive := Vector3(signf(normal.x),signf(normal.y),signf(normal.z))
-    _set_culled_through(_rear_cutoff(_rear_bounds,origin,normal,positive)-1)
+    var racing: bool = _chase_stage.race_state == "RACING"
+    var rear := _rear_cutoff(_rear_bounds,origin,normal,positive)-1 if racing else -1
+    var far := _far_cutoff(_far_bounds,origin,normal,-positive,camera.far+1.0)
+    _set_visible_sections(rear,far if far < _far_bounds.size() else -1)
     if is_instance_valid(_support_batch):
-        _set_support_cutoff(_rear_cutoff(_support_rear_bounds,origin,normal,positive))
+        _set_support_cutoff(_rear_cutoff(_support_rear_bounds,origin,normal,positive) if racing else 0)
 
 static func _rear_cutoff(cumulative: Array[AABB], origin: Vector3,
         normal: Vector3, positive: Vector3) -> int:

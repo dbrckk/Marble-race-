@@ -4,6 +4,9 @@ extends SceneTree
 ## MR_COMPARE_CULL=yes captures the same candidate scene full, then culled.
 ## MR_COMPARE_PAINT=yes compares the two lane paint batches in a frozen
 ## scene, including the final straight. MR_PAINT_LAYOUT=0/1/2 (default 0).
+## MR_COMPARE_SURFACE=yes compares the road with only rear culling against
+## rear plus far culling in the real counter, start, bridge and finish views.
+## Both modes accept MR_PAINT_LAYOUT to choose the rematch.
 const ROUTE=preload("res://scripts/shortcut_route.gd")
 var game
 var out: String
@@ -35,11 +38,13 @@ func _capture() -> void:
     game.set_physics_process(false)
     game.career.unlocked=3
     var compare_paint := OS.get_environment("MR_COMPARE_PAINT") == "yes"
+    var compare_surface := OS.get_environment("MR_COMPARE_SURFACE") == "yes"
     var requested_layout := OS.get_environment("MR_PAINT_LAYOUT")
-    if compare_paint and not requested_layout in ["","0","1","2"]:
+    if (compare_paint and compare_surface) or (
+            (compare_paint or compare_surface) and not requested_layout in ["","0","1","2"]):
         quit(2)
         return
-    var layout := int(requested_layout) if compare_paint else 0
+    var layout := int(requested_layout) if compare_paint or compare_surface else 0
     for biome in range(3):
         paused=false
         game.return_to_menu()
@@ -58,6 +63,14 @@ func _capture() -> void:
             return
         for typename in ["GPUParticles3D","CPUParticles3D"]:
             for n in game.find_children("*",typename,true,false): n.hide()
+        if compare_surface:
+            paused=true
+            game._update_camera(1.0/60,true)
+            prof_tag="%d-grid"%biome
+            if not await _compare_surface():
+                quit(3)
+                return
+            paused=false
         game.countdown=.008
         game._process(1.0/60)
         assert(game.race_state=="RACING")
@@ -66,7 +79,7 @@ func _capture() -> void:
         var obstacle_z: float=game.first_obstacle_entry_z
         assert(is_finite(obstacle_z))
         var rows := [["first",obstacle_z+1.5,2.4,false],["bridge_return",float(ROUTE.EXIT_Z)+3.6,13.4,true]]
-        if compare_paint:rows.append(["last_sprint",-173.3,53.0,false])
+        if compare_paint or compare_surface:rows.append(["last_sprint",-173.3,53.0,false])
         for row in rows:
             var z0: float=row[1]
             var on_branch: bool=row[3]
@@ -95,6 +108,11 @@ func _capture() -> void:
             prof_tag="%d-%s"%[biome,row[0]]
             if compare_paint:
                 if not await _compare_paint():
+                    quit(3)
+                    return
+                continue
+            if compare_surface:
+                if not await _compare_surface():
                     quit(3)
                     return
                 continue
@@ -149,6 +167,39 @@ func _compare_paint() -> bool:
     if art._paint_range!=Vector2i(0,art.TRACK_LENGTH):return false
     for entry in art._paint_batches:
         if entry.node.multimesh.buffer!=entry.source:return false
+    game.cam_mode=0
+    return true
+
+func _compare_surface() -> bool:
+    var art=game.track_surface
+    art.set_process(false)
+    art._process(0.0)
+    var rear: int=art._culled_through
+    var far: int=art._far_section
+    art._set_visible_sections(rear)
+    await capture_frame(prof_tag+"-full")
+    art._process(0.0)
+    if art._culled_through!=rear or art._far_section!=far:return false
+    var omitted:=0
+    var retained:=0
+    for i in art.batches.size():
+        var pool: MultiMesh=art.batches[i].multimesh
+        var stride: int=art._batch_strides[i]
+        var offset: int=art._batch_buffer_starts[i]
+        var count:=pool.visible_instance_count if pool.visible_instance_count>=0 else pool.instance_count
+        var source: PackedFloat32Array=art._batch_sources[i]
+        if pool.buffer.slice(0,count*stride)!=source.slice(offset*stride,(offset+count)*stride):
+            return false
+        omitted+=offset
+        retained+=count
+    print("MR_ROAD_WINDOW ",prof_tag," rear=",rear," far=",far," omitted=",omitted," retained=",retained)
+    await capture_frame(prof_tag)
+    game.cam_mode=2
+    art._process(0.0)
+    if art._culled_through!=-1 or art._far_section!=-1:return false
+    for i in art.batches.size():
+        var pool: MultiMesh=art.batches[i].multimesh
+        if pool.visible_instance_count!=-1 or pool.buffer!=art._batch_sources[i]:return false
     game.cam_mode=0
     return true
 
