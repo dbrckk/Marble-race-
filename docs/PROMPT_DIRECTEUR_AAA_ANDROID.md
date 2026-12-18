@@ -828,6 +828,15 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - Vues rapprochées en jeu (caméra libre, 3 biomes) : Woodworks « **Yes** — colonne bumper jouet étagée, plinthe/colliers/gorges/dôme/couronne lisibles, posée sur le deck, intégration palette OK » ; Glacier « **Pass** — même lecture en teinte cyan, contraste un peu doux mais silhouette continue, aucun glitch » ; Forge « lisible aux 2/3 (un bloc de parcours masque le côté gauche), pas de casse ni de pièce détachée » (le halo orange est l'anneau de contact existant `SpringContactHalos`).
 - Captures vitrine : les poteaux sont hors champ dans les frames standard (stations z -10/-130/-178 en retrait des bords) ; kit Play Store re-régénéré depuis la capture.
 
+### 2026-12-18 — Passe visuelle HUD : pad verre dépoli + cadran de boost usiné (1.180.0-rc)
+
+- Revue art-directeur : « oversized translucent joystick/boost rings », hiérarchie HUD = dernier point faible restant.
+- `scripts/touch_controls.gd` (`_draw` / `_draw_boost`, **dessin seul** : entrées, rayons `steering_radius()`, `boost_center_fraction()`, gaucher et états inchangés → aucun test tactile modifié) :
+  - **Pad de direction** : halo doux, disque 0,27, zone interne 0,16, cerne clair 2 px doublé d'un sous-trait sombre 3,2 px (lisible sur bois clair), anneau guide 0,26, 4 repères cardinaux 0,54, axe adouci 0,40, bouton 25 px (contre 28) avec backing sombre, remplissage 0,56/0,27, noyau 0,44/0,24, cerne 1,0.
+  - **Cadran de boost** : ombre de bezel, puits opaque 0,74, cuvette 0,78 + anneau 0,16, **bordure usinée 24 segments** (2,6 px, 0,36) à l'extérieur, **arc de charge en retrait (rayon − 4,5 px) avec encoche ouverte en tête** (`arc_start = -π/2+0,045`, `sweep = max(0,05, TAU·% − 0,09)`) → à 100 % l'arc ne se soude plus dans la bordure ; teinte saine `#ffdc9c`, recharge `#ff9c89` ; titre BOOST 16 px 0,94, valeur 22 px.
+- Vérifications : `touch_controls`, `mobile_coast_steering`, `ui_regression`, `smoke` : PASS. Captures live (crops gauche/droite) : 1re passe « pad plus premium mais contraste limite sur décor clair ; cadran à 100 % fondu dans le bezel » → passe de contraste (sous-trait sombre, repères/anneaux renforcés, ticks déportés à l'extérieur, encoche en tête, puits plus opaque) → relecture finale : « **Ship-ready** — quiet, premium et lisible ensemble ; pas de bloqueur ».
+- Aucun nouveau draw call, aucun changement des zones tactiles. Kit Play Store + docs à jour.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

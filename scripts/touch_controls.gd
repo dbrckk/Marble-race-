@@ -152,13 +152,26 @@ func _draw() -> void:
     var idle_center := Vector2(size.x*(0.79 if left_handed else 0.19),size.y*0.81)
     var base := joystick_origin if has_steering_finger else idle_center
     var radius := steering_radius()
-    draw_circle(base,radius,Color(0.06,0.10,0.15,0.30))
-    draw_arc(base,radius,0,TAU,52,Color(0.73,0.86,0.96,0.63),2.5*scale,true)
+    # Frosted-glass steering pad: soft halo, quieter fill, slimmer rim with
+    # four cardinal grip ticks so the overlay sits behind the action instead
+    # of competing with the marble.
+    draw_circle(base,radius+8.0*scale,Color(0.05,0.09,0.14,0.16))
+    draw_circle(base,radius,Color(0.05,0.09,0.14,0.27))
+    draw_circle(base,radius*0.74,Color(0.10,0.16,0.22,0.16))
+    # Dark under-stroke keeps the slim light rim readable over bright props.
+    draw_arc(base,radius+1.2*scale,0,TAU,52,Color(0.04,0.07,0.11,0.30),3.2*scale,true)
+    draw_arc(base,radius,0,TAU,52,Color(0.76,0.90,0.99,0.62),2.0*scale,true)
+    draw_arc(base,radius*0.74,0,TAU,40,Color(0.76,0.90,0.99,0.26),1.6*scale,true)
+    for tick in range(4):
+        var tick_angle := float(tick)*PI*0.5
+        var tick_dir := Vector2(cos(tick_angle),sin(tick_angle))
+        draw_line(base+tick_dir*(radius+2.0*scale),base+tick_dir*(radius+10.0*scale),
+            Color(0.82,0.93,0.99,0.54),2.2*scale,true)
     var rail := Vector2(radius*0.78,0)
-    draw_line(base-rail,base+rail,Color(0.75,0.88,0.95,0.42),2.0*scale,true)
+    draw_line(base-rail,base+rail,Color(0.75,0.88,0.95,0.40),1.6*scale,true)
     var knob := joystick_tip if has_steering_finger else base
     if has_steering_finger:
-        draw_line(base,knob,Color("#a3e7ef"),3.0*scale,true)
+        draw_line(base,knob,Color(0.64,0.91,0.94,0.85),3.0*scale,true)
         # Show actual requested steering, not just thumb travel: soft
         # sensitivity and the deadzone remain visible at racing speed.
         var demand := absf(steer)
@@ -168,26 +181,43 @@ func _draw() -> void:
             var sweep := demand*PI*0.40
             draw_arc(base,radius-6.0*scale,angle-sweep,angle+sweep,24,
                 Color("#90ecdc"),4.0*scale,true)
-    var knob_radius := 28.0*scale
-    draw_circle(knob,knob_radius,Color(0.82,0.94,0.99,0.56 if has_steering_finger else 0.24))
-    draw_arc(knob,knob_radius,0,TAU,36,Color("#e3f7ff"),2.0*scale,true)
+    var knob_radius := 25.0*scale
+    draw_circle(knob,knob_radius+1.2*scale,Color(0.04,0.07,0.11,0.28))
+    draw_circle(knob,knob_radius,Color(0.82,0.94,0.99,0.56 if has_steering_finger else 0.27))
+    draw_circle(knob,knob_radius*0.55,Color(0.92,0.98,1.0,0.44 if has_steering_finger else 0.24))
+    draw_arc(knob,knob_radius,0,TAU,36,Color(0.93,0.98,1.0,1.0),2.0*scale,true)
     _draw_boost(Vector2(size.x*boost_center_fraction(),size.y*0.81),scale)
 
 func _draw_boost(center: Vector2, scale: float) -> void:
     var radius := clampf(size.y*0.11,56.0,89.0)*scale
-    var tint := Color("#ffd68d") if boost_percent > 3 else Color("#ff9c89")
-    var fill := Color(0.08,0.10,0.15,0.76)
+    var tint := Color("#ffdc9c") if boost_percent > 3 else Color("#ff9c89")
+    var fill := Color(0.06,0.09,0.14,0.74)
     if boost_active:
-        fill = Color(0.49,0.28,0.12,0.93)
-        draw_arc(center,radius+6.0*scale,0,TAU,48,Color("#ffe8b5"),2.0*scale,true)
+        fill = Color(0.42,0.24,0.10,0.90)
+        draw_arc(center,radius+8.0*scale,0,TAU,48,Color("#ffe8b5"),2.2*scale,true)
+    # Soft bezel shadow, glass disc and a lighter inner well so the charge
+    # arc reads as a machined gauge.
+    draw_circle(center,radius+5.0*scale,Color(0.04,0.07,0.11,0.22))
     draw_circle(center,radius,fill)
-    draw_arc(center,radius,0,TAU,48,Color(0.92,0.88,0.83,0.34),3.0*scale,true)
+    draw_circle(center,radius*0.72,Color(0.12,0.16,0.22,0.30 if boost_active else 0.20))
+    draw_arc(center,radius*0.72,0,TAU,40,Color(0.88,0.86,0.80,0.16),1.4*scale,true)
+    # Machined 24-tick bezel stays outside the charge arc (which rides at
+    # radius-4.5) so both the full scale and a 100% charge remain readable.
+    draw_arc(center,radius+1.4*scale,0,TAU,48,Color(0.04,0.07,0.11,0.30),4.2*scale,true)
+    for tick in range(24):
+        var a0 := -PI*0.5+TAU*float(tick)/24.0+0.032
+        var a1 := -PI*0.5+TAU*(float(tick)+1.0)/24.0-0.032
+        draw_arc(center,radius,a0,a1,4,Color(0.92,0.90,0.84,0.36),2.6*scale,true)
     if boost_percent > 0:
-        draw_arc(center,radius,-PI*0.5,-PI*0.5+TAU*boost_percent/100.0,48,
-            tint,5.0*scale,true)
+        # Open the sweep at top dead centre so even 100% never fuses into a
+        # static bezel ring and the fill direction stays legible.
+        var arc_start := -PI*0.5+0.045
+        var arc_sweep := maxf(0.05,TAU*boost_percent/100.0-0.09)
+        draw_arc(center,radius-4.5*scale,arc_start,arc_start+arc_sweep,48,
+            tint,4.0*scale,true)
     var title := "RECHARGE" if boost_percent <= 3 and not boost_active else "BOOST"
-    _draw_centered_text(center,title,-4.0*scale,roundi(20.0*scale),Color("#fcf8ec"))
-    _draw_centered_text(center,"%d%%" % boost_percent,22.0*scale,roundi(19.0*scale),tint)
+    _draw_centered_text(center,title,-6.0*scale,roundi(16.0*scale),Color(0.97,0.94,0.87,0.94))
+    _draw_centered_text(center,"%d%%" % boost_percent,21.0*scale,roundi(22.0*scale),tint)
 
 func _draw_centered_text(center: Vector2, value: String, baseline: float,
         font_size: int, tint: Color) -> void:
