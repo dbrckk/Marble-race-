@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.180.0-rc, versionCode 194)
+## Current state: Android QA build (v1.181.0-rc, versionCode 195)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -20,6 +20,15 @@ soundscape on top of the retention pass:
   crossfade dip or click) and mastered to a measured EBU R128 target
   (-16 LUFS scores, -17..-19 LUFS loops, soft limiter under -1 dBFS) instead
   of the previous quiet 22.05-32 kHz mono stems.
+- **Score arrangement pass** (`tools/generate_soundtracks.py`): Woodworks adds
+  celesta twinkles answering the odd-bar phrases two octaves above the pad
+  plus a bright upper pad lift across bars 9–12; Glacier adds a high airy
+  choir pad an octave above the top chord tones and soft aurora risers
+  resolving on bar 9 and wrapping into bar 1; Forge adds ghost snares in the
+  sixteenth gaps, echoing anvil answers on bars 3/7/11 and industrial steam
+  releases at each four-bar section. Forge now masters through a −3.8 dBFS
+  sample ceiling so its dense high end holds an inter-sample true peak of
+  −1.0 dBTP at −15.6 LUFS; the other two scores keep their existing masters.
 - **Mixer levels corrected** (`scripts/audio.gd` trim constants): background
   music, wind, rolling and percussion now sit at an audible phone level beside
   impacts while every duck, crossfade, warning-priority and mute rule is

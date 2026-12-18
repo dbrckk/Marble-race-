@@ -464,6 +464,15 @@ def band_noise_arr(noise: np.ndarray, low: float, high: float) -> np.ndarray:
 # Mastering, encoding and verification helpers
 # ----------------------------------------------------------------------------
 
+def steam_hiss(seed: int, dur: float = 0.55, vel: float = 1.0) -> np.ndarray:
+    """Industrial steam release: crisp attack and noisy decay (a-loopable)."""
+    n = frames(dur)
+    x = band_noise(dur, 1500.0, 5200.0, seed, circular=False)[:n]
+    t = np.arange(n) / SR
+    env = np.minimum(1.0, t / 0.012) * np.exp(-t * 7.0)
+    return x * env * vel * 0.32
+
+
 def measure_loudness(path: Path) -> tuple[float, float]:
     """Return (integrated LUFS, sample peak in dBFS) using FFmpeg's EBU R128 meter."""
     run = subprocess.run(
@@ -578,8 +587,8 @@ def downsample_half(x: np.ndarray) -> np.ndarray:
 
 
 def write_wav_master(name: str, samples: np.ndarray, target_lufs: float, mono_22k: bool = True,
-                     air_db: float = 0.0) -> None:
-    mastered = master(samples, target_lufs, -1.5, air_db, decimate=mono_22k)
+                     air_db: float = 0.0, ceiling_db: float = -1.5) -> None:
+    mastered = master(samples, target_lufs, ceiling_db, air_db, decimate=mono_22k)
     if mastered.ndim == 2:
         mastered = mastered.mean(axis=1)
     final = OUT / "music" / name
@@ -630,6 +639,8 @@ def render_woodland() -> np.ndarray:
     perc_kick = np.zeros(n)
     perc_shaker = np.zeros(n)
     perc_wood = np.zeros(n)
+    sparkle = np.zeros(n)
+    lift = np.zeros(n)
 
     # Bar -> (bass root, rhodes voicing, pad voicing)
     F = (41, [57, 60, 64, 69], [53, 57, 60, 65])
@@ -674,6 +685,13 @@ def render_woodland() -> np.ndarray:
     # Gentle octave sparkle an octave up at selected downbeats.
     for bar in (0, 4, 8):
         place(melody, b(bar, 0.0), mallet(hz(lead[0][3] + 12), ring=1.0, vel=0.35, bright=0.8), 0.45)
+    # Celesta twinkles answer the odd-bar phrases two octaves above the pad.
+    for bar in (1, 3, 5, 7, 9, 11):
+        tones = [m + 24 for m in progression[bar][2][1:]]
+        for beat, tone_index, vel in ((0.50, 2, 0.28), (1.50, 1, 0.22), (2.50, 0, 0.26),
+                                      (3.25, 1, 0.20), (3.50, 2, 0.24)):
+            place(sparkle, b(bar, beat), bell(hz(tones[tone_index % len(tones)]),
+                ring=0.80, vel=vel, shimmer=0.0011), 0.40)
 
     for bar in range(BARS):
         root, voicing, pad_notes = progression[bar]
@@ -685,6 +703,10 @@ def render_woodland() -> np.ndarray:
         # Warm pad bed one octave below the rhodes voicing.
         place(harmony, b(bar, 0.0), pad([hz(m) for m in pad_notes], BAR + 0.2, vel=0.24,
                                         attack=0.35, release=0.6, cutoff=1050.0), 1.0)
+        # Recap lift (bars 9-12): a bright upper pad opens the last phrase.
+        if bar >= 8:
+            place(lift, b(bar, 0.0), pad([hz(m + 12) for m in pad_notes[-3:]], BAR + 0.3,
+                                         vel=0.15, attack=0.55, release=0.7, cutoff=2600.0), 1.0)
         # Pizzicato bass: root, offbeat rest, fifth/root again, chromatic-ish approach.
         place(bass, b(bar, 0.0), saw_bass(hz(root), 1.35 * BEAT, vel=0.95, cutoff=420.0, punch=0.12), 0.58)
         place(bass, b(bar, 2.0), saw_bass(hz(root), 0.85 * BEAT, vel=0.78, cutoff=430.0, punch=0.1), 0.55)
@@ -705,8 +727,10 @@ def render_woodland() -> np.ndarray:
     melody = circular_reverb(circular_delay(melody, 0.75 * BEAT, 0.24, 0.16), 0.95, 0.22, 101)
     harmony = circular_reverb(harmony, 1.15, 0.20, 102)
     perc_shaker = circular_reverb(perc_shaker, 0.35, 0.12, 103)
+    sparkle = circular_reverb(circular_delay(sparkle, 0.5 * BEAT, 0.20, 0.12), 1.25, 0.28, 104)
+    lift = circular_reverb(lift, 1.6, 0.24, 105)
 
-    mix = melody * 1.2 + harmony * 0.85 + bass * 0.8 + perc_kick * 0.8 + perc_shaker * 2.0 + perc_wood * 1.5
+    mix = melody * 1.2 + harmony * 0.85 + bass * 0.8 + perc_kick * 0.8 + perc_shaker * 2.0 + perc_wood * 1.5 + sparkle * 0.85 + lift * 0.95
     return mix
 
 
@@ -723,6 +747,8 @@ def render_glacier() -> np.ndarray:
     bass = np.zeros(n)
     perc_soft = np.zeros(n)
     ticks = np.zeros(n)
+    choir = np.zeros(n)
+    swell = np.zeros(n)
 
     # Bm(add9), Gmaj7, Em9, A6/9 — lydian colour from the F#/C# extensions.
     Bm = (35, [59, 62, 66, 69], [47, 54, 59, 61, 66], [71, 74, 78, 81])
@@ -771,6 +797,9 @@ def render_glacier() -> np.ndarray:
         # Glassy pad grows across the bar.
         place(padbuf, b(bar, 0.0), pad([hz(m) for m in prog[bar][2]], BAR + 0.25, vel=0.30,
                                        attack=0.55, release=0.8, cutoff=1500.0), 1.0)
+        # High airy sheen an octave above the top chord tones.
+        place(choir, b(bar, 0.0), pad([hz(m + 12) for m in prog[bar][2][-2:]], BAR + 0.3,
+                                      vel=0.17, attack=0.75, release=0.85, cutoff=3000.0), 1.0)
         # Sparse half-time percussion: soft kick, shaker 16ths, rim on the offbeats.
         place(perc_soft, b(bar, 0.0), kick(vel=0.52, f0=96.0, f1=40.0, decay=9.0, click=0.06), 0.48)
         if bar % 2 == 1:
@@ -781,12 +810,17 @@ def render_glacier() -> np.ndarray:
         for beat in (1.5, 3.0):
             place(ticks, b(bar, beat), rim(vel=0.34), 0.38)
 
+    # Aurora swells that resolve on the bar-9 downbeat and wrap into bar 1.
+    place(swell, b(8, 0.0) - 2.0 * BEAT, riser(2.0 * BEAT, 600.0, 5200.0, vel=0.50), 0.38)
+    place(swell, b(0, 0.0) - 2.0 * BEAT, riser(2.0 * BEAT, 600.0, 5200.0, vel=0.34), 0.34)
     bells = circular_reverb(circular_delay(bells, 1.5 * BEAT, 0.28, 0.2), 2.3, 0.34, 201)
     arps = circular_reverb(circular_delay(arps, 0.75 * BEAT, 0.3, 0.18), 1.9, 0.30, 202)
     padbuf = circular_reverb(padbuf, 2.1, 0.20, 203)
     ticks = circular_reverb(ticks, 0.6, 0.16, 204)
+    choir = circular_reverb(choir, 2.3, 0.30, 205)
+    swell = circular_reverb(swell, 1.3, 0.18, 206)
 
-    return bells * 1.1 + arps * 1.5 + padbuf * 0.7 + bass * 0.8 + perc_soft * 0.8 + ticks * 2.2
+    return bells * 1.1 + arps * 1.5 + padbuf * 0.7 + bass * 0.8 + perc_soft * 0.8 + ticks * 2.2 + choir * 0.9 + swell * 0.8
 
 
 # ----------------------------------------------------------------------------
@@ -805,6 +839,7 @@ def render_forge() -> np.ndarray:
     metal = np.zeros(n)
     toms = np.zeros(n)
     fx = np.zeros(n)
+    steam = np.zeros(n)
 
     Dm = (38, [62, 65, 69, 74])
     Bb = (34, [58, 62, 65, 70])
@@ -862,6 +897,9 @@ def render_forge() -> np.ndarray:
         place(kickbuf, b(bar, 2.75), kick(vel=0.5, f0=140.0, f1=48.0, decay=17.0, click=0.14), 0.46)
         for beat in (1.0, 3.0):
             place(snarebuf, b(bar, beat), snare(vel=0.9), 0.56)
+        # Ghost snares in the sixteenth gaps tighten the driving groove.
+        place(snarebuf, b(bar, 1.75), snare(vel=0.26), 0.42)
+        place(snarebuf, b(bar, 3.75), snare(vel=0.22), 0.40)
         for step in range(16):
             if step % 4 == 2:
                 place(hats, b(bar, step * 0.25), hat(vel=0.75, open_=True), 1.0)
@@ -870,6 +908,10 @@ def render_forge() -> np.ndarray:
                 place(hats, b(bar, step * 0.25), hat(vel=accent), 1.0)
         if bar in (0, 4, 8):
             place(metal, b(bar, 0.0), anvil(372.0, vel=0.7), 0.62)
+        if bar in (2, 6, 10):
+            # Echoing anvil answers between the kicks and backbeat snare.
+            place(metal, b(bar, 1.5), anvil(415.0, vel=0.34), 0.48)
+            place(metal, b(bar, 3.5), anvil(523.0, vel=0.28), 0.48)
         if bar in (3, 7, 11):
             # tom fill on the last beat
             place(toms, b(bar, 2.5), tom(140.0, vel=0.7), 0.52)
@@ -880,14 +922,19 @@ def render_forge() -> np.ndarray:
     # Section risers that resolve on the bar-9 downbeat and wrap into bar 1.
     place(fx, b(8, 0.0) - 1.5 * BEAT, riser(1.5 * BEAT, vel=0.8), 0.5)
     place(fx, b(0, 0.0) - 1.5 * BEAT, riser(1.5 * BEAT, vel=0.6), 0.45)
+    # Steam releases mark each four-bar section and its turnaround.
+    for bar in (0, 4, 8):
+        place(steam, b(bar, 0.0), steam_hiss(5100 + bar, 0.55, 0.90), 0.55)
+        place(steam, b(bar, 3.75), steam_hiss(5200 + bar, 0.38, 0.55), 0.45)
 
     lead = circular_reverb(circular_delay(lead, 0.75 * BEAT, 0.26, 0.18), 1.1, 0.18, 301)
     stabs = circular_reverb(circular_delay(stabs, 0.75 * BEAT, 0.18, 0.12), 0.8, 0.14, 302)
     metal = circular_reverb(metal, 1.6, 0.24, 303)
     snarebuf = circular_reverb(snarebuf, 0.55, 0.10, 304)
     fx = circular_reverb(fx, 0.8, 0.12, 305)
+    steam = circular_reverb(steam, 0.8, 0.10, 306)
 
-    return lead * 1.15 + stabs * 1.35 + bass * 0.8 + kickbuf * 0.8 + snarebuf * 1.2 + hats * 0.95 + metal * 1.1 + toms * 0.9 + fx * 1.3
+    return lead * 1.15 + stabs * 1.35 + bass * 0.8 + kickbuf * 0.8 + snarebuf * 1.2 + hats * 0.95 + metal * 1.1 + toms * 0.9 + fx * 1.3 + steam * 0.8
 
 
 # ----------------------------------------------------------------------------
@@ -1258,7 +1305,9 @@ def main() -> None:
     if "glacier" in wanted:
         write_wav_master("glacier_prism.wav", render_glacier(), -16.0, True, air_db=6.0)
     if "forge" in wanted:
-        write_wav_master("forge_velocity.wav", render_forge(), -15.5, True, air_db=3.0)
+        # Dense hats/anvils/steam need a lower sample ceiling to keep the
+        # inter-sample true peak under -1 dBTP after the air shelf.
+        write_wav_master("forge_velocity.wav", render_forge(), -15.5, True, air_db=3.0, ceiling_db=-3.8)
     if "menu" in wanted:
         write_ogg_master(MUSIC / "marble_workshop.ogg", render_menu(), -16.0, quality=6, air_db=5.0)
     if "perc" in wanted:

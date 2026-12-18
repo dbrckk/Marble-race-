@@ -837,6 +837,16 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - Vérifications : `touch_controls`, `mobile_coast_steering`, `ui_regression`, `smoke` : PASS. Captures live (crops gauche/droite) : 1re passe « pad plus premium mais contraste limite sur décor clair ; cadran à 100 % fondu dans le bezel » → passe de contraste (sous-trait sombre, repères/anneaux renforcés, ticks déportés à l'extérieur, encoche en tête, puits plus opaque) → relecture finale : « **Ship-ready** — quiet, premium et lisible ensemble ; pas de bloqueur ».
 - Aucun nouveau draw call, aucun changement des zones tactiles. Kit Play Store + docs à jour.
 
+### 2026-12-18 — Arrangement des 3 scores enrichi (couches originales) (1.181.0-rc)
+
+- `tools/generate_soundtracks.py` (générateur procédural unique, régénération ciblée `woodland glacier forge`) :
+  - **Woodworks** : `sparkle` = **celesta** (cloches courtes `bell ring 0.80`) répondant aux phrases des mesures impaires (1,3,5,7,9,11) deux octaves au-dessus du pad (tons 81/84/86/89…), delay 0,5 temps + reverb circulaire 1,25 s ; `lift` = pad supérieur plus clair (cutoff 2600) sur les mesures 9–12 pour lever le refrain. Mix : `+ sparkle×0,85 + lift×0,95`.
+  - **Glacier** : `choir` = pad aérien à l'octave au-dessus des 2 notes hautes de chaque accord (cutoff 3000, vel 0,17, attaque 0,75 s), reverb 2,3 s ; `swell` = risers « aurore » (bruit 600→5200 Hz, 2 temps) résolvant sur la mesure 9 et bouclant vers la mesure 1, reverb 1,3 s. Mix : `+ choir×0,9 + swell×0,8`.
+  - **Forge** : `steam` = `steam_hiss()` (bruit 1500–5200 Hz, attaque 12 ms, décroissance exp. 7 s⁻¹) aux débuts de section (mesures 1,5,9) et contretemps 3,75 ; **ghosts snares** vél. 0,26/0,22 aux 16èmes 1,75/3,75 ; **anvils en écho** (415/523 Hz) aux temps 1,5/3,5 des mesures 3,7,11. Mix : `+ steam×0,8`.
+- **Mastering** : nouvelles couches HF → Forge mesuré à **0,0 dBTP** (plafond échantillon −1,5 dBFS) ; `write_wav_master` gagne un paramètre `ceiling_db`, Forge passe à **−3,8 dBFS** → **TP −1,0 dBTP**, crête échantillon −3,9 dBFS, **−15,6 LUFS**, crest 11,5, clip 0, seam 0,67×.
+- Mesures finales (`audio_diag.py`) : Woodlands **−16,1 LUFS / TP −2,7** (2k–8k 4,9 %, >8k 1,0 %, seam 0,40×) ; Glacier **−16,0 / −3,6** (2k–8k 8,8 %, >8k 0,9 %, seam 0,25×) ; Forge **−15,6 / −1,0** (2k–8k 9,3 %, >8k 6,7 %, seam 0,67×). Tous DC ≈ 0, clip 0.
+- Ré-import Godot des 3 WAV (QOA) ; tests audio : `biome_soundtracks`, `audio_mix`, `race_feedback`, `airtime_director` : **4/4 PASS**. Docs/README/ASSET-SOURCES/journal à jour.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

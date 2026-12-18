@@ -11,7 +11,7 @@ Only the following third-party files ship with the game. All other game code, 3D
 
 Kenney CC0 does not require attribution but we credit the maker. The font has an attribution/license preservation requirement. If replacing a source sample, verify its license before publishing.
 
-Music, loop beds and tonal cues were algorithmically authored for this game by `tools/generate_soundtracks.py` (no copyrighted commercial tracks or soundalikes). The generator renders every loop around the 112 BPM / 12-bar grid, folds reverb and echo tails around the loop boundary (no crossfade dip or seam click), masters each file to a measured EBU R128 target through FFmpeg and limits peaks below -1 dBFS.
+Music, loop beds and tonal cues were algorithmically authored for this game by `tools/generate_soundtracks.py` (no copyrighted commercial tracks or soundalikes). The generator renders every loop around the 112 BPM / 12-bar grid, folds reverb and echo tails around the loop boundary (no crossfade dip or seam click), masters each file to a measured EBU R128 target through FFmpeg and limits peaks below -1 dBFS (the Forge score uses a lower sample ceiling so its inter-sample true peak stays at -1 dBTP).
 
 ### Original soundtracks, loop beds and tonal cues (`tools/generate_soundtracks.py`)
 
