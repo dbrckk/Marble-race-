@@ -8,6 +8,13 @@ const SHARE = preload("res://scripts/android_duel_share.gd")
 const CARD = preload("res://scripts/duel_card.gd")
 const CARD_SAVE = preload("res://scripts/duel_card_save.gd")
 
+var tracing_home := false
+
+func _notification(what: int) -> void:
+    if tracing_home and (what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_RESUMED or
+        what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_FOCUS_OUT):
+        print("ANDROID_HOME_TRACE: notification=%s ms=%s" % [what, Time.get_ticks_msec()])
+
 func _ready() -> void:
     await get_tree().process_frame
     if get_tree().current_scene == null:
@@ -168,6 +175,7 @@ func _await_android_resume(game: Node3D) -> bool:
     var armed := FileAccess.open("user://android-lifecycle-armed.txt",FileAccess.WRITE)
     if armed == null:
         return false
+    tracing_home = true
     armed.store_string("armed")
     armed.close()
     # The driver sends a real Android HOME and relaunches the same activity.
@@ -181,6 +189,7 @@ func _await_android_resume(game: Node3D) -> bool:
     if pad.joystick_finger != -1 or pad.boost_finger != -1 or game.boosting or not is_zero_approx(game.steer_target):
         push_error("LIFECYCLE_QA: Android background left a control captured")
         return false
+    print("ANDROID_HOME_TRACE: live race paused with both controls neutral")
     var frozen: float = game.race_time
     for frame in range(5):
         await tree.process_frame
@@ -223,6 +232,7 @@ func _await_android_resume(game: Node3D) -> bool:
         return false
     _push_touch(7,drag.position,false)
     _push_touch(8,turbo_at,false)
+    tracing_home = false
     print("ANDROID_HOME_RESUME_PASS: two held controls released, clock frozen, explicit Resume restored the same race")
     return true
 

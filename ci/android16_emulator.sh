@@ -213,11 +213,21 @@ EOF
       [[ -z "$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true)" ]] || return 1
       old_log="$(awk -v pid="$initial_pid" '$3==pid' "$log")"
       grep -Eq 'assets added:.*DisplayCutoutEmulationTall' <<< "$old_log" || return 1
-      grep -Fq 'Condition "!_start_success" is true.' <<< "$old_log" || return 1
+      # Godot may start its render thread then tear it down before QA is
+      # ready. The process must be gone, and the same PID must show the
+      # cutout update and both ends of that explicit Activity teardown.
+      if ! grep -Fq 'Condition "!_start_success" is true.' <<< "$old_log"; then
+        awk '
+          /ActivityThread: assets added:.*DisplayCutoutEmulationTall/ { overlay = NR }
+          /GodotActivity: Destroying GodotActivity/ && overlay { destroyed = NR }
+          /GodotActivity: Force quitting Godot instance/ && destroyed { quit = NR }
+          END { exit !(overlay && destroyed > overlay && quit > destroyed) }
+        ' <<< "$old_log" || return 1
+      fi
       if grep -Eq 'FATAL EXCEPTION|SIGSEGV|SCRIPT ERROR|ERROR: MR36:|: MR36_START' <<< "$old_log"; then
         return 1
       fi
-      echo 'ANDROID36_CUTOUT_LAUNCH_RETRY: overlay recreated the activity before engine start' >&2
+      echo 'ANDROID36_CUTOUT_LAUNCH_RETRY: overlay interrupted the first launch before QA was ready' >&2
       adb logcat -c
       adb shell am start -W -n "$pkg/$activity" >&2
     }

@@ -37,6 +37,8 @@ capture_failure() {
     {
       adb shell "run-as $pkg ls -l files" || true
       adb shell dumpsys activity exit-info "$pkg" || true
+      adb shell dumpsys activity activities | grep -Ei 'mResumedActivity|topResumedActivity' || true
+      adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
       adb logcat -d -b main -b system -b crash || true
     } > build/android-upgrade-logcat.txt 2>&1
   fi
@@ -54,8 +56,11 @@ android_home_roundtrip() {
       # settles. Do not bounce immediately into the landscape game.
       if (( stable >= 4 )); then
         echo "Android HOME: launcher remained foreground for four polls; restoring activity"
-        adb shell am start -W -n "$pkg/$activity"
-        return $?
+        local result=0
+        adb shell am start -W -n "$pkg/$activity" || result=$?
+        if (( result != 0 )); then return "$result"; fi
+        printf 'Android HOME: restore command returned; pid=%s\n' "$(adb shell pidof "$pkg" | tr -d '\r' || true)"
+        return 0
       fi
     else
       stable=0
