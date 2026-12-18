@@ -4,7 +4,7 @@ on:
   push:
     # Validate commits created directly on the active development branch,
     # even when no pull_request workflow is scheduled for that head SHA.
-    branches: [main, woodworks-race-flow]
+    branches: [main, woodworks-race-flow, improve/pro-race-pass]
   pull_request:
   workflow_dispatch:
 
@@ -575,7 +575,7 @@ jobs:
         run: bash ci/verify_release_signing.sh
       - name: Build stable signed Android APK when pinned signing is configured
         id: stable_apk
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/improve/pro-race-pass'
         shell: bash
         env:
           MARBLE_KEYSTORE_B64: ${{ secrets.MARBLE_ANDROID_KEYSTORE_BASE64 }}

@@ -1,6 +1,8 @@
 name: Android in-place upgrade on emulator
 
 on:
+  push:
+    branches: [improve/pro-race-pass]
   pull_request:
     paths:
       - '.github/workflows/android-upgrade.yml'

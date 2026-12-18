@@ -1,6 +1,8 @@
 name: Android 16 cutout and Back smoke
 
 on:
+  push:
+    branches: [improve/pro-race-pass]
   pull_request:
     paths:
       - '.github/workflows/android16-back.yml'
