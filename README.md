@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.173.0-rc, versionCode 187)
+## Current state: Android QA build (v1.174.0-rc, versionCode 188)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -83,6 +83,16 @@ soundscape on top of the retention pass:
   streaks) on the same triplanar projection as the pigment map, with per-biome
   relief strength (satin timber 0.55, glossy glacier 0.5, brushed forge 0.85);
   faded with the texture footprint and skipped in Economy.
+- **Blender-authored hero landmarks** (`tools/blender_hero_models.py`,
+  `tools/bake_authored_heroes.gd`, `assets/models/hero_*.glb` + `.res`):
+  the three biome monuments are now modelled with Blender 4.5 LTS headless
+  (beveled timber windmill tower with tiered copper roof and blade hub,
+  faceted glacier crystal cluster, riveted copper-banded forge furnace) from
+  original Blender primitives, then baked into single-surface vertex-coloured
+  ArrayMesh resources for the existing 12-instance MultiMesh draw: 2 808 /
+  1 120 / 3 572 vertices, palettes of 17 / 12 / 17 authored tones, safely inside
+  the 5 000-vertex and 5.4 m footprint budgets; procedural builder kept as
+  fallback. `tests/authored_heroes.gd` guards the contract.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the

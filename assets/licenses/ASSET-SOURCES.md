@@ -39,3 +39,7 @@ The mixer (`scripts/audio.gd`) references these stems at a shared -16..-19 LUFS 
 ### CC0 PBR surface detail pack (v1.172)
 
 `assets/textures/pbr/wood_detail_*`, `ice_detail_*`, `alloy_detail_*` were built offline from the three CC0 1.0 photo-scanned material sets listed in the table above by `tools/build_pbr_pack.py` (1K source maps -> 1024/512 PNG). The script re-tones the albedo luminance around the previous procedural means so existing per-biome `timber_color` tints keep their calibrated brightness, stretches the scanned roughness into the finish bands read by `shaders/wood.gdshader`, boosts the tangent-space normals, rotates the plank set 90 degrees so boards run along the track, and adds authored anisotropic brushing (albedo, roughness and micro normal slope) to the alloy set. Albedo PNGs carry roughness in the alpha channel; normal PNGs are OpenGL tangent-space maps. Only the packed PNGs ship; the CC0 originals are not redistributed.
+
+### Original Blender-authored hero landmarks (v1.174)
+
+`assets/models/hero_woodworks.glb`, `hero_glacier.glb`, `hero_forge.glb` and their baked `.res` meshes are original artwork generated for this repository by `tools/blender_hero_models.py` (run with Blender 4.5 LTS; Blender itself is not redistributed) and baked by `tools/bake_authored_heroes.gd`. No third-party models, textures or scans are included in these files.

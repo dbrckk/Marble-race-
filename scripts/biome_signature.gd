@@ -5,6 +5,14 @@ extends Node3D
 const MOTE_SHADER = preload("res://shaders/biome_motes.gdshader")
 const WORLD = preload("res://scripts/track_universes.gd")
 const HERO_HEIGHTS := [4.6,5.8,5.0]
+## Blender-authored hero landmarks (tools/blender_hero_models.py ->
+## tools/bake_authored_heroes.gd): single-surface vertex-coloured ArrayMesh
+## resources so the existing 12-instance MultiMesh draw is unchanged.
+const AUTHORED_HEROES := [
+    "res://assets/models/hero_woodworks.res",
+    "res://assets/models/hero_glacier.res",
+    "res://assets/models/hero_forge.res"
+]
 static var hero_meshes: Dictionary = {}
 static var windmill_blade_mesh: ArrayMesh
 const CORE_NAMES := ["TimberWindmills","GlacierCrystalSpires","ForgeChimneys"]
@@ -196,6 +204,10 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
 static func hero_mesh(theme: int) -> ArrayMesh:
     if hero_meshes.has(theme):
         return hero_meshes[theme]
+    var authored := _authored_hero(theme)
+    if authored != null:
+        hero_meshes[theme] = authored
+        return authored
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     var h: float = HERO_HEIGHTS[theme]
@@ -274,6 +286,24 @@ static func hero_mesh(theme: int) -> ArrayMesh:
     var result := surface.commit()
     hero_meshes[theme] = result
     return result
+
+## Authored Blender monument when the baked resource exists and carries the
+## single vertex-coloured surface the MultiMesh material expects; otherwise
+## returns null so the original procedural builder below stays as fallback.
+static func _authored_hero(theme: int) -> ArrayMesh:
+    if theme < 0 or theme >= AUTHORED_HEROES.size():
+        return null
+    if not ResourceLoader.exists(AUTHORED_HEROES[theme]):
+        return null
+    var res: Resource = load(AUTHORED_HEROES[theme])
+    if res is ArrayMesh:
+        var mesh := res as ArrayMesh
+        if mesh.get_surface_count() == 1:
+            var arrays: Array = mesh.surface_get_arrays(0)
+            var valid: bool = arrays[Mesh.ARRAY_VERTEX] != null and arrays[Mesh.ARRAY_NORMAL] != null and arrays[Mesh.ARRAY_COLOR] != null
+            if valid:
+                return mesh
+    return null
 
 static func windmill_blade() -> ArrayMesh:
     if is_instance_valid(windmill_blade_mesh):
