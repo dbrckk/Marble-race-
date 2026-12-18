@@ -750,6 +750,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - Nouveau test `tests/screen_post.gd` : couche sous le HUD, `mouse_filter` ignoré, shader attendu, Économie masqué + pulse remis à zéro, valeurs Équilibré/Ultra, rethème par biome via `set_track`, montée/retour du pulse. Captures 1280×720 relues : HUD net, pas de frange, scène plus riche ; réglages affinés (vignette 0,33–0,34, Glacier exposition 1,01, Forge contraste 1,06) après relecture (bords qui s'écrasaient).
 - Suites liées : `adaptive_graphics`, `world_depth`, `visual_polish`, `performance_budget`, `smoke`, `ui_regression`, `race_feedback` : succès.
 
+### 2026-12-18 — Projecteur de héros sans ombre (1.171.0-rc)
+
+- `scripts/game.gd` : `PlayerHeroSpot` (`SpotLight3D`, `shadow_enabled=false`, portée 14 m, angle 29°, spéculaire 1,0) créé dans `_make_environment()` ; `HERO_LIGHT_OFFSET`/`HERO_LIGHT_LOOK_AHEAD`/`HERO_LIGHT_COLORS`/`HERO_LIGHT_ENERGIES` par biome (1,50 / 0,85 / 1,15 ; ×1,08 en Ultra ; premier réglage 0,95/0,95/1,05 à 34° jugé trop diffus sur les bois chauds puis resserré). `_apply_graphics_quality()` règle teinte et énergie de base (0 en Économie, spot masqué) ; `_update_hero_light(delta)` activé en `COUNTDOWN`/`RACING` seulement, snap à la première frame active puis suivi amorti (`1-exp(-9 Δ)`), `look_at` vers la piste en avant du joueur, extinction dans les menus, après l'arrivée et en cas d'élimination. Aucune carte d'ombre, aucun appel de dessin.
+- Nouveau test `tests/hero_light.gd` : nom/parent, ombre désactivée, masqué au menu, Économie sans spot, énergie du palier, snap puis suivi amorti, orientation vers le sol et vers l'avant, libération à l'arrivée/élimination, rethème par biome et gain Ultra, actif dès le décompte. Câblé dans `verify.yml`.
+- Suites liées : `adaptive_graphics`, `world_depth`, `visual_polish`, `performance_budget`, `smoke`, `race_feedback`, `pack_dynamics`, `airtime_director`, `screen_post`, `ui_regression` : 10/10 succès. Captures 1280×720 relues pour valider le pool lumineux.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

@@ -95,6 +95,15 @@ const SCREEN_GRADES := [
         "vignette_strength":0.33,"vignette_color":Color("#120a08")
     }
 ]
+
+## One shadowless hero spotlight pools a soft disc of biome-tinted light on
+## the deck around the live player marble (readability + moving specular on
+## the planks). No shadow map, no draw call; off in Economy, menus and after
+## the player finishes.
+const HERO_LIGHT_OFFSET := Vector3(0.0, 7.4, 1.2)
+const HERO_LIGHT_LOOK_AHEAD := Vector3(0.0, 0.0, -1.6)
+const HERO_LIGHT_COLORS := [Color("#fff0d2"),Color("#cfefff"),Color("#ffd8b0")]
+const HERO_LIGHT_ENERGIES := [1.5,0.85,1.15]
 const TRACK_SUBTITLES := [
     "Woodland workshop & flowing chicanes",
     "Glacier pass & moving gates",
@@ -198,6 +207,8 @@ var screen_post_layer: CanvasLayer
 var screen_post_rect: ColorRect
 var screen_post_material: ShaderMaterial
 var screen_pulse := 0.0
+var hero_light: SpotLight3D
+var hero_light_energy := 0.0
 var screen_pulse_applied := 0.0
 var graphics_quality := 1
 var marble_detail_refresh := 0.0
@@ -356,6 +367,21 @@ func _make_environment() -> void:
     fill.light_energy = 0.38
     add_child(fill)
 
+    var hero := SpotLight3D.new()
+    hero.name = "PlayerHeroSpot"
+    hero.visible = false
+    hero.light_color = Color("#ffe2b4")
+    hero.light_energy = 0.0
+    hero.light_specular = 1.0
+    hero.spot_range = 14.0
+    hero.spot_attenuation = 1.15
+    hero.spot_angle = 29.0
+    hero.spot_angle_attenuation = 1.2
+    hero.shadow_enabled = false
+    hero.rotation_degrees = Vector3(-90.0,0.0,0.0)
+    add_child(hero)
+    hero_light = hero
+
 func _save_visual_preferences() -> void:
     var cfg := ConfigFile.new()
     cfg.load("user://marble_settings.cfg")
@@ -458,6 +484,13 @@ func _apply_graphics_quality() -> void:
         fill.light_color = [Color("#cee6ce"),Color("#c5eaff"),Color("#bdc6e5")][selected_track]
         fill.light_energy = [0.30,0.36,0.33][selected_track]
         fill.light_specular = 0.0
+    if is_instance_valid(hero_light):
+        hero_light.light_color = HERO_LIGHT_COLORS[selected_track]
+        hero_light_energy = 0.0 if graphics_quality == 0 else HERO_LIGHT_ENERGIES[selected_track] * (
+            1.08 if graphics_quality == 2 else 1.0)
+        if hero_light_energy <= 0.0:
+            hero_light.visible = false
+            hero_light.light_energy = 0.0
         fill.light_energy *= 0.88 if graphics_quality == 0 else 1.0
     for key in render_materials:
         if str(key).begins_with("lacquer_"):
@@ -608,6 +641,29 @@ func _update_screen_pulse(delta: float) -> void:
     if absf(screen_pulse-screen_pulse_applied) > 0.0015:
         screen_pulse_applied = screen_pulse
         screen_post_material.set_shader_parameter("pulse",screen_pulse)
+
+## Keeps the hero spot anchored above the live marble: snaps on the first
+## active frame (never sweeps in from the menu), then eases with the racer.
+## Hidden with zero energy outside an active race or in Economy.
+func _update_hero_light(delta: float) -> void:
+    if not is_instance_valid(hero_light):
+        return
+    var active: bool = graphics_quality > 0 and hero_light_energy > 0.0 and (
+        race_state == "RACING" or race_state == "COUNTDOWN") and is_instance_valid(player) and (
+        not player.finished and not player.eliminated)
+    if not active:
+        hero_light.visible = false
+        hero_light.light_energy = 0.0
+        return
+    var anchor: Vector3 = player.global_position
+    if not hero_light.visible:
+        hero_light.global_position = anchor + HERO_LIGHT_OFFSET
+        hero_light.visible = true
+    elif delta > 0.0:
+        hero_light.global_position = hero_light.global_position.lerp(
+            anchor + HERO_LIGHT_OFFSET,1.0 - exp(-9.0 * delta))
+    hero_light.look_at(anchor + HERO_LIGHT_LOOK_AHEAD,Vector3.UP)
+    hero_light.light_energy = hero_light_energy
 
 func set_track(index: int) -> bool:
     if index < 0 or index >= TRACK_NAMES.size() or not career.is_unlocked(index):
@@ -2497,6 +2553,7 @@ func return_to_menu() -> void:
 func _process(delta: float) -> void:
     _tick_auto_quality(delta)
     _update_screen_pulse(delta)
+    _update_hero_light(delta)
     # Expiry works in menus, races and following Android resume.
     if is_instance_valid(skins):
         skins.remaining()

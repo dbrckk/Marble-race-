@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.170.0-rc, versionCode 184)
+## Current state: Android QA build (v1.171.0-rc, versionCode 185)
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
@@ -62,6 +62,12 @@ soundscape on top of the retention pass:
   the showroom. Economy skips the pass entirely (no backbuffer read). Lighting
   contrast is deeper (key 1.26-1.30 with specular 0.62, ambient 0.41-0.43,
   stronger contact shadow) without any new light or shadow map.
+- **Hero spotlight** (`scripts/game.gd`, `tests/hero_light.gd`): one
+  shadowless biome-tinted `SpotLight3D` pools a soft disc of light on the deck
+  around the live player marble during countdown/racing. It snaps on
+  activation (never sweeps in from the menu), eases with the racer, and is
+  hidden with zero energy in Economy, menus, after finishing and while
+  eliminated; it adds no shadow map or draw call.
 
 The previous verified QA package remains 1.163.0-rc / versionCode 177 at
 `281411f271b7b1162ff7896f03441541d91cabbd`; the new candidate must pass the
