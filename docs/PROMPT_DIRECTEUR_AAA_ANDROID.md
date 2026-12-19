@@ -977,6 +977,13 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Câblage** : `scripts/game.gd::_world_prop_mat(kind)` construit un matériau par biome et rôle (`near`, `spires`, `landmarks`), `scripts/track_universes.gd` l'assigne aux batches existants sans nœud, lumière ni passe supplémentaire.
 - **Tests** : nouveau `world_props` câblé dans `verify.yml` et `citests.json` ; `world_depth`, `authored_world` et `visual_foundations` mis à jour. Suites ciblées : 20/20 PASS. QA visuelle 1280×720 Balanced 3 biomes : capture `fast` `cap_props_1` **Pass** pour Woodworks, Glacier et Forge — aucune erreur shader, aucun blanc brûlé ni artefact, reflets et relief intégrés sans concurrencer la piste.
 
+### 2026-12-19 — Fin de course & résultats : flash doré et médaille de rang (1.196.0-rc / versionCode 210)
+
+- **Diagnostic** : le game feel de course est dense (FOV dynamique, roulis, shake, étincelles, confettis, révélation de titre) mais `results.png` restait un panneau sombre sans médaille ni étoiles graphiques, et le franchissement de ligne n'avait pas d'accent visuel propre.
+- **Flash de finish** (`shaders/screen_post.gdshader`, `scripts/game.gd`, test `finish_flash`) : uniform `finish_flash` sur la passe écran unique, pulse doré de bord déclenché uniquement quand le joueur finit (jamais en DNF), décroissance 2.4/s, reset dans `start_race()` et zéro forcé en Économie.
+- **Héros de résultats** (`scripts/hud.gd`, test `results_hero`) : bandeau `ResultHero` avec médaillon de rang (`ResultMedalLabel`/`ResultMedalCaption`), rangée `ResultStars` et note `ResultHeroNote` ; révélation via le tween `result_reveal` existant en Balanced/Ultra, affichage immédiat en Économie ; `Summary`, `RaceResultsScroll` et boutons inchangés.
+- **Tests** : nouveaux `finish_flash` et `results_hero` câblés dans `verify.yml` et `citests.json`. Suites ciblées : 22/22 PASS. QA visuelle 1280×720 Balanced 3 biomes : capture `fast` `cap_finish_1` **Pass** pour Woodworks, Glacier et Forge — aucune erreur shader, médaillon/étoiles lisibles, boutons et scroll accessibles, pas de régression HUD/piste ; note héros simplifiée après revue pour ne plus répéter la ligne « NEW GHOST RECORD! » du résumé (commit `eb69141`).
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

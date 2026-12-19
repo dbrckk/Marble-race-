@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.195.0-rc, versionCode 209)
+## Current state: Android QA build (v1.196.0-rc, versionCode 210)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,21 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Finish & results pass — 19 December 2026 (1.196.0-rc).** The end of a race
+gets a clearer reward moment without a new render pass or light:
+- `shaders/screen_post.gdshader`: optional `finish_flash` uniform adds a short
+  golden rim pulse on the existing single lens pass; `scripts/game.gd` triggers
+  it on a player finish (never on DNF), decays it at 2.4/s, resets it on
+  `start_race()` and forces it to zero in Economy (hidden pass);
+- `scripts/hud.gd::_build_results()` adds a `ResultHero` band above the existing
+  summary: a rank medallion (`ResultMedal` / `ResultMedalLabel` /
+  `ResultMedalCaption`), a three-star row (`ResultStars`) and a performance
+  note (`ResultHeroNote`), revealed with the existing `result_reveal` tween on
+  Balanced/Ultra and shown immediately in Economy; the `Summary` label, its
+  `RaceResultsScroll` parent and every action button are unchanged;
+- new regressions `tests/finish_flash.gd` and `tests/results_hero.gd` wired
+  into `verify.yml`.
 
 **World props pass — 19 December 2026 (1.195.0-rc).** The remaining painted
 silhouettes — authored spires / accent forms, near foreground props and skyline
