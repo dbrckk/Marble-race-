@@ -41,6 +41,8 @@ func set_quality(value: int) -> void:
         return
     quality = value
     material.set_shader_parameter("visual_quality",float(quality))
+    material.set_shader_parameter("inner_depth", [0.0, 0.10, 0.16][clampi(value, 0, 2)])
+    material.set_shader_parameter("iridescence", [0.0, 0.45, 0.75][clampi(value, 0, 2)])
     pools[0].mesh = Racer.get_sphere(false,quality)
     pools[1].mesh = Racer.get_sphere(false,0)
     pools[1].visible_instance_count = 0

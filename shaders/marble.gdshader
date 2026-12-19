@@ -16,6 +16,8 @@ uniform float skin_signature = 0.0;
 uniform bool instanced_rivals = false;
 uniform sampler2D env_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float env_strength : hint_range(0.0, 1.5) = 0.0;
+uniform float inner_depth : hint_range(0.0, 0.25) = 0.0;
+uniform float iridescence : hint_range(0.0, 1.0) = 0.0;
 varying vec3 marble_local;
 varying flat vec3 rival_base;
 varying flat vec3 rival_accent;
@@ -36,6 +38,26 @@ void vertex() {
     rival_id = INSTANCE_CUSTOM.a;
     studio_key = mat3(VIEW_MATRIX)*vec3(0.42,0.8,0.36);
     studio_fill = mat3(VIEW_MATRIX)*vec3(-0.68,0.23,0.62);
+}
+
+// One optical band sample at a 3D marble-space direction: main color layer,
+// milk/vein layer and the raw swirl used by the inner glow. Both layers fade to
+// their cycle averages when sub-pixel (same constants as the original inline code).
+vec3 marble_bands(vec3 q, float radial, float theta, float stripes, float seed) {
+    float polar_fade = smoothstep(0.0, 0.24, radial);
+    float winding = 3.0 + stripes * 1.2;
+    float low_winding = floor(winding);
+    float wave = mix(sin(theta * low_winding + seed),
+        sin(theta * (low_winding + 1.0) + seed), fract(winding));
+    float swirl = q.y * (10.0 + stripes * 2.0) + wave * 1.6 * polar_fade
+        + sin(q.x * 16.0 + q.z * 12.0 + seed * 4.2) * 0.43;
+    float main_phase = swirl * 1.85 + seed * 3.2;
+    float vein_phase = swirl * 3.2 + sin(theta * 7.0 + q.y * 9.0) * 0.55 * polar_fade + seed * 2.3;
+    float layer = smoothstep(-0.18, 0.58, sin(main_phase)) * 0.79;
+    float milk = pow(smoothstep(0.38, 0.92, sin(vein_phase)), 2.1);
+    layer = mix(layer, 0.34355, smoothstep(1.1, 4.2, fwidth(main_phase)));
+    milk = mix(milk, 0.23893, smoothstep(0.85, 3.8, fwidth(vein_phase)));
+    return vec3(layer, milk, swirl);
 }
 
 void fragment() {
@@ -60,23 +82,26 @@ void fragment() {
         theta = atan(p.z,p.x);
     }
     float polar_fade = smoothstep(0.0,0.24,radial);
-    float winding = 3.0 + stripes*1.2;
-    float low_winding = floor(winding);
-    float wave = mix(sin(theta*low_winding+seed),
-        sin(theta*(low_winding+1.0)+seed),fract(winding));
-    float swirl = p.y * (10.0 + stripes * 2.0);
-    swirl += wave * 1.6 * polar_fade;
-    swirl += sin(p.x * 16.0 + p.z * 12.0 + seed*4.2) * 0.43;
-    float main_phase = swirl*1.85 + seed*3.2;
-    float vein_phase = swirl*3.2 + sin(theta*7.0 + p.y*9.0)*0.55*polar_fade + seed*2.3;
-    float layer = smoothstep(-0.18,0.58,sin(main_phase))*0.79;
-    float milk = pow(smoothstep(0.38,0.92,sin(vein_phase)),2.1);
-    // Unresolved bands converge to their cycle averages instead of flickering.
-    layer = mix(layer,0.34355,smoothstep(1.1,4.2,fwidth(main_phase)));
-    milk = mix(milk,0.23893,smoothstep(0.85,3.8,fwidth(vein_phase)));
+    vec3 bands = marble_bands(p, radial, theta, stripes, seed);
+    float layer = bands.x;
+    float milk = bands.y;
+    float swirl = bands.z;
     // Core seems to float just under a polished shell.
     vec3 glass = mix(paint_base,paint_accent,layer);
     glass = mix(glass,paint_vein,milk*0.71);
+    if (inner_depth > 0.0001 && visual_quality >= 0.5) {
+        // Second inner band along the refracted view: the core sits inside the
+        // glass shell instead of being painted on its surface.
+        vec3 world_view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+        vec3 local_view = normalize(transpose(mat3(MODEL_MATRIX)) * world_view);
+        vec3 q = normalize(p - local_view * inner_depth);
+        float q_radial = length(q.xz);
+        float q_theta = q_radial > 0.0001 ? atan(q.z, q.x) : theta;
+        vec3 refr = marble_bands(q, q_radial, q_theta, stripes, seed);
+        vec3 core_refr = mix(mix(paint_base, paint_accent, refr.x), paint_vein, refr.y * 0.71);
+        float shell_facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+        glass = mix(glass, core_refr, (1.0 - shell_facing) * 0.55);
+    }
     // Ten premium waveforms, retaining mobile GL compatibility: no
     // transparency sorting, secondary texture, geometry pass or extra mesh.
     // Default and opponent marbles have no premium skin. Skip its animated
@@ -146,6 +171,13 @@ void fragment() {
     float facing = clamp(dot(glass_normal,glass_view),0.0,1.0);
     float fresnel = pow(1.0-facing,3.1);
     vec3 rim_color = mix(vec3(0.65,0.86,1.0),paint_vein,0.40);
+    if (iridescence > 0.0001) {
+        // Thin-film interference: hue drifts along the grazing Fresnel ramp.
+        float film = pow(1.0 - facing, 1.55);
+        vec3 phase = vec3(0.0, 0.33, 0.67) + film * 1.35 + seed * 0.07;
+        vec3 spectrum = 0.5 + 0.5 * cos(6.28318 * phase);
+        rim_color = mix(rim_color, rim_color * (0.45 + 1.15 * spectrum), film * iridescence * 0.75);
+    }
     // World-anchored optical studio lights stay stable under camera motion.
     vec3 reflected = reflect(-glass_view,glass_normal);
     float softbox_a = pow(max(dot(reflected,normalize(studio_key)),0.0),18.0);

@@ -35,6 +35,10 @@ func set_render_quality(quality: int) -> void:
         if is_instance_valid(glass_material):
             glass_material.set_shader_parameter("visual_quality",float(render_quality))
             glass_material.set_shader_parameter("env_strength", [0.0, 0.55, 0.85][render_quality])
+            glass_material.set_shader_parameter("inner_depth", [0.0, 0.10, 0.16][render_quality])
+            glass_material.set_shader_parameter("iridescence", [0.0, 0.45, 0.75][render_quality])
+        glass_material.set_shader_parameter("inner_depth", [0.0, 0.10, 0.16][render_quality])
+        glass_material.set_shader_parameter("iridescence", [0.0, 0.45, 0.75][render_quality])
 
 func update_render_detail(projected_diameter: float, keep_detail: bool) -> void:
     if is_player or render_quality != 1:
