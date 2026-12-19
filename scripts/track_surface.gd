@@ -7,6 +7,10 @@ const RAIL := Vector3(0.57, 1.26, 4.04)
 const GROOVE := Vector3(0.018, 0.012, 5.0)
 const ROAD_FLOOR := &"race_road_floor"
 const Visuals = preload("res://scripts/visuals.gd")
+const PAINTED_RAIL := preload("res://shaders/painted_rail.gdshader")
+const RAIL_MICRO_NORMAL := preload("res://assets/textures/lacquer_normal.png")
+const RAIL_MICRO_TEXTURE := preload("res://assets/textures/lacquer_micro.png")
+const STUDIO_ENV := preload("res://assets/textures/env/studio_env.png")
 # Half-width and height from foot to cap. The upright beside a marble spans
 # the full collision width. Only the plinth, shoulder and crown recede.
 const RAIL_PROFILES := [
@@ -119,13 +123,17 @@ static func _rail_mesh(biome: int) -> ArrayMesh:
     _rail_meshes[biome] = surface.commit()
     return _rail_meshes[biome]
 
-static func _rail_material(biome: int) -> StandardMaterial3D:
+static func _rail_material(biome: int) -> ShaderMaterial:
     if not _rail_materials.has(biome):
-        var finish := StandardMaterial3D.new()
-        finish.vertex_color_use_as_albedo = true
-        finish.vertex_color_is_srgb = true
-        finish.roughness = [0.54,0.27,0.36][biome]
-        finish.metallic = [0.12,0.10,0.42][biome]
+        var finish := ShaderMaterial.new()
+        finish.shader = PAINTED_RAIL
+        finish.set_shader_parameter("micro_normal", RAIL_MICRO_NORMAL)
+        finish.set_shader_parameter("micro_texture", RAIL_MICRO_TEXTURE)
+        finish.set_shader_parameter("env_map", STUDIO_ENV)
+        finish.set_shader_parameter("base_roughness", [0.54,0.27,0.36][biome])
+        finish.set_shader_parameter("base_metallic", [0.12,0.10,0.42][biome])
+        finish.set_shader_parameter("visual_quality", 0.0)
+        finish.set_shader_parameter("env_strength", 0.0)
         _rail_materials[biome] = finish
     return _rail_materials[biome]
 
@@ -141,6 +149,11 @@ func set_detail_quality(quality: int) -> void:
     var detail := get_node_or_null("GrooveInlays")
     if is_instance_valid(detail):
         detail.visible = quality > 0
+    var rails := get_node_or_null("ProfiledSafetyRails") as MultiMeshInstance3D
+    if is_instance_valid(rails) and rails.material_override is ShaderMaterial:
+        var finish := rails.material_override as ShaderMaterial
+        finish.set_shader_parameter("visual_quality", float(quality))
+        finish.set_shader_parameter("env_strength", [0.0,0.45,0.70][quality])
 
 func get_batch_count() -> int:
     return batches.size()
