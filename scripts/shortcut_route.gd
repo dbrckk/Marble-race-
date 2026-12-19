@@ -290,7 +290,7 @@ func _bridge_structure() -> void:
         braces.append(Transform3D(
             Basis().scaled(Vector3(WIDTH+1.10,0.38,0.61)),
             point+Vector3(0.0,-0.50,0.0)))
-    var paint := ARCHITECTURE.material(course_id)
+    var paint := ARCHITECTURE.material(course_id, stage._world_prop_mat("arch"))
     _batch("BatchedBypassBridgePylons",supports,paint,ARCHITECTURE.pier(course_id))
     _batch("BatchedBypassBridgeTrusses",braces,paint,ARCHITECTURE.truss(course_id))
 
@@ -343,7 +343,8 @@ func _bridge_precision_corridor(material: Material) -> void:
                 BRIDGE_POST_RADIUS*2.0)),origin))
         arch_art.append(Transform3D(Basis.IDENTITY,center))
     _batch("BypassPrecisionEdgePosts",post_art,material)
-    _batch("BypassPrecisionPortalArches",arch_art,ARCHITECTURE.material(course_id),
+    _batch("BypassPrecisionPortalArches",arch_art,
+        ARCHITECTURE.material(course_id, stage._world_prop_mat("arch")),
         ARCHITECTURE.portal(course_id,BRIDGE_ARCH_HALF_SPAN))
     # Three lightweight, noncolliding deck stripes identify the EXACT
     # physical crossing planes. The existing trim material is reused.

@@ -13,7 +13,9 @@ static var _vault_ribs: Dictionary = {}
 static var _canopy_bays: Dictionary = {}
 static var _materials: Dictionary = {}
 
-static func material(biome: int) -> StandardMaterial3D:
+static func material(biome: int, override_material: Material = null) -> Material:
+    if override_material != null:
+        return override_material
     if not _materials.has(biome):
         var paint := StandardMaterial3D.new()
         paint.vertex_color_use_as_albedo = true

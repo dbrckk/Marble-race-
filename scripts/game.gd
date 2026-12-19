@@ -1455,6 +1455,7 @@ func _world_prop_mat(kind: String) -> ShaderMaterial:
         "landmarks": [0.83,0.38,0.58],
         "gate": [0.46,0.46,0.46],
         "finish": [0.48,0.48,0.48],
+        "arch": [0.69,0.28,0.43],
     }
     var metals := {
         "near": [0.0,0.17,0.69],
@@ -1462,10 +1463,12 @@ func _world_prop_mat(kind: String) -> ShaderMaterial:
         "landmarks": [0.0,0.12,0.43],
         "gate": [0.22,0.22,0.22],
         "finish": [0.19,0.19,0.19],
+        "arch": [0.10,0.12,0.52],
     }
     var glow_colors: Array = [Color("#81b68b"),Color("#9de9fb"),Color("#f18d4b")]
     m.set_shader_parameter("fallback_roughness", float(roughs[kind][selected_track]))
     m.set_shader_parameter("fallback_metallic", float(metals[kind][selected_track]))
+    m.set_shader_parameter("fallback_clearcoat", 0.42 if kind == "arch" and selected_track == 1 else 0.0)
     m.set_shader_parameter("emission_color", glow_colors[selected_track])
     m.set_shader_parameter("emission_energy", 0.22 if kind == "spires" and selected_track > 0 else 0.0)
     m.set_shader_parameter("micro_texture", LACQUER_MICRO)

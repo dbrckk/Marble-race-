@@ -11,6 +11,7 @@ uniform sampler2D micro_normal : hint_normal, repeat_enable, filter_linear_mipma
 uniform sampler2D env_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float fallback_roughness = 0.82;
 uniform float fallback_metallic = 0.0;
+uniform float fallback_clearcoat = 0.0;
 uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_energy = 0.0;
 uniform float visual_quality = 0.0;
@@ -37,6 +38,7 @@ void fragment() {
     ROUGHNESS = fallback_roughness;
     METALLIC = fallback_metallic;
     SPECULAR = 0.5;
+    CLEARCOAT = fallback_clearcoat;
     EMISSION = emission_color.rgb * emission_energy;
     if (visual_quality > 0.5) {
         vec3 n = abs(normalize(local_n));
