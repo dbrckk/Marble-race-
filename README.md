@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.192.0-rc, versionCode 206)
+## Current state: Android QA build (v1.193.0-rc, versionCode 207)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,21 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Architecture pass — 19 December 2026 (1.193.0-rc).** The 36 showroom walls
+leave the flat dark-grey placeholder and become biome-coded architecture:
+- dedicated `shaders/showroom_wall.gdshader` with one world-space projection
+  (no triplanar cost) sampling the existing PBR albedo / normal / ORM / macro
+  packs, the shared `wood_detail` / `ice_craze` / `alloy_brush` detail maps and
+  the studio environment; procedural board / ice-block / forge-plate seams with
+  per-panel tone variation and subtle Fresnel sheen; Economy keeps the exact
+  flat `#37353a` fallback without sampling a texture;
+- one shared wall material per biome built by `scripts/game.gd::_wall_mat()`
+  for all 36 walls, tier-gated (`env_strength` 0.16 Balanced / 0.28 Ultra, zero
+  in Economy); no extra node, light, shadow map or render pass;
+- new regression `tests/showroom_walls.gd` wired into `verify.yml`;
+  `tests/visual_foundations.gd` includes the wall shader in its anisotropic
+  sampling check.
 
 **Surface detail pass — 19 December 2026 (1.192.0-rc).** This revision keeps
 the V1–V5 budget rules and adds:
