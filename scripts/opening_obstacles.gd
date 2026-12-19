@@ -112,14 +112,7 @@ func build(section: Node3D, game: Node3D, floor_z: float, section_index: int, la
                 tail+Vector2(0.0,0.64),nose+Vector2(0.0,0.64),0.16,palette[3])
     surface.index()
     mesh = surface.commit()
-    var material := StandardMaterial3D.new()
-    material.vertex_color_use_as_albedo = true
-    material.vertex_color_is_srgb = true
-    material.roughness = 0.57
-    material.emission_enabled = true
-    material.emission = Color("#232121")
-    material.emission_energy_multiplier = 0.24
-    material_override = material
+    material_override = game._world_prop_mat("opening")
     cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _forge_passing_marks(surface: SurfaceTool, section: Node3D, game: Node3D,
