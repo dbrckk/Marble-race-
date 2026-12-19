@@ -54,8 +54,10 @@ func _run() -> void:
             for vertex in vertices:
                 assert(vertex.is_finite() and Vector2(vertex.x,vertex.z).length() <= [1.15,0.87,0.92][biome]+0.001)
                 assert(absf(vertex.y) <= [1.90,2.60,2.55][biome]+0.001)
-            assert(world.near_forms.material_override.vertex_color_use_as_albedo)
-            assert(world.near_forms.material_override.vertex_color_is_srgb)
+            var near_material := world.near_forms.material_override as ShaderMaterial
+            assert(near_material != null and near_material.shader.resource_path ==
+                "res://shaders/painted_world.gdshader",
+                "Near foreground silhouettes use the painted world shader")
             assert(world.accent_lights.multimesh.instance_count == 36)
             assert(world.distant_positions.size() == 12)
             assert(world.near_positions.size() == 36)

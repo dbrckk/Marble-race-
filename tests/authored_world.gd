@@ -72,14 +72,14 @@ func _run() -> void:
             var key := mesh.resource_path
             assert(not seen.has(key),"Each biome silhouette must be distinct")
             seen[key] = true
-            var mat := batch.material_override as StandardMaterial3D
-            assert(mat != null and mat.albedo_color == Color.WHITE and
-                mat.vertex_color_use_as_albedo and mat.vertex_color_is_srgb,
-                "Biome %d %s must display the painted vertex palette" % [biome,spec[0]])
-            assert(mat.emission_enabled == (biome > 0),
+            var mat := batch.material_override as ShaderMaterial
+            assert(mat != null and mat.shader.resource_path == "res://shaders/painted_world.gdshader",
+                "Biome %d %s must use the painted world shader" % [biome,spec[0]])
+            assert(is_equal_approx(float(mat.get_shader_parameter("emission_energy")),
+                (0.22 if biome > 0 else 0.0)),
                 "Only glacier/forge silhouettes keep the soft emissive glow")
             if biome > 0:
-                assert(mat.emission_energy_multiplier > 0.0 and mat.emission_energy_multiplier < 0.5)
+                assert((mat.get_shader_parameter("emission_color") as Color).get_luminance() > 0.1)
             assert(batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
             assert(batch.visible)
         for quality in range(3):

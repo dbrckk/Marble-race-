@@ -136,19 +136,9 @@ func setup(track: int, stage: Node3D) -> void:
     var accent_batch := _batch("WorldAccentForms",
         accent_authored if accent_authored != null else secondary,tops)
     if spire_authored != null or accent_authored != null:
-        # Authored vertex paint needs one shared opaque material per biome;
-        # a soft emission keeps the glacier/forge silhouette glow without
-        # flattening the painted shading.
-        var painted := StandardMaterial3D.new()
-        painted.albedo_color = Color.WHITE
-        painted.vertex_color_use_as_albedo = true
-        painted.vertex_color_is_srgb = true
-        painted.roughness = [0.72,0.30,0.50][theme]
-        painted.metallic = [0.0,0.10,0.42][theme]
-        if theme > 0:
-            painted.emission_enabled = true
-            painted.emission = accent.albedo_color
-            painted.emission_energy_multiplier = 0.22
+        # Authored vertex paint shares the painted world shader; the soft
+        # glacier/forge emission is preserved in every tier.
+        var painted: ShaderMaterial = stage._world_prop_mat("spires")
         if spire_authored != null:
             spire_batch.material_override = painted
         if accent_authored != null:
@@ -228,14 +218,7 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
     depth_ridges.material_override = stage._terrain_mat(true)
 
     var prop_mesh := foreground_mesh(theme)
-    var prop_material := StandardMaterial3D.new()
-    prop_material.albedo_color = Color.WHITE
-    prop_material.vertex_color_is_srgb = true
-    prop_material.metallic = [0.0,0.17,0.69][theme]
-    prop_material.roughness = [0.82,0.24,0.43][theme]
-    # Individual variation in the existing instanced props avoids identical
-    # repeated silhouettes without extra geometry or draw calls.
-    prop_material.vertex_color_use_as_albedo = true
+    var prop_material: ShaderMaterial = stage._world_prop_mat("near")
     var near_transforms: Array[Transform3D] = []
     for section in range(SEGMENTS):
         var z: float = 8.0-float(section)*LEN+float(variation-1)*1.8
@@ -449,12 +432,7 @@ static func foreground_mesh(theme: int) -> ArrayMesh:
 func _signature_landmarks(theme: int, stage: Node3D) -> void:
     # Same instance count, placement and quality gates; richer geometry.
     var mesh := skyline_mesh(theme)
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color.WHITE
-    material.vertex_color_use_as_albedo = true
-    material.vertex_color_is_srgb = true
-    material.roughness = [0.83,0.38,0.58][theme]
-    material.metallic = [0.0,0.12,0.43][theme]
+    var material: ShaderMaterial = stage._world_prop_mat("landmarks")
     var instances: Array[Transform3D] = []
     var variation: int = posmod(int(stage.built_variation),3)
     for station in RIDGE_STATIONS:

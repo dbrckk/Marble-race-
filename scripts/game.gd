@@ -49,6 +49,7 @@ const RivalRenderBatch = preload("res://scripts/rival_render_batch.gd")
 const LACQUER_SHADER = preload("res://shaders/lacquer.gdshader")
 const WALL_SHADER = preload("res://shaders/showroom_wall.gdshader")
 const TERRAIN_SHADER = preload("res://shaders/world_terrain.gdshader")
+const PAINTED_WORLD_SHADER = preload("res://shaders/painted_world.gdshader")
 const LACQUER_MICRO = preload("res://assets/textures/lacquer_micro.png")
 const LACQUER_NORMAL = preload("res://assets/textures/lacquer_normal.png")
 const MechanismArt = preload("res://scripts/mechanism_art.gd")
@@ -573,6 +574,13 @@ func _apply_graphics_quality() -> void:
                 "env_strength", [0.0,0.14,0.24][graphics_quality])
             (render_materials[key] as ShaderMaterial).set_shader_parameter(
                 "macro_strength", [0.0,0.26,0.36][graphics_quality])
+        elif str(key).begins_with("worldprop_"):
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "visual_quality", float(graphics_quality))
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "env_strength", [0.0,0.34,0.55][graphics_quality])
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "detail_strength", [0.0,0.45,0.70][graphics_quality])
     if is_instance_valid(primary_light):
         # Each biome gets its own physically consistent studio key direction.
         # Rotate the existing light only: no extra shadow map or draw pass.
@@ -1420,6 +1428,39 @@ func _terrain_mat(far: bool) -> ShaderMaterial:
     m.set_shader_parameter("visual_quality", float(graphics_quality))
     m.set_shader_parameter("env_strength", [0.0,0.14,0.24][graphics_quality])
     m.set_shader_parameter("macro_strength", [0.0,0.26,0.36][graphics_quality])
+    render_materials[key] = m
+    return m
+
+func _world_prop_mat(kind: String) -> ShaderMaterial:
+    # Painted world silhouettes keep their vertex palette / per-instance tint;
+    # Balanced/Ultra add lacquer micro detail, clearcoat and studio env while
+    # Economy keeps the exact old roughness, metallic and emission.
+    var key := "worldprop_%s_%d" % [kind, selected_track]
+    if render_materials.has(key):
+        return render_materials[key]
+    var m := ShaderMaterial.new()
+    m.shader = PAINTED_WORLD_SHADER
+    var roughs := {
+        "near": [0.82,0.24,0.43],
+        "spires": [0.72,0.30,0.50],
+        "landmarks": [0.83,0.38,0.58],
+    }
+    var metals := {
+        "near": [0.0,0.17,0.69],
+        "spires": [0.0,0.10,0.42],
+        "landmarks": [0.0,0.12,0.43],
+    }
+    var glow_colors: Array = [Color("#81b68b"),Color("#9de9fb"),Color("#f18d4b")]
+    m.set_shader_parameter("fallback_roughness", float(roughs[kind][selected_track]))
+    m.set_shader_parameter("fallback_metallic", float(metals[kind][selected_track]))
+    m.set_shader_parameter("emission_color", glow_colors[selected_track])
+    m.set_shader_parameter("emission_energy", 0.22 if kind == "spires" and selected_track > 0 else 0.0)
+    m.set_shader_parameter("micro_texture", LACQUER_MICRO)
+    m.set_shader_parameter("micro_normal", LACQUER_NORMAL)
+    m.set_shader_parameter("env_map", STUDIO_ENV)
+    m.set_shader_parameter("visual_quality", float(graphics_quality))
+    m.set_shader_parameter("env_strength", [0.0,0.34,0.55][graphics_quality])
+    m.set_shader_parameter("detail_strength", [0.0,0.45,0.70][graphics_quality])
     render_materials[key] = m
     return m
 
