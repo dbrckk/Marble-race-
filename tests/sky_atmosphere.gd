@@ -25,7 +25,7 @@ func _run() -> void:
         "Balanced uses the gradient sky instead of a flat clear color")
     var sky_mat := env.sky.sky_material as ShaderMaterial
     assert(sky_mat != null and sky_mat.shader.resource_path == SKY_SHADER)
-    assert(is_equal_approx(stage.primary_light.shadow_blur, 1.1))
+    assert(is_equal_approx(stage.primary_light.shadow_blur, 1.35))
     assert(is_equal_approx(float(sky_mat.get_shader_parameter("glow_strength")), 0.30))
     var wood_zenith: Variant = sky_mat.get_shader_parameter("zenith_color")
     assert(wood_zenith is Color)
@@ -39,7 +39,7 @@ func _run() -> void:
     stage.graphics_setting = 2
     stage.graphics_quality = 2
     stage._apply_graphics_quality()
-    assert(is_equal_approx(stage.primary_light.shadow_blur, 1.7))
+    assert(is_equal_approx(stage.primary_light.shadow_blur, 2.10))
 
     stage.graphics_setting = 0
     stage.graphics_quality = 0

@@ -19,6 +19,8 @@ uniform float visual_quality = 1.0;
 uniform float normal_strength = 1.0;
 uniform float macro_strength = 0.14;
 uniform float env_strength = 0.0;
+uniform sampler2D micro_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float micro_strength = 0.0;
 varying vec3 local_pos;
 varying vec3 local_normal;
 
@@ -50,9 +52,15 @@ void fragment() {
     vec3 albedo = alloy_color.rgb * (0.82 + 0.36 * steel_luma);
     vec3 orm = vec3(1.0, a.a, 0.0);
     vec3 bm = vec3(0.5, 0.5, 0.0);
+    vec3 micro_n = vec3(0.5, 0.5, 1.0);
+    float micro_slope = 0.0;
     if (lit_tier) {
         orm = textureGrad(surface_orm, uv, du, dv).rgb;
         bm = textureGrad(brush_map, uv * 1.35, du * 1.35, dv * 1.35).rgb;
+        if (micro_strength > 0.0001) {
+            micro_n = textureGrad(micro_normal, uv * 4.5, du * 4.5, dv * 4.5).rgb;
+            micro_slope = (abs(micro_n.r - 0.5) + abs(micro_n.g - 0.5)) * 2.0;
+        }
     }
     float streak = (bm.r - 0.5) * 2.0;
     float oxide = smoothstep(0.55, 0.80, bm.g);
@@ -66,7 +74,7 @@ void fragment() {
     }
     ALBEDO = clamp(albedo, vec3(0.0), vec3(1.0));
 
-    ROUGHNESS = lit_tier ? clamp(orm.g * 0.84 + streak * 0.10 + oxide * 0.10 + pits * 0.18, 0.18, 0.62)
+    ROUGHNESS = lit_tier ? clamp(orm.g * 0.84 + streak * 0.10 + oxide * 0.10 + pits * 0.18 + micro_slope * 0.16 * micro_strength, 0.18, 0.62)
         : clamp(a.a, 0.22, 0.60);
     SPECULAR = 0.62;
     METALLIC = lit_tier ? clamp(orm.b * 0.75, 0.0, 0.68) : 0.42;
@@ -79,6 +87,11 @@ void fragment() {
         vec3 nrm = textureGrad(surface_normal, uv, du, dv).rgb;
         NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), nrm, 0.35 + 0.65 * fade);
         NORMAL_MAP_DEPTH = normal_strength * (0.55 - pits * 0.25);
+        if (micro_strength > 0.0001) {
+            vec3 b = NORMAL_MAP * 2.0 - 1.0;
+            vec3 m = (micro_n * 2.0 - 1.0) * micro_strength;
+            NORMAL_MAP = normalize(vec3(b.xy + m.xy, b.z)) * 0.5 + 0.5;
+        }
     }
 
     vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);

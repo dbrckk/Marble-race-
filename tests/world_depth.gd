@@ -107,8 +107,8 @@ func _run() -> void:
                 assert(is_equal_approx(float(room_material.get_shader_parameter("visual_quality")),float(quality)))
                 assert(int(lacquer.get_shader_parameter("surface_style")) == biome)
                 assert(is_equal_approx(float(lacquer.get_shader_parameter("visual_quality")),float(quality)))
-                assert(stage.primary_light.light_color == [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][biome])
-                assert(stage.world_environment.ambient_light_color == [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][biome])
+                assert(stage.primary_light.light_color == ([Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")] if quality == 0 else [Color("#ffe8cc"),Color("#dff3ff"),Color("#ffd9b4")])[biome])
+                assert(stage.world_environment.ambient_light_color == ([Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")] if quality == 0 else [Color("#eaf3e2"),Color("#dff2ff"),Color("#ece3f1")])[biome])
                 assert(world.near_forms.visible,
                     "Economy mode must preserve the world silhouette")
                 assert(world.depth_ridges.visible == (quality >= 1))

@@ -10,6 +10,8 @@ const ICE_SHADER = preload("res://shaders/ice.gdshader")
 const ALLOY_SHADER = preload("res://shaders/alloy.gdshader")
 const ICE_MASK = preload("res://assets/textures/materials/ice_craze.png")
 const ALLOY_BRUSH = preload("res://assets/textures/materials/alloy_brush.png")
+const MICRO_NORMAL = preload("res://assets/textures/materials/micro_normal.png")
+const WOOD_DETAIL = preload("res://assets/textures/materials/wood_detail.png")
 ## Authored PBR detail pack (CC0 photo scans packed by tools/build_pbr_pack.py):
 ## albedo PNGs carry roughness in the alpha channel, normals are OpenGL.
 const SURFACE_ALBEDO := [
@@ -526,9 +528,14 @@ func _apply_graphics_quality() -> void:
     # changes. No additional light, shadow map, or render pass.
     var fill := get_node_or_null("CoolFill") as DirectionalLight3D
     if is_instance_valid(fill):
-        fill.light_color = [Color("#cee6ce"),Color("#c5eaff"),Color("#bdc6e5")][selected_track]
-        fill.light_energy = [0.42,0.46,0.42][selected_track]
-        fill.light_specular = 0.0
+        if graphics_quality == 0:
+            fill.light_color = [Color("#cee6ce"),Color("#c5eaff"),Color("#bdc6e5")][selected_track]
+            fill.light_energy = [0.42,0.46,0.42][selected_track]
+            fill.light_specular = 0.0
+        else:
+            fill.light_color = [Color("#cfe9d0"),Color("#bfe8ff"),Color("#c4c8f0")][selected_track]
+            fill.light_energy = [0.56,0.62,0.56][selected_track] * (1.06 if graphics_quality == 2 else 1.0)
+            fill.light_specular = 0.22 if graphics_quality == 2 else 0.18
     if is_instance_valid(hero_light):
         hero_light.light_color = HERO_LIGHT_COLORS[selected_track]
         hero_light_energy = 0.0 if graphics_quality == 0 else HERO_LIGHT_ENERGIES[selected_track] * (
@@ -548,8 +555,11 @@ func _apply_graphics_quality() -> void:
                 "macro_strength",[0.0,0.14,0.18][graphics_quality])
             (render_materials[key] as ShaderMaterial).set_shader_parameter(
                 "env_strength",[0.0,0.40,0.62][graphics_quality])
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "micro_strength",[0.0,0.55,0.85][graphics_quality])
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "detail_strength",[0.0,0.55,0.85][graphics_quality])
     if is_instance_valid(primary_light):
-        primary_light.light_color = [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][selected_track]
         # Each biome gets its own physically consistent studio key direction.
         # Rotate the existing light only: no extra shadow map or draw pass.
         primary_light.rotation_degrees = [
@@ -557,10 +567,20 @@ func _apply_graphics_quality() -> void:
             Vector3(-55.0,18.0,-5.0),
             Vector3(-43.0,-48.0,-10.0)
         ][selected_track]
-        primary_light.light_energy = [1.30,1.26,1.30][selected_track]
-        # A little specular on the key light gives glossy lacquer, ice and
-        # brass a readable highlight without adding a reflection pass.
-        primary_light.light_specular = 0.62
+        if graphics_quality == 0:
+            primary_light.light_color = [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][selected_track]
+            primary_light.light_energy = [1.30,1.26,1.30][selected_track]
+            primary_light.light_specular = 0.62
+            primary_light.shadow_blur = 0.0
+            primary_light.shadow_opacity = 1.0
+        else:
+            primary_light.light_color = [Color("#ffe8cc"),Color("#dff3ff"),Color("#ffd9b4")][selected_track]
+            primary_light.light_energy = [1.44,1.38,1.42][selected_track] if graphics_quality == 2 else [1.40,1.34,1.38][selected_track]
+            # A stronger specular on the key light makes glossy lacquer, ice,
+            # alloy and brass pop without adding a reflection pass.
+            primary_light.light_specular = 0.84 if graphics_quality == 2 else 0.78
+            primary_light.shadow_blur = 2.10 if graphics_quality == 2 else 1.35
+            primary_light.shadow_opacity = 0.86 if graphics_quality == 2 else 0.92
         primary_light.shadow_enabled = graphics_quality > 0
         if balanced:
             primary_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -569,7 +589,6 @@ func _apply_graphics_quality() -> void:
             primary_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
             primary_light.directional_shadow_max_distance = 72.0 if graphics_quality == 2 else 47.0
         primary_light.directional_shadow_split_1 = 0.10
-        primary_light.shadow_blur = [0.0, 1.1, 1.7][graphics_quality]
     # The room's walls and overhead beam still shade the course.
     var secondary_shadows := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if (
         balanced and selected_track != 1) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -580,8 +599,12 @@ func _apply_graphics_quality() -> void:
     if world_environment != null:
         # Distinct key/fill palettes keep depth while preserving readable
         # track contrast, including when fog and glow are disabled.
-        world_environment.ambient_light_color = [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][selected_track]
-        world_environment.ambient_light_energy = [0.50,0.52,0.50][selected_track]
+        if graphics_quality == 0:
+            world_environment.ambient_light_color = [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][selected_track]
+            world_environment.ambient_light_energy = [0.50,0.52,0.50][selected_track]
+        else:
+            world_environment.ambient_light_color = [Color("#eaf3e2"),Color("#dff2ff"),Color("#ece3f1")][selected_track]
+            world_environment.ambient_light_energy = [0.56,0.59,0.55][selected_track]
         world_environment.fog_light_color = [Color("#30352c"),Color("#263b4c"),Color("#392b31")][selected_track]
         world_environment.background_color = [Color("#191d19"),Color("#151f2c"),Color("#21191f")][selected_track]
         world_environment.background_mode = Environment.BG_SKY if graphics_quality > 0 else Environment.BG_COLOR
@@ -611,16 +634,18 @@ func _apply_graphics_quality() -> void:
         ][selected_track]
         # Gentle per-biome exposure to separate frosted ice, warm timber and
         # dark forged metal without flattening hazard paint or the HUD.
-        world_environment.tonemap_exposure = [
-            1.03,1.07,1.00
-        ][selected_track]
+        world_environment.tonemap_exposure = (
+            [1.03,1.07,1.00] if graphics_quality == 0 else [1.04,1.07,1.01]
+        )[selected_track]
         # Gentle filmic grade: lifts chroma on the toy palette and deepens
         # contrast without extra lights or post-process passes. Ignored by
         # renderers that do not implement Environment adjustments.
         world_environment.adjustment_enabled = graphics_quality > 0
-        world_environment.adjustment_brightness = 1.01
-        world_environment.adjustment_contrast = 1.04
-        world_environment.adjustment_saturation = [1.07,1.08,1.05][selected_track]
+        world_environment.adjustment_brightness = 1.01 if graphics_quality == 0 else 1.02
+        world_environment.adjustment_contrast = 1.04 if graphics_quality == 0 else 1.05
+        world_environment.adjustment_saturation = (
+            [1.07,1.08,1.05] if graphics_quality == 0 else [1.09,1.09,1.06]
+        )[selected_track]
     if is_instance_valid(screen_post_rect) and screen_post_material != null:
         # Economy keeps the raw pipeline (no backbuffer read); Balanced gets
         # the grade + vignette; Ultra adds a faint grain and a wider split.
@@ -639,7 +664,9 @@ func _apply_graphics_quality() -> void:
         screen_post_material.set_shader_parameter("sharpen",[0.0,0.24,0.34][graphics_quality])
         screen_post_material.set_shader_parameter("dither",[0.0,0.0020,0.0020][graphics_quality])
         screen_post_material.set_shader_parameter("bloom",[0.0,0.10,0.18][graphics_quality])
-        screen_post_material.set_shader_parameter("bloom_threshold",0.82)
+        screen_post_material.set_shader_parameter("bloom_wide",[0.0,0.62,0.95][graphics_quality])
+        screen_post_material.set_shader_parameter("bloom_threshold",0.80)
+        screen_post_material.set_shader_parameter("bloom_knee",0.16)
         screen_post_material.set_shader_parameter("bloom_tint",Color(1.0,0.93,0.86))
         if graphics_quality == 0:
             screen_pulse = 0.0
@@ -1338,6 +1365,10 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     m.set_shader_parameter("surface_macro", SURFACE_MACRO)
     m.set_shader_parameter("ice_mask", ICE_MASK)
     m.set_shader_parameter("brush_map", ALLOY_BRUSH)
+    m.set_shader_parameter("micro_normal", MICRO_NORMAL)
+    m.set_shader_parameter("wood_detail", WOOD_DETAIL)
+    m.set_shader_parameter("micro_strength", [0.0, 0.55, 0.85][graphics_quality])
+    m.set_shader_parameter("detail_strength", [0.0, 0.55, 0.85][graphics_quality])
     m.set_shader_parameter("macro_strength", [0.0, 0.14, 0.18][graphics_quality])
     m.set_shader_parameter("crack_strength", 0.55)
     m.set_shader_parameter("ao_strength", 1.0)

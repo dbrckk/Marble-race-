@@ -51,7 +51,9 @@ func _run() -> void:
     assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")),0.24))
     assert(is_equal_approx(float(mat.get_shader_parameter("dither")),0.0020))
     assert(is_equal_approx(float(mat.get_shader_parameter("bloom")),0.10))
-    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_threshold")),0.82))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_wide")),0.62))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_threshold")),0.80))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_knee")),0.16))
     assert(mat.get_shader_parameter("bloom_tint") == Color(1.0,0.93,0.86))
 
     # Ultra: faint grain and a wider chromatic split on the same single pass.
@@ -65,6 +67,7 @@ func _run() -> void:
     assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")),0.34))
     assert(is_equal_approx(float(mat.get_shader_parameter("dither")),0.0020))
     assert(is_equal_approx(float(mat.get_shader_parameter("bloom")),0.18))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_wide")),0.95))
     stage.graphics_setting = 1
     stage.graphics_quality = 1
     stage._apply_graphics_quality()
@@ -108,6 +111,7 @@ func _run() -> void:
     assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")),0.0))
     assert(is_equal_approx(float(mat.get_shader_parameter("dither")),0.0))
     assert(is_equal_approx(float(mat.get_shader_parameter("bloom")),0.0))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_wide")),0.0))
 
     print("SCREEN_POST_PASS: lens pass below HUD, Economy skip, per-biome/tier grade, FXAA strength and boost pulse")
     stage.queue_free()

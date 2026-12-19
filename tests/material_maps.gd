@@ -2,6 +2,8 @@ extends SceneTree
 ## Procedural linear material maps: 512px, mipmapped, seamlessly tileable.
 const ICE := "res://assets/textures/materials/ice_craze.png"
 const ALLOY := "res://assets/textures/materials/alloy_brush.png"
+const MICRO_NORMAL := "res://assets/textures/materials/micro_normal.png"
+const WOOD_DETAIL := "res://assets/textures/materials/wood_detail.png"
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -64,5 +66,23 @@ func _run() -> void:
         "Pitting must stay sparse (%.4f)" % _mean(alloy, 2))
     for c in range(3):
         assert(_seam(alloy, c) < 0.16, "Alloy map must wrap seamlessly (channel %d)" % c)
-    print("MATERIAL_MAPS_PASS: 512px mipmapped ice cracks/frost and alloy brush/oxide maps wrap seamlessly")
+    for path in [MICRO_NORMAL, WOOD_DETAIL]:
+        var extra := load(path) as Texture2D
+        assert(extra != null and extra.get_width() == 512 and extra.get_height() == 512,
+            "Detail map must load at 512px: %s" % path)
+        assert(extra.get_image().has_mipmaps(), "Detail map needs mipmaps: %s" % path)
+    var micro := (load(MICRO_NORMAL) as Texture2D).get_image()
+    assert(_mean(micro, 2) > 0.78, "Micro normal must stay mostly flat (blue %.3f)" % _mean(micro, 2))
+    assert(_spread(micro, 0) > 0.015 and _spread(micro, 1) > 0.015,
+        "Micro normal needs readable slopes")
+    for c in range(3):
+        assert(_seam(micro, c) < 0.16, "Micro normal must wrap seamlessly (channel %d)" % c)
+    var wood := (load(WOOD_DETAIL) as Texture2D).get_image()
+    assert(_spread(wood, 0) > 0.06, "Wood fibres need visible grain contrast")
+    assert(_spread(wood, 2) > 0.05, "Wood wear patches need visible variation")
+    assert(_mean(wood, 1) > 0.02 and _mean(wood, 1) < 0.30,
+        "Wood pores must stay sparse (%.3f)" % _mean(wood, 1))
+    for c in range(3):
+        assert(_seam(wood, c) < 0.16, "Wood detail must wrap seamlessly (channel %d)" % c)
+    print("MATERIAL_MAPS_PASS: 512px mipmapped ice cracks/frost, alloy brush/oxide, micro-normal and wood detail maps wrap seamlessly")
     quit(0)

@@ -19,6 +19,10 @@ uniform float macro_strength = 0.14;
 uniform float ao_strength = 1.0;
 uniform sampler2D env_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float env_strength : hint_range(0.0, 1.0) = 0.0;
+uniform sampler2D micro_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D wood_detail : hint_default_white, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float micro_strength = 0.0;
+uniform float detail_strength = 0.0;
 varying vec3 local_pos;
 varying vec3 local_normal;
 
@@ -38,6 +42,18 @@ void fragment() {
     vec3 w = pow(on, vec3(TRIPLANAR_SHARPNESS));
     w /= max(w.x + w.y + w.z, 1e-4);
     bool lit_tier = visual_quality > 0.5;
+
+    // Dominant-axis coordinates shared by detail overlay, micro-normal and relief.
+    vec2 muv;
+    vec2 mdx;
+    vec2 mdy;
+    if (on.y > on.x && on.y > on.z) {
+        muv = p.xz; mdx = dpdx.xz; mdy = dpdy.xz;
+    } else if (on.x > on.z) {
+        muv = p.zy; mdx = dpdx.zy; mdy = dpdy.zy;
+    } else {
+        muv = p.xy; mdx = dpdx.xy; mdy = dpdy.xy;
+    }
 
     // Albedo (sRGB sample decoded by source_color, then tinted).
     vec4 a = w.z * textureGrad(surface_albedo, p.xy, dpdx.xy, dpdy.xy)
@@ -61,6 +77,28 @@ void fragment() {
             float breakup = (m - 0.5) * 2.0;
             albedo *= 1.0 + breakup * macro_strength;
             orm.g = clamp(orm.g + breakup * 0.08, 0.0, 1.0);
+        }
+    }
+    vec3 micro_n = vec3(0.5, 0.5, 1.0);
+    if (lit_tier && (detail_strength > 0.0001 || micro_strength > 0.0001)) {
+        if (detail_strength > 0.0001) {
+            // Secondary tile at a higher frequency: fibres, pores as grime and
+            // scuff patches break up the photo texture repetition.
+            vec3 det = textureGrad(wood_detail, muv * 3.8, mdx * 3.8, mdy * 3.8).rgb;
+            float fibre = det.r - 0.5;
+            float pores = smoothstep(0.35, 0.90, det.g);
+            float wear = det.b;
+            albedo *= 1.0 + fibre * 0.22 * detail_strength + (wear - 0.5) * 0.12 * detail_strength;
+            albedo = mix(albedo, albedo * 0.55 + vec3(0.055, 0.038, 0.026), pores * 0.55 * detail_strength);
+            if (surface_finish != 2) {
+                orm.g = clamp(orm.g + fibre * 0.16 * detail_strength + pores * 0.18 * detail_strength
+                    + (0.5 - wear) * 0.06, 0.0, 1.0);
+            }
+        }
+        if (micro_strength > 0.0001) {
+            micro_n = textureGrad(micro_normal, muv * 4.6, mdx * 4.6, mdy * 4.6).rgb;
+            float micro_slope = (abs(micro_n.r - 0.5) + abs(micro_n.g - 0.5)) * 2.0;
+            orm.g = clamp(orm.g + micro_slope * 0.20 * micro_strength, 0.0, 1.0);
         }
     }
     if (surface_finish == 2) {
@@ -93,20 +131,16 @@ void fragment() {
     NORMAL_MAP = vec3(0.5, 0.5, 1.0);
     NORMAL_MAP_DEPTH = 0.0;
     if (lit_tier) {
-        // Dominant-axis tangent-space relief; gradients are continuous across axes.
-        vec2 nuv;
-        vec2 ndx;
-        vec2 ndy;
-        if (on.y > on.x && on.y > on.z) {
-            nuv = p.xz; ndx = dpdx.xz; ndy = dpdy.xz;
-        } else if (on.x > on.z) {
-            nuv = p.zy; ndx = dpdx.zy; ndy = dpdy.zy;
-        } else {
-            nuv = p.xy; ndx = dpdx.xy; ndy = dpdy.xy;
-        }
         float fade = 1.0 - smoothstep(22.0, 46.0, length(VERTEX));
-        vec3 nrm = textureGrad(surface_normal, nuv, ndx, ndy).rgb;
-        NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), nrm, 0.35 + 0.65 * fade);
+        vec3 nrm = textureGrad(surface_normal, muv, mdx, mdy).rgb;
+        vec3 nb = mix(vec3(0.5, 0.5, 1.0), nrm, 0.35 + 0.65 * fade);
+        if (micro_strength > 0.0001) {
+            // Whiteout-style compositing of the shared micro-normal over the scan.
+            vec3 b = nb * 2.0 - 1.0;
+            vec3 m = (micro_n * 2.0 - 1.0) * micro_strength;
+            nb = normalize(vec3(b.xy + m.xy, b.z)) * 0.5 + 0.5;
+        }
+        NORMAL_MAP = nb;
         NORMAL_MAP_DEPTH = surface_finish == 2 ? normal_strength * 0.55 : normal_strength;
     }
     if (surface_finish == 2 && env_strength > 0.0001) {

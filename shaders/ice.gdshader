@@ -19,6 +19,8 @@ uniform float normal_strength = 1.5;
 uniform float macro_strength = 0.14;
 uniform float env_strength = 0.0;
 uniform float crack_strength = 0.55;
+uniform sampler2D micro_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float micro_strength = 0.0;
 varying vec3 local_pos;
 varying vec3 local_normal;
 
@@ -90,6 +92,12 @@ void fragment() {
         vec3 nrm = textureGrad(surface_normal, muv, mdx, mdy).rgb;
         NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), nrm, 0.35 + 0.65 * fade);
         NORMAL_MAP_DEPTH = normal_strength * (1.0 - cracks * 0.35);
+        if (micro_strength > 0.0001) {
+            vec3 micro = textureGrad(micro_normal, muv * 4.8, mdx * 4.8, mdy * 4.8).rgb;
+            vec3 b = NORMAL_MAP * 2.0 - 1.0;
+            vec3 m = (micro * 2.0 - 1.0) * micro_strength;
+            NORMAL_MAP = normalize(vec3(b.xy + m.xy, b.z)) * 0.5 + 0.5;
+        }
     }
 
     // Cold translucency at grazing angles: frosted rims glow, clear cores stay crisp.

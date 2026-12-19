@@ -24,7 +24,9 @@ uniform float pulse = 0.0;
 uniform float sharpen = 0.0;
 uniform float dither = 0.0;
 uniform float bloom = 0.0;
-uniform float bloom_threshold = 0.72;
+uniform float bloom_threshold = 0.80;
+uniform float bloom_knee = 0.16;
+uniform float bloom_wide = 0.0;
 uniform vec3 bloom_tint : source_color = vec3(1.0, 0.93, 0.86);
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -43,10 +45,11 @@ float bayer4(vec2 a) {
     return bayer2(0.5 * a) * 0.25 + bayer2(a);
 }
 
-vec3 bloom_tap(vec2 uv_c, vec2 offset_px, vec2 px) {
+vec3 bloom_bright(vec2 uv_c, vec2 offset_px, vec2 px) {
     vec3 c = texture(screen_texture, clamp(uv_c + offset_px * px, vec2(0.0), vec2(1.0))).rgb;
     float l = dot(c, LUMA);
-    return c * smoothstep(bloom_threshold, 1.0, l);
+    float w = smoothstep(max(bloom_threshold - bloom_knee, 0.0), bloom_threshold + bloom_knee, l);
+    return c * (w * w);
 }
 
 void fragment() {
@@ -102,14 +105,20 @@ void fragment() {
     // tint, which keeps hazards and pickups reading against the deck.
     color += shadow_tone * (1.0 - smoothstep(0.0, 0.55, clamp(luma, 0.0, 1.0)));
     if (bloom > 0.001) {
-        // Eight-tap soft halation sampled from the unmodified screen texture:
-        // only pixels above the threshold bleed, so the track keeps its blacks.
+        // Dual-scale soft-knee halation: a tight ring keeps emitters crisp and
+        // a wide, horizontally biased ring adds atmospheric glow. One pass,
+        // sixteen taps only above Economy; soft knee avoids a hard cut-off.
         vec2 bpx = 1.0 / vec2(textureSize(screen_texture, 0));
-        vec3 halo = bloom_tap(uv, vec2(2.0, 0.0), bpx) + bloom_tap(uv, vec2(-2.0, 0.0), bpx)
-            + bloom_tap(uv, vec2(0.0, 2.0), bpx) + bloom_tap(uv, vec2(0.0, -2.0), bpx)
-            + bloom_tap(uv, vec2(4.5, 4.5), bpx) + bloom_tap(uv, vec2(-4.5, 4.5), bpx)
-            + bloom_tap(uv, vec2(4.5, -4.5), bpx) + bloom_tap(uv, vec2(-4.5, -4.5), bpx);
-        color += halo * (bloom * 0.125) * bloom_tint;
+        vec3 tight = bloom_bright(uv, vec2(2.2, 0.0), bpx) + bloom_bright(uv, vec2(-2.2, 0.0), bpx)
+            + bloom_bright(uv, vec2(0.0, 2.2), bpx) + bloom_bright(uv, vec2(0.0, -2.2), bpx)
+            + bloom_bright(uv, vec2(3.3, 3.3), bpx) + bloom_bright(uv, vec2(-3.3, 3.3), bpx)
+            + bloom_bright(uv, vec2(3.3, -3.3), bpx) + bloom_bright(uv, vec2(-3.3, -3.3), bpx);
+        vec3 wide = bloom_bright(uv, vec2(13.0, 0.0), bpx) + bloom_bright(uv, vec2(-13.0, 0.0), bpx)
+            + bloom_bright(uv, vec2(0.0, 10.0), bpx) + bloom_bright(uv, vec2(0.0, -10.0), bpx)
+            + bloom_bright(uv, vec2(18.0, 13.0), bpx) + bloom_bright(uv, vec2(-18.0, 13.0), bpx)
+            + bloom_bright(uv, vec2(18.0, -13.0), bpx) + bloom_bright(uv, vec2(-18.0, -13.0), bpx);
+        vec3 halo = (tight * 0.125) * 0.58 + (wide * 0.125) * bloom_wide;
+        color += halo * bloom * bloom_tint;
     }
     // Radial vignette, a little tighter and darker while boosting.
     float vig = smoothstep(vignette_inner, vignette_outer, radius + pulse * 0.055);
