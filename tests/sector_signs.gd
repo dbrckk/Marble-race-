@@ -47,10 +47,11 @@ func _run() -> void:
         "Plaque + mounting post must ground the board")
     assert(aabb.position.y <= -1.8 and aabb.end.y > 0.4,
         "Post reaches the ground while the crown clears the board top")
-    var mat := plates.material_override as StandardMaterial3D
-    assert(mat != null and mat.albedo_color == Color.WHITE and
-        mat.vertex_color_use_as_albedo and mat.vertex_color_is_srgb,
-        "Plaque must display its authored vertex palette")
+    var mat := plates.material_override as ShaderMaterial
+    assert(mat != null and mat.shader.resource_path == "res://shaders/painted_world.gdshader" and
+        is_equal_approx(float(mat.get_shader_parameter("base_tint_mode")), 2.0) and
+        (mat.get_shader_parameter("base_tint") as Color).is_equal_approx(Color.WHITE),
+        "Plaque must display its authored vertex palette through painted_world")
     # Labels are fixed to the board orientation and stay one per marker.
     var markers := 0
     for child in dressing.get_children():

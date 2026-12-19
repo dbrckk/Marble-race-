@@ -18,9 +18,10 @@ const TRIMS := [Color("#f4d79a"),Color("#d9f6ff"),Color("#ffd19a")]
 const AUTHORED_SIGN := "res://assets/models/sector_sign.res"
 const SIGN_YAW := 0.42
 var theme := 0
-var _gold: StandardMaterial3D
-var _dark: StandardMaterial3D
-var _wood: StandardMaterial3D
+var stage_ref: Node3D
+var _gold: ShaderMaterial
+var _dark: ShaderMaterial
+var _wood: ShaderMaterial
 var _flag_materials: Array[ShaderMaterial] = []
 # Keep exact original box positions, dimensions and shared materials while
 # combining the small *static* ornaments into distance-cullable GPU batches.
@@ -28,8 +29,8 @@ var static_boxes: Array[Dictionary] = []
 var static_batches: Array[MultiMeshInstance3D] = []
 
 func _ready() -> void:
-    var stage := get_parent().get_parent() as Node3D
-    theme = clampi(int(stage.selected_track),0,2)
+    stage_ref = get_parent().get_parent() as Node3D
+    theme = clampi(int(stage_ref.selected_track),0,2)
     _gold = _material([Color("#d4a86a"),Color("#a8d1df"),Color("#c98a50")][theme],0.26,0.65)
     _dark = _material([Color("#393b3c"),Color("#354b60"),Color("#3b3033")][theme],0.43,0.38)
     _wood = _material([Color("#7a5238"),Color("#4b7284"),Color("#57433d")][theme],
@@ -38,12 +39,8 @@ func _ready() -> void:
     _flags_and_plates()
     _batch_static_boxes()
 
-func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-    var m := StandardMaterial3D.new()
-    m.albedo_color = color
-    m.roughness = roughness
-    m.metallic = metallic
-    return m
+func _material(color: Color, roughness: float, metallic: float) -> ShaderMaterial:
+    return stage_ref._sculpt_mat(color,0.0,false,roughness,metallic,false)
 
 func _decor_box(name_text: String, position: Vector3, size: Vector3,
     material: Material, tilt := false) -> void:
@@ -124,13 +121,7 @@ func _sector_sign_plates(transforms: Array[Transform3D]) -> void:
     plates.multimesh = batch
     plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     if authored != prim:
-        var paint := StandardMaterial3D.new()
-        paint.albedo_color = Color.WHITE
-        paint.vertex_color_use_as_albedo = true
-        paint.vertex_color_is_srgb = true
-        paint.roughness = 0.46
-        paint.metallic = 0.30
-        plates.material_override = paint
+        plates.material_override = stage_ref._sculpt_mat(Color.WHITE,0.0,true,0.46,0.30,false)
     add_child(plates)
 
 func _center(z: float) -> float:
