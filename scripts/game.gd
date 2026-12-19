@@ -253,6 +253,8 @@ var screen_pulse := 0.0
 var hero_light: SpotLight3D
 var hero_light_energy := 0.0
 var screen_pulse_applied := 0.0
+var finish_flash := 0.0
+var finish_flash_applied := 0.0
 var graphics_quality := 1
 var marble_detail_refresh := 0.0
 var graphics_setting := 1 # 0 economy, 1 balanced, 2 ultra, 3 auto
@@ -694,6 +696,9 @@ func _apply_graphics_quality() -> void:
             screen_pulse = 0.0
             screen_pulse_applied = 0.0
             screen_post_material.set_shader_parameter("pulse",0.0)
+            finish_flash = 0.0
+            finish_flash_applied = 0.0
+            screen_post_material.set_shader_parameter("finish_flash",0.0)
     if is_instance_valid(contact_shadows):
         contact_shadows.visible = graphics_quality > 0
         contact_shadows.set_update_rate(60 if graphics_quality == 2 else 30)
@@ -756,6 +761,10 @@ func _update_screen_pulse(delta: float) -> void:
     if absf(screen_pulse-screen_pulse_applied) > 0.0015:
         screen_pulse_applied = screen_pulse
         screen_post_material.set_shader_parameter("pulse",screen_pulse)
+    finish_flash = maxf(0.0, finish_flash - delta * 2.4)
+    if absf(finish_flash - finish_flash_applied) > 0.0015:
+        finish_flash_applied = finish_flash
+        screen_post_material.set_shader_parameter("finish_flash",finish_flash)
 
 ## Keeps the hero spot anchored above the live marble: snaps on the first
 ## active frame (never sweeps in from the menu), then eases with the racer.
@@ -2667,6 +2676,10 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     draft_cue_cooldown = 0.0
     cam_mode = 0
     camera_shake = 0.0
+    finish_flash = 0.0
+    finish_flash_applied = 0.0
+    if screen_post_material != null:
+        screen_post_material.set_shader_parameter("finish_flash",0.0)
     camera_impact_axis = Vector3.ZERO
     camera.set_meta("previous_jitter",Vector3.ZERO)
     if race_moments != null:
@@ -3517,6 +3530,10 @@ func _end_race() -> void:
     if finish_place > 0 and net.role != "server":
         _burst(player.global_position,true,finish_place)
     race_state = "RESULTS"
+    if finish_place > 0 and graphics_quality > 0 and screen_post_material != null and (
+            is_instance_valid(screen_post_rect) and screen_post_rect.visible):
+        finish_flash = 1.0 if finish_place <= 3 else 0.72
+        finish_flash_applied = 0.0
     if slipstream != null:
         slipstream.reset_round()
     if is_instance_valid(race_items):

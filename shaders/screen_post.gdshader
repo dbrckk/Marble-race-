@@ -27,6 +27,7 @@ uniform float bloom = 0.0;
 uniform float bloom_threshold = 0.80;
 uniform float bloom_knee = 0.16;
 uniform float bloom_wide = 0.0;
+uniform float finish_flash = 0.0;
 uniform vec3 bloom_tint : source_color = vec3(1.0, 0.93, 0.86);
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -125,6 +126,12 @@ void fragment() {
     float strength = clamp(vignette_strength + pulse * 0.17, 0.0, 0.94);
     color = mix(color, vignette_color, vig * strength);
     color += vec3(0.045, 0.085, 0.12) * pulse * vig;
+    if (finish_flash > 0.0001) {
+        // Brief golden finish flash: a warm rim pulse on the existing single
+        // lens pass. Never sampled when zero (Economy/menu keeps zero cost).
+        float rim = smoothstep(0.32, 1.02, radius);
+        color += vec3(1.0, 0.86, 0.58) * finish_flash * (0.05 + 0.18 * rim);
+    }
     if (grain > 0.0001) {
         float n = hash12(FRAGCOORD.xy + vec2(floor(TIME * 24.0) * 37.0, floor(TIME * 24.0) * 17.0));
         color += (n - 0.5) * grain * (0.35 + 0.65 * (1.0 - vig));
