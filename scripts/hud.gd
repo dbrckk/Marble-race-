@@ -78,6 +78,11 @@ var next_layout_button: Button
 var results_exit_button: Button
 var result_overview: Label
 var result_photo_finish: Label
+var result_medal: PanelContainer
+var result_medal_label: Label
+var result_medal_caption: Label
+var result_stars_label: Label
+var result_hero_note: Label
 var result_reveal: Tween
 var online_rematch_label: Label
 var results_scroll: ScrollContainer
@@ -1862,6 +1867,41 @@ func _build_results() -> void:
     result_photo_finish.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     result_photo_finish.hide()
     col.add_child(result_photo_finish)
+    var hero := HBoxContainer.new()
+    hero.name = "ResultHero"
+    hero.alignment = BoxContainer.ALIGNMENT_CENTER
+    hero.add_theme_constant_override("separation", 18)
+    col.add_child(hero)
+    result_medal = _panel()
+    result_medal.name = "ResultMedal"
+    result_medal.custom_minimum_size = Vector2(112, 112)
+    result_medal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    var medal_style := _surface(Color("#172332"), Color("#ffb449"), 56)
+    medal_style.border_width_top = 2
+    medal_style.border_width_bottom = 3
+    result_medal.add_theme_stylebox_override("panel", medal_style)
+    hero.add_child(result_medal)
+    var medal_col := _column(0)
+    medal_col.alignment = BoxContainer.ALIGNMENT_CENTER
+    result_medal.add_child(medal_col)
+    result_medal_label = _text("01", 50, ORANGE)
+    result_medal_label.name = "ResultMedalLabel"
+    result_medal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    medal_col.add_child(result_medal_label)
+    result_medal_caption = _text("PLACE", 15, DIM)
+    result_medal_caption.name = "ResultMedalCaption"
+    result_medal_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    medal_col.add_child(result_medal_caption)
+    var hero_right := _column(3)
+    hero_right.alignment = BoxContainer.ALIGNMENT_CENTER
+    hero_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    hero.add_child(hero_right)
+    result_stars_label = _text("", 31, Color("#ffd36b"))
+    result_stars_label.name = "ResultStars"
+    hero_right.add_child(result_stars_label)
+    result_hero_note = _text("", 18, DIM)
+    result_hero_note.name = "ResultHeroNote"
+    hero_right.add_child(result_hero_note)
     _build_sector_results(col)
     # Keep the timing and race actions in view while mastery and rankings scroll.
     var detail_scroll := ScrollContainer.new()
@@ -3484,6 +3524,30 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             award += " / "+("3 STARS" if place <= 3 else ("2 STARS" if place <= 10 else "1 STAR"))
     var result_tint := Color("#f6d58a") if finished and place == 1 else (
         TIME_GAIN if finished and place <= 3 else (TEXT if finished else TIME_LOSS))
+    if is_instance_valid(result_medal_label):
+        result_medal_label.text = "DNF" if not finished else "%02d" % place
+        result_medal_label.add_theme_color_override("font_color",
+            TIME_LOSS if not finished else (ORANGE if place == 1 else (TIME_GAIN if place <= 3 else TEXT)))
+    if is_instance_valid(result_medal_caption):
+        result_medal_caption.text = "PLACE" if finished else "STATUS"
+    var hero_stars := 0
+    if finished and not game.net.is_active():
+        hero_stars = 3 if place <= 3 else (2 if place <= 10 else 1)
+    if is_instance_valid(result_stars_label):
+        result_stars_label.text = ("★".repeat(hero_stars) + "☆".repeat(3 - hero_stars)) if finished else ""
+    if is_instance_valid(result_hero_note):
+        if not finished:
+            result_hero_note.text = outcome
+        elif bool(status.get("record", false)):
+            result_hero_note.text = "NEW BEST FINISH!"
+        elif bool(status.get("ghost_record", false)):
+            result_hero_note.text = "NEW GHOST RECORD!"
+        elif place == 1:
+            result_hero_note.text = "VICTORY"
+        elif place <= 3:
+            result_hero_note.text = "PODIUM FINISH"
+        else:
+            result_hero_note.text = "RACE COMPLETE"
     if is_instance_valid(result_header):
         result_header.text = "%s  •  %s" % [
             ("DAILY DASH  ·  " + game.track_title()) if is_daily else game.track_title(),award]
@@ -3491,12 +3555,24 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         result_overview.add_theme_color_override("font_color",TEXT if finished else TIME_LOSS)
         # Animate only presentation, never the buttons, layout, or timer.
         # Economy retains an immediate, fully readable results screen.
+        if is_instance_valid(result_medal):
+            result_medal.modulate = Color(1.0,1.0,1.0,0.65)
+            result_stars_label.modulate = Color(1.0,1.0,1.0,0.0)
+            result_hero_note.modulate = Color(1.0,1.0,1.0,0.0)
         if game.graphics_quality > 0:
             result_header.modulate = Color(1.0,1.0,1.0,0.65)
             result_overview.modulate = Color(1.0,1.0,1.0,0.78)
             result_reveal = create_tween().set_parallel(true)
             result_reveal.tween_property(result_header,"modulate",Color.WHITE,0.28)
             result_reveal.tween_property(result_overview,"modulate",Color.WHITE,0.36)
+            if is_instance_valid(result_medal):
+                result_reveal.tween_property(result_medal,"modulate",Color.WHITE,0.24)
+                result_reveal.tween_property(result_stars_label,"modulate",Color.WHITE,0.40)
+                result_reveal.tween_property(result_hero_note,"modulate",Color.WHITE,0.48)
+        elif is_instance_valid(result_medal):
+            result_medal.modulate = Color.WHITE
+            result_stars_label.modulate = Color.WHITE
+            result_hero_note.modulate = Color.WHITE
     var record_text := "NEW BEST FINISH!" if bool(status.get("record",false)) else (
         "NEW GHOST RECORD!" if bool(status.get("ghost_record",false)) else "")
     var unlock_text := "NEXT CIRCUIT UNLOCKED!" if bool(status.get("unlocked",false)) else ""
