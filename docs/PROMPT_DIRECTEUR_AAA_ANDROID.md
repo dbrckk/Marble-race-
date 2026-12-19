@@ -1002,6 +1002,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Shader** : `shaders/painted_world.gdshader` ajoute `base_tint`/`base_tint_mode` (0 = palette de sommets historique, 1 = teinte plate pour maillages sans couleurs, 2 = teinte × couleur de sommet) ; `scripts/game.gd::_sculpt_mat()` met en cache les matériaux `sculpt_*` et les tier avec les mêmes valeurs que `worldprop_*`. `scripts/course_sculptures.gd::_material(tint, glow, use_vertex)` délègue au stage en conservant roughness/métallic par biome, le clearcoat Glacier 0.42 en Économie et les énergies d'émission exactes (0.54 / 1.15 / 0.42, atténuation Glacier 0.72).
 - **Tests** : nouveau `sculpt_materials` câblé dans `verify.yml` / `citests.json` ; `sculpted_passages`, `architecture_materials`, `shortcut_routes` revérifiés. Suites ciblées : 25/25 PASS. QA visuelle : capture `fast` `cap_sculpt_1` **Pass** — aucune erreur shader, Woodworks/Glacier/Forge sans blanc brûlé ni artefact, clipping en baisse par rapport à `cap_arch_1`, pas de régression HUD/piste.
 
+### 2026-12-19 — Obstacles d'ouverture et de fin : coques et marquages au sol (1.200.0-rc / versionCode 214)
+
+- **Diagnostic** : les coques et marquages du premier et du dernier module d'obstacles (blocs, pegs, peinture au sol) restaient en `StandardMaterial3D` local avec émission sombre, alors que les surfaces de passage venaient d'être unifiées.
+- **Matériau** : `scripts/game.gd::_world_prop_mat("opening")` reprend roughness 0.57, metallic 0 sur les trois biomes et l'émission historique `#232121` à 0.24 ; `scripts/opening_obstacles.gd::build()` assigne ce matériau partagé (économie : fallback exact, ombre toujours désactivée, un seul mesh).
+- **Tests** : nouveau `opening_materials` câblé dans `verify.yml` / `citests.json` ; `smoke` et `replay_variation` revérifiés. Suites ciblées : 26/26 PASS. QA visuelle : capture `fast` `cap_open_2` **Pass** — aucune erreur shader, obstacles/marquages sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

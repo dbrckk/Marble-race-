@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.199.0-rc, versionCode 213)
+## Current state: Android QA build (v1.200.0-rc, versionCode 214)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,18 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Opening obstacles pass — 19 December 2026 (1.200.0-rc).** The first and
+last obstacle modules (shells, pegs, slalom blocks and their glowing ground
+paint) reuse `painted_world.gdshader`:
+- `scripts/game.gd::_world_prop_mat("opening")` adds the role with roughness
+  0.57, metallic 0 on every biome and the original dark emission `#232121` at
+  0.24; `_make_batch`-less surface keeps its zero-shadow, single-mesh contract;
+- `scripts/opening_obstacles.gd::build()` assigns
+  `game._world_prop_mat("opening")` instead of a local `StandardMaterial3D`;
+  Balanced/Ultra add micro-lacquer, clearcoat and studio Fresnel while Economy
+  keeps the exact old fallback;
+- new regression `tests/opening_materials.gd` wired into `verify.yml`.
 
 **Sculpted surfaces pass — 19 December 2026 (1.199.0-rc).** Banked apexes,
 gateway ridges, open-sky canopy bays and their glow trims now use
