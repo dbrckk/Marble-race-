@@ -1,6 +1,6 @@
 # Marble Race: Lost Tracks — kit de lancement Google Play
 
-État au **19 décembre 2026** — candidat QA `1.197.0-rc` (versionCode 211).
+État au **19 décembre 2026** — candidat QA `1.198.0-rc` (versionCode 212).
 
 Ce document rassemble ce qui est **prêt dans le code** et ce qui reste
 **obligatoirement à faire par l'éditeur** avant une publication Play. Il ne

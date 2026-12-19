@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.197.0-rc, versionCode 211)
+## Current state: Android QA build (v1.198.0-rc, versionCode 212)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,21 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Passage architecture pass — 19 December 2026 (1.198.0-rc).** Passage piers,
+bypass bridge pylons/trusses and bypass portal arches leave their flat
+`StandardMaterial3D` and reuse `painted_world.gdshader`:
+- `scripts/game.gd::_world_prop_mat("arch")` adds the architecture role with
+  the historical roughness/metallic curves (`[0.69,0.28,0.43]` /
+  `[0.10,0.12,0.52]`) and a new `fallback_clearcoat` shader uniform (0.42 on
+  Glacier in Economy, 0 elsewhere) so the old ice clearcoat survives;
+- `scripts/course_architecture.gd::material(biome, override_material)` accepts
+  the stage material; `scripts/course_sculptures.gd` and
+  `scripts/shortcut_route.gd` pass `_world_prop_mat("arch")` for
+  `NineGatewayPillarPairs`, `BatchedBypassBridgePylons`,
+  `BatchedBypassBridgeTrusses` and `BypassPrecisionPortalArches`; geometry,
+  collisions and batches are unchanged;
+- new regression `tests/architecture_materials.gd` wired into `verify.yml`.
 
 **Hero gates pass — 19 December 2026 (1.197.0-rc).** The starting towers and
 the finish line leave their flat `StandardMaterial3D` and reuse the existing
