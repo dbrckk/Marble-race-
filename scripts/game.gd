@@ -1363,7 +1363,7 @@ func _wall_mat() -> ShaderMaterial:
         return render_materials[key]
     var m := ShaderMaterial.new()
     m.shader = WALL_SHADER
-    m.set_shader_parameter("wall_color", [Color("#6f4b36"),Color("#3f7397"),Color("#3b3f4a")][selected_track])
+    m.set_shader_parameter("wall_color", [Color("#5c3e2d"),Color("#2f5f80"),Color("#3b3f4a")][selected_track])
     m.set_shader_parameter("fallback_color", Color("#37353a"))
     m.set_shader_parameter("seam_color", [Color("#2a1a12"),Color("#c7edf8"),Color("#17191e")][selected_track])
     m.set_shader_parameter("wall_style", selected_track)
@@ -1375,7 +1375,7 @@ func _wall_mat() -> ShaderMaterial:
     m.set_shader_parameter("env_map", STUDIO_ENV)
     m.set_shader_parameter("texture_scale", [0.16,0.14,0.20][selected_track])
     m.set_shader_parameter("normal_strength", [0.75,0.55,0.80][selected_track])
-    m.set_shader_parameter("panel_strength", [0.55,0.45,0.55][selected_track])
+    m.set_shader_parameter("panel_strength", [0.55,0.36,0.55][selected_track])
     m.set_shader_parameter("base_metallic", [0.0,0.08,0.42][selected_track])
     m.set_shader_parameter("visual_quality", float(graphics_quality))
     m.set_shader_parameter("env_strength", [0.0,0.16,0.28][graphics_quality])

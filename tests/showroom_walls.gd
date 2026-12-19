@@ -66,7 +66,7 @@ func _run() -> void:
         assert((wall.get_shader_parameter("env_map") as Texture2D).resource_path == ENV)
         assert(is_equal_approx(float(wall.get_shader_parameter("texture_scale")), [0.16, 0.14, 0.20][biome]))
         assert(is_equal_approx(float(wall.get_shader_parameter("normal_strength")), [0.75, 0.55, 0.80][biome]))
-        assert(is_equal_approx(float(wall.get_shader_parameter("panel_strength")), [0.55, 0.45, 0.55][biome]))
+        assert(is_equal_approx(float(wall.get_shader_parameter("panel_strength")), [0.55, 0.36, 0.55][biome]))
         assert(is_equal_approx(float(wall.get_shader_parameter("base_metallic")), [0.0, 0.08, 0.42][biome]))
         assert(is_equal_approx(float(wall.get_shader_parameter("visual_quality")), 1.0))
         assert(is_equal_approx(float(wall.get_shader_parameter("env_strength")), 0.16))
