@@ -220,6 +220,20 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/marble_optics.gd 2>&1 | tee marble-optics.log
           grep -Fq "MARBLE_OPTICS_PASS:" marble-optics.log
+      - name: Studio light rig and texture detail maps
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/light_rig.gd 2>&1 | tee light-rig.log
+          grep -Fq "LIGHT_RIG_PASS:" light-rig.log
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/texture_detail.gd 2>&1 | tee texture-detail.log
+          grep -Fq "TEXTURE_DETAIL_PASS:" texture-detail.log
+      - name: Painted safety rails clearcoat and studio reflections
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/rail_finish.gd 2>&1 | tee rail-finish.log
+          grep -Fq "RAIL_FINISH_PASS:" rail-finish.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |
