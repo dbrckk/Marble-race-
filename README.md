@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.200.0-rc, versionCode 214)
+## Current state: Android QA build (v1.201.0-rc, versionCode 215)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,18 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Hero landmarks pass — 19 December 2026 (1.201.0-rc).** The three signature
+monuments (windmills, crystal spires, forge chimneys) and their animated
+accents reuse `painted_world.gdshader`:
+- `scripts/game.gd::_world_prop_mat("hero")` adds the landmark role
+  (roughness `[0.72,0.26,0.39]`, metallic `[0.06,0.10,0.62]`, emission 0);
+  `_sculpt_mat()` gains optional roughness/metallic/attenuation overrides and
+  serves the accent material with roughness 0.40, metallic 0.19/0.42 and the
+  exact `[0.14,0.64,1.04]` emission energies; `scripts/biome_signature.gd`
+  updates the accent energy through `set_shader_parameter("emission_energy")`
+  so the breathing/heat pulse stays identical;
+- new regression `tests/hero_landmarks.gd` wired into `verify.yml`.
 
 **Opening obstacles pass — 19 December 2026 (1.200.0-rc).** The first and
 last obstacle modules (shells, pegs, slalom blocks and their glowing ground

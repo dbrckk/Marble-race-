@@ -1008,6 +1008,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Matériau** : `scripts/game.gd::_world_prop_mat("opening")` reprend roughness 0.57, metallic 0 sur les trois biomes et l'émission historique `#232121` à 0.24 ; `scripts/opening_obstacles.gd::build()` assigne ce matériau partagé (économie : fallback exact, ombre toujours désactivée, un seul mesh).
 - **Tests** : nouveau `opening_materials` câblé dans `verify.yml` / `citests.json` ; `smoke` et `replay_variation` revérifiés. Suites ciblées : 26/26 PASS. QA visuelle : capture `fast` `cap_open_2` **Pass** — aucune erreur shader, obstacles/marquages sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
 
+### 2026-12-19 — Monuments signatures et accents animés (1.201.0-rc / versionCode 215)
+
+- **Diagnostic** : les trois monuments signatures (moulins, cristaux, cheminées) et leurs accents animés restaient en `StandardMaterial3D` plat, alors que les autres familles de props et surfaces étaient déjà passées sur `painted_world`.
+- **Matériau** : `scripts/game.gd::_world_prop_mat("hero")` ajoute le rôle (roughness `[0.72,0.26,0.39]`, metallic `[0.06,0.10,0.62]`, émission 0) ; `_sculpt_mat()` accepte des overrides roughness/métallic/atténuation pour servir l'accent (roughness 0.40, metallic 0.19/0.42, énergies `[0.14,0.64,1.04]` exactes) ; `scripts/biome_signature.gd` met à jour l'émission via `set_shader_parameter("emission_energy")` pour conserver le pulse de respiration/chaleur.
+- **Tests** : nouveau `hero_landmarks` câblé dans `verify.yml` / `citests.json` ; `world_props`, `authored_world`, `sculpt_materials`, `performance_budget` revérifiés. Suites ciblées : 27/27 PASS. QA visuelle : capture `fast` `cap_hero_1` **Pass** — aucune erreur shader, monuments/accents sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
