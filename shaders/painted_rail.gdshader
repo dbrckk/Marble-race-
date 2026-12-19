@@ -15,12 +15,16 @@ varying vec3 local_p;
 varying vec3 local_n;
 varying vec4 paint;
 
+vec3 decode_srgb(vec3 c) {
+    // Exact sRGB -> linear decode (the spatial shader language has no
+    // srgb_to_linear built-in; keeps the old vertex_color_is_srgb palette).
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
 void vertex() {
     local_p = VERTEX;
     local_n = NORMAL;
-    // The old StandardMaterial3D used vertex_color_is_srgb: decode once so
-    // the painted palette keeps its exact previous luminance.
-    paint = vec4(srgb_to_linear(COLOR.rgb), COLOR.a);
+    paint = vec4(decode_srgb(COLOR.rgb), COLOR.a);
 }
 
 void fragment() {
