@@ -99,7 +99,7 @@ void fragment() {
     if (lit_tier) {
         float rim = pow(1.0 - facing, 2.6);
         float up_frost = 0.55 + 0.45 * smoothstep(-0.2, 0.8, wn.y);
-        EMISSION = vec3(0.42, 0.66, 0.82) * rim * 0.16 * up_frost * (1.0 - 0.35 * frost);
+        EMISSION = vec3(0.42, 0.66, 0.82) * rim * 0.11 * up_frost * (1.0 - 0.35 * frost);
     }
     if (env_strength > 0.0001) {
         vec3 rdir = reflect(-wv, wn);
@@ -107,6 +107,6 @@ void fragment() {
             acos(clamp(rdir.y, -1.0, 1.0)) * 0.31830989);
         vec3 env = textureLod(env_map, euv, clamp(ROUGHNESS * 5.0, 0.0, 5.0)).rgb;
         float fres = pow(1.0 - facing, 4.0);
-        EMISSION += env * env_strength * (0.12 + 0.65 * fres);
+        EMISSION += env * env_strength * (0.10 + 0.55 * fres);
     }
 }

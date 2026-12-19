@@ -196,6 +196,30 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/sky_atmosphere.gd 2>&1 | tee sky-atmosphere.log
           grep -Fq "SKY_ATMOSPHERE_PASS:" sky-atmosphere.log
+      - name: Procedural material maps (ice craze, alloy brush)
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/material_maps.gd 2>&1 | tee material-maps.log
+          grep -Fq "MATERIAL_MAPS_PASS:" material-maps.log
+      - name: Glacier dedicated ice shader and mask binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/glacier_material.gd 2>&1 | tee glacier-material.log
+          grep -Fq "GLACIER_MATERIAL_PASS:" glacier-material.log
+      - name: Forge dedicated brushed alloy shader
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/forge_material.gd 2>&1 | tee forge-material.log
+          grep -Fq "FORGE_MATERIAL_PASS:" forge-material.log
+      - name: Marble inner-depth refraction and iridescence
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/marble_optics.gd 2>&1 | tee marble-optics.log
+          grep -Fq "MARBLE_OPTICS_PASS:" marble-optics.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

@@ -933,6 +933,20 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - Outillage : `tools/build_pbr_orm.py` seul producteur des ORM + macro (AO renforcée) ; `assets/textures/{pbr/*.import, env/*.import}` suivis (mipmaps activés) ; `tests/_qa_caps_tmp.gd` / `_qa_fix_tmp.gd` / `_store_caps_tmp.gd` sont des sondes temporaires supprimées après capture.
 - Note exploitation : `citests.json` local reconstruit depuis `verify.yml` (le fichier avait été remplacé par une version ancienne).
 
+### 2026-12-19 — Matières 2.0 : cartes procédurales, shaders glace et acier dédiés, marbre réfractif (1.191.0-rc / versionCode 205)
+
+- **Cartes de matière** (`tools/build_material_maps.py`, test `material_maps`) : `assets/textures/materials/ice_craze.png` (R fissures Voronoï, G givre, B cellules ; 512², `crack_mean=0.126`, `frost_mean=0.500`) et `alloy_brush.png` (R brossage, G oxydation, B piqûres ; `streak_std=0.160`, `oxide_mean=0.500`, `pits_mean=0.035`), tuilables, mipmaps forcées dans les `.import` suivis (négation `.gitignore`), 3 canaux linéaires sans `source_color`.
+- **Glacier** : `shaders/ice.gdshader` dédié (albédo triplanar + ORM + normale axe dominant, masque fissures/givre `muv*0.9`, rugosité clair↔givré, rim rétro-diffus froid, reflets Fresnel) ; routé pour la finition 1 dans `_wood_mat`. Économie : albédo triplanar seul, pas de ORM/masque/normale/env.
+- **Forge** : `shaders/alloy.gdshader` dédié (acier neutre `alloy_color*(0.82+0.36·luma)`, brossage `brush_map`, oxydation `oxide_color`, piqûres, reflet studio étiré par 2 taps de longitude en Balanced/Ultra, 1 seul tap albédo en Économie) ; routé pour la finition 2 dans `_wood_mat`. Coût réduit : ~5 échantillons axe dominant contre ~10 en triplanar bois.
+- **Marbre** : `marble_bands()` partagé (layer, milk, swirl), 2ᵉ échantillonnage en direction réfractée (`inner_depth` 0.10/0.16) et iridescence couche mince sur le rim (`iridescence` 0.45/0.75), zéro en Économie ; paramètres pilotés dans `marble.gd` et `rival_render_batch.gd` (le matériau lointain reste à 0).
+- **Tests** : nouveaux `material_maps`, `glacier_material`, `forge_material`, `marble_optics` (4 étapes ajoutées à `verify.yml` après sky) ; `pbr_surfaces`/`pbr_triplanar` attendent la liste de shaders wood/ice/alloy par biome ; `visual_foundations` inclut ice/alloy dans `ANISO_SHADERS`. Suites ciblées : 10/10 PASS (`material_maps`, `glacier_material`, `forge_material`, `marble_optics`, `pbr_surfaces`, `pbr_triplanar`, `visual_foundations`, `materials_gloss`, `screen_post`, `smoke`), plus `freemium_skins`, `adaptive_graphics`, `performance_budget` PASS au lot D.
+- **QA visuelle (captures llvmpipe 1280×720, Balanced, 3 biomes)** :
+  - Woodworks **Pass** (aucune régression bois/bloom/HUD ; marbres verre propre, pas de halo brûlé ni double image).
+  - Glacier **Pass** avec note : glace fissurée/givrée riche et lisible ; halo cyan-blanc milieu/loin un peu fort → réglage `EMISSION` rim 0.16→**0.11** et env `(0.12+0.65·fres)`→**(0.10+0.55·fres)** ; 2ᵉ capture **Pass** (halo contenu, détail fissures/givre conservé, pas de nouvel artefact).
+  - Forge **Pass** (route acier brossé gris-bleu, stries directionnelles, oxydation discrète, reflet étiré, aucun blanc brûlé ; note : légère matité au milieu de piste).
+  - Kit store non régénéré (optionnel E4 non exécuté) ; captures temporaires supprimées (`tests/_qa_materials_tmp.gd`, `tests/_qa_ice_tmp.gd`).
+- Commits code : `41abf11` (cartes), `dcd2484` (ice), `cc6db7e` (alloy), `ccf3f43` (marbre) ; réglage ice + docs/version dans le commit de clôture.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

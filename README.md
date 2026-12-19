@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.190.0-rc, versionCode 204)
+## Current state: Android QA build (v1.191.0-rc, versionCode 205)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -44,6 +44,27 @@ Economy stays untouched:
   `verify.yml`; `screen_post.gd`, `pbr_surfaces.gd` and `smoke.gd` extended.
 - Docs: `docs/AUDIT_VISUEL_2026-12.md` (before/after audit) and
   `docs/GLOSSAIRE_GRAPHISME.md` (rendering glossary).
+
+**Materials upgrade — 19 December 2026 (1.191.0-rc).** A second material pass
+keeps the V1–V5 budget rules and adds:
+- two procedural linear data maps generated offline by `tools/build_material_maps.py`:
+  `assets/textures/materials/ice_craze.png` (cracks / frost / cells) and
+  `alloy_brush.png` (brushing / oxide / pitting), 512 px, tileable, mipmapped;
+- `shaders/ice.gdshader` for the Glacier finish: triplanar albedo, ice ORM,
+  crack/frost mask split (clear vs frosted roughness), cold back-scatter rim and
+  Fresnel studio reflections — Economy keeps only the triplanar albedo;
+- `shaders/alloy.gdshader` for the Forge finish: neutral steel from scan
+  luminance, brushed streaks, thermal oxide patches, sparse pitting, stretched
+  studio reflection (two extra longitude taps on Balanced/Ultra) — one albedo tap
+  in Economy;
+- `shaders/marble.gdshader`: shared `marble_bands()` sampled twice (surface +
+  refracted view, `inner_depth` 0.10/0.16) and thin-film rim iridescence
+  (`iridescence` 0.45/0.75), both zero in Economy and applied to the player and
+  the instanced rival batch;
+- regressions `tests/material_maps.gd`, `tests/glacier_material.gd`,
+  `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
+  `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
+  the per-biome shader routing.
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:
