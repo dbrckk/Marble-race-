@@ -1,11 +1,16 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.198.0-rc, versionCode 212
+## Next candidate (unverified upload gate) — 1.199.0-rc, versionCode 213
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
+- **Sculpted surfaces pass (19 December 2026, 1.199.0-rc):** banked apexes,
+  gateway ridges, canopy bays and glow trims reuse `painted_world` via
+  `_sculpt_mat()` / `base_tint_mode`, keeping exact Economy roughness,
+  metallic, clearcoat and glow emission; no new shader/node/light. New
+  regression `sculpt_materials` wired into `verify.yml`.
 - **Passage architecture pass (19 December 2026, 1.198.0-rc):** passage piers,
   bypass bridge pylons/trusses and bypass portal arches reuse
   `painted_world.gdshader` via `_world_prop_mat("arch")`; new
@@ -250,7 +255,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.198.0-rc and proposed versionCode 212; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.199.0-rc and proposed versionCode 213; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.198.0-rc, versionCode 212)
+## Current state: Android QA build (v1.199.0-rc, versionCode 213)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,20 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Sculpted surfaces pass — 19 December 2026 (1.199.0-rc).** Banked apexes,
+gateway ridges, open-sky canopy bays and their glow trims now use
+`painted_world.gdshader` through tinted shader materials:
+- `shaders/painted_world.gdshader` gains `base_tint` + `base_tint_mode`
+  (0 = vertex palette, unchanged for existing roles; 1 = flat tint for
+  uncoloured meshes; 2 = tint x vertex colour), reusing the same micro-lacquer,
+  clearcoat and studio Fresnel; `scripts/game.gd::_sculpt_mat()` caches them
+  under `sculpt_*` and tiers them with the `worldprop_*` values;
+- `scripts/course_sculptures.gd::_material(tint, glow, use_vertex)` delegates
+  to the stage material, preserving the old biome roughness/metallic, Glacier
+  Economy clearcoat 0.42 and exact glow energies (`0.54`, `1.15`, `0.42` with
+  the 0.72 Glacier attenuation); the old flat fallback stays for direct use;
+- new regression `tests/sculpt_materials.gd` wired into `verify.yml`.
 
 **Passage architecture pass — 19 December 2026 (1.198.0-rc).** Passage piers,
 bypass bridge pylons/trusses and bypass portal arches leave their flat
