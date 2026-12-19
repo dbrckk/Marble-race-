@@ -82,9 +82,14 @@ static func bank_z(section: int, layout: int) -> float:
 static func is_banked_section(section: int) -> bool:
     return section in BANK_SECTIONS
 
-func _material(tint: Color, glow: float = 0.0) -> StandardMaterial3D:
+func _material(tint: Color, glow: float = 0.0, use_vertex: bool = false) -> Material:
+    if game != null:
+        return game._sculpt_mat(tint, glow, use_vertex)
     var result := StandardMaterial3D.new()
     result.albedo_color = tint
+    if use_vertex:
+        result.vertex_color_use_as_albedo = true
+        result.vertex_color_is_srgb = true
     # Biome-specific surface response: matte timber, polished glacial ice,
     # and brushed foundry metal. Reuses the existing instanced draw batches.
     result.roughness = [0.68,0.22,0.39][biome]
@@ -290,9 +295,7 @@ func _world_passage_vaults() -> void:
     vault_posts = _instanced("NineGatewayPillarPairs",ARCHITECTURE.pier(biome),
         ARCHITECTURE.material(biome, game._world_prop_mat("arch")),pillars)
     var rib_width := FORGE_RIB_LENGTH if forge else VAULT_HALF_WIDTH+0.29
-    var rib_paint := _material(COLOR_BODIES[biome].lightened(0.27))
-    rib_paint.vertex_color_use_as_albedo = true
-    rib_paint.vertex_color_is_srgb = true
+    var rib_paint := _material(COLOR_BODIES[biome].lightened(0.27),0.0,true)
     vault_roofs = _instanced("NineSculptedGatewayRidges",ARCHITECTURE.vault_rib(biome,rib_width),
         rib_paint,vault_rib_roots)
     var neon := BoxMesh.new()
@@ -300,9 +303,7 @@ func _world_passage_vaults() -> void:
     vault_highlights = _instanced("NineGatewayCrestLights",neon,
         _material(COLOR_GLOWS[biome],1.15),highlights)
     var bay_width := FORGE_CANOPY_WIDTH if forge else 2.90
-    var canopy_paint := _material(COLOR_BODIES[biome].lightened(0.28 if biome == 1 else 0.12))
-    canopy_paint.vertex_color_use_as_albedo = true
-    canopy_paint.vertex_color_is_srgb = true
+    var canopy_paint := _material(COLOR_BODIES[biome].lightened(0.28 if biome == 1 else 0.12),0.0,true)
     canopy_panels = _instanced("TwelveOpenSkyCanopyBays",ARCHITECTURE.canopy_bay(biome,bay_width),
         canopy_paint,canopy_roots)
     var line_mesh := BoxMesh.new()

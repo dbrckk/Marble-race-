@@ -576,7 +576,7 @@ func _apply_graphics_quality() -> void:
                 "env_strength", [0.0,0.14,0.24][graphics_quality])
             (render_materials[key] as ShaderMaterial).set_shader_parameter(
                 "macro_strength", [0.0,0.26,0.36][graphics_quality])
-        elif str(key).begins_with("worldprop_"):
+        elif str(key).begins_with("worldprop_") or str(key).begins_with("sculpt_"):
             (render_materials[key] as ShaderMaterial).set_shader_parameter(
                 "visual_quality", float(graphics_quality))
             (render_materials[key] as ShaderMaterial).set_shader_parameter(
@@ -1471,6 +1471,31 @@ func _world_prop_mat(kind: String) -> ShaderMaterial:
     m.set_shader_parameter("fallback_clearcoat", 0.42 if kind == "arch" and selected_track == 1 else 0.0)
     m.set_shader_parameter("emission_color", glow_colors[selected_track])
     m.set_shader_parameter("emission_energy", 0.22 if kind == "spires" and selected_track > 0 else 0.0)
+    m.set_shader_parameter("micro_texture", LACQUER_MICRO)
+    m.set_shader_parameter("micro_normal", LACQUER_NORMAL)
+    m.set_shader_parameter("env_map", STUDIO_ENV)
+    m.set_shader_parameter("visual_quality", float(graphics_quality))
+    m.set_shader_parameter("env_strength", [0.0,0.34,0.55][graphics_quality])
+    m.set_shader_parameter("detail_strength", [0.0,0.45,0.70][graphics_quality])
+    render_materials[key] = m
+    return m
+
+func _sculpt_mat(tint: Color, glow: float, use_vertex: bool) -> ShaderMaterial:
+    # Tinted sculpted passage surfaces reuse painted_world with the old
+    # biome surface response and emission; base_tint_mode picks the flat tint
+    # or the old tint x vertex-colour product in Economy and on every tier.
+    var key := "sculpt_%d_%s_%s_%s" % [selected_track, tint.to_html(), str(glow), str(use_vertex)]
+    if render_materials.has(key):
+        return render_materials[key]
+    var m := ShaderMaterial.new()
+    m.shader = PAINTED_WORLD_SHADER
+    m.set_shader_parameter("base_tint", tint)
+    m.set_shader_parameter("base_tint_mode", 2.0 if use_vertex else 1.0)
+    m.set_shader_parameter("fallback_roughness", [0.68,0.22,0.39][selected_track])
+    m.set_shader_parameter("fallback_metallic", [0.05,0.12,0.68][selected_track])
+    m.set_shader_parameter("fallback_clearcoat", 0.42 if selected_track == 1 else 0.0)
+    m.set_shader_parameter("emission_color", tint)
+    m.set_shader_parameter("emission_energy", glow * [1.0,0.72,1.0][selected_track])
     m.set_shader_parameter("micro_texture", LACQUER_MICRO)
     m.set_shader_parameter("micro_normal", LACQUER_NORMAL)
     m.set_shader_parameter("env_map", STUDIO_ENV)

@@ -14,6 +14,8 @@ uniform float fallback_metallic = 0.0;
 uniform float fallback_clearcoat = 0.0;
 uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_energy = 0.0;
+uniform vec4 base_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float base_tint_mode = 0.0;
 uniform float visual_quality = 0.0;
 uniform float env_strength = 0.0;
 uniform float detail_strength = 0.0;
@@ -34,7 +36,13 @@ void vertex() {
 }
 
 void fragment() {
-    ALBEDO = paint.rgb;
+    vec3 painted = paint.rgb;
+    if (base_tint_mode > 1.5) {
+        painted = base_tint.rgb * paint.rgb;
+    } else if (base_tint_mode > 0.5) {
+        painted = base_tint.rgb;
+    }
+    ALBEDO = painted;
     ROUGHNESS = fallback_roughness;
     METALLIC = fallback_metallic;
     SPECULAR = 0.5;
@@ -65,7 +73,7 @@ void fragment() {
             micro = textureGrad(micro_texture, uv * grain, dx * grain, dy * grain).rgb;
             micro_n = textureGrad(micro_normal, uv * grain, dx * grain, dy * grain).rgb;
         }
-        vec3 albedo = paint.rgb * (0.95 + (micro.r - 0.5) * 0.14 * detail_strength);
+        vec3 albedo = painted * (0.95 + (micro.r - 0.5) * 0.14 * detail_strength);
         float edge = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
         albedo = mix(albedo, albedo * 1.10 + vec3(0.012), edge * edge * 0.24);
         ALBEDO = clamp(albedo, vec3(0.0), vec3(1.0));
