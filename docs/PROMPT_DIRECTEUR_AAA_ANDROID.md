@@ -909,6 +909,16 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - Pondérations spectrales après EQ : Woodland centroïde 976 Hz (2–5 k 5,1 %), Glacier 855 Hz (3,7/2,2 %), Forge 1081 Hz (11,4/3,7 %), Menu 903 Hz (9,1 %), Perc 2490 Hz (6,1/20,6 % 5–12 k, 3,5 % 12–20 k) ; raccords de boucle (saut RMS au joint) ≤ 0,16× hors percussion (bruit : 1,73× ≙ écart aléatoire attendu).
 - Suites : `biome_soundtracks`, `audio_mix`, `race_feedback`, `smoke`, `hud_legibility` PASS (5/5).
 
+### 2026-12-19 — Refonte visuelle : signal propre, matière PBR, reflets studio et ambiance (1.189.0-rc)
+
+- Passe écran unique : FXAA-lite + CAS sharp (0.30/0.45), dither Bayer 4×4 (0.002), bloom/halation 8 taps (seuil 0.72, 0.26/0.46) — aucun nouveau draw call ni passe supplémentaire ; Economy = 0.
+- `project.godot` : anisotropie 8×, filtre d'ombre doux, shadow map 4096 ; Ultra MSAA 4× (`smoke.gd` mis à jour).
+- `shaders/wood.gdshader` : ORM (AO/rugosité/métal), rupture macro 512, projection triplanar (désactivé en Economy) ; nouvelles textures `*_orm.png` + `macro_breakup.png` via `tools/build_pbr_orm.py` ; `tests/pbr_surfaces.gd` étendu.
+- `shaders/marble.gdshader`, `shaders/premium_marble_glass.gdshader`, `shaders/lacquer.gdshader` : reflets équirect studio généré (`studio_env.png` via `tools/generate_studio_env.py`), Fresnel/rugosité par palier (0.0 / 0.50 / 0.80).
+- `shaders/sky_gradient.gdshader` par biome + `shadow_blur` (0 / 1.1 / 1.7) + cookies soleil (`sun_cookie_*.png` via `tools/build_light_cookies.py`) ; Economy conserve BG_COLOR plat et aucun cookie.
+- Docs : `docs/AUDIT_VISUEL_2026-12.md`, `docs/GLOSSAIRE_GRAPHISME.md` ; nouveaux tests `visual_foundations`, `pbr_triplanar`, `materials_gloss`, `sky_atmosphere` ajoutés à `verify.yml`.
+- QA : 11 suites PASS (visual_foundations, pbr_triplanar, materials_gloss, sky_atmosphere, screen_post, pbr_surfaces, smoke, world_depth, performance_budget, adaptive_graphics, hud_legibility) ; capture llvmpipe 1280×720 des 3 biomes + menu + résultats sans erreur shader ; netteté mesurée +20–36 % sur les 3 courses, exposition légèrement relevée, bloom/reflets relus.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

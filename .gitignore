@@ -16,6 +16,8 @@ dist/
 !/assets/textures/lacquer_normal.png.import
 # Authored PBR detail pack: mipmaps, alpha-as-roughness and normal hints.
 !/assets/textures/pbr/*.import
+!/assets/textures/env/*.import
+!/assets/textures/light/*.import
 __pycache__/
 .pytest_cache/
 *.tmp

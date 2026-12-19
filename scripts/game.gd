@@ -18,6 +18,27 @@ const SURFACE_NORMAL := [
     preload("res://assets/textures/pbr/ice_detail_normal.png"),
     preload("res://assets/textures/pbr/alloy_detail_normal.png")
 ]
+const SURFACE_ORM := [
+    preload("res://assets/textures/pbr/wood_detail_orm.png"),
+    preload("res://assets/textures/pbr/ice_detail_orm.png"),
+    preload("res://assets/textures/pbr/alloy_detail_orm.png")
+]
+const SURFACE_MACRO = preload("res://assets/textures/pbr/macro_breakup.png")
+const STUDIO_ENV = preload("res://assets/textures/env/studio_env.png")
+const SKY_SHADER = preload("res://shaders/sky_gradient.gdshader")
+const SUN_COOKIES = [
+    preload("res://assets/textures/light/sun_cookie_woodworks.png"),
+    preload("res://assets/textures/light/sun_cookie_glacier.png"),
+    preload("res://assets/textures/light/sun_cookie_forge.png")
+]
+const SKY_GRADES := [
+    {"zenith": Color(0.13, 0.15, 0.12), "horizon": Color(0.62, 0.58, 0.46), "ground": Color(0.16, 0.12, 0.08),
+        "glow": Color(1.0, 0.85, 0.62), "glow_dir": Vector3(0.45, 0.62, 0.55), "glow_strength": 0.30},
+    {"zenith": Color(0.07, 0.13, 0.23), "horizon": Color(0.62, 0.78, 0.86), "ground": Color(0.10, 0.14, 0.20),
+        "glow": Color(0.86, 0.95, 1.0), "glow_dir": Vector3(-0.35, 0.68, 0.50), "glow_strength": 0.34},
+    {"zenith": Color(0.11, 0.08, 0.09), "horizon": Color(0.50, 0.35, 0.25), "ground": Color(0.14, 0.08, 0.06),
+        "glow": Color(1.0, 0.72, 0.46), "glow_dir": Vector3(-0.55, 0.55, 0.35), "glow_strength": 0.40}
+]
 const SURFACE_NORMAL_STRENGTH := [1.35,1.5,1.0]
 const Audio = preload("res://scripts/audio.gd")
 const Visuals = preload("res://scripts/visuals.gd")
@@ -220,6 +241,7 @@ var finish_origin := Vector3.ZERO
 var track_physics_material: PhysicsMaterial
 var primary_light: DirectionalLight3D
 var world_environment: Environment
+var world_sky_material: ShaderMaterial
 var screen_post_layer: CanvasLayer
 var screen_post_rect: ColorRect
 var screen_post_material: ShaderMaterial
@@ -364,6 +386,13 @@ func _make_environment() -> void:
     env.glow_intensity = 0.24
     env_node.environment = env
     world_environment = env
+    var sky_mat := ShaderMaterial.new()
+    sky_mat.shader = SKY_SHADER
+    world_sky_material = sky_mat
+    var sky_resource := Sky.new()
+    sky_resource.sky_material = sky_mat
+    sky_resource.radiance_size = Sky.RADIANCE_SIZE_128
+    env.sky = sky_resource
     add_child(env_node)
 
     var sun = DirectionalLight3D.new()
@@ -512,8 +541,12 @@ func _apply_graphics_quality() -> void:
     for key in render_materials:
         if str(key).begins_with("lacquer_"):
             _configure_lacquer(render_materials[key] as ShaderMaterial)
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "env_strength",[0.0,0.50,0.80][graphics_quality])
         elif str(key).begins_with("wood_") or str(key).begins_with("road_"):
             (render_materials[key] as ShaderMaterial).set_shader_parameter("visual_quality",float(graphics_quality))
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "macro_strength",[0.0,0.14,0.18][graphics_quality])
     if is_instance_valid(primary_light):
         primary_light.light_color = [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][selected_track]
         # Each biome gets its own physically consistent studio key direction.
@@ -535,6 +568,8 @@ func _apply_graphics_quality() -> void:
             primary_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
             primary_light.directional_shadow_max_distance = 72.0 if graphics_quality == 2 else 47.0
         primary_light.directional_shadow_split_1 = 0.10
+        primary_light.shadow_blur = [0.0, 1.1, 1.7][graphics_quality]
+        primary_light.light_projector = SUN_COOKIES[selected_track] if graphics_quality > 0 else null
     # The room's walls and overhead beam still shade the course.
     var secondary_shadows := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if (
         balanced and selected_track != 1) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -549,6 +584,15 @@ func _apply_graphics_quality() -> void:
         world_environment.ambient_light_energy = [0.41,0.43,0.42][selected_track]
         world_environment.fog_light_color = [Color("#30352c"),Color("#263b4c"),Color("#392b31")][selected_track]
         world_environment.background_color = [Color("#191d19"),Color("#151f2c"),Color("#21191f")][selected_track]
+        world_environment.background_mode = Environment.BG_SKY if graphics_quality > 0 else Environment.BG_COLOR
+        if graphics_quality > 0 and world_sky_material != null:
+            var sky_grade: Dictionary = SKY_GRADES[selected_track]
+            world_sky_material.set_shader_parameter("zenith_color", sky_grade["zenith"])
+            world_sky_material.set_shader_parameter("horizon_color", sky_grade["horizon"])
+            world_sky_material.set_shader_parameter("ground_color", sky_grade["ground"])
+            world_sky_material.set_shader_parameter("glow_color", sky_grade["glow"])
+            world_sky_material.set_shader_parameter("glow_direction", sky_grade["glow_dir"])
+            world_sky_material.set_shader_parameter("glow_strength", float(sky_grade["glow_strength"]))
         world_environment.glow_enabled = graphics_quality > 0
         world_environment.fog_enabled = graphics_quality > 0
         # Keep luminous obstacle and marble accents readable without
@@ -592,6 +636,11 @@ func _apply_graphics_quality() -> void:
         screen_post_material.set_shader_parameter("aberration",0.0016 if graphics_quality == 2 else 0.0009)
         screen_post_material.set_shader_parameter("grain",0.011 if graphics_quality == 2 else 0.0)
         screen_post_material.set_shader_parameter("aa_strength",1.0 if graphics_quality > 0 else 0.0)
+        screen_post_material.set_shader_parameter("sharpen",[0.0,0.30,0.45][graphics_quality])
+        screen_post_material.set_shader_parameter("dither",[0.0,0.0020,0.0020][graphics_quality])
+        screen_post_material.set_shader_parameter("bloom",[0.0,0.26,0.46][graphics_quality])
+        screen_post_material.set_shader_parameter("bloom_threshold",0.72)
+        screen_post_material.set_shader_parameter("bloom_tint",Color(1.0,0.93,0.86))
         if graphics_quality == 0:
             screen_pulse = 0.0
             screen_pulse_applied = 0.0
@@ -630,7 +679,7 @@ func _apply_graphics_quality() -> void:
             world.set_quality(graphics_quality)
     # Compatibility renderer: avoid costly multisample AA outside ULTRA.
     var viewport := get_viewport()
-    viewport.msaa_3d = Viewport.MSAA_2X if graphics_quality == 2 else Viewport.MSAA_DISABLED
+    viewport.msaa_3d = Viewport.MSAA_4X if graphics_quality == 2 else Viewport.MSAA_DISABLED
     if OS.has_feature("mobile"):
         Engine.max_fps = 30 if graphics_quality == 0 else 60
     if is_instance_valid(trail):
@@ -1270,6 +1319,7 @@ func _configure_lacquer(finish: ShaderMaterial) -> void:
     # Enamel relief strength: satin timber paint, glossy glacier, brushed forge.
     finish.set_shader_parameter("normal_strength",[0.55,0.5,0.85][selected_track])
     finish.set_shader_parameter("visual_quality",float(graphics_quality))
+    finish.set_shader_parameter("env_map",STUDIO_ENV)
 
 func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     var key: String = ("road_%d_" % selected_track if road else "wood_")+color.to_html()
@@ -1281,6 +1331,10 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     m.set_shader_parameter("timber_color", color)
     m.set_shader_parameter("surface_albedo", SURFACE_ALBEDO[finish])
     m.set_shader_parameter("surface_normal", SURFACE_NORMAL[finish])
+    m.set_shader_parameter("surface_orm", SURFACE_ORM[finish])
+    m.set_shader_parameter("surface_macro", SURFACE_MACRO)
+    m.set_shader_parameter("macro_strength", [0.0, 0.14, 0.18][graphics_quality])
+    m.set_shader_parameter("ao_strength", 1.0)
     m.set_shader_parameter("normal_strength", SURFACE_NORMAL_STRENGTH[finish])
     m.set_shader_parameter("grain_offset", float(render_materials.size() % 8)*0.13)
     m.set_shader_parameter("surface_finish",finish)

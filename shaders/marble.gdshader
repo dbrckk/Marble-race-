@@ -14,6 +14,8 @@ uniform float visual_quality : hint_range(0.0,2.0) = 1.0;
 uniform float skin_radiance : hint_range(0.0,1.0) = 0.0;
 uniform float skin_signature = 0.0;
 uniform bool instanced_rivals = false;
+uniform sampler2D env_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float env_strength : hint_range(0.0, 1.5) = 0.0;
 varying vec3 marble_local;
 varying flat vec3 rival_base;
 varying flat vec3 rival_accent;
@@ -192,4 +194,16 @@ void fragment() {
     RIM = 0.23 + boost_strength*0.18;
     RIM_TINT = 0.26;
     EMISSION = glass*(0.022+boost_strength*0.09+skin_radiance*(0.21+stardust*0.34));
+    if (env_strength > 0.0001) {
+        // Studio reflection: equirect lookup around the reflected view
+        // direction, roughness-blurred by mip level, Fresnel-weighted.
+        vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+        vec3 wv = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+        vec3 rdir = reflect(-wv, wn);
+        vec2 euv = vec2(atan(rdir.z, rdir.x) * 0.15915494 + 0.5,
+            acos(clamp(rdir.y, -1.0, 1.0)) * 0.31830989);
+        vec3 env = textureLod(env_map, euv, clamp(ROUGHNESS * 6.0, 0.0, 6.0)).rgb;
+        float fres = pow(1.0 - clamp(dot(wn, wv), 0.0, 1.0), 4.0);
+        EMISSION += env * env_strength * (0.10 + 0.55 * fres);
+    }
 }

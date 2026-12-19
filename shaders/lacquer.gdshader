@@ -2,13 +2,15 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform vec4 pigment : source_color = vec4(0.85,0.46,0.32,1.0);
-uniform sampler2D micro_texture : repeat_enable, filter_linear_mipmap;
+uniform sampler2D micro_texture : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float polish = 0.68;
 uniform float visual_quality = 1.0;
 uniform float metal_finish = 0.045;
 uniform int surface_style = 0;
-uniform sampler2D micro_normal : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D micro_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float normal_strength = 0.6;
+uniform sampler2D env_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float env_strength : hint_range(0.0, 1.5) = 0.0;
 varying vec3 local_p;
 varying vec3 local_normal;
 
@@ -68,6 +70,18 @@ void fragment() {
     float variance = (1.0-detail)*0.035;
     float finish_variation = surface_style == 2 ? 0.065 : 0.084;
     ROUGHNESS = clamp(0.43-polish*0.24+(micro.b-0.5)*finish_variation+variance,0.14,0.52);
+    if (env_strength > 0.0001) {
+        // Studio reflection: equirect lookup around the reflected view
+        // direction, roughness-blurred by mip level, Fresnel-weighted.
+        vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+        vec3 wv = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+        vec3 rdir = reflect(-wv, wn);
+        vec2 euv = vec2(atan(rdir.z, rdir.x) * 0.15915494 + 0.5,
+            acos(clamp(rdir.y, -1.0, 1.0)) * 0.31830989);
+        vec3 env = textureLod(env_map, euv, clamp(ROUGHNESS * 6.0, 0.0, 6.0)).rgb;
+        float fres = pow(1.0 - clamp(dot(wn, wv), 0.0, 1.0), 4.0);
+        EMISSION += env * env_strength * (0.10 + 0.55 * fres);
+    }
     METALLIC = metal_finish;
     SPECULAR = 0.86;
     CLEARCOAT = polish;

@@ -1,11 +1,20 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.188.0-rc, versionCode 202
+## Next candidate (unverified upload gate) — 1.189.0-rc, versionCode 203
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
+- **Visual foundations pass (19 December 2026):** 8× anisotropic filtering,
+  Ultra MSAA 4×, contrast-adaptive sharpening and Bayer 4×4 dithering; 8-tap
+  bloom/halation inside the existing screen pass; ORM + macro-breakup +
+  triplanar wood shader; generated studio environment reflections on marbles,
+  glass skins and lacquer; per-biome gradient sky, tiered shadow blur and
+  sun-cookie key light. All tiers are gated — Economy is unchanged. New
+  regressions `visual_foundations`, `pbr_triplanar`, `materials_gloss` and
+  `sky_atmosphere` are wired into `verify.yml` (with `screen_post`,
+  `pbr_surfaces` and `smoke` extended).
 - Rebuilt the original soundtrack library (`tools/generate_soundtracks.py`):
   three distinct 12-bar world scores, a stereo menu theme, an adaptive
   percussion stem, stereo wind/rolling/mechanism/bridge loops and six tonal
@@ -179,7 +188,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.188.0-rc and proposed versionCode 202; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.189.0-rc and proposed versionCode 203; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

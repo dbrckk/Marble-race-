@@ -6,7 +6,36 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.188.0-rc, versionCode 202)
+## Current state: Android QA build (v1.189.0-rc, versionCode 203)
+
+**Visual foundations pass — 19 December 2026.** This revision raises the whole
+3D presentation (signal cleanliness, film look, materials, studio reflections
+and atmosphere) with every effect gated by graphics tier — Economy stays
+untouched:
+
+- **Cleaner signal (V1):** 8× anisotropic filtering in `project.godot`, Ultra
+  MSAA 4×, contrast-adaptive sharpening (0.30 Balanced / 0.45 Ultra) and
+  ordered Bayer 4×4 dithering in the existing single screen pass; the FXAA-lite
+  path now shares its four cross taps with the sharpener.
+- **Film look (V2):** soft 8-tap bloom/halation (threshold 0.72, warm tint,
+  0.26 Balanced / 0.46 Ultra) inside the same pass under the HUD — no second
+  full-screen pass.
+- **Richer materials (V3):** ORM (AO / roughness / metal) maps per biome plus a
+  tileable macro-breakup texture (`tools/build_pbr_orm.py`) and a triplanar
+  wood/wall shader — no more UV stretching on vertical faces, credible crevice
+  occlusion and readable Forge metal.
+- **Studio reflections (V4):** a generated equirect studio environment
+  (`tools/generate_studio_env.py`) sampled with Fresnel/roughness on marbles,
+  premium glass skins and lacquer bumpers (0.50 Balanced / 0.80 Ultra).
+- **Atmosphere (V5):** per-biome gradient sky shader, tiered shadow blur
+  (0 / 1.1 / 1.7), 4096 directional shadow map and sun-cookie projection on the
+  key light (`tools/build_light_cookies.py`); Economy keeps the flat colour
+  background and no cookies.
+- New regressions `tests/visual_foundations.gd`, `tests/pbr_triplanar.gd`,
+  `tests/materials_gloss.gd` and `tests/sky_atmosphere.gd` wired into
+  `verify.yml`; `screen_post.gd`, `pbr_surfaces.gd` and `smoke.gd` extended.
+- Docs: `docs/AUDIT_VISUEL_2026-12.md` (before/after audit) and
+  `docs/GLOSSAIRE_GRAPHISME.md` (rendering glossary).
 
 **Branch candidate — 17 December 2026.** This revision rebuilds the whole
 soundscape on top of the retention pass:

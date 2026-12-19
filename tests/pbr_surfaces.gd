@@ -10,6 +10,10 @@ const ICE_ALBEDO := "res://assets/textures/pbr/ice_detail_albedo_rough.png"
 const ICE_NORMAL := "res://assets/textures/pbr/ice_detail_normal.png"
 const ALLOY_ALBEDO := "res://assets/textures/pbr/alloy_detail_albedo_rough.png"
 const ALLOY_NORMAL := "res://assets/textures/pbr/alloy_detail_normal.png"
+const WOOD_ORM := "res://assets/textures/pbr/wood_detail_orm.png"
+const ICE_ORM := "res://assets/textures/pbr/ice_detail_orm.png"
+const ALLOY_ORM := "res://assets/textures/pbr/alloy_detail_orm.png"
+const MACRO := "res://assets/textures/pbr/macro_breakup.png"
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -36,6 +40,7 @@ func _run() -> void:
 
     var expected_albedo := [WOOD_ALBEDO,ICE_ALBEDO,ALLOY_ALBEDO]
     var expected_normal := [WOOD_NORMAL,ICE_NORMAL,ALLOY_NORMAL]
+    var expected_orm := [WOOD_ORM,ICE_ORM,ALLOY_ORM]
     var expected_strength := [1.35,1.5,1.0]
     var expected_size := [1024,1024,512]
     var rough_band := [[0.50,0.92],[0.22,0.50],[0.30,0.60]]
@@ -52,6 +57,12 @@ func _run() -> void:
         assert(normal != null and normal.resource_path == expected_normal[biome],
             "Road must bind the authored normal map for its biome")
         assert(is_equal_approx(float(road.get_shader_parameter("normal_strength")),expected_strength[biome]))
+        var orm: Texture2D = road.get_shader_parameter("surface_orm")
+        assert(orm != null and orm.resource_path == expected_orm[biome],
+            "Road must bind its ORM map (AO / roughness / metallic)")
+        var macro: Texture2D = road.get_shader_parameter("surface_macro")
+        assert(macro != null and macro.resource_path == MACRO,
+            "Road must bind the tileable macro breakup noise")
         var img := albedo.get_image()
         var nimg := normal.get_image()
         assert(img.get_width() == expected_size[biome] and img.get_height() == expected_size[biome],
@@ -82,11 +93,13 @@ func _run() -> void:
     stage._apply_graphics_quality()
     var forge_road: ShaderMaterial = stage._wood_mat(stage._themed_wood(stage.WOOD_COLORS[0]),true)
     assert(is_equal_approx(float(forge_road.get_shader_parameter("visual_quality")),0.0))
+    assert(is_equal_approx(float(forge_road.get_shader_parameter("macro_strength")),0.0))
     assert((forge_road.get_shader_parameter("surface_albedo") as Texture2D).resource_path == ALLOY_ALBEDO)
     stage.graphics_setting = 1
     stage.graphics_quality = 1
     stage._apply_graphics_quality()
     assert(is_equal_approx(float(forge_road.get_shader_parameter("visual_quality")),1.0))
+    assert(is_equal_approx(float(forge_road.get_shader_parameter("macro_strength")),0.14))
 
     print("PBR_SURFACES_PASS: per-biome authored detail sets, roughness bands, mipmapped RGBA, room timber and Economy relief toggle")
     stage.queue_free()

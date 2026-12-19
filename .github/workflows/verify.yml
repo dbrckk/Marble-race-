@@ -172,6 +172,30 @@ jobs:
           set -euo pipefail
           timeout 60s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/hud_legibility.gd 2>&1 | tee hud-legibility.log
           grep -Fq "HUD_LEGIBILITY_PASS:" hud-legibility.log
+      - name: Visual foundations, 8x anisotropic sampling, Ultra 4x MSAA and dither
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/visual_foundations.gd 2>&1 | tee visual-foundations.log
+          grep -Fq "VISUAL_FOUNDATIONS_PASS:" visual-foundations.log
+      - name: ORM PBR maps, macro breakup and triplanar wood shader
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/pbr_triplanar.gd 2>&1 | tee pbr-triplanar.log
+          grep -Fq "PBR_TRIPLANAR_PASS:" pbr-triplanar.log
+      - name: Studio environment reflections on marbles and lacquer
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/materials_gloss.gd 2>&1 | tee materials-gloss.log
+          grep -Fq "MATERIALS_GLOSS_PASS:" materials-gloss.log
+      - name: Gradient sky, tiered shadow blur and sun-cookie projection
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/sky_atmosphere.gd 2>&1 | tee sky-atmosphere.log
+          grep -Fq "SKY_ATMOSPHERE_PASS:" sky-atmosphere.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |

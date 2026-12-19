@@ -140,7 +140,7 @@ func _run_checks() -> void:
     assert(not finish.visible, "Economy should hide decorative batches")
     race.set_graphics_quality(2)
     assert(race.primary_light.shadow_enabled and finish.visible, "Ultra graphics preset did not apply")
-    assert(race.get_viewport().msaa_3d == Viewport.MSAA_2X, "Ultra MSAA visual smoothing must be active")
+    assert(race.get_viewport().msaa_3d == Viewport.MSAA_4X, "Ultra MSAA visual smoothing must be active")
     assert(track_surface.get_node("GrooveInlays").visible, "Ultra should keep detail")
     assert(race.camera.far > 140.0, "Ultra should provide a deep sight line")
     race.set_graphics_quality(1)

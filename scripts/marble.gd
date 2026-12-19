@@ -34,6 +34,7 @@ func set_render_quality(quality: int) -> void:
         mesh.mesh = get_sphere(is_player,render_quality)
         if is_instance_valid(glass_material):
             glass_material.set_shader_parameter("visual_quality",float(render_quality))
+            glass_material.set_shader_parameter("env_strength", [0.0, 0.55, 0.85][render_quality])
 
 func update_render_detail(projected_diameter: float, keep_detail: bool) -> void:
     if is_player or render_quality != 1:
@@ -167,6 +168,8 @@ func setup(index: int, player: bool, base_position: Vector3, chosen_perk: String
         mesh.mesh = get_sphere(true,1)
         glass_material = ShaderMaterial.new()
         glass_material.shader = SHADER
+        glass_material.set_shader_parameter("env_map", preload("res://assets/textures/env/studio_env.png"))
+        glass_material.set_shader_parameter("env_strength", [0.0, 0.55, 0.85][render_quality])
         glass_material.set_shader_parameter("base_color",Color("#f29b48"))
         glass_material.set_shader_parameter("accent_color",Color("#542b1d"))
         glass_material.set_shader_parameter("vein_color",Color(0.98,0.94,0.82) if (

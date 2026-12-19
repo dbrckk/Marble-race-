@@ -21,6 +21,11 @@ uniform float aberration = 0.0010;
 uniform float aa_strength = 0.0;
 uniform float grain = 0.0;
 uniform float pulse = 0.0;
+uniform float sharpen = 0.0;
+uniform float dither = 0.0;
+uniform float bloom = 0.0;
+uniform float bloom_threshold = 0.72;
+uniform vec3 bloom_tint : source_color = vec3(1.0, 0.93, 0.86);
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
@@ -28,6 +33,20 @@ float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
+}
+
+float bayer2(vec2 a) {
+    a = floor(a);
+    return fract(a.x / 2.0 + a.y * a.y * 0.75);
+}
+float bayer4(vec2 a) {
+    return bayer2(0.5 * a) * 0.25 + bayer2(a);
+}
+
+vec3 bloom_tap(vec2 uv_c, vec2 offset_px, vec2 px) {
+    vec3 c = texture(screen_texture, clamp(uv_c + offset_px * px, vec2(0.0), vec2(1.0))).rgb;
+    float l = dot(c, LUMA);
+    return c * smoothstep(bloom_threshold, 1.0, l);
 }
 
 void fragment() {
@@ -44,25 +63,32 @@ void fragment() {
     raw.r = texture(screen_texture, clamp(uv + dir * split, vec2(0.0), vec2(1.0))).r;
     raw.g = texture(screen_texture, uv).g;
     raw.b = texture(screen_texture, clamp(uv - dir * split, vec2(0.0), vec2(1.0))).b;
-    if (aa_strength > 0.001) {
-        // FXAA-lite on the raw centre: four luma taps decide whether this
-        // pixel sits on a high-contrast edge, then the colour blends toward
-        // the cross average. Cheaper than MSAA on a tile GPU and it hides
-        // stick-shader stair-stepping on rails, beams and hazard stripes.
+    if (aa_strength > 0.001 || sharpen > 0.001) {
+        // FXAA-lite + CAS-lite share the same four cross taps: the luma
+        // spread decides the edge blend, then the high-pass of the raw centre
+        // against the soft cross sharpens rail, beam and stripe edges.
         vec2 px = 1.0 / vec2(textureSize(screen_texture, 0));
         vec3 n = texture(screen_texture, clamp(uv + vec2(0.0, -px.y), vec2(0.0), vec2(1.0))).rgb;
         vec3 so = texture(screen_texture, clamp(uv + vec2(0.0, px.y), vec2(0.0), vec2(1.0))).rgb;
         vec3 e = texture(screen_texture, clamp(uv + vec2(px.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
         vec3 w = texture(screen_texture, clamp(uv + vec2(-px.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
-        float lm = dot(raw, LUMA);
-        float ln = dot(n, LUMA);
-        float ls = dot(so, LUMA);
-        float le = dot(e, LUMA);
-        float lw = dot(w, LUMA);
-        float lmin = min(lm, min(min(ln, ls), min(le, lw)));
-        float lmax = max(lm, max(max(ln, ls), max(le, lw)));
-        float blend = clamp((lmax - lmin - 0.045) * 3.1, 0.0, 0.72) * aa_strength;
-        raw = mix(raw, (n + so + e + w) * 0.25, blend);
+        if (aa_strength > 0.001) {
+            float lm = dot(raw, LUMA);
+            float ln = dot(n, LUMA);
+            float ls = dot(so, LUMA);
+            float le = dot(e, LUMA);
+            float lw = dot(w, LUMA);
+            float lmin = min(lm, min(min(ln, ls), min(le, lw)));
+            float lmax = max(lm, max(max(ln, ls), max(le, lw)));
+            float blend = clamp((lmax - lmin - 0.045) * 3.1, 0.0, 0.72) * aa_strength;
+            raw = mix(raw, (n + so + e + w) * 0.25, blend);
+        }
+        if (sharpen > 0.001) {
+            vec3 soft = (n + so + e + w) * 0.25;
+            vec3 high = raw - soft;
+            float edge = clamp(length(high) * 3.0, 0.0, 1.0);
+            raw = clamp(raw + high * (sharpen * (0.35 + 0.65 * edge)), vec3(0.0), vec3(1.0));
+        }
     }
     vec3 color = max(raw, vec3(0.0)) * exposure * tint;
     // Gentle filmic S-curve followed by the contrast pivot; soft-clipped so
@@ -75,6 +101,16 @@ void fragment() {
     // Split tone: tint the darks only; highlights already carry the biome
     // tint, which keeps hazards and pickups reading against the deck.
     color += shadow_tone * (1.0 - smoothstep(0.0, 0.55, clamp(luma, 0.0, 1.0)));
+    if (bloom > 0.001) {
+        // Eight-tap soft halation sampled from the unmodified screen texture:
+        // only pixels above the threshold bleed, so the track keeps its blacks.
+        vec2 bpx = 1.0 / vec2(textureSize(screen_texture, 0));
+        vec3 halo = bloom_tap(uv, vec2(2.0, 0.0), bpx) + bloom_tap(uv, vec2(-2.0, 0.0), bpx)
+            + bloom_tap(uv, vec2(0.0, 2.0), bpx) + bloom_tap(uv, vec2(0.0, -2.0), bpx)
+            + bloom_tap(uv, vec2(4.5, 4.5), bpx) + bloom_tap(uv, vec2(-4.5, 4.5), bpx)
+            + bloom_tap(uv, vec2(4.5, -4.5), bpx) + bloom_tap(uv, vec2(-4.5, -4.5), bpx);
+        color += halo * (bloom * 0.125) * bloom_tint;
+    }
     // Radial vignette, a little tighter and darker while boosting.
     float vig = smoothstep(vignette_inner, vignette_outer, radius + pulse * 0.055);
     float strength = clamp(vignette_strength + pulse * 0.17, 0.0, 0.94);
@@ -83,6 +119,12 @@ void fragment() {
     if (grain > 0.0001) {
         float n = hash12(FRAGCOORD.xy + vec2(floor(TIME * 24.0) * 37.0, floor(TIME * 24.0) * 17.0));
         color += (n - 0.5) * grain * (0.35 + 0.65 * (1.0 - vig));
+    }
+    if (dither > 0.0001) {
+        // Bayer 4x4 ordonne : +/- 1 LSB, supprime les marches dans brume/vignette.
+        vec2 cell = floor(mod(FRAGCOORD.xy, 4.0));
+        float threshold = bayer4(cell) - 0.46875;
+        color += vec3(threshold) * dither;
     }
     COLOR = vec4(clamp(color, vec3(0.0), vec3(1.0)), 1.0);
 }
