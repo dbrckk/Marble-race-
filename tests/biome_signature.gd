@@ -34,7 +34,12 @@ func _run() -> void:
         assert(landmark.get_aabb().size.x < 5.4 and landmark.get_aabb().size.z < 5.4)
         assert(arrays[Mesh.ARRAY_VERTEX].size() < 5000,
             "Cached landmarks must remain within the low-poly mobile budget")
-        assert(art.hero.material_override.vertex_color_use_as_albedo)
+        var hero_mat := art.hero.material_override as ShaderMaterial
+        assert(hero_mat != null and hero_mat.shader.resource_path == "res://shaders/painted_world.gdshader",
+            "Hero landmarks must use the painted world shader")
+        var hero_mode = hero_mat.get_shader_parameter("base_tint_mode")
+        assert(hero_mode == null or is_equal_approx(float(hero_mode),0.0),
+            "Hero landmarks must keep their vertex palette")
         if track == 0:
             assert(art.details.multimesh.mesh == SIGNATURE.windmill_blade())
             assert(art.details.multimesh.mesh.get_surface_count() == 1)
@@ -91,7 +96,7 @@ func _run() -> void:
         art._process(0.05)
         assert(art.motion_frame_count == frame_before+1,
             "Each biome must animate secondary geometry on its own clock")
-        assert(art.motion_clock > 0.0 and art.detail_material.emission_energy_multiplier > 0.0)
+        assert(art.motion_clock > 0.0 and float(art.detail_material.get_shader_parameter("emission_energy")) > 0.0)
         game.set_graphics_quality(0)
         art.motion_accumulator = 0.0
         frame_before = art.motion_frame_count
