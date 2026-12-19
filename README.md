@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.201.0-rc, versionCode 215)
+## Current state: Android QA build (v1.202.0-rc, versionCode 216)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,18 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Trackside dressing pass — 19 December 2026 (1.202.0-rc).** Trackside
+brass/wood/dark structural boxes, flag staffs, race logo plates and the six
+sector sign plaques reuse `painted_world.gdshader`:
+- `scripts/course_dressing.gd::_material()` delegates to
+  `stage._sculpt_mat(color, 0, false, roughness, metallic, false)` so each
+  group keeps its exact colour, roughness and metallic; the authored sign
+  plaques use mode 2 (White tint x vertex palette) at 0.46/0.30 instead of a
+  local `StandardMaterial3D`; the 44-piece batch split and Economy visibility
+  are unchanged;
+- `tests/sector_signs.gd` now checks the shader contract; new regression
+  `tests/dressing_materials.gd` wired into `verify.yml`.
 
 **Hero landmarks pass — 19 December 2026 (1.201.0-rc).** The three signature
 monuments (windmills, crystal spires, forge chimneys) and their animated

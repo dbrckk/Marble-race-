@@ -1,11 +1,16 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.201.0-rc, versionCode 215
+## Next candidate (unverified upload gate) — 1.202.0-rc, versionCode 216
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
+- **Trackside dressing pass (19 December 2026, 1.202.0-rc):** brass/dark/wood
+  dressing boxes, flag staffs, race logo plates and sector sign plaques reuse
+  `painted_world` via `_sculpt_mat()` with exact colour/roughness/metallic and
+  mode-2 vertex palettes; batches, culling and Economy visibility unchanged.
+  New regression `dressing_materials` wired into `verify.yml`.
 - **Hero landmarks pass (19 December 2026, 1.201.0-rc):** signature monuments
   and animated accents reuse `painted_world` via `_world_prop_mat("hero")` and
   the extended `_sculpt_mat()` overrides, preserving original roughness,
@@ -265,7 +270,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.201.0-rc and proposed versionCode 215; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.202.0-rc and proposed versionCode 216; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

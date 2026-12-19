@@ -1014,6 +1014,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Matériau** : `scripts/game.gd::_world_prop_mat("hero")` ajoute le rôle (roughness `[0.72,0.26,0.39]`, metallic `[0.06,0.10,0.62]`, émission 0) ; `_sculpt_mat()` accepte des overrides roughness/métallic/atténuation pour servir l'accent (roughness 0.40, metallic 0.19/0.42, énergies `[0.14,0.64,1.04]` exactes) ; `scripts/biome_signature.gd` met à jour l'émission via `set_shader_parameter("emission_energy")` pour conserver le pulse de respiration/chaleur.
 - **Tests** : nouveau `hero_landmarks` câblé dans `verify.yml` / `citests.json` ; `world_props`, `authored_world`, `sculpt_materials`, `performance_budget` revérifiés. Suites ciblées : 27/27 PASS. QA visuelle : capture `fast` `cap_hero_1` **Pass** — aucune erreur shader, monuments/accents sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
 
+### 2026-12-19 — Décor de bord de piste : structures, drapeaux et panneaux de secteur (1.202.0-rc / versionCode 216)
+
+- **Diagnostic** : les caissons structurels laiton/bois/sombre, mâts de drapeaux, plaques de logo et panneaux de secteur restaient en `StandardMaterial3D`, dernier grand ensemble de props peints hors obstacles dynamiques.
+- **Matériau** : `scripts/course_dressing.gd::_material()` délègue à `stage._sculpt_mat(color, 0, false, roughness, metallic, false)` en conservant couleur/roughness/métallic exacts ; les panneaux signés utilisent le mode 2 (teinte blanche × palette de sommets) à 0.46/0.30. Les 44 pièces, le découpage en batches et la visibilité Économie restent inchangés.
+- **Tests** : nouveau `dressing_materials` câblé dans `verify.yml` / `citests.json` ; `sector_signs`, `static_dressing_batches`, `smoke` revérifiés. Suite locale complète : 98/98 PASS. QA visuelle : capture `fast` `cap_dress_1` **Pass** — aucune erreur shader, décor/panneaux sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
