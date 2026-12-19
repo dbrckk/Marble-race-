@@ -970,6 +970,13 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Câblage** : `scripts/game.gd::_terrain_mat(far)` construit un matériau partagé par biome et rôle (collines proches / reliefs lointains) ; `scripts/track_universes.gd` l'assigne aux deux batches sans nœud, lumière ni passe supplémentaire. Économie renvoie exactement les anciens flat (couleurs, rugosités et métalliques d'origine) avant tout échantillonnage.
 - **Tests** : nouveau `world_terrain` câblé dans `verify.yml` et `citests.json` ; `visual_foundations` inclut le shader dans `ANISO_SHADERS`. Suites ciblées : 18/18 PASS. QA visuelle 1280×720 Balanced 3 biomes : capture `fast` `cap_terrain_1` **Pass** pour Woodworks, Glacier et Forge — aucune erreur shader, aucun blanc brûlé, aucune couture ni artefact, collines et reliefs intégrés sans concurrencer la piste.
 
+### 2026-12-19 — Props du monde : spires, formes proches et points de repère peints (1.195.0-rc / versionCode 209)
+
+- **Diagnostic** : après le lot terrain `1.194.0-rc`, les silhouettes peintes restantes (spires/accentes authored, `BiomeSpecificForeground_36`, `OriginalBiomeLandmarks_12`) étaient encore en `StandardMaterial3D` à plat, sans micro-relief ni reflets.
+- **Shader** (`shaders/painted_world.gdshader`, test `world_props`) : palette de sommets décodée sRGB + teinte par instance, cartes laque `lacquer_micro`/`lacquer_normal`, clearcoat et reflets Fresnel studio en Balanced/Ultra (`detail_strength` 0.45/0.70, `env_strength` 0.34/0.55), émission glacier/forge préservée ; Économie garde rugosité/métallique/émission d'origine sans échantillonnage.
+- **Câblage** : `scripts/game.gd::_world_prop_mat(kind)` construit un matériau par biome et rôle (`near`, `spires`, `landmarks`), `scripts/track_universes.gd` l'assigne aux batches existants sans nœud, lumière ni passe supplémentaire.
+- **Tests** : nouveau `world_props` câblé dans `verify.yml` et `citests.json` ; `world_depth`, `authored_world` et `visual_foundations` mis à jour. Suites ciblées : 20/20 PASS. QA visuelle 1280×720 Balanced 3 biomes : capture `fast` `cap_props_1` **Pass** pour Woodworks, Glacier et Forge — aucune erreur shader, aucun blanc brûlé ni artefact, reflets et relief intégrés sans concurrencer la piste.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

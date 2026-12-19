@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.194.0-rc, versionCode 208)
+## Current state: Android QA build (v1.195.0-rc, versionCode 209)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,21 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**World props pass — 19 December 2026 (1.195.0-rc).** The remaining painted
+silhouettes — authored spires / accent forms, near foreground props and skyline
+landmarks — move to a shared shader while keeping their vertex palettes:
+- `shaders/painted_world.gdshader`: sRGB-decoded vertex paint (per-instance
+  tint preserved), lacquer micro maps, clearcoat and Fresnel studio
+  reflections on Balanced/Ultra; Economy keeps the exact old roughness,
+  metallic and glacier/forge emission without sampling a texture;
+- `scripts/game.gd::_world_prop_mat(kind)` builds one material per biome and
+  role (`near`, `spires`, `landmarks`), tier-gated (`detail_strength`
+  0.45/0.70, `env_strength` 0.34/0.55, zero in Economy);
+  `scripts/track_universes.gd` assigns all four world batches with no new
+  node, light or shadow pass;
+- new regression `tests/world_props.gd` wired into `verify.yml`;
+  `world_depth.gd`, `authored_world.gd` and `visual_foundations.gd` updated.
 
 **Terrain pass — 19 December 2026 (1.194.0-rc).** The rolling side terrain and
 the twelve depth ridges leave their flat color fills and share a biome-coded
