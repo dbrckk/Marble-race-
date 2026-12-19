@@ -7,6 +7,7 @@ const SHADOW_SIZE := "rendering/lights_and_shadows/directional_shadow/size"
 const ANISO_SHADERS := [
     "res://shaders/wood.gdshader",
     "res://shaders/lacquer.gdshader",
+    "res://shaders/ice.gdshader",
 ]
 
 func _initialize() -> void:

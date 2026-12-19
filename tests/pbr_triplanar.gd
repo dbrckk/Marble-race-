@@ -77,7 +77,10 @@ func _run() -> void:
         var bound_macro: Texture2D = road.get_shader_parameter("surface_macro")
         assert(bound_orm != null and bound_orm.resource_path == ORM[biome], "Road must bind its ORM map")
         assert(bound_macro != null and bound_macro.resource_path == MACRO, "Road must bind the shared macro map")
-        assert(road.shader.resource_path == "res://shaders/wood.gdshader")
+        assert(road.shader.resource_path == [
+            "res://shaders/wood.gdshader",
+            "res://shaders/ice.gdshader",
+            "res://shaders/wood.gdshader"][biome])
     var sh := load("res://shaders/wood.gdshader") as Shader
     assert(sh.code.find("surface_orm") != -1 and sh.code.find("surface_macro") != -1)
     assert(sh.code.find("filter_linear_mipmap_anisotropic") != -1)
