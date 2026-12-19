@@ -252,6 +252,18 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/world_props.gd 2>&1 | tee world-props.log
           grep -Fq "WORLD_PROPS_PASS:" world-props.log
+      - name: Golden finish flash on the lens pass
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/finish_flash.gd 2>&1 | tee finish-flash.log
+          grep -Fq "FINISH_FLASH_PASS:" finish-flash.log
+      - name: Results hero medallion, stars and performance note
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/results_hero.gd 2>&1 | tee results-hero.log
+          grep -Fq "RESULTS_HERO_PASS:" results-hero.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |
