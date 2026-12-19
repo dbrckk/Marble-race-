@@ -1,11 +1,20 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.191.0-rc, versionCode 205
+## Next candidate (unverified upload gate) — 1.192.0-rc, versionCode 206
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
+- **Surface detail pass (19 December 2026, 1.192.0-rc):** procedural tileable
+  `micro_normal.png` / `wood_detail.png` maps (`tools/build_detail_maps.py`,
+  512 px, mipmapped) sampled per tier in `wood`/`ice`/`alloy` shaders; retuned
+  studio key/fill/ambient and softer shadows on Balanced/Ultra (Economy
+  unchanged, no new light/shadow map); dual-scale soft-knee bloom (`bloom_wide`
+  0.62/0.95); dedicated `shaders/painted_rail.gdshader` (vertex sRGB paint,
+  lacquer micro maps, clearcoat, Fresnel studio env 0.45/0.70, zero Economy).
+  New regressions `light_rig`, `texture_detail`, `rail_finish` wired into
+  `verify.yml`.
 - **Materials upgrade (19 December 2026, 1.191.0-rc):** procedural linear data
   maps `ice_craze.png` / `alloy_brush.png` (`tools/build_material_maps.py`, 512 px,
   tileable, mipmapped); dedicated `shaders/ice.gdshader` (crack/frost mask,
@@ -203,7 +212,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.191.0-rc and proposed versionCode 205; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.192.0-rc and proposed versionCode 206; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

@@ -947,6 +947,15 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
   - Kit store non régénéré (optionnel E4 non exécuté) ; captures temporaires supprimées (`tests/_qa_materials_tmp.gd`, `tests/_qa_ice_tmp.gd`).
 - Commits code : `41abf11` (cartes), `dcd2484` (ice), `cc6db7e` (alloy), `ccf3f43` (marbre) ; réglage ice + docs/version dans le commit de clôture.
 
+### 2026-12-19 — Détail de surface : micro-normales, éclairage studio et rails peints (1.192.0-rc / versionCode 206)
+
+- **Cartes de détail** (`tools/build_detail_maps.py`, test `material_maps`) : `assets/textures/materials/micro_normal.png` (normale OpenGL 512² tuilable) et `wood_detail.png` (fibres R, pores G, usure B), mipmaps activées dans les `.import` suivis, échantillonnage sans `source_color`.
+- **Matières** : `wood/ice/alloy.gdshader` échantillonnent `micro_normal` (relief composé sur la normale du scan en Balanced/Ultra, `micro_strength` 0.55/0.85) ; le bois ajoute `wood_detail` (`detail_strength` 0.55/0.85) ; zéro en Économie.
+- **Éclairage studio** (`scripts/game.gd`, test `light_rig`) : clé/fill/ambiant rehaussés et ombres adoucies en Balanced/Ultra, valeurs Économie inchangées, aucune lumière ni shadow map ajoutée.
+- **Bloom** (`shaders/screen_post.gdshader`, test `screen_post`) : halo double échelle à genou doux (`bloom_wide` 0.62/0.95, seuil 0.80, genou 0.16) sur la même passe unique.
+- **Rails peints** (`shaders/painted_rail.gdshader`, test `rail_finish`) : peinture de sommets sRGB, cartes laque, clearcoat et reflets Fresnel studio (`env_strength` 0.45/0.70), zéro en Économie, aucun nœud supplémentaire.
+- **Tests** : nouveaux `light_rig`, `texture_detail`, `rail_finish` câblés dans `verify.yml` ; `material_maps`, `screen_post`, `sky_atmosphere`, `world_depth` mis à jour. Suites ciblées : 16/16 PASS. QA visuelle 1280×720 Balanced 3 biomes : capture `fast` llvmpipe **Pass** pour Woodworks, Glacier et Forge ; aucune erreur shader après le correctif de décodage sRGB, aucun blanc brûlé, noir écrasé, voile laiteux ni couture. La première capture avait révélé le builtin non supporté `srgb_to_linear` ; il a été remplacé par une courbe sRGB par morceaux (commit `19f7201`).
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
