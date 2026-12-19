@@ -47,6 +47,7 @@ const TrackFX = preload("res://scripts/track_fx.gd")
 const ContactShadows = preload("res://scripts/contact_shadows.gd")
 const RivalRenderBatch = preload("res://scripts/rival_render_batch.gd")
 const LACQUER_SHADER = preload("res://shaders/lacquer.gdshader")
+const WALL_SHADER = preload("res://shaders/showroom_wall.gdshader")
 const LACQUER_MICRO = preload("res://assets/textures/lacquer_micro.png")
 const LACQUER_NORMAL = preload("res://assets/textures/lacquer_normal.png")
 const MechanismArt = preload("res://scripts/mechanism_art.gd")
@@ -559,6 +560,11 @@ func _apply_graphics_quality() -> void:
                 "micro_strength",[0.0,0.55,0.85][graphics_quality])
             (render_materials[key] as ShaderMaterial).set_shader_parameter(
                 "detail_strength",[0.0,0.55,0.85][graphics_quality])
+        elif str(key).begins_with("wall_"):
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "visual_quality", float(graphics_quality))
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "env_strength", [0.0,0.16,0.28][graphics_quality])
     if is_instance_valid(primary_light):
         # Each biome gets its own physically consistent studio key direction.
         # Rotate the existing light only: no extra shadow map or draw pass.
@@ -1347,6 +1353,34 @@ func _configure_lacquer(finish: ShaderMaterial) -> void:
     finish.set_shader_parameter("normal_strength",[0.55,0.5,0.85][selected_track])
     finish.set_shader_parameter("visual_quality",float(graphics_quality))
     finish.set_shader_parameter("env_map",STUDIO_ENV)
+
+func _wall_mat() -> ShaderMaterial:
+    # One shared material per biome for all showroom walls. Reuses the existing
+    # PBR packs, detail masks and studio env; Economy samples nothing and falls
+    # back to the original flat #37353a wall.
+    var key := "wall_%d" % selected_track
+    if render_materials.has(key):
+        return render_materials[key]
+    var m := ShaderMaterial.new()
+    m.shader = WALL_SHADER
+    m.set_shader_parameter("wall_color", [Color("#6f4b36"),Color("#3f7397"),Color("#3b3f4a")][selected_track])
+    m.set_shader_parameter("fallback_color", Color("#37353a"))
+    m.set_shader_parameter("seam_color", [Color("#2a1a12"),Color("#c7edf8"),Color("#17191e")][selected_track])
+    m.set_shader_parameter("wall_style", selected_track)
+    m.set_shader_parameter("surface_albedo", SURFACE_ALBEDO[selected_track])
+    m.set_shader_parameter("surface_normal", SURFACE_NORMAL[selected_track])
+    m.set_shader_parameter("surface_orm", SURFACE_ORM[selected_track])
+    m.set_shader_parameter("surface_macro", SURFACE_MACRO)
+    m.set_shader_parameter("detail_mask", [WOOD_DETAIL, ICE_MASK, ALLOY_BRUSH][selected_track])
+    m.set_shader_parameter("env_map", STUDIO_ENV)
+    m.set_shader_parameter("texture_scale", [0.16,0.14,0.20][selected_track])
+    m.set_shader_parameter("normal_strength", [0.75,0.55,0.80][selected_track])
+    m.set_shader_parameter("panel_strength", [0.55,0.45,0.55][selected_track])
+    m.set_shader_parameter("base_metallic", [0.0,0.08,0.42][selected_track])
+    m.set_shader_parameter("visual_quality", float(graphics_quality))
+    m.set_shader_parameter("env_strength", [0.0,0.16,0.28][graphics_quality])
+    render_materials[key] = m
+    return m
 
 func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     var key: String = ("road_%d_" % selected_track if road else "wood_")+color.to_html()
@@ -2248,7 +2282,7 @@ func _showroom() -> void:
         for side in [-1.0,1.0]:
             var base_x = side * 17.0
             _box(board,Vector3(base_x,height_at(z)+4.5,z),
-                Vector3(1.3,19.0,SEGMENT_LENGTH+0.05),_mat(Color("#37353a")),false)
+                Vector3(1.3,19.0,SEGMENT_LENGTH+0.05),_wall_mat(),false)
             if i%2==0:
                 _secondary_showroom_box(Vector3(base_x-side*0.73,height_at(z)+0.5,z),
                     Vector3(0.2,0.28,SEGMENT_LENGTH-0.6),_mat(Color("#957052"),0.64))
