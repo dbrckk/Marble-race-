@@ -6,31 +6,38 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.189.0-rc, versionCode 203)
+## Current state: Android QA build (v1.190.0-rc, versionCode 204)
 
-**Visual foundations pass — 19 December 2026.** This revision raises the whole
-3D presentation (signal cleanliness, film look, materials, studio reflections
-and atmosphere) with every effect gated by graphics tier — Economy stays
-untouched:
+**Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
+raises the whole 3D presentation (signal cleanliness, film look, materials,
+studio reflections and atmosphere) with every effect gated by graphics tier —
+Economy stays untouched:
 
 - **Cleaner signal (V1):** 8× anisotropic filtering in `project.godot`, Ultra
-  MSAA 4×, contrast-adaptive sharpening (0.30 Balanced / 0.45 Ultra) and
-  ordered Bayer 4×4 dithering in the existing single screen pass; the FXAA-lite
-  path now shares its four cross taps with the sharpener.
-- **Film look (V2):** soft 8-tap bloom/halation (threshold 0.72, warm tint,
-  0.26 Balanced / 0.46 Ultra) inside the same pass under the HUD — no second
-  full-screen pass.
+  MSAA 4×, contrast-adaptive sharpening (0.24 Balanced / 0.34 Ultra) and
+  ordered Bayer 4×4 dithering (0.002) in the existing single screen pass; the
+  FXAA-lite path shares its four cross taps with the sharpener.
+- **Film look (V2):** soft 8-tap bloom/halation (threshold 0.82, warm tint,
+  0.10 Balanced / 0.18 Ultra) inside the same pass under the HUD — no second
+  full-screen pass. The first capture review flagged a milky, over-bright far
+  horizon, so the strength was cut by ~60 % and the threshold raised.
 - **Richer materials (V3):** ORM (AO / roughness / metal) maps per biome plus a
-  tileable macro-breakup texture (`tools/build_pbr_orm.py`) and a triplanar
-  wood/wall shader — no more UV stretching on vertical faces, credible crevice
-  occlusion and readable Forge metal.
+  tileable macro-breakup texture (`tools/build_pbr_orm.py`; AO means 0.92 wood
+  / 0.98 ice / 0.96 alloy) and a triplanar wood/wall shader — no more UV
+  stretching on vertical faces and credible crevice occlusion. The Forge alloy
+  is pulled toward brushed steel, capped at 0.62 metallic and catches the
+  studio environment; ambient/fill energies were lifted (0.50–0.52 / 0.42–0.46)
+  so side masses no longer crush to black.
 - **Studio reflections (V4):** a generated equirect studio environment
-  (`tools/generate_studio_env.py`) sampled with Fresnel/roughness on marbles,
-  premium glass skins and lacquer bumpers (0.50 Balanced / 0.80 Ultra).
-- **Atmosphere (V5):** per-biome gradient sky shader, tiered shadow blur
-  (0 / 1.1 / 1.7), 4096 directional shadow map and sun-cookie projection on the
-  key light (`tools/build_light_cookies.py`); Economy keeps the flat colour
-  background and no cookies.
+  (`tools/generate_studio_env.py`) sampled with Fresnel/roughness on marbles
+  (0.55 Balanced / 0.85 Ultra), premium glass skins, lacquer bumpers
+  (0.50 / 0.80) and the alloy road (0.40 / 0.62).
+- **Atmosphere (V5):** per-biome gradient sky shader (`sky_gradient.gdshader`)
+  and tiered shadow blur (0 / 1.1 / 1.7) over the 4096 directional shadow map.
+  Sun light cookies were prototyped, then removed after captures showed the GL
+  Compatibility renderer ignores `light_projector` (no visible pattern) — no
+  dead assets, bindings or tests were kept. Economy keeps the flat colour
+  background and pays none of the above.
 - New regressions `tests/visual_foundations.gd`, `tests/pbr_triplanar.gd`,
   `tests/materials_gloss.gd` and `tests/sky_atmosphere.gd` wired into
   `verify.yml`; `screen_post.gd`, `pbr_surfaces.gd` and `smoke.gd` extended.

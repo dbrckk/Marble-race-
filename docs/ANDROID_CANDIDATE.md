@@ -1,18 +1,21 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.189.0-rc, versionCode 203
+## Next candidate (unverified upload gate) — 1.190.0-rc, versionCode 204
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
-- **Visual foundations pass (19 December 2026):** 8× anisotropic filtering,
-  Ultra MSAA 4×, contrast-adaptive sharpening and Bayer 4×4 dithering; 8-tap
-  bloom/halation inside the existing screen pass; ORM + macro-breakup +
-  triplanar wood shader; generated studio environment reflections on marbles,
-  glass skins and lacquer; per-biome gradient sky, tiered shadow blur and
-  sun-cookie key light. All tiers are gated — Economy is unchanged. New
-  regressions `visual_foundations`, `pbr_triplanar`, `materials_gloss` and
+- **Visual foundations pass (19 December 2026, tuned in 1.190.0-rc):** 8×
+  anisotropic filtering, Ultra MSAA 4×, contrast-adaptive sharpening
+  (0.24/0.34) and Bayer 4×4 dithering; 8-tap bloom/halation cut to 0.10/0.18 at
+  threshold 0.82 after capture review; ORM (AO/rough/metal) + macro-breakup +
+  triplanar wood shader, with the Forge alloy steel-toned and environment-lit;
+  generated studio environment reflections on marbles, glass skins, lacquer and
+  alloy road; per-biome gradient sky and tiered shadow blur, with lifted
+  ambient/fill. Sun-cookie projection was removed after captures showed GL
+  Compatibility ignores `light_projector`. All tiers gated — Economy unchanged.
+  New regressions `visual_foundations`, `pbr_triplanar`, `materials_gloss` and
   `sky_atmosphere` are wired into `verify.yml` (with `screen_post`,
   `pbr_surfaces` and `smoke` extended).
 - Rebuilt the original soundtrack library (`tools/generate_soundtracks.py`):
@@ -188,7 +191,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.189.0-rc and proposed versionCode 203; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.190.0-rc and proposed versionCode 204; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

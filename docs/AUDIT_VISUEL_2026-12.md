@@ -19,7 +19,7 @@
 2. **Look film** (V2) : bloom/halation doux 8 taps dans la même passe → halo local sur émissifs sans voile laiteux ; HUD net (passe sous le HUD).
 3. **Matière** (V3) : ORM (AO/rough/metal) + macro-rupture 512 tuilable + PBR triplanar → plus d'étirement sur faces verticales, moins de répétition, creux crédibles, métal Forge lisible en qualité > Economy.
 4. **Reflets studio** (V4) : équirect généré 1024×512 + Fresnel/rugosité dans marbre/verre/laque → reflets softbox propres, pas de blancs brûlés ; Economy = 0.
-5. **Ambiance** (V5) : sky shader par biome, `shadow_blur` par palier, sun cookies → fond plus plat, ombres plus douces, motif solaire visible (ou retiré proprement si GL Compatibility l'ignore).
+5. **Ambiance** (V5) : sky shader par biome et `shadow_blur` par palier → fond plus profond, ombres plus douces. Les sun cookies ont été testés puis retirés (GL Compatibility ignore `light_projector`, aucun motif visible en capture).
 
 ## Baseline
 

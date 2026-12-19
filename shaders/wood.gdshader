@@ -17,6 +17,8 @@ uniform float visual_quality = 1.0;        // 0 Economy, 1 Balanced, 2 Ultra
 uniform float normal_strength = 0.9;
 uniform float macro_strength = 0.14;
 uniform float ao_strength = 1.0;
+uniform sampler2D env_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float env_strength : hint_range(0.0, 1.0) = 0.0;
 varying vec3 local_pos;
 varying vec3 local_normal;
 
@@ -61,6 +63,12 @@ void fragment() {
             orm.g = clamp(orm.g + breakup * 0.08, 0.0, 1.0);
         }
     }
+    if (surface_finish == 2) {
+        // Forge road: pull the warm ember tint toward neutral brushed steel so
+        // the alloy finish reads metallic instead of chestnut timber.
+        float steel_luma = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
+        albedo = mix(albedo, vec3(steel_luma) * vec3(0.86, 0.91, 0.98) * 1.30, 0.72);
+    }
     ALBEDO = clamp(albedo, vec3(0.0), vec3(1.0));
 
     float rough = orm.g;
@@ -72,7 +80,8 @@ void fragment() {
     } else if (surface_finish == 2) {
         ROUGHNESS = clamp(rough, 0.26, 0.62);
         SPECULAR = 0.46;
-        METALLIC = clamp(orm.b, 0.0, 0.92);
+        // Studio-only IBL: a true alloy response, capped so it never crushes.
+        METALLIC = clamp(orm.b * 0.72, 0.0, 0.62);
     } else {
         ROUGHNESS = clamp(rough, 0.48, 0.92);
         SPECULAR = 0.20;
@@ -98,5 +107,16 @@ void fragment() {
         vec3 nrm = textureGrad(surface_normal, nuv, ndx, ndy).rgb;
         NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), nrm, 0.35 + 0.65 * fade);
         NORMAL_MAP_DEPTH = normal_strength;
+    }
+    if (surface_finish == 2 && env_strength > 0.0001) {
+        // Brushed alloy catches the studio softboxes like the lacquer does.
+        vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+        vec3 wv = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+        vec3 rdir = reflect(-wv, wn);
+        vec2 euv = vec2(atan(rdir.z, rdir.x) * 0.15915494 + 0.5,
+            acos(clamp(rdir.y, -1.0, 1.0)) * 0.31830989);
+        vec3 env = textureLod(env_map, euv, clamp(ROUGHNESS * 6.0, 1.0, 6.0)).rgb;
+        float fres = pow(1.0 - clamp(dot(wn, wv), 0.0, 1.0), 4.0);
+        EMISSION += env * (env_strength * 1.5) * (0.16 + 0.55 * fres);
     }
 }

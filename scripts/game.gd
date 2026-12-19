@@ -26,11 +26,6 @@ const SURFACE_ORM := [
 const SURFACE_MACRO = preload("res://assets/textures/pbr/macro_breakup.png")
 const STUDIO_ENV = preload("res://assets/textures/env/studio_env.png")
 const SKY_SHADER = preload("res://shaders/sky_gradient.gdshader")
-const SUN_COOKIES = [
-    preload("res://assets/textures/light/sun_cookie_woodworks.png"),
-    preload("res://assets/textures/light/sun_cookie_glacier.png"),
-    preload("res://assets/textures/light/sun_cookie_forge.png")
-]
 const SKY_GRADES := [
     {"zenith": Color(0.13, 0.15, 0.12), "horizon": Color(0.62, 0.58, 0.46), "ground": Color(0.16, 0.12, 0.08),
         "glow": Color(1.0, 0.85, 0.62), "glow_dir": Vector3(0.45, 0.62, 0.55), "glow_strength": 0.30},
@@ -528,7 +523,7 @@ func _apply_graphics_quality() -> void:
     var fill := get_node_or_null("CoolFill") as DirectionalLight3D
     if is_instance_valid(fill):
         fill.light_color = [Color("#cee6ce"),Color("#c5eaff"),Color("#bdc6e5")][selected_track]
-        fill.light_energy = [0.30,0.36,0.33][selected_track]
+        fill.light_energy = [0.42,0.46,0.42][selected_track]
         fill.light_specular = 0.0
     if is_instance_valid(hero_light):
         hero_light.light_color = HERO_LIGHT_COLORS[selected_track]
@@ -547,6 +542,8 @@ func _apply_graphics_quality() -> void:
             (render_materials[key] as ShaderMaterial).set_shader_parameter("visual_quality",float(graphics_quality))
             (render_materials[key] as ShaderMaterial).set_shader_parameter(
                 "macro_strength",[0.0,0.14,0.18][graphics_quality])
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "env_strength",[0.0,0.40,0.62][graphics_quality])
     if is_instance_valid(primary_light):
         primary_light.light_color = [Color("#ffecd5"),Color("#e2f4ff"),Color("#ffe0c5")][selected_track]
         # Each biome gets its own physically consistent studio key direction.
@@ -569,7 +566,6 @@ func _apply_graphics_quality() -> void:
             primary_light.directional_shadow_max_distance = 72.0 if graphics_quality == 2 else 47.0
         primary_light.directional_shadow_split_1 = 0.10
         primary_light.shadow_blur = [0.0, 1.1, 1.7][graphics_quality]
-        primary_light.light_projector = SUN_COOKIES[selected_track] if graphics_quality > 0 else null
     # The room's walls and overhead beam still shade the course.
     var secondary_shadows := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if (
         balanced and selected_track != 1) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -581,7 +577,7 @@ func _apply_graphics_quality() -> void:
         # Distinct key/fill palettes keep depth while preserving readable
         # track contrast, including when fog and glow are disabled.
         world_environment.ambient_light_color = [Color("#e0e6d9"),Color("#d7eaff"),Color("#dfdce4")][selected_track]
-        world_environment.ambient_light_energy = [0.41,0.43,0.42][selected_track]
+        world_environment.ambient_light_energy = [0.50,0.52,0.50][selected_track]
         world_environment.fog_light_color = [Color("#30352c"),Color("#263b4c"),Color("#392b31")][selected_track]
         world_environment.background_color = [Color("#191d19"),Color("#151f2c"),Color("#21191f")][selected_track]
         world_environment.background_mode = Environment.BG_SKY if graphics_quality > 0 else Environment.BG_COLOR
@@ -636,10 +632,10 @@ func _apply_graphics_quality() -> void:
         screen_post_material.set_shader_parameter("aberration",0.0016 if graphics_quality == 2 else 0.0009)
         screen_post_material.set_shader_parameter("grain",0.011 if graphics_quality == 2 else 0.0)
         screen_post_material.set_shader_parameter("aa_strength",1.0 if graphics_quality > 0 else 0.0)
-        screen_post_material.set_shader_parameter("sharpen",[0.0,0.30,0.45][graphics_quality])
+        screen_post_material.set_shader_parameter("sharpen",[0.0,0.24,0.34][graphics_quality])
         screen_post_material.set_shader_parameter("dither",[0.0,0.0020,0.0020][graphics_quality])
-        screen_post_material.set_shader_parameter("bloom",[0.0,0.26,0.46][graphics_quality])
-        screen_post_material.set_shader_parameter("bloom_threshold",0.72)
+        screen_post_material.set_shader_parameter("bloom",[0.0,0.10,0.18][graphics_quality])
+        screen_post_material.set_shader_parameter("bloom_threshold",0.82)
         screen_post_material.set_shader_parameter("bloom_tint",Color(1.0,0.93,0.86))
         if graphics_quality == 0:
             screen_pulse = 0.0
@@ -1335,6 +1331,8 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
     m.set_shader_parameter("surface_macro", SURFACE_MACRO)
     m.set_shader_parameter("macro_strength", [0.0, 0.14, 0.18][graphics_quality])
     m.set_shader_parameter("ao_strength", 1.0)
+    m.set_shader_parameter("env_map", STUDIO_ENV)
+    m.set_shader_parameter("env_strength", [0.0, 0.40, 0.62][graphics_quality])
     m.set_shader_parameter("normal_strength", SURFACE_NORMAL_STRENGTH[finish])
     m.set_shader_parameter("grain_offset", float(render_materials.size() % 8)*0.13)
     m.set_shader_parameter("surface_finish",finish)

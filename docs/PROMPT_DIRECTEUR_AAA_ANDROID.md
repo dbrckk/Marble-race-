@@ -915,7 +915,7 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - `project.godot` : anisotropie 8×, filtre d'ombre doux, shadow map 4096 ; Ultra MSAA 4× (`smoke.gd` mis à jour).
 - `shaders/wood.gdshader` : ORM (AO/rugosité/métal), rupture macro 512, projection triplanar (désactivé en Economy) ; nouvelles textures `*_orm.png` + `macro_breakup.png` via `tools/build_pbr_orm.py` ; `tests/pbr_surfaces.gd` étendu.
 - `shaders/marble.gdshader`, `shaders/premium_marble_glass.gdshader`, `shaders/lacquer.gdshader` : reflets équirect studio généré (`studio_env.png` via `tools/generate_studio_env.py`), Fresnel/rugosité par palier (0.0 / 0.50 / 0.80).
-- `shaders/sky_gradient.gdshader` par biome + `shadow_blur` (0 / 1.1 / 1.7) + cookies soleil (`sun_cookie_*.png` via `tools/build_light_cookies.py`) ; Economy conserve BG_COLOR plat et aucun cookie.
+- `shaders/sky_gradient.gdshader` par biome + `shadow_blur` (0 / 1.1 / 1.7) ; Economy conserve BG_COLOR plat. Les cookies soleil initiaux ont été retirés après QA (GL Compatibility ignore `light_projector`) — voir l'entrée 1.190.0-rc.
 - Docs : `docs/AUDIT_VISUEL_2026-12.md`, `docs/GLOSSAIRE_GRAPHISME.md` ; nouveaux tests `visual_foundations`, `pbr_triplanar`, `materials_gloss`, `sky_atmosphere` ajoutés à `verify.yml`.
 - QA : 11 suites PASS (visual_foundations, pbr_triplanar, materials_gloss, sky_atmosphere, screen_post, pbr_surfaces, smoke, world_depth, performance_budget, adaptive_graphics, hud_legibility) ; capture llvmpipe 1280×720 des 3 biomes + menu + résultats sans erreur shader ; netteté mesurée +20–36 % sur les 3 courses, exposition légèrement relevée, bloom/reflets relus.
 

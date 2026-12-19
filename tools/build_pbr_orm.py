@@ -28,7 +28,7 @@ def build_set(name: str, metal: float) -> None:
     albedo, rough = src[:, :, :3], src[:, :, 3]
     lum = albedo @ LUMA
     local = np.maximum(blur_wrap(lum, 5.0) - blur_wrap(lum, 1.2), 0.0)
-    ao = np.clip(1.0 - local * 2.8, 0.55, 1.0)
+    ao = np.clip(1.0 - local * 8.0, 0.45, 1.0)
     orm = np.stack([ao, rough, np.full_like(ao, metal)], axis=2)
     Image.fromarray((np.clip(orm, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8), "RGB").save(
         PBR / f"{name}_detail_orm.png", optimize=True)

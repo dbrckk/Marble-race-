@@ -42,7 +42,7 @@ func _run() -> void:
     stage.graphics_setting = 1
     stage.graphics_quality = 1
     stage._apply_graphics_quality()
-    assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")), 0.30),
+    assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")), 0.24),
         "Balanced needs gentle CAS sharpen")
     assert(is_equal_approx(float(mat.get_shader_parameter("dither")), 0.0020),
         "Balanced needs ordered dithering to kill banding")
@@ -51,7 +51,7 @@ func _run() -> void:
     stage.graphics_setting = 2
     stage.graphics_quality = 2
     stage._apply_graphics_quality()
-    assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")), 0.45))
+    assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")), 0.34))
     assert(stage.get_viewport().msaa_3d == Viewport.MSAA_4X,
         "Ultra raises hardware AA to 4x")
 

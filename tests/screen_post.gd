@@ -48,10 +48,10 @@ func _run() -> void:
     assert(is_equal_approx(float(mat.get_shader_parameter("aberration")),0.0009))
     assert(is_equal_approx(float(mat.get_shader_parameter("aa_strength")),1.0))
     assert(is_equal_approx(float(mat.get_shader_parameter("grain")),0.0))
-    assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")),0.30))
+    assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")),0.24))
     assert(is_equal_approx(float(mat.get_shader_parameter("dither")),0.0020))
-    assert(is_equal_approx(float(mat.get_shader_parameter("bloom")),0.26))
-    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_threshold")),0.72))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom")),0.10))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_threshold")),0.82))
     assert(mat.get_shader_parameter("bloom_tint") == Color(1.0,0.93,0.86))
 
     # Ultra: faint grain and a wider chromatic split on the same single pass.
@@ -62,9 +62,9 @@ func _run() -> void:
     assert(is_equal_approx(float(mat.get_shader_parameter("grain")),0.011))
     assert(is_equal_approx(float(mat.get_shader_parameter("aberration")),0.0016))
     assert(is_equal_approx(float(mat.get_shader_parameter("aa_strength")),1.0))
-    assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")),0.45))
+    assert(is_equal_approx(float(mat.get_shader_parameter("sharpen")),0.34))
     assert(is_equal_approx(float(mat.get_shader_parameter("dither")),0.0020))
-    assert(is_equal_approx(float(mat.get_shader_parameter("bloom")),0.46))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom")),0.18))
     stage.graphics_setting = 1
     stage.graphics_quality = 1
     stage._apply_graphics_quality()
