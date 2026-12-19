@@ -1852,7 +1852,7 @@ func _build_results() -> void:
     panel.anchor_bottom = 0.96
     results_layer.add_child(panel)
     results_card = panel
-    var col = _column(11)
+    var col = _column(3)
     panel.add_child(col)
     var title = _text("RACE RESULTS", 40, ORANGE)
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1870,25 +1870,29 @@ func _build_results() -> void:
     var hero := HBoxContainer.new()
     hero.name = "ResultHero"
     hero.alignment = BoxContainer.ALIGNMENT_CENTER
-    hero.add_theme_constant_override("separation", 18)
+    hero.add_theme_constant_override("separation", 14)
     col.add_child(hero)
     result_medal = _panel()
     result_medal.name = "ResultMedal"
-    result_medal.custom_minimum_size = Vector2(112, 112)
+    result_medal.custom_minimum_size = Vector2(60, 60)
     result_medal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-    var medal_style := _surface(Color("#172332"), Color("#ffb449"), 56)
+    var medal_style := _surface(Color("#172332"), Color("#ffb449"), 30)
     medal_style.border_width_top = 2
     medal_style.border_width_bottom = 3
+    medal_style.content_margin_top = 4
+    medal_style.content_margin_bottom = 4
+    medal_style.content_margin_left = 8
+    medal_style.content_margin_right = 8
     result_medal.add_theme_stylebox_override("panel", medal_style)
     hero.add_child(result_medal)
     var medal_col := _column(0)
     medal_col.alignment = BoxContainer.ALIGNMENT_CENTER
     result_medal.add_child(medal_col)
-    result_medal_label = _text("01", 50, ORANGE)
+    result_medal_label = _text("01", 27, ORANGE)
     result_medal_label.name = "ResultMedalLabel"
     result_medal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     medal_col.add_child(result_medal_label)
-    result_medal_caption = _text("PLACE", 15, DIM)
+    result_medal_caption = _text("PLACE", 10, DIM)
     result_medal_caption.name = "ResultMedalCaption"
     result_medal_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     medal_col.add_child(result_medal_caption)
@@ -1896,10 +1900,10 @@ func _build_results() -> void:
     hero_right.alignment = BoxContainer.ALIGNMENT_CENTER
     hero_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     hero.add_child(hero_right)
-    result_stars_label = _text("", 31, Color("#ffd36b"))
+    result_stars_label = _text("", 25, Color("#ffd36b"))
     result_stars_label.name = "ResultStars"
     hero_right.add_child(result_stars_label)
-    result_hero_note = _text("", 18, DIM)
+    result_hero_note = _text("", 16, DIM)
     result_hero_note.name = "ResultHeroNote"
     hero_right.add_child(result_hero_note)
     _build_sector_results(col)
