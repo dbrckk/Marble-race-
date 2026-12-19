@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.202.0-rc, versionCode 216)
+## Current state: Android QA build (v1.203.0-rc, versionCode 217)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,18 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Obstacle finishes pass — 19 December 2026 (1.203.0-rc).** The four
+premium obstacle detail batches (chrome peg bands, colour inlays, inset block
+plates, rubber footings) reuse `painted_world.gdshader`:
+- `scripts/obstacle_finish.gd::setup(stage)` receives the stage; `_make_batch`
+  maps each batch name to `bump_band` / `bump_cap` / `bump_plate` /
+  `bump_foot` roles in `_world_prop_mat()` with the original roughness and
+  metallic pairs (0.25/0.66, 0.30/0.23, 0.35/0.17, 0.77/0.01); the old
+  `StandardMaterial3D` stays as a direct-instantiation fallback, MultiMesh
+  per-instance tints/budgets/shadows are unchanged;
+- `tests/obstacle_details.gd` now checks the shader contract; new regression
+  `tests/bumper_materials.gd` wired into `verify.yml`.
 
 **Trackside dressing pass — 19 December 2026 (1.202.0-rc).** Trackside
 brass/wood/dark structural boxes, flag staffs, race logo plates and the six

@@ -1020,6 +1020,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Matériau** : `scripts/course_dressing.gd::_material()` délègue à `stage._sculpt_mat(color, 0, false, roughness, metallic, false)` en conservant couleur/roughness/métallic exacts ; les panneaux signés utilisent le mode 2 (teinte blanche × palette de sommets) à 0.46/0.30. Les 44 pièces, le découpage en batches et la visibilité Économie restent inchangés.
 - **Tests** : nouveau `dressing_materials` câblé dans `verify.yml` / `citests.json` ; `sector_signs`, `static_dressing_batches`, `smoke` revérifiés. Suite locale complète : 98/98 PASS. QA visuelle : capture `fast` `cap_dress_1` **Pass** — aucune erreur shader, décor/panneaux sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
 
+### 2026-12-19 — Finitions d'obstacles : bandes chromées, incrustations, plaques et pieds (1.203.0-rc / versionCode 217)
+
+- **Diagnostic** : les quatre batches de finitions premium (bandes chromées de pegs, incrustations de couleur, plaques de blocs, pieds caoutchouc) restaient en `StandardMaterial3D` alors que les coques d'obstacles venaient de passer sur `painted_world`.
+- **Matériau** : `scripts/obstacle_finish.gd::setup(stage)` reçoit le stage ; `_make_batch` mappe chaque batch sur un rôle `bump_band` / `bump_cap` / `bump_plate` / `bump_foot` de `_world_prop_mat()` avec les couples roughness/métallic d'origine (0.25/0.66, 0.30/0.23, 0.35/0.17, 0.77/0.01) ; le fallback `StandardMaterial3D` reste pour une instanciation directe ; MultiMesh, teintes par instance, budgets et ombres inchangés.
+- **Tests** : nouveau `bumper_materials` câblé dans `verify.yml` / `citests.json` ; `obstacle_details` et `smoke` revérifiés. Suite locale complète : 99/99 PASS. QA visuelle : capture `fast` `cap_bump_1` **Pass** — aucune erreur shader, pegs/blocs colorés et brillants sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
