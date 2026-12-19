@@ -3538,10 +3538,6 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     if is_instance_valid(result_hero_note):
         if not finished:
             result_hero_note.text = outcome
-        elif bool(status.get("record", false)):
-            result_hero_note.text = "NEW BEST FINISH!"
-        elif bool(status.get("ghost_record", false)):
-            result_hero_note.text = "NEW GHOST RECORD!"
         elif place == 1:
             result_hero_note.text = "VICTORY"
         elif place <= 3:
