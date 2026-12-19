@@ -54,9 +54,11 @@ func _run() -> void:
         assert(mm.use_colors and mm.instance_count == int(spec[3]) and int(spec[3]) > 0,
             "%s keeps per-instance tints and its original instance count" % spec[0])
         assert(mm.transform_format == MultiMesh.TRANSFORM_3D)
-        var mat := node.material_override as StandardMaterial3D
-        assert(mat != null and mat.albedo_color == Color.WHITE and
-            mat.vertex_color_use_as_albedo and mat.vertex_color_is_srgb,
+        var mat := node.material_override as ShaderMaterial
+        assert(mat != null and mat.shader.resource_path == "res://shaders/painted_world.gdshader",
+            "%s must use the painted world shader" % spec[0])
+        var mode = mat.get_shader_parameter("base_tint_mode")
+        assert(mode == null or is_equal_approx(float(mode), 0.0),
             "%s keeps vertex-colour albedo times per-instance tint" % spec[0])
         assert(node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
         assert(node.get_child_count() == 0, "Obstacle art adds no colliders or children")

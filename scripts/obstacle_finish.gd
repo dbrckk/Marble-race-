@@ -25,10 +25,20 @@ static func _authored(batch_name: String, fallback: Mesh) -> Mesh:
                     return mesh
     return fallback
 
+const BATCH_ROLES := {
+    "PostChromeBands": "bump_band",
+    "PostColorInlays": "bump_cap",
+    "ObstacleInsetPlates": "bump_plate",
+    "ObstacleRubberFootings": "bump_foot",
+}
+var stage_ref: Node3D
 var posts: Array[Dictionary] = []
 var blocks: Array[Dictionary] = []
 var post_count := 0
 var block_count := 0
+
+func setup(stage: Node3D) -> void:
+    stage_ref = stage
 
 func register_post(location: Vector3, radius: float, height: float, pigment: Color) -> void:
     posts.append({"pos":location, "radius":radius, "height":height, "color":pigment})
@@ -37,12 +47,18 @@ func register_block(local_transform: Transform3D, size: Vector3, pigment: Color)
     blocks.append({"transform":local_transform, "size":size, "color":pigment})
 
 func _make_batch(name_text: String, geometry: Mesh, count: int, metallic: float, roughness: float) -> MultiMesh:
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color.WHITE
-    mat.vertex_color_use_as_albedo = true
-    mat.vertex_color_is_srgb = true
-    mat.metallic = metallic
-    mat.roughness = roughness
+    var mat: Material
+    var role: String = BATCH_ROLES.get(name_text, "")
+    if stage_ref != null and not role.is_empty():
+        mat = stage_ref._world_prop_mat(role)
+    else:
+        var flat := StandardMaterial3D.new()
+        flat.albedo_color = Color.WHITE
+        flat.vertex_color_use_as_albedo = true
+        flat.vertex_color_is_srgb = true
+        flat.metallic = metallic
+        flat.roughness = roughness
+        mat = flat
     var batch := MultiMesh.new()
     batch.transform_format = MultiMesh.TRANSFORM_3D
     batch.use_colors = true
