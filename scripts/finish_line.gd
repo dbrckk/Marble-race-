@@ -11,17 +11,20 @@ const PALETTES := [
 static var _meshes: Dictionary = {}
 static var _material: StandardMaterial3D
 
-func setup(biome: int, grade: float) -> void:
+func setup(biome: int, grade: float, override_material: Material = null) -> void:
     if not _meshes.has(biome):
         _meshes[biome] = _build(biome)
     mesh = _meshes[biome]
-    if _material == null:
-        _material = StandardMaterial3D.new()
-        _material.vertex_color_use_as_albedo = true
-        _material.vertex_color_is_srgb = true
-        _material.roughness = 0.48
-        _material.metallic = 0.19
-    material_override = _material
+    if override_material != null:
+        material_override = override_material
+    else:
+        if _material == null:
+            _material = StandardMaterial3D.new()
+            _material.vertex_color_use_as_albedo = true
+            _material.vertex_color_is_srgb = true
+            _material.roughness = 0.48
+            _material.metallic = 0.19
+        material_override = _material
     cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     rotation.x = -atan(grade)
     for side in [-1.0,1.0]:

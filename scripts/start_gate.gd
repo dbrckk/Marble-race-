@@ -20,11 +20,8 @@ static var _lamp_material: StandardMaterial3D
 var lamps: MultiMesh
 var signal_stage := -2
 
-func setup(biome: int) -> void:
-    if _frame_material == null:
-        _frame_material = _colored_material()
-        _frame_material.roughness = 0.46
-        _frame_material.metallic = 0.22
+func setup(biome: int, frame_material: Material = null) -> void:
+    if _lamp_material == null:
         _lamp_material = _colored_material()
         _lamp_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
         var lens := CylinderMesh.new()
@@ -34,10 +31,17 @@ func setup(biome: int) -> void:
         lens.bottom_radius = 0.138
         lens.top_radius = 0.115
         _lamp_mesh = lens
+    var frame: Material = frame_material
+    if frame == null:
+        if _frame_material == null:
+            _frame_material = _colored_material()
+            _frame_material.roughness = 0.46
+            _frame_material.metallic = 0.22
+        frame = _frame_material
     var towers := MeshInstance3D.new()
     towers.name = "StartTowers"
     towers.mesh = _frame(biome)
-    towers.material_override = _frame_material
+    towers.material_override = frame
     towers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(towers)
 

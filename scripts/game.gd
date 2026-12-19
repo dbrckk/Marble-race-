@@ -1453,11 +1453,15 @@ func _world_prop_mat(kind: String) -> ShaderMaterial:
         "near": [0.82,0.24,0.43],
         "spires": [0.72,0.30,0.50],
         "landmarks": [0.83,0.38,0.58],
+        "gate": [0.46,0.46,0.46],
+        "finish": [0.48,0.48,0.48],
     }
     var metals := {
         "near": [0.0,0.17,0.69],
         "spires": [0.0,0.10,0.42],
         "landmarks": [0.0,0.12,0.43],
+        "gate": [0.22,0.22,0.22],
+        "finish": [0.19,0.19,0.19],
     }
     var glow_colors: Array = [Color("#81b68b"),Color("#9de9fb"),Color("#f18d4b")]
     m.set_shader_parameter("fallback_roughness", float(roughs[kind][selected_track]))
@@ -2236,7 +2240,7 @@ func _make_start_gate() -> void:
     start_gate = StartGate.new()
     start_gate.name = "StartGate"
     start_gate.position = Vector3(track_center_at(z),height_at(z),z)
-    start_gate.setup(selected_track)
+    start_gate.setup(selected_track,_world_prop_mat("gate"))
     board.add_child(start_gate)
 
 func _make_finish_line() -> void:
@@ -2249,7 +2253,7 @@ func _make_finish_line() -> void:
     var floor_y := height_at(module_z)-0.34+0.325/cos(pitch)+grade*(FINISH_Z-module_z)
     finish_origin = Vector3(track_center_at(module_z),floor_y,FINISH_Z)
     finish.position = finish_origin
-    finish.setup(selected_track,grade)
+    finish.setup(selected_track,grade,_world_prop_mat("finish"))
     board.add_child(finish)
 
 func finish_crossing_fraction(previous: Vector3, current: Vector3) -> float:
