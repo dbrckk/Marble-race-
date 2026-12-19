@@ -80,7 +80,7 @@ func _run() -> void:
         assert(road.shader.resource_path == [
             "res://shaders/wood.gdshader",
             "res://shaders/ice.gdshader",
-            "res://shaders/wood.gdshader"][biome])
+            "res://shaders/alloy.gdshader"][biome])
     var sh := load("res://shaders/wood.gdshader") as Shader
     assert(sh.code.find("surface_orm") != -1 and sh.code.find("surface_macro") != -1)
     assert(sh.code.find("filter_linear_mipmap_anisotropic") != -1)

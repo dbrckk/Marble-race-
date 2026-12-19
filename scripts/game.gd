@@ -7,7 +7,9 @@ const Racer = preload("res://scripts/marble.gd")
 const HUD = preload("res://scripts/hud.gd")
 const WOOD_SHADER = preload("res://shaders/wood.gdshader")
 const ICE_SHADER = preload("res://shaders/ice.gdshader")
+const ALLOY_SHADER = preload("res://shaders/alloy.gdshader")
 const ICE_MASK = preload("res://assets/textures/materials/ice_craze.png")
+const ALLOY_BRUSH = preload("res://assets/textures/materials/alloy_brush.png")
 ## Authored PBR detail pack (CC0 photo scans packed by tools/build_pbr_pack.py):
 ## albedo PNGs carry roughness in the alpha channel, normals are OpenGL.
 const SURFACE_ALBEDO := [
@@ -1325,14 +1327,17 @@ func _wood_mat(color: Color, road := false) -> ShaderMaterial:
         return render_materials[key]
     var m = ShaderMaterial.new()
     var finish: int = selected_track if road else 0
-    m.shader = ICE_SHADER if finish == 1 else WOOD_SHADER
+    m.shader = [WOOD_SHADER, ICE_SHADER, ALLOY_SHADER][finish]
     m.set_shader_parameter("timber_color", color)
     m.set_shader_parameter("ice_tint", color)
+    m.set_shader_parameter("alloy_color", Color(0.58, 0.63, 0.70))
+    m.set_shader_parameter("oxide_color", Color(0.48, 0.39, 0.43))
     m.set_shader_parameter("surface_albedo", SURFACE_ALBEDO[finish])
     m.set_shader_parameter("surface_normal", SURFACE_NORMAL[finish])
     m.set_shader_parameter("surface_orm", SURFACE_ORM[finish])
     m.set_shader_parameter("surface_macro", SURFACE_MACRO)
     m.set_shader_parameter("ice_mask", ICE_MASK)
+    m.set_shader_parameter("brush_map", ALLOY_BRUSH)
     m.set_shader_parameter("macro_strength", [0.0, 0.14, 0.18][graphics_quality])
     m.set_shader_parameter("crack_strength", 0.55)
     m.set_shader_parameter("ao_strength", 1.0)

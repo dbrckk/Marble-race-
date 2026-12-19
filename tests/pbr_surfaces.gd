@@ -44,7 +44,7 @@ func _run() -> void:
     var expected_strength := [1.35,1.5,1.0]
     var expected_size := [1024,1024,512]
     var rough_band := [[0.50,0.92],[0.22,0.50],[0.30,0.60]]
-    var expected_shader := ["res://shaders/wood.gdshader","res://shaders/ice.gdshader","res://shaders/wood.gdshader"]
+    var expected_shader := ["res://shaders/wood.gdshader","res://shaders/ice.gdshader","res://shaders/alloy.gdshader"]
     for biome in range(3):
         assert(stage.set_track(biome),"Track %d must be reachable" % biome)
         var road: ShaderMaterial = stage._wood_mat(stage._themed_wood(stage.WOOD_COLORS[0]),true)

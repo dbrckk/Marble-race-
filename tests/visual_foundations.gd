@@ -8,6 +8,7 @@ const ANISO_SHADERS := [
     "res://shaders/wood.gdshader",
     "res://shaders/lacquer.gdshader",
     "res://shaders/ice.gdshader",
+    "res://shaders/alloy.gdshader",
 ]
 
 func _initialize() -> void:
