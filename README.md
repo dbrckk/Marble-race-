@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.193.0-rc, versionCode 207)
+## Current state: Android QA build (v1.194.0-rc, versionCode 208)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,23 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Terrain pass — 19 December 2026 (1.194.0-rc).** The rolling side terrain and
+the twelve depth ridges leave their flat color fills and share a biome-coded
+terrain shader:
+- `shaders/world_terrain.gdshader`: triplanar albedo/ORM over the existing PBR
+  packs, dominant-axis relief + macro breakup + per-biome detail mask
+  (`wood_detail` / `ice_craze` / `alloy_brush`), studio env on Balanced/Ultra;
+  Economy returns the exact previous flat color / roughness / metallic without
+  sampling a texture;
+- `scripts/game.gd::_terrain_mat(far)` builds one shared material per biome and
+  role (near `RollingSideTerrain`, far `BiomesDepthLandscape_12`), tier-gated
+  (`macro_strength` 0.26/0.36, `env_strength` 0.14/0.24, zero in Economy);
+  `scripts/track_universes.gd` assigns both with no new batch, node, light or
+  shadow pass;
+- new regression `tests/world_terrain.gd` wired into `verify.yml`;
+  `tests/visual_foundations.gd` includes the terrain shader in its anisotropic
+  sampling check.
 
 **Architecture pass — 19 December 2026 (1.193.0-rc).** The 36 showroom walls
 leave the flat dark-grey placeholder and become biome-coded architecture:
