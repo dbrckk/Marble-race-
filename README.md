@@ -25,9 +25,10 @@ Economy stays untouched:
   tileable macro-breakup texture (`tools/build_pbr_orm.py`; AO means 0.92 wood
   / 0.98 ice / 0.96 alloy) and a triplanar wood/wall shader — no more UV
   stretching on vertical faces and credible crevice occlusion. The Forge alloy
-  is pulled toward brushed steel, capped at 0.62 metallic and catches the
-  studio environment; ambient/fill energies were lifted (0.50–0.52 / 0.42–0.46)
-  so side masses no longer crush to black.
+  is rendered as neutral brushed steel (procedural cool albedo, 0.68 metallic
+  cap, softened relief, cool studio sheen) and catches the studio environment;
+  ambient/fill energies were lifted (0.50–0.52 / 0.42–0.46) so side masses no
+  longer crush to black.
 - **Studio reflections (V4):** a generated equirect studio environment
   (`tools/generate_studio_env.py`) sampled with Fresnel/roughness on marbles
   (0.55 Balanced / 0.85 Ultra), premium glass skins, lacquer bumpers

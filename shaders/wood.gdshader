@@ -67,7 +67,8 @@ void fragment() {
         // Forge road: pull the warm ember tint toward neutral brushed steel so
         // the alloy finish reads metallic instead of chestnut timber.
         float steel_luma = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
-        albedo = mix(albedo, vec3(steel_luma) * vec3(0.78, 0.86, 1.02) * 1.38, 0.92);
+        // Brushed alloy: clean neutral steel with subtle luma streaks from the scan.
+        albedo = vec3(0.58, 0.63, 0.70) * (0.82 + 0.36 * steel_luma);
     }
     ALBEDO = clamp(albedo, vec3(0.0), vec3(1.0));
 
@@ -78,10 +79,10 @@ void fragment() {
         METALLIC = clamp(orm.b, 0.0, 0.25);
         CLEARCOAT = 0.34 + (1.0 - rough) * 0.24;
     } else if (surface_finish == 2) {
-        ROUGHNESS = clamp(rough, 0.26, 0.62);
-        SPECULAR = 0.46;
+        ROUGHNESS = clamp(rough * 0.86, 0.22, 0.52);
+        SPECULAR = 0.62;
         // Studio-only IBL: a true alloy response, capped so it never crushes.
-        METALLIC = clamp(orm.b * 0.72, 0.0, 0.62);
+        METALLIC = clamp(orm.b * 0.75, 0.0, 0.68);
     } else {
         ROUGHNESS = clamp(rough, 0.48, 0.92);
         SPECULAR = 0.20;
@@ -118,6 +119,6 @@ void fragment() {
         vec3 env = textureLod(env_map, euv, clamp(ROUGHNESS * 6.0, 1.0, 6.0)).rgb;
         env *= vec3(0.72, 0.84, 1.04); // cool studio steel under the warm forge key
         float fres = pow(1.0 - clamp(dot(wn, wv), 0.0, 1.0), 4.0);
-        EMISSION += env * (env_strength * 1.6) * (0.18 + 0.55 * fres);
+        EMISSION += env * (env_strength * 2.0) * (0.22 + 0.50 * fres);
     }
 }
