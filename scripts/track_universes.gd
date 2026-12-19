@@ -129,7 +129,8 @@ func setup(track: int, stage: Node3D) -> void:
             else:
                 tops.append(Transform3D(Basis().scaled(Vector3(0.8,0.42,0.8)),
                     Vector3(spire_x,spire_floor+4.1,spire_z)))
-    _batch("RollingSideTerrain",slope_mesh,bases)
+    var terrain_batch := _batch("RollingSideTerrain",slope_mesh,bases)
+    terrain_batch.material_override = stage._terrain_mat(false)
     var spire_batch := _batch("SignatureWorldSpires",
         spire_authored if spire_authored != null else pillar_mesh,spires)
     var accent_batch := _batch("WorldAccentForms",
@@ -186,11 +187,6 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
     # camera parallax, 36 biome-specific props create a middle distance and
     # 36 tiny lit accents outline the world without realtime light sources.
     # Every position remains 5m+ outside the furthest bypass guard rail.
-    var far_color := StandardMaterial3D.new()
-    far_color.albedo_color = [
-        Color("#244333"),Color("#426e82"),Color("#302e36")][theme]
-    far_color.roughness = [0.96,0.44,0.78][theme]
-    far_color.metallic = [0.0,0.12,0.24][theme]
     var far_mesh: Mesh
     if theme == 1:
         var ice_peak := CylinderMesh.new()
@@ -229,7 +225,7 @@ func _landscape_depth(theme: int, stage: Node3D) -> void:
                 location))
     depth_ridges = _batch("BiomesDepthLandscape_12",far_mesh,
         far_transforms)
-    depth_ridges.material_override = far_color
+    depth_ridges.material_override = stage._terrain_mat(true)
 
     var prop_mesh := foreground_mesh(theme)
     var prop_material := StandardMaterial3D.new()

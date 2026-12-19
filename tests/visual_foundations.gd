@@ -10,6 +10,7 @@ const ANISO_SHADERS := [
     "res://shaders/ice.gdshader",
     "res://shaders/alloy.gdshader",
     "res://shaders/showroom_wall.gdshader",
+    "res://shaders/world_terrain.gdshader",
 ]
 
 func _initialize() -> void:

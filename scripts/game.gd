@@ -48,6 +48,7 @@ const ContactShadows = preload("res://scripts/contact_shadows.gd")
 const RivalRenderBatch = preload("res://scripts/rival_render_batch.gd")
 const LACQUER_SHADER = preload("res://shaders/lacquer.gdshader")
 const WALL_SHADER = preload("res://shaders/showroom_wall.gdshader")
+const TERRAIN_SHADER = preload("res://shaders/world_terrain.gdshader")
 const LACQUER_MICRO = preload("res://assets/textures/lacquer_micro.png")
 const LACQUER_NORMAL = preload("res://assets/textures/lacquer_normal.png")
 const MechanismArt = preload("res://scripts/mechanism_art.gd")
@@ -565,6 +566,13 @@ func _apply_graphics_quality() -> void:
                 "visual_quality", float(graphics_quality))
             (render_materials[key] as ShaderMaterial).set_shader_parameter(
                 "env_strength", [0.0,0.16,0.28][graphics_quality])
+        elif str(key).begins_with("terrain_"):
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "visual_quality", float(graphics_quality))
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "env_strength", [0.0,0.14,0.24][graphics_quality])
+            (render_materials[key] as ShaderMaterial).set_shader_parameter(
+                "macro_strength", [0.0,0.26,0.36][graphics_quality])
     if is_instance_valid(primary_light):
         # Each biome gets its own physically consistent studio key direction.
         # Rotate the existing light only: no extra shadow map or draw pass.
@@ -1379,6 +1387,39 @@ func _wall_mat() -> ShaderMaterial:
     m.set_shader_parameter("base_metallic", [0.0,0.08,0.42][selected_track])
     m.set_shader_parameter("visual_quality", float(graphics_quality))
     m.set_shader_parameter("env_strength", [0.0,0.16,0.28][graphics_quality])
+    render_materials[key] = m
+    return m
+
+func _terrain_mat(far: bool) -> ShaderMaterial:
+    # Shared terrain material per biome and role (near rolling slopes / far
+    # depth ridges). Reuses the existing PBR packs, detail masks and studio
+    # env; Economy returns the exact previous flat color/roughness/metallic.
+    var key := "terrain_%s_%d" % ["far" if far else "near", selected_track]
+    if render_materials.has(key):
+        return render_materials[key]
+    var m := ShaderMaterial.new()
+    m.shader = TERRAIN_SHADER
+    var near_fallback: Array = [Color("#315544"),Color("#6098b4"),Color("#272d35")]
+    var far_fallback: Array = [Color("#244333"),Color("#426e82"),Color("#302e36")]
+    var near_tint: Array = [Color("#467f64"),Color("#6fa9c4"),Color("#3a414c")]
+    var far_tint: Array = [Color("#33604a"),Color("#54859c"),Color("#3a3640")]
+    m.set_shader_parameter("terrain_color", (far_tint if far else near_tint)[selected_track])
+    m.set_shader_parameter("fallback_color", (far_fallback if far else near_fallback)[selected_track])
+    m.set_shader_parameter("fallback_roughness", ([0.96,0.44,0.78][selected_track] if far else 0.75))
+    m.set_shader_parameter("fallback_metallic", ([0.0,0.12,0.24][selected_track] if far else 0.0))
+    m.set_shader_parameter("terrain_style", selected_track)
+    m.set_shader_parameter("surface_albedo", SURFACE_ALBEDO[selected_track])
+    m.set_shader_parameter("surface_normal", SURFACE_NORMAL[selected_track])
+    m.set_shader_parameter("surface_orm", SURFACE_ORM[selected_track])
+    m.set_shader_parameter("surface_macro", SURFACE_MACRO)
+    m.set_shader_parameter("detail_mask", [WOOD_DETAIL, ICE_MASK, ALLOY_BRUSH][selected_track])
+    m.set_shader_parameter("env_map", STUDIO_ENV)
+    m.set_shader_parameter("texture_scale", [1.55,1.45,1.75][selected_track] * (0.80 if far else 1.0))
+    m.set_shader_parameter("normal_strength", ([0.65,0.55,0.75][selected_track] if far else [0.85,0.70,0.85][selected_track]))
+    m.set_shader_parameter("terrain_metallic", ([0.0,0.12,0.24][selected_track] if far else [0.0,0.04,0.16][selected_track]))
+    m.set_shader_parameter("visual_quality", float(graphics_quality))
+    m.set_shader_parameter("env_strength", [0.0,0.14,0.24][graphics_quality])
+    m.set_shader_parameter("macro_strength", [0.0,0.26,0.36][graphics_quality])
     render_materials[key] = m
     return m
 
