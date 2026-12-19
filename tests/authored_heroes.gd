@@ -116,10 +116,12 @@ func _run() -> void:
         for c in col:
             pals[c.to_html()] = true
         assert(pals.size() >= 5,"Authored detail keeps its multi-tone palette")
-        var dmat: StandardMaterial3D = details.material_override
-        assert(dmat.vertex_color_use_as_albedo and dmat.vertex_color_is_srgb,
+        var dmat := details.material_override as ShaderMaterial
+        assert(dmat != null and dmat.shader.resource_path == "res://shaders/painted_world.gdshader",
+            "Authored detail must use the painted world shader")
+        assert(is_equal_approx(float(dmat.get_shader_parameter("base_tint_mode")), 2.0),
             "Authored detail palettes must reach albedo")
-        assert(dmat.emission_enabled and dmat.emission_energy_multiplier > 0.0,
+        assert(float(dmat.get_shader_parameter("emission_energy")) > 0.0,
             "Biome emission glow must stay enabled")
         assert(details.multimesh.instance_count == (36 if biome == 1 else 24))
         assert(not details.multimesh.use_colors,
