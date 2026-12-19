@@ -246,6 +246,12 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/world_terrain.gd 2>&1 | tee world-terrain.log
           grep -Fq "WORLD_TERRAIN_PASS:" world-terrain.log
+      - name: Painted world props, authored silhouettes and landmarks
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/world_props.gd 2>&1 | tee world-props.log
+          grep -Fq "WORLD_PROPS_PASS:" world-props.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |
