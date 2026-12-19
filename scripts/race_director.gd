@@ -65,11 +65,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
     biome = clampi(track,0,2)
     variation = posmod(layout,3)
     name = "ReactiveRaceDirector"
-    var metal := StandardMaterial3D.new()
-    metal.vertex_color_use_as_albedo = true
-    metal.vertex_color_is_srgb = true
-    metal.metallic = [0.12,0.24,0.54][biome]
-    metal.roughness = [0.56,0.34,0.42][biome]
+    var metal: ShaderMaterial = game._world_prop_mat("event")
     var glow := StandardMaterial3D.new()
     glow.albedo_color = EVENT_COLORS[biome]
     glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -83,10 +79,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
     var floor_paint := StandardMaterial3D.new()
     floor_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     floor_paint.vertex_color_use_as_albedo = true
-    var steel := StandardMaterial3D.new()
-    steel.albedo_color = Color("#535b60")
-    steel.metallic = 0.68
-    steel.roughness = 0.32
+    var steel: ShaderMaterial = game._sculpt_mat(Color("#535b60"),0.0,false,0.32,0.68,false)
     var ring_mesh := TorusMesh.new()
     ring_mesh.inner_radius = 0.88
     ring_mesh.outer_radius = 1.04
@@ -98,8 +91,7 @@ func setup(owner: Node3D, track: int, layout: int) -> void:
         for side in [-1.0,1.0]:
             piston_sockets.append(_forge_piston_frame(floor_plate,false,side))
             piston_signals.append(_forge_piston_frame(floor_plate,true,side))
-        steel.albedo_color = Color("#797d80")
-        steel.metallic = 0.54
+        steel = game._sculpt_mat(Color("#797d80"),0.0,false,0.32,0.54,false)
     for i in range(EVENT_Z.size()):
         var z: float = event_z(i)
         var side: float = side_at(i)

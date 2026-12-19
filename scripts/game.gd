@@ -1462,6 +1462,7 @@ func _world_prop_mat(kind: String) -> ShaderMaterial:
         "bump_cap": [0.30,0.30,0.30],
         "bump_plate": [0.35,0.35,0.35],
         "bump_foot": [0.77,0.77,0.77],
+        "event": [0.56,0.34,0.42],
     }
     var metals := {
         "near": [0.0,0.17,0.69],
@@ -1476,6 +1477,7 @@ func _world_prop_mat(kind: String) -> ShaderMaterial:
         "bump_cap": [0.23,0.23,0.23],
         "bump_plate": [0.17,0.17,0.17],
         "bump_foot": [0.01,0.01,0.01],
+        "event": [0.12,0.24,0.54],
     }
     var glow_colors: Array = [Color("#81b68b"),Color("#9de9fb"),Color("#f18d4b")]
     m.set_shader_parameter("fallback_roughness", float(roughs[kind][selected_track]))
