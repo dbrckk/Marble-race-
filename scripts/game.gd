@@ -1457,6 +1457,7 @@ func _world_prop_mat(kind: String) -> ShaderMaterial:
         "finish": [0.48,0.48,0.48],
         "arch": [0.69,0.28,0.43],
         "opening": [0.57,0.57,0.57],
+        "hero": [0.72,0.26,0.39],
     }
     var metals := {
         "near": [0.0,0.17,0.69],
@@ -1466,6 +1467,7 @@ func _world_prop_mat(kind: String) -> ShaderMaterial:
         "finish": [0.19,0.19,0.19],
         "arch": [0.10,0.12,0.52],
         "opening": [0.0,0.0,0.0],
+        "hero": [0.06,0.10,0.62],
     }
     var glow_colors: Array = [Color("#81b68b"),Color("#9de9fb"),Color("#f18d4b")]
     m.set_shader_parameter("fallback_roughness", float(roughs[kind][selected_track]))
@@ -1487,22 +1489,29 @@ func _world_prop_mat(kind: String) -> ShaderMaterial:
     render_materials[key] = m
     return m
 
-func _sculpt_mat(tint: Color, glow: float, use_vertex: bool) -> ShaderMaterial:
+func _sculpt_mat(tint: Color, glow: float, use_vertex: bool,
+        rough_override: float = -1.0, metal_override: float = -1.0,
+        attenuate: bool = true) -> ShaderMaterial:
     # Tinted sculpted passage surfaces reuse painted_world with the old
     # biome surface response and emission; base_tint_mode picks the flat tint
     # or the old tint x vertex-colour product in Economy and on every tier.
-    var key := "sculpt_%d_%s_%s_%s" % [selected_track, tint.to_html(), str(glow), str(use_vertex)]
+    var rough: float = [0.68,0.22,0.39][selected_track] if rough_override < 0.0 else rough_override
+    var metal: float = [0.05,0.12,0.68][selected_track] if metal_override < 0.0 else metal_override
+    var energy: float = glow * ([1.0,0.72,1.0][selected_track] if attenuate else 1.0)
+    var key := "sculpt_%d_%s_%s_%s_%s_%s_%s" % [
+        selected_track, tint.to_html(), str(glow), str(use_vertex),
+        str(rough), str(metal), str(attenuate)]
     if render_materials.has(key):
         return render_materials[key]
     var m := ShaderMaterial.new()
     m.shader = PAINTED_WORLD_SHADER
     m.set_shader_parameter("base_tint", tint)
     m.set_shader_parameter("base_tint_mode", 2.0 if use_vertex else 1.0)
-    m.set_shader_parameter("fallback_roughness", [0.68,0.22,0.39][selected_track])
-    m.set_shader_parameter("fallback_metallic", [0.05,0.12,0.68][selected_track])
+    m.set_shader_parameter("fallback_roughness", rough)
+    m.set_shader_parameter("fallback_metallic", metal)
     m.set_shader_parameter("fallback_clearcoat", 0.42 if selected_track == 1 else 0.0)
     m.set_shader_parameter("emission_color", tint)
-    m.set_shader_parameter("emission_energy", glow * [1.0,0.72,1.0][selected_track])
+    m.set_shader_parameter("emission_energy", energy)
     m.set_shader_parameter("micro_texture", LACQUER_MICRO)
     m.set_shader_parameter("micro_normal", LACQUER_NORMAL)
     m.set_shader_parameter("env_map", STUDIO_ENV)

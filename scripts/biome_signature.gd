@@ -51,7 +51,7 @@ var motion_clock := 0.0
 var motion_accumulator := 0.0
 var detail_origins: Array[Vector3] = []
 var detail_bases: Array[Basis] = []
-var detail_material: StandardMaterial3D
+var detail_material: ShaderMaterial
 var motion_frame_count := 0
 const MOTION_STEP := 0.05 # At most 20 low-cost transform uploads per second.
 
@@ -59,35 +59,22 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
     name = "TrackSignatureLandmarks"
     biome = clampi(track,0,2)
     layout = posmod(variation,3)
-    var dark := StandardMaterial3D.new()
-    dark.albedo_color = Color.WHITE
-    dark.vertex_color_use_as_albedo = true
-    dark.vertex_color_is_srgb = true
-    dark.roughness = [0.72,0.26,0.39][biome]
-    dark.metallic = [0.06,0.10,0.62][biome]
-    var accent := StandardMaterial3D.new()
-    detail_material = accent
-    accent.albedo_color = COLORS[biome]
-    accent.roughness = 0.40
-    accent.metallic = 0.19 if biome < 2 else 0.42
-    accent.emission_enabled = true
-    accent.emission = COLORS[biome]
-    accent.emission_energy_multiplier = [0.14,0.64,1.04][biome]
+    var dark: Material = stage._world_prop_mat("hero")
     var core_mesh := hero_mesh(biome)
     var detail_mesh: Mesh
+    var accent_tint: Color = COLORS[biome]
+    var accent_vertex := false
     if biome == 0:
         detail_mesh = windmill_blade()
-        accent.albedo_color = Color.WHITE
-        accent.vertex_color_use_as_albedo = true
-        accent.vertex_color_is_srgb = true
+        accent_tint = Color.WHITE
+        accent_vertex = true
     elif biome == 1:
         var ice_branch := _authored_mesh(AUTHORED_DETAILS[1])
         if ice_branch != null:
             # Authored frost branch keeps its multi-tone vertex palette.
             detail_mesh = ice_branch
-            accent.albedo_color = Color.WHITE
-            accent.vertex_color_use_as_albedo = true
-            accent.vertex_color_is_srgb = true
+            accent_tint = Color.WHITE
+            accent_vertex = true
         else:
             var shard := CylinderMesh.new()
             shard.top_radius = 0.0
@@ -100,9 +87,8 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
         if forge_collar != null:
             # Authored layered hot collar keeps its copper/amber palette.
             detail_mesh = forge_collar
-            accent.albedo_color = Color.WHITE
-            accent.vertex_color_use_as_albedo = true
-            accent.vertex_color_is_srgb = true
+            accent_tint = Color.WHITE
+            accent_vertex = true
         else:
             var collar := TorusMesh.new()
             collar.inner_radius = 0.64
@@ -110,6 +96,9 @@ func setup(stage: Node3D, track: int, variation: int) -> void:
             collar.rings = 14
             collar.ring_segments = 7
             detail_mesh = collar
+    var accent: ShaderMaterial = stage._sculpt_mat(accent_tint,[0.14,0.64,1.04][biome],
+        accent_vertex,0.40,0.19 if biome < 2 else 0.42,false)
+    detail_material = accent
     var core_at: Array[Transform3D] = []
     var detail_at: Array[Transform3D] = []
     var h: float = HERO_HEIGHTS[biome]
@@ -430,7 +419,7 @@ func _process(delta: float) -> void:
                 Transform3D(detail_bases[i],
                     detail_origins[i]+Vector3(0.0,bob,0.0)))
     if is_instance_valid(detail_material):
-        detail_material.emission_energy_multiplier = (
+        detail_material.set_shader_parameter("emission_energy",
             [0.14,0.64,1.04][biome] * (
                 0.87+0.13*sin(motion_clock*1.9) if biome > 0 else 1.0))
 
