@@ -204,34 +204,30 @@ func _ribbon_visual(zone: Node3D) -> void:
         art.name = "GlacierIceSurface"
         mesh.size.y = 0.014
         art.position.y = ICE_SLAB_Y+ICE_SLAB_THICKNESS*0.5
-    var material := StandardMaterial3D.new()
-    material.albedo_color = TRACK_COLORS[track_id]
-    material.metallic = 0.25
-    material.roughness = 0.22 if track_id == 1 else 0.52
-    material.emission_enabled = true
-    material.emission = TRACK_COLORS[track_id]
-    material.emission_energy_multiplier = 0.32
     # Authored station variation: each physical zone has a recognizable
     # surface identity without spawning additional geometry or draw calls.
     # Preserve contrast against the existing painted chevrons and grip cues.
     var station: int = maxi(0,zones.size()-1)
+    var tint: Color = TRACK_COLORS[track_id]
+    var emission: Color = TRACK_COLORS[track_id]
+    var roughness: float = 0.22 if track_id == 1 else 0.52
     if track_id == 1:
         var frost_palette := [
             Color("#388ab3"),Color("#317f9d"),Color("#427cba"),
             Color("#367fba"),Color("#397d9f")
         ]
-        material.albedo_color = frost_palette[station%frost_palette.size()]
-        material.emission = Color("#7ddaff")
-        material.roughness = 0.16+0.035*float(station%3)
+        tint = frost_palette[station%frost_palette.size()]
+        emission = Color("#7ddaff")
+        roughness = 0.16+0.035*float(station%3)
     else:
         var wood_palette := [
             Color("#cfa35b"),Color("#d3b06b"),Color("#c79551"),
             Color("#d6aa61"),Color("#c9a06a")
         ]
-        material.albedo_color = wood_palette[station%wood_palette.size()]
-        material.emission = Color("#e6b56e")
-        material.roughness = 0.45+0.055*float(station%3)
-    art.material_override = material
+        tint = wood_palette[station%wood_palette.size()]
+        emission = Color("#e6b56e")
+        roughness = 0.45+0.055*float(station%3)
+    art.material_override = game._sculpt_mat(tint,0.32,false,roughness,0.25,false,emission)
     art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     zone.add_child(art)
     if track_id == 1:
@@ -396,10 +392,7 @@ func _vent_visual(zone: Node3D, index: int) -> void:
     torus.rings = 24
     torus.ring_segments = 8
     rim.mesh = torus
-    var metal := StandardMaterial3D.new()
-    metal.albedo_color = Color("#4b4045")
-    metal.metallic = 0.72
-    metal.roughness = 0.38
+    var metal: ShaderMaterial = game._sculpt_mat(Color("#4b4045"),0.0,false,0.38,0.72,false)
     var rim_material := StandardMaterial3D.new()
     rim_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     rim_material.albedo_color = Color("#46545c")
