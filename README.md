@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.204.0-rc, versionCode 218)
+## Current state: Android QA build (v1.205.0-rc, versionCode 219)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,18 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Pinball kickers pass — 19 December 2026 (1.205.0-rc).** The six springy
+pinball kicker columns and their machined waistbands reuse
+`painted_world.gdshader`:
+- `scripts/game.gd::_sculpt_mat()` gains an optional `emission_override`
+  colour (still cached and tiered); `scripts/arcade_bumpers.gd::setup()` picks
+  the stage and builds the columns with mode 2 (lacquer tint x authored vertex
+  palette, roughness 0.24, metallic 0.55, emission 0.27) and the waistbands
+  with mode 1 (flat biome trim, 0.28/0.82, emission 0.08); per-instance spring
+  tints, batching and pulse visuals are unchanged;
+- `tests/bumper_art.gd` now checks the shader contract; `pinball_bumpers`,
+  `sculpt_materials` re-verified.
 
 **Timed events pass — 19 December 2026 (1.204.0-rc).** The three timed event
 hazards (sweeping arm, ice shutter, forge piston) leave their flat

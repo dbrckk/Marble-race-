@@ -1032,6 +1032,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Matériau** : `scripts/game.gd::_world_prop_mat("event")` reprend les couples roughness/métallic historiques par biome (`[0.56,0.34,0.42]` / `[0.12,0.24,0.54]`, émission 0) ; `scripts/race_director.gd` l'assigne aux corps `TimedObstacleArt` et à leurs incrustations, et construit l'acier des pistons Forge via `_sculpt_mat("#535b60"/"#797d80", 0, false, 0.32, 0.68/0.54, false)`. Les halos d'avertissement restent en `StandardMaterial3D` unshaded, la peinture au sol et les panneaux sont inchangés.
 - **Tests** : nouveau `event_materials` câblé dans `verify.yml` / `citests.json` ; `ai_hazard_prediction`, `course_briefing` revérifiés. Suite locale complète : 100/100 PASS. QA visuelle : capture `fast` `cap_event_1` **Pass** — aucune erreur shader, obstacles mobiles et halos lisibles sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
 
+### 2026-12-19 — Kickers pinball : colonnes de ressort et ceintures usinées (1.205.0-rc / versionCode 219)
+
+- **Diagnostic** : les six colonnes de ressort et leurs ceintures métalliques restaient en `StandardMaterial3D` alors que les autres surfaces peintes de piste étaient passées sur `painted_world`.
+- **Matériau** : `scripts/game.gd::_sculpt_mat()` accepte une couleur d'émission optionnelle (cache/tiering conservés) ; `scripts/arcade_bumpers.gd::setup()` construit les colonnes en mode 2 (teinte laque × palette de sommets, roughness 0.24, metallic 0.55, émission 0.27) et les ceintures en mode 1 (teinte plate par biome, 0.28/0.82, émission 0.08). Teintes par instance, batches et pulses inchangés.
+- **Tests** : `bumper_art` vérifie désormais le contrat shader ; `pinball_bumpers` et `sculpt_materials` revérifiés. Suite locale complète : 100/100 PASS. QA visuelle : capture `fast` `cap_kick_1` **Pass** — aucune erreur shader, colonnes/ceintures sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
