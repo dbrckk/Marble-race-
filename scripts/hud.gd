@@ -119,6 +119,8 @@ var duel_label: Label
 var rival_marker: Label3D
 var quality_button: Button
 var fps_button: Button
+var hud_button: Button
+var hud_focus := false
 var course_progress: ProgressBar
 var race_radar: Control
 var opening_grid: PanelContainer
@@ -546,8 +548,11 @@ func _build_menu() -> void:
     fps_button.pressed.connect(func():
         fps_button.text = "FPS DISPLAY: " + ("ON" if game.toggle_fps_overlay() else "OFF")
     )
+    hud_button = _action("HUD: FULL", option_fill)
+    hud_button.name = "HudFocusPreference"
+    hud_button.pressed.connect(_toggle_hud_focus)
     for button: Button in [skins_button,backup_button,sensitivity_button,
-            hand_button,quality_button,fps_button]:
+            hand_button,quality_button,fps_button,hud_button]:
         button.add_theme_font_size_override("font_size",17)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1634,6 +1639,7 @@ func _load_controls_config() -> void:
     if settings.load("user://marble_settings.cfg") == OK:
         sensitivity_index = clampi(int(settings.get_value("controls","sensitivity",1)),0,2)
         left_handed = bool(settings.get_value("controls","left_handed",false))
+        hud_focus = bool(settings.get_value("controls","hud_focus",false))
         var legacy_guide: bool = bool(settings.get_value("controls","woodworks_guide_seen",false))
         for i in range(3):
             guide_seen_tracks[i] = bool(settings.get_value(
@@ -1643,6 +1649,8 @@ func _load_controls_config() -> void:
     touch_controls.left_handed = left_handed
     sensitivity_button.text = "STEERING: " + ["SOFT","NORMAL","SHARP"][sensitivity_index]
     hand_button.text = "LAYOUT: LEFT-HAND" if left_handed else "LAYOUT: RIGHT-HAND"
+    if is_instance_valid(hud_button):
+        hud_button.text = "HUD: FOCUS" if hud_focus else "HUD: FULL"
     _refresh_menu_controls_hint()
 
 func _save_controls_config() -> void:
@@ -1650,6 +1658,7 @@ func _save_controls_config() -> void:
     settings.load("user://marble_settings.cfg")
     settings.set_value("controls","sensitivity",sensitivity_index)
     settings.set_value("controls","left_handed",left_handed)
+    settings.set_value("controls","hud_focus",hud_focus)
     settings.set_value("controls","woodworks_guide_seen",guide_seen_tracks[0])
     for i in range(3):
         settings.set_value("controls","guide_seen_track_%d" % i,guide_seen_tracks[i])
@@ -1668,6 +1677,20 @@ func _hand_pressed() -> void:
     hand_button.text = "LAYOUT: LEFT-HAND" if left_handed else "LAYOUT: RIGHT-HAND"
     _refresh_menu_controls_hint()
     _save_controls_config()
+
+func _toggle_hud_focus() -> void:
+    hud_focus = not hud_focus
+    if is_instance_valid(hud_button):
+        hud_button.text = "HUD: FOCUS" if hud_focus else "HUD: FULL"
+    _save_controls_config()
+    _apply_hud_focus()
+
+func _apply_hud_focus() -> void:
+    if is_instance_valid(leaderboard):
+        leaderboard.get_parent().visible = not hud_focus
+    if is_instance_valid(speed_label):
+        var finished: bool = is_instance_valid(game.player) and game.player.finished
+        speed_label.get_parent().visible = not hud_focus and not finished
 
 func _build_pause_menu() -> void:
     pause_layer = Control.new()
@@ -2335,6 +2358,7 @@ func show_race_ui() -> void:
         practice_passage_bounds = PracticeTiming.passage_span(practice_bounds,game.practice_passage)
         race_radar.set_practice_passage(practice_passage_bounds)
     hud_layer.visible = true
+    _apply_hud_focus()
     player_locator.begin_round()
     network_quality_label.get_parent().visible = game.net.role == "client"
     if is_instance_valid(pause_button_ref):
@@ -2562,7 +2586,7 @@ func update_hud() -> void:
         var boost_x: float = touch_controls.boost_center_fraction()
         boost_label.anchor_left = boost_x-0.10
         boost_label.anchor_right = boost_x+0.10
-    speed_label.get_parent().visible = not finished
+    speed_label.get_parent().visible = not finished and not hud_focus
     speed_label.text = "%02d KM/H" % int(Vector2(velocity.x,velocity.z).length()*3.6)
     if grip_return:
         speed_label.text += "  /  GRIP"
@@ -2573,7 +2597,7 @@ func update_hud() -> void:
     elif ice_entry > 0.12:
         speed_label.text += "  /  ICE"
     if is_instance_valid(game.best_ghost):
-        ghost_label.get_parent().visible = game.best_ghost.replay_available and (
+        ghost_label.get_parent().visible = not hud_focus and game.best_ghost.replay_available and (
             not game.net.is_active() and not countdown_label.is_visible_in_tree())
         if game.best_ghost.replay_available:
             ghost_label.text = game.best_ghost.gap_text(game.player.global_position)
