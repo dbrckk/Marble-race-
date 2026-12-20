@@ -14,6 +14,8 @@ func _run() -> void:
     stage.career.save_path = "user://qa_all_track_guide_career.cfg"
     stage.career.unlocked = 3
     stage.career.finishes = 0
+    for i in range(stage.career.layout_times.size()):
+        stage.career.layout_times[i] = 0.0
     stage.set_process(false)
     stage.set_physics_process(false)
     var hud = stage.ui
