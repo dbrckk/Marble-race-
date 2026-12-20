@@ -21,6 +21,8 @@ func _run() -> void:
     for biome in range(3):
         stage.return_to_menu()
         hud.woodworks_guide_seen = false
+        for i in range(3):
+            hud.guide_seen_tracks[i] = false
         assert(stage.set_track(biome), "Track %d must be reachable" % biome)
         stage.start_race("Grip Tape")
         stage.race_state = "RACING"
@@ -42,11 +44,12 @@ func _run() -> void:
         stage.player.global_position = Vector3(stage.track_center_at(z),
             stage.height_at(z)+0.3,z)
         _refresh(stage)
-        assert(not hud.woodworks_guide_active and hud.woodworks_guide_seen,
+        assert(not hud.woodworks_guide_active and hud.guide_seen_tracks[biome],
             "Clearing the fork entrance must finish the guide on biome %d" % biome)
 
     hud.woodworks_guide_seen = false
     stage.career.finishes = 1
+    stage.career.layout_times[0] = 42.0
     stage.set_track(0)
     stage.start_race("Grip Tape")
     stage.race_state = "RACING"
@@ -54,7 +57,7 @@ func _run() -> void:
     assert(not hud.woodworks_guide_active,
         "The guide must never reappear after the first finish")
 
-    print("ALL_TRACK_GUIDE_PASS: first-race steer/boost/fork guide active on Woodworks, Glacier and Forge and retires after finish")
+    print("ALL_TRACK_GUIDE_PASS: first-race steer/boost/fork guide active on Woodworks, Glacier and Forge and retires after a completed layout")
     stage.queue_free()
     await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path("user://qa_all_track_guide_career.cfg"))

@@ -146,7 +146,11 @@ var driving_cue_measure_cache: Dictionary[Label,String] = {}
 var locator_sample_time := 0.0
 var bridge_approach_active := false
 var woodworks_guide_label: Label
-var woodworks_guide_seen := false
+var guide_seen_tracks: Array[bool] = [false, false, false]
+var woodworks_guide_seen: bool = false:
+    set(value):
+        woodworks_guide_seen = value
+        guide_seen_tracks[0] = value
 var woodworks_guide_active := false
 var woodworks_steered := false
 var woodworks_boosted := false
@@ -1630,7 +1634,11 @@ func _load_controls_config() -> void:
     if settings.load("user://marble_settings.cfg") == OK:
         sensitivity_index = clampi(int(settings.get_value("controls","sensitivity",1)),0,2)
         left_handed = bool(settings.get_value("controls","left_handed",false))
-        woodworks_guide_seen = bool(settings.get_value("controls","woodworks_guide_seen",false))
+        var legacy_guide: bool = bool(settings.get_value("controls","woodworks_guide_seen",false))
+        for i in range(3):
+            guide_seen_tracks[i] = bool(settings.get_value(
+                "controls","guide_seen_track_%d" % i, legacy_guide if i == 0 else false))
+        woodworks_guide_seen = guide_seen_tracks[0] or legacy_guide
     touch_controls.sensitivity = SENSITIVITIES[sensitivity_index]
     touch_controls.left_handed = left_handed
     sensitivity_button.text = "STEERING: " + ["SOFT","NORMAL","SHARP"][sensitivity_index]
@@ -1642,7 +1650,9 @@ func _save_controls_config() -> void:
     settings.load("user://marble_settings.cfg")
     settings.set_value("controls","sensitivity",sensitivity_index)
     settings.set_value("controls","left_handed",left_handed)
-    settings.set_value("controls","woodworks_guide_seen",woodworks_guide_seen)
+    settings.set_value("controls","woodworks_guide_seen",guide_seen_tracks[0])
+    for i in range(3):
+        settings.set_value("controls","guide_seen_track_%d" % i,guide_seen_tracks[i])
     settings.save("user://marble_settings.cfg")
 
 func _sensitivity_pressed() -> void:
@@ -2285,8 +2295,10 @@ func show_race_ui() -> void:
     checkpoint_label.hide()
     practice_sector_label.hide()
     race_notification_backdrop.hide()
+    var guide_track: int = clampi(game.selected_track,0,2)
     woodworks_guide_active = not game.net.is_active() and (
-        not woodworks_guide_seen and game.career.finishes == 0)
+        not guide_seen_tracks[guide_track] and
+        game.career.layouts_completed(guide_track) == 0)
     woodworks_steered = false
     woodworks_boosted = false
     woodworks_guide_label.get_parent().hide()
@@ -2419,7 +2431,9 @@ func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool
     if woodworks_steered and woodworks_boosted and fork_cleared:
         woodworks_guide_active = false
         panel.hide()
-        woodworks_guide_seen = true
+        guide_seen_tracks[clampi(game.selected_track,0,2)] = true
+        if game.selected_track == 0:
+            woodworks_guide_seen = true
         _save_controls_config()
         return
     var prompt := ""
