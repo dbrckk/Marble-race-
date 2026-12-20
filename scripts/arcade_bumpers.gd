@@ -19,6 +19,7 @@ const AUTHORED_COLUMN := "res://assets/models/bumper_column.res"
 var biome := 0
 var layout := 0
 var solo := false
+var stage_ref: Node3D
 var bodies: Array[StaticBody3D] = []
 var cylinders: MultiMeshInstance3D
 var waistbands: MultiMeshInstance3D
@@ -74,6 +75,7 @@ func location_at(index: int, side: int) -> Vector3:
     return placement_at(index,side,biome,layout,solo)
 
 func setup(track: int, next_layout: int, is_solo: bool) -> void:
+    stage_ref = get_parent().get_parent() as Node3D
     biome = clampi(track,0,2)
     layout = posmod(next_layout,3)
     solo = is_solo
@@ -127,19 +129,9 @@ func setup(track: int, next_layout: int, is_solo: bool) -> void:
     barrel.height = HEIGHT
     barrel.radial_segments = 16
     barrel.rings = 1
-    var metal := StandardMaterial3D.new()
-    metal.albedo_color = COLORS[biome].darkened(0.24)
-    metal.metallic = 0.55
-    metal.roughness = 0.24
-    metal.emission_enabled = true
-    metal.emission = COLORS[biome]
-    metal.emission_energy_multiplier = 0.27
-    metal.vertex_color_use_as_albedo = true
+    var metal: ShaderMaterial = stage_ref._sculpt_mat(COLORS[biome].darkened(0.24),
+        0.27,true,0.24,0.55,false,COLORS[biome])
     var column_mesh := _authored_column(barrel)
-    if column_mesh != barrel:
-        # Authored shading tones are authored in sRGB; the per-instance
-        # spring tier tint multiplies them through the same material.
-        metal.vertex_color_is_srgb = true
     cylinders = _batch("BouncyLacquerColumns",column_mesh,metal,posts)
     for index in range(spring_tints.size()):
         cylinders.multimesh.set_instance_color(index,spring_tints[index])
@@ -152,14 +144,9 @@ func setup(track: int, next_layout: int, is_solo: bool) -> void:
     trim_mesh.outer_radius = 0.735
     trim_mesh.rings = 14
     trim_mesh.ring_segments = 5
-    var trim_material := StandardMaterial3D.new()
-    trim_material.albedo_color = [Color("#e2c99a"),
-        Color("#c1e6f4"),Color("#d9a78c")][biome]
-    trim_material.metallic = 0.82
-    trim_material.roughness = 0.28
-    trim_material.emission_enabled = true
-    trim_material.emission = COLORS[biome]
-    trim_material.emission_energy_multiplier = 0.08
+    var trim_material: ShaderMaterial = stage_ref._sculpt_mat(
+        [Color("#e2c99a"),Color("#c1e6f4"),Color("#d9a78c")][biome],
+        0.08,false,0.28,0.82,false,COLORS[biome])
     var trim_transforms: Array[Transform3D] = []
     for post_transform in posts:
         # Two restrained collars make the post read as an engineered

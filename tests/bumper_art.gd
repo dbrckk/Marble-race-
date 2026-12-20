@@ -58,13 +58,27 @@ func _run() -> void:
             "Six spring-tier tinted instances")
         assert(batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
         assert(batch.get_child_count() == 0)
-        var mat := batch.material_override as StandardMaterial3D
-        assert(mat != null and mat.vertex_color_use_as_albedo and mat.vertex_color_is_srgb,
+        var mat := batch.material_override as ShaderMaterial
+        assert(mat != null and mat.shader.resource_path == "res://shaders/painted_world.gdshader",
+            "Kicker column must use the painted world shader")
+        assert(is_equal_approx(float(mat.get_shader_parameter("base_tint_mode")), 2.0),
             "Authored tones must reach albedo")
-        assert(mat.albedo_color == KICKERS.COLORS[biome].darkened(0.24),
-            "Biome lacquer tint stays unchanged")
-        assert(mat.metallic > 0.5 and mat.roughness < 0.3 and mat.emission_enabled,
+        assert((mat.get_shader_parameter("base_tint") as Color).is_equal_approx(
+            KICKERS.COLORS[biome].darkened(0.24)), "Biome lacquer tint stays unchanged")
+        assert(is_equal_approx(float(mat.get_shader_parameter("fallback_metallic")), 0.55) and
+            is_equal_approx(float(mat.get_shader_parameter("fallback_roughness")), 0.24) and
+            is_equal_approx(float(mat.get_shader_parameter("emission_energy")), 0.27) and
+            (mat.get_shader_parameter("emission_color") as Color).is_equal_approx(KICKERS.COLORS[biome]),
             "Chrome finish and biome emission stay active")
+        var trim := kickers.waistbands.material_override as ShaderMaterial
+        assert(trim != null and trim.shader.resource_path == "res://shaders/painted_world.gdshader",
+            "Machined waistbands must use the painted world shader")
+        assert(is_equal_approx(float(trim.get_shader_parameter("base_tint_mode")), 1.0) and
+            is_equal_approx(float(trim.get_shader_parameter("fallback_metallic")), 0.82) and
+            is_equal_approx(float(trim.get_shader_parameter("fallback_roughness")), 0.28) and
+            is_equal_approx(float(trim.get_shader_parameter("emission_energy")), 0.08) and
+            (trim.get_shader_parameter("emission_color") as Color).is_equal_approx(KICKERS.COLORS[biome]),
+            "Waistband metallic/emission contract stays active")
         # The other three art batches stay primitive and instance counts fixed.
         assert(kickers.waistbands.multimesh.instance_count == 12 and
             kickers.approach_markers.multimesh.instance_count == 6 and
