@@ -1077,6 +1077,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **UX** : `scripts/hud.gd` ajoute `pause_hud_button` (`HudFocusPause`) au menu pause et `_refresh_hud_focus_labels()` pour synchroniser le bouton du menu principal, celui du menu pause et la clé persistée `controls/hud_focus`. Le basculement pendant la pause masque ou restaure immédiatement TOP RACERS, vitesse et ghost PB sans quitter la course ; reprise et redémarrage inchangés.
 - **Tests** : `hud_focus` étendu (bascule pause, synchronisation des libellés, restauration immédiate, reprise) ; `pause_lifecycle`, `hud_legibility` et `ui_regression` revérifiés PASS. QA visuelle : sonde pause Woodworks `pause_focus_woodworks.png` **Pass** — bouton `HUD: FOCUS` lisible, les quatre boutons tiennent dans la carte.
 
+### 2026-12-20 — Navigation par le bouton Retour Android (1.212.0-rc / versionCode 226)
+
+- **Diagnostic** : le bouton Retour Android n'était traité nulle part ; dans les dialogues et menus, il pouvait quitter l'application ou rester sans effet, alors qu'un jeu mobile doit d'abord fermer l'écran courant.
+- **UX** : `scripts/hud.gd` traite `NOTIFICATION_WM_GO_BACK_REQUEST` via `_on_back_request()` : ferme carte des secteurs, dialogue de sortie en ligne et rapport de performance ; reprend la course si la pause est ouverte ; sinon met en pause une course en cours ; sinon revient au menu principal depuis résultats, perks, boutique, sauvegarde ou lobby ; ne quitte l'application que depuis le menu principal sur mobile.
+- **Tests** : nouveau `back_navigation` câblé dans `verify.yml` / `citests.json` ; `pause_lifecycle`, `ui_regression` et `hud_focus` revérifiés PASS. Aucun changement de rendu ou de sauvegarde.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
