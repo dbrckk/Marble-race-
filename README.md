@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.203.0-rc, versionCode 217)
+## Current state: Android QA build (v1.204.0-rc, versionCode 218)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,18 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Timed events pass — 19 December 2026 (1.204.0-rc).** The three timed event
+hazards (sweeping arm, ice shutter, forge piston) leave their flat
+`StandardMaterial3D`:
+- `scripts/game.gd::_world_prop_mat("event")` adds the role with the original
+  biome roughness `[0.56,0.34,0.42]` / metallic `[0.12,0.24,0.54]`, emission 0;
+  `scripts/race_director.gd` assigns it to both `TimedObstacleArt` and its
+  detail inlays, and builds the Forge piston steel through
+  `_sculpt_mat("#535b60"/"#797d80", 0, false, 0.32, 0.68/0.54, false)`;
+  warning halos stay `StandardMaterial3D` unshaded, floor paint and signs
+  untouched;
+- new regression `tests/event_materials.gd` wired into `verify.yml`.
 
 **Obstacle finishes pass — 19 December 2026 (1.203.0-rc).** The four
 premium obstacle detail batches (chrome peg bands, colour inlays, inset block
