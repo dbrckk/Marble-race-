@@ -2285,7 +2285,7 @@ func show_race_ui() -> void:
     checkpoint_label.hide()
     practice_sector_label.hide()
     race_notification_backdrop.hide()
-    woodworks_guide_active = game.selected_track == 0 and not game.net.is_active() and (
+    woodworks_guide_active = not game.net.is_active() and (
         not woodworks_guide_seen and game.career.finishes == 0)
     woodworks_steered = false
     woodworks_boosted = false
