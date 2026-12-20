@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.205.0-rc, versionCode 219)
+## Current state: Android QA build (v1.206.0-rc, versionCode 220)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,16 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Mechanics zones pass — 19 December 2026 (1.206.0-rc).** The speed/ice
+ribbons and Forge vent footprints finish the painted surface sweep:
+- `scripts/course_mechanics.gd::_ribbon_visual()` builds each ribbon through
+  `game._sculpt_mat(tint, 0.32, false, roughness, 0.25, false, emission)` with
+  the original per-station palettes, roughness sets and emission colours/energy;
+  `_vent_visual()` uses a flat `_sculpt_mat("#4b4045", 0, false, 0.38, 0.72,
+  false)` footprint while the warning rims and flame plumes stay
+  `StandardMaterial3D`;
+- new regression `tests/zone_materials.gd` wired into `verify.yml`.
 
 **Pinball kickers pass — 19 December 2026 (1.205.0-rc).** The six springy
 pinball kicker columns and their machined waistbands reuse

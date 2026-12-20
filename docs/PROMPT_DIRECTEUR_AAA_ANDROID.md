@@ -1038,6 +1038,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Matériau** : `scripts/game.gd::_sculpt_mat()` accepte une couleur d'émission optionnelle (cache/tiering conservés) ; `scripts/arcade_bumpers.gd::setup()` construit les colonnes en mode 2 (teinte laque × palette de sommets, roughness 0.24, metallic 0.55, émission 0.27) et les ceintures en mode 1 (teinte plate par biome, 0.28/0.82, émission 0.08). Teintes par instance, batches et pulses inchangés.
 - **Tests** : `bumper_art` vérifie désormais le contrat shader ; `pinball_bumpers` et `sculpt_materials` revérifiés. Suite locale complète : 100/100 PASS. QA visuelle : capture `fast` `cap_kick_1` **Pass** — aucune erreur shader, colonnes/ceintures sans blanc brûlé ni artefact sur Woodworks, Glacier et Forge, pas de régression HUD/piste/résultats.
 
+### 2026-12-19 — Zones de mécanique : rubans vitesse/glace et empreintes de vent (1.206.0-rc / versionCode 220)
+
+- **Diagnostic** : les rubans vitesse/glace et les empreintes de vent Forge restaient en `StandardMaterial3D`, derniers objets peints visibles de la piste hors halos/flammes volontairement émissifs.
+- **Matériau** : `scripts/course_mechanics.gd::_ribbon_visual()` passe par `game._sculpt_mat(tint, 0.32, false, roughness, 0.25, false, emission)` en conservant palettes par station, roughness (0.16/0.195/0.23 Glacier, 0.45/0.505/0.56 Woodworks) et émissions (`#7ddaff` / `#e6b56e`, énergie 0.32) ; `_vent_visual()` utilise `_sculpt_mat("#4b4045", 0, false, 0.38, 0.72, false)`. Rims et flammes restent en `StandardMaterial3D`.
+- **Tests** : nouveau `zone_materials` câblé dans `verify.yml` / `citests.json` ; `course_mechanics` et `pack_dynamics` revérifiés. Suite locale complète : 101/101 PASS (après reprise d'un crash moteur transitoire isolé sur `glacier_bridge_return`). QA visuelle : capture `fast` `cap_zone_1` **Pass** — aucune erreur shader, rubans/grilles et flammes lisibles sans blanc brûlé ni artefact, pas de régression HUD/piste/résultats.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

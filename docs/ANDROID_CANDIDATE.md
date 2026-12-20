@@ -1,11 +1,15 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.205.0-rc, versionCode 219
+## Next candidate (unverified upload gate) — 1.206.0-rc, versionCode 220
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
+- **Mechanics zones pass (19 December 2026, 1.206.0-rc):** speed/ice ribbons
+  and Forge vent footprints reuse `painted_world` via `_sculpt_mat()` with exact
+  per-station roughness/palette/emission; warning rims and flame plumes stay
+  StandardMaterial3D. New regression `zone_materials` wired into `verify.yml`.
 - **Pinball kickers pass (19 December 2026, 1.205.0-rc):** spring kicker
   columns and machined waistbands reuse `painted_world` via `_sculpt_mat()`
   with an optional emission override, preserving exact roughness/metallic/
@@ -284,7 +288,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.205.0-rc and proposed versionCode 219; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.206.0-rc and proposed versionCode 220; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 
