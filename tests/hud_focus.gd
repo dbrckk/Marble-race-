@@ -1,6 +1,6 @@
 extends SceneTree
-## Focus HUD preference: menu toggle, immediate race effect, restoration and
-## persistence; essential race panels stay visible.
+## Focus HUD preference: menu toggle, pause-menu toggle, immediate race
+## effect, restoration and persistence; essential race panels stay visible.
 func _initialize() -> void:
     call_deferred("_run")
 
@@ -42,6 +42,32 @@ func _run() -> void:
     assert(hud.remaining_label.get_parent().visible,
         "FOCUS must keep the track/layout header")
 
+    # The pause menu can switch HUD density without leaving the race.
+    hud.pause_race()
+    assert(hud.pause_layer.visible, "Pause must open while racing")
+    assert(is_instance_valid(hud.pause_hud_button),
+        "Pause menu must expose a HUD focus preference")
+    assert(hud.pause_hud_button.text == "HUD: FOCUS",
+        "Pause button must reflect the active FOCUS mode")
+    hud.pause_hud_button.pressed.emit()
+    assert(not hud.hud_focus and hud.hud_button.text == "HUD: FULL" and
+        hud.pause_hud_button.text == "HUD: FULL",
+        "Pause toggle must return to FULL and sync the main menu label")
+    assert(hud.leaderboard.get_parent().visible and hud.speed_label.get_parent().visible,
+        "Pause toggle to FULL must restore the hidden panels immediately")
+    hud.resume_race()
+    assert(not hud.pause_layer.visible and not paused,
+        "Resume must close the pause menu")
+    stage.race_state = "RACING"
+    _refresh(stage)
+
+    hud._toggle_hud_focus()
+    assert(hud.hud_focus and hud.hud_button.text == "HUD: FOCUS",
+        "Second toggle must enable FOCUS again")
+    _refresh(stage)
+    assert(not hud.leaderboard.get_parent().visible and
+        not hud.speed_label.get_parent().visible,
+        "Enabling FOCUS again must hide the secondary panels")
     hud._toggle_hud_focus()
     assert(not hud.hud_focus and hud.hud_button.text == "HUD: FULL",
         "Toggling again must return to FULL")
@@ -50,7 +76,7 @@ func _run() -> void:
         "Returning to FULL must restore the hidden panels")
 
     hud._toggle_hud_focus()
-    assert(hud.hud_focus, "Second toggle must enable FOCUS again")
+    assert(hud.hud_focus, "Third toggle must enable FOCUS again")
     hud.hud_focus = false
     hud._load_controls_config()
     assert(hud.hud_focus and hud.hud_button.text == "HUD: FOCUS",
@@ -64,7 +90,7 @@ func _run() -> void:
     await process_frame
     DirAccess.remove_absolute(ProjectSettings.globalize_path("user://qa_hud_focus_career.cfg"))
     DirAccess.remove_absolute(ProjectSettings.globalize_path("user://marble_settings.cfg"))
-    print("HUD_FOCUS_PASS: menu toggle, immediate hide/restore of TOP RACERS and speed, essential panels kept, persisted preference reloaded")
+    print("HUD_FOCUS_PASS: menu and pause toggles, immediate hide/restore of TOP RACERS and speed, essential panels kept, persisted preference reloaded")
 
 func _refresh(game: Node3D) -> void:
     game.ui.locator_sample_time = 1.0 / 30.0

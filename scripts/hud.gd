@@ -64,6 +64,7 @@ var results_layer: Control
 var pause_layer: Control
 var pause_details: Label
 var pause_resume_button: Button
+var pause_hud_button: Button
 var pause_progress: ProgressBar
 var pause_obstacle_hint: Label
 var lan_layer: Control
@@ -1649,8 +1650,7 @@ func _load_controls_config() -> void:
     touch_controls.left_handed = left_handed
     sensitivity_button.text = "STEERING: " + ["SOFT","NORMAL","SHARP"][sensitivity_index]
     hand_button.text = "LAYOUT: LEFT-HAND" if left_handed else "LAYOUT: RIGHT-HAND"
-    if is_instance_valid(hud_button):
-        hud_button.text = "HUD: FOCUS" if hud_focus else "HUD: FULL"
+    _refresh_hud_focus_labels()
     _refresh_menu_controls_hint()
 
 func _save_controls_config() -> void:
@@ -1678,10 +1678,16 @@ func _hand_pressed() -> void:
     _refresh_menu_controls_hint()
     _save_controls_config()
 
+func _refresh_hud_focus_labels() -> void:
+    var text := "HUD: FOCUS" if hud_focus else "HUD: FULL"
+    if is_instance_valid(hud_button):
+        hud_button.text = text
+    if is_instance_valid(pause_hud_button):
+        pause_hud_button.text = text
+
 func _toggle_hud_focus() -> void:
     hud_focus = not hud_focus
-    if is_instance_valid(hud_button):
-        hud_button.text = "HUD: FOCUS" if hud_focus else "HUD: FULL"
+    _refresh_hud_focus_labels()
     _save_controls_config()
     _apply_hud_focus()
 
@@ -1749,6 +1755,11 @@ func _build_pause_menu() -> void:
     exit.name = "Exit"
     exit.pressed.connect(_leave_from_pause)
     col.add_child(exit)
+    pause_hud_button = _action("HUD: FULL", Color("#3b4854"))
+    pause_hud_button.name = "HudFocusPause"
+    pause_hud_button.pressed.connect(_toggle_hud_focus)
+    col.add_child(pause_hud_button)
+    _refresh_hud_focus_labels()
     pause_layer.visible = false
 
 func pause_race() -> void:
@@ -1780,6 +1791,7 @@ PERK: %s   ·   BOOST %d%%" % [
         "NEXT: %s %s  ·  %d m" % [upcoming.get("kind","EDGE"),upcoming["side"],upcoming["distance"]]
         if not upcoming.is_empty() else "READ THE COURSE  ·  CHOOSE YOUR LINE"
     )
+    _refresh_hud_focus_labels()
     rival_marker.hide()
     pause_layer.visible = true
     game.performance_budget.suspend()
