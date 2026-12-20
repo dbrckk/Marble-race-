@@ -318,6 +318,12 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/bumper_art.gd 2>&1 | tee bumper-art.log
           grep -Fq "BUMPER_ART_PASS:" bumper-art.log
+      - name: Course mechanics surface material
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/zone_materials.gd 2>&1 | tee zone-materials.log
+          grep -Fq "ZONE_MATERIALS_PASS:" zone-materials.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |
