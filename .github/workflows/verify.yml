@@ -330,6 +330,12 @@ jobs:
           set -euo pipefail
           timeout 120s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1200 --path . --script res://tests/all_track_guide.gd 2>&1 | tee all-track-guide.log
           grep -Fq "ALL_TRACK_GUIDE_PASS:" all-track-guide.log
+      - name: Per-biome first-race guide
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1200 --path . --script res://tests/biome_guide.gd 2>&1 | tee biome-guide.log
+          grep -Fq "BIOME_GUIDE_PASS:" biome-guide.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |
