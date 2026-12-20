@@ -1847,6 +1847,44 @@ func _notification(what: int) -> void:
                 game.net.leave_room("Disconnected on backgrounding")
             else:
                 pause_race()
+    elif what == Node.NOTIFICATION_WM_GO_BACK_REQUEST:
+        _on_back_request()
+
+func _on_back_request() -> void:
+    if not is_instance_valid(game):
+        return
+    if is_instance_valid(sector_map_panel) and sector_map_panel.is_visible_in_tree():
+        _close_sector_map()
+        return
+    if is_instance_valid(online_leave_layer) and online_leave_layer.visible:
+        _close_online_leave()
+        return
+    if is_instance_valid(performance_report_dialog) and performance_report_dialog.visible:
+        performance_report_dialog.hide()
+        return
+    if is_instance_valid(pause_layer) and pause_layer.visible:
+        resume_race()
+        return
+    if game.race_state in ["RACING","COUNTDOWN"]:
+        _toggle_pause()
+        return
+    if is_instance_valid(results_layer) and results_layer.visible:
+        show_menu()
+        return
+    if is_instance_valid(perks_layer) and perks_layer.visible:
+        show_menu()
+        return
+    if is_instance_valid(skin_shop_layer) and skin_shop_layer.visible:
+        show_menu()
+        return
+    if is_instance_valid(backup_layer) and backup_layer.visible:
+        show_menu()
+        return
+    if is_instance_valid(lan_layer) and lan_layer.visible:
+        show_menu()
+        return
+    if is_instance_valid(menu_layer) and menu_layer.visible and OS.has_feature("mobile"):
+        get_tree().quit()
 
 func _build_online_leave_dialog() -> void:
     online_leave_layer = Control.new()
