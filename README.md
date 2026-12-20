@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.206.0-rc, versionCode 220)
+## Current state: Android QA build (v1.207.0-rc, versionCode 221)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,16 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**All-circuit first-race guide — 19 December 2026 (1.207.0-rc).** The
+existing non-blocking steer/boost/fork guide now runs on Woodworks, Glacier
+and Forge on a player's first solo finish-less race:
+- `scripts/hud.gd` drops the Woodworks-only gate on
+  `woodworks_guide_active`; the prompt sequence (STEER → BOOST → mint gap /
+  diamond / amber bridge arrows) and the retirement at the fork entrance or
+  first finish are unchanged, as is the persisted `controls/woodworks_guide_seen`
+  key;
+- new regression `tests/all_track_guide.gd` wired into `verify.yml`.
 
 **Mechanics zones pass — 19 December 2026 (1.206.0-rc).** The speed/ice
 ribbons and Forge vent footprints finish the painted surface sweep:

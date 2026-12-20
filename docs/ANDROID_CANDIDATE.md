@@ -1,11 +1,15 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.206.0-rc, versionCode 220
+## Next candidate (unverified upload gate) — 1.207.0-rc, versionCode 221
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
+- **All-circuit first-race guide (19 December 2026, 1.207.0-rc):** the
+  non-blocking steer/boost/fork guide now covers Woodworks, Glacier and Forge
+  on the first solo finish-less race; prompts and persisted seen flag
+  unchanged. New regression `all_track_guide` wired into `verify.yml`.
 - **Mechanics zones pass (19 December 2026, 1.206.0-rc):** speed/ice ribbons
   and Forge vent footprints reuse `painted_world` via `_sculpt_mat()` with exact
   per-station roughness/palette/emission; warning rims and flame plumes stay
@@ -288,7 +292,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.206.0-rc and proposed versionCode 220; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.207.0-rc and proposed versionCode 221; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

@@ -1044,6 +1044,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Matériau** : `scripts/course_mechanics.gd::_ribbon_visual()` passe par `game._sculpt_mat(tint, 0.32, false, roughness, 0.25, false, emission)` en conservant palettes par station, roughness (0.16/0.195/0.23 Glacier, 0.45/0.505/0.56 Woodworks) et émissions (`#7ddaff` / `#e6b56e`, énergie 0.32) ; `_vent_visual()` utilise `_sculpt_mat("#4b4045", 0, false, 0.38, 0.72, false)`. Rims et flammes restent en `StandardMaterial3D`.
 - **Tests** : nouveau `zone_materials` câblé dans `verify.yml` / `citests.json` ; `course_mechanics` et `pack_dynamics` revérifiés. Suite locale complète : 101/101 PASS (après reprise d'un crash moteur transitoire isolé sur `glacier_bridge_return`). QA visuelle : capture `fast` `cap_zone_1` **Pass** — aucune erreur shader, rubans/grilles et flammes lisibles sans blanc brûlé ni artefact, pas de régression HUD/piste/résultats.
 
+### 2026-12-19 — Guide première course sur les trois circuits (1.207.0-rc / versionCode 221)
+
+- **Diagnostic** : le guide non bloquant de première course (STEER → BOOST → choix de fourche) n'était activé que sur Woodworks ; un joueur qui découvrait Glacier ou Forge en solo ne recevait aucun tutoriel contextuel.
+- **UX** : `scripts/hud.gd` retire la condition `selected_track == 0` de `woodworks_guide_active` ; la séquence d'invites, la sortie au franchissement de l'entrée de fourche ou au premier finish, et la clé persistée `controls/woodworks_guide_seen` restent inchangées. Aucun blocage tactile, aucune nouvelle UI.
+- **Tests** : nouveau `all_track_guide` câblé dans `verify.yml` / `citests.json` ; `woodworks_opening` revérifié. Suite locale : 101/102 puis `glacier_bridge_return` re-testé seul PASS (crash moteur transitoire en parallèle, déjà observé). QA visuelle : sonde Glacier `guide_glacier.png` **Pass** — panneau « A / D OR DRAG TO STEER » lisible en bas de HUD, sans chevauchement.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
