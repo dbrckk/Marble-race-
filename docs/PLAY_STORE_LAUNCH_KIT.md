@@ -56,7 +56,8 @@ Les captures sont rendues par le jeu lui-même avec le moteur Godot 4.5.1
 (rendu logiciel Mesa pour la préparation ; ce ne sont pas des captures d'un
 téléphone réel). Elles servent de référence visuelle et de base de fiche ;
 remplacer par des captures d'écran d'un appareil Android réel dès qu'il est
-disponible.
+disponible. Les captures 1920×1080, la bannière et l'icône héros ont été
+régénérées depuis les captures 1280×720 du candidat `1.205.0-rc`.
 
 | Fichier | Usage |
 | --- | --- |
@@ -65,7 +66,7 @@ disponible.
 | `assets/textures/boot_splash.png` | Écran de démarrage Godot configuré dans `project.godot` (remplace le splash Godot par défaut) |
 | `docs/store/phone/01_menu.png` | Menu principal, état de milieu de partie |
 | `docs/store/phone/02_woodworks.png` | Course Woodworks |
-| `docs/store/phone/03_glacier.png` | Course Switchback (glace) |
+| `docs/store/phone/03_switchback.png` | Course Switchback (glace) |
 | `docs/store/phone/04_gauntlet.png` | Course Gauntlet (forge) |
 | `docs/store/phone/05_briefing.png` | Briefing + choix du bonus + carte réelle |
 | `docs/store/phone/06_results.png` | Résultats et partage |
