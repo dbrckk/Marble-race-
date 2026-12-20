@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.208.0-rc, versionCode 222)
+## Current state: Android QA build (v1.209.0-rc, versionCode 223)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,17 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**FOCUS HUD mode — 20 December 2026 (1.209.0-rc).** A new persistent
+`HUD: FULL / FOCUS` option in the menu options grid helps 30-marble races read
+more clearly:
+- `scripts/hud.gd` stores `hud_focus` under `controls/hud_focus`; the menu
+  button `HudFocusPreference` toggles it, `_apply_hud_focus()` hides the TOP
+  RACERS, speed and ghost PB panels while keeping the timer, place, course
+  header, progress bar, 30-marble radar, boost, hazards, guide and touch
+  controls; `update_hud()` respects `hud_focus` for the speed and ghost lines;
+  FULL remains the default and restores all panels immediately;
+- new regression `tests/hud_focus.gd` wired into `verify.yml`.
 
 **Per-biome first-race guide — 20 December 2026 (1.208.0-rc).** Each circuit
 now shows the non-blocking STEER → BOOST → fork guide once on a player's first

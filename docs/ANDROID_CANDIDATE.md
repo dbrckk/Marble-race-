@@ -1,11 +1,17 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.208.0-rc, versionCode 222
+## Next candidate (unverified upload gate) — 1.209.0-rc, versionCode 223
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
+- **FOCUS HUD mode (20 December 2026, 1.209.0-rc):** persistent
+  `controls/hud_focus` preference and `HUD: FULL / FOCUS` menu button hide
+  TOP RACERS, speed and ghost PB panels for crowded 30-marble races while
+  keeping timer, place, course header, progress, radar, boost, hazards, guide
+  and touch controls; FULL remains default. New regression `hud_focus` wired
+  into `verify.yml`.
 - **Per-biome first-race guide (20 December 2026, 1.208.0-rc):** `guide_seen_tracks`
   and `controls/guide_seen_track_0..2` replace the single global guide flag,
   with legacy `woodworks_guide_seen` migrated; each circuit shows the guide
@@ -297,7 +303,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.208.0-rc and proposed versionCode 222; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.209.0-rc and proposed versionCode 223; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

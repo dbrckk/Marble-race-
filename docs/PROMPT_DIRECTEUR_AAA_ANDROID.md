@@ -1056,6 +1056,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **UX** : `scripts/hud.gd` stocke `guide_seen_tracks` (3 booléens) ; la propriété héritée `woodworks_guide_seen` reste une vue de l'entrée 0 (setter), les clés `controls/guide_seen_track_0..2` sont persistées avec migration de l'ancienne clé. Le guide s'active si le biome courant n'est pas vu et que `career.layouts_completed(biome) == 0` ; les prompts et la sortie au fork/premier layout restent inchangés.
 - **Tests** : nouveau `biome_guide` câblé dans `verify.yml` / `citests.json` ; `all_track_guide` et `woodworks_opening` adaptés/revérifiés. Suite locale : 103/103 PASS. QA visuelle : sonde Glacier `biome_guide_glacier.png` **Pass** — guide lisible, aucun chevauchement.
 
+### 2026-12-20 — Mode HUD FOCUS pour la lisibilité à 30 billes (1.209.0-rc / versionCode 223)
+
+- **Diagnostic** : à 30 billes, les panneaux TOP RACERS et vitesse s'ajoutent au chrono, à la place, au radar et aux warnings ; aucun moyen de dégager la vue sans perdre les informations essentielles.
+- **UX** : `scripts/hud.gd` ajoute `hud_focus` persisté en `controls/hud_focus`, un bouton menu `HUD: FULL / FOCUS` (`HudFocusPreference`) et `_apply_hud_focus()` ; FOCUS masque TOP RACERS, vitesse et ghost PB tout en conservant chrono, place, en-tête de piste, barre de progression, radar 30 billes, boost, avertissements, guide et contrôles tactiles. FULL reste le défaut.
+- **Tests** : nouveau `hud_focus` câblé dans `verify.yml` / `citests.json` ; `hud_label_pills`, `hud_legibility`, `ui_regression`, `all_track_guide`, `biome_guide` revérifiés. Suite locale : 104/104 PASS. QA visuelle : sonde Woodworks `hud_focus_woodworks.png` **Pass** — panneaux secondaires masqués, HUD essentiel lisible.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
