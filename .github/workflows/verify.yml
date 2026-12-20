@@ -324,6 +324,12 @@ jobs:
           set -euo pipefail
           timeout 90s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 600 --path . --script res://tests/zone_materials.gd 2>&1 | tee zone-materials.log
           grep -Fq "ZONE_MATERIALS_PASS:" zone-materials.log
+      - name: First-race guide across all circuits
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1200 --path . --script res://tests/all_track_guide.gd 2>&1 | tee all-track-guide.log
+          grep -Fq "ALL_TRACK_GUIDE_PASS:" all-track-guide.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |
