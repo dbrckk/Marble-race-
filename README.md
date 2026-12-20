@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.209.0-rc, versionCode 223)
+## Current state: Android QA build (v1.210.0-rc, versionCode 224)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,30 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Lumen & patina pass — 20 December 2026 (1.210.0-rc).** A focused halo,
+lighting and material-texture pass on top of the painted-world art:
+- **Halo** (`shaders/screen_post.gdshader`, `tests/screen_post.gd`): soft-knee
+  dual-ring bloom now adds a hot-only, six-tap anamorphic streak
+  (`bloom_streak` 0.30 Balanced / 0.55 Ultra, cool `streak_tint`, seed threshold
+  `bloom_threshold + 0.10` with a narrower knee) so only lamp/specular cores
+  feather horizontally; `highlight_tone` per biome joins the existing shadow
+  split-tone; no second pass or extra screen read.
+- **Light** (`scripts/game.gd`, `tests/light_rig.gd`): the existing pendant
+  practicals get biome palettes (`#ffdca6` / `#cfe8ff` / `#ffbe86`), energy
+  0.30 Balanced / 0.36 Ultra and range 22 / 25 (Economy keeps `#ffe3b4`,
+  0.22, 19); zero new lights or shadows.
+- **Textures**: `tools/generate_studio_env.py` upgrades `studio_env.png` from
+  1024×512 to 2048×1024 with crisp warm/cool softbox cores, cyan strip and
+  ceiling fill; `tools/build_detail_maps.py` adds tileable `marble_patina.png`
+  (soft diagonal scratches / dust clouds / sparse pits, 512px, mipmapped).
+- **Shaders**: `shaders/marble.gdshader` samples the patina triplanar in object
+  space (`patina_strength` 0.55/0.85, dust haze + clearcoat/roughness response),
+  replaces blocky voxel sparkles with round soft dots, and calms chrome luster,
+  clearcoat, specular and inner emissive weights so close-up highlights stay
+  controlled; hero and rival materials share the binding, Economy zeroed.
+- Tests: `screen_post`, `light_rig`, `marble_optics`, `material_maps` and
+  `materials_gloss` extended; full local suite **104/104 PASS**.
 
 **FOCUS HUD mode — 20 December 2026 (1.209.0-rc).** A new persistent
 `HUD: FULL / FOCUS` option in the menu options grid helps 30-marble races read
