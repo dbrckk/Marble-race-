@@ -1050,6 +1050,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **UX** : `scripts/hud.gd` retire la condition `selected_track == 0` de `woodworks_guide_active` ; la séquence d'invites, la sortie au franchissement de l'entrée de fourche ou au premier finish, et la clé persistée `controls/woodworks_guide_seen` restent inchangées. Aucun blocage tactile, aucune nouvelle UI.
 - **Tests** : nouveau `all_track_guide` câblé dans `verify.yml` / `citests.json` ; `woodworks_opening` revérifié. Suite locale : 101/102 puis `glacier_bridge_return` re-testé seul PASS (crash moteur transitoire en parallèle, déjà observé). QA visuelle : sonde Glacier `guide_glacier.png` **Pass** — panneau « A / D OR DRAG TO STEER » lisible en bas de HUD, sans chevauchement.
 
+### 2026-12-20 — Guide première course par biome (1.208.0-rc / versionCode 222)
+
+- **Diagnostic** : le guide était global à `career.finishes == 0` ; un joueur ayant terminé Woodworks ne voyait jamais le guide sur Glacier ou Forge, même en découvrant ces circuits.
+- **UX** : `scripts/hud.gd` stocke `guide_seen_tracks` (3 booléens) ; la propriété héritée `woodworks_guide_seen` reste une vue de l'entrée 0 (setter), les clés `controls/guide_seen_track_0..2` sont persistées avec migration de l'ancienne clé. Le guide s'active si le biome courant n'est pas vu et que `career.layouts_completed(biome) == 0` ; les prompts et la sortie au fork/premier layout restent inchangés.
+- **Tests** : nouveau `biome_guide` câblé dans `verify.yml` / `citests.json` ; `all_track_guide` et `woodworks_opening` adaptés/revérifiés. Suite locale : 103/103 PASS. QA visuelle : sonde Glacier `biome_guide_glacier.png` **Pass** — guide lisible, aucun chevauchement.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

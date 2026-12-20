@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.207.0-rc, versionCode 221)
+## Current state: Android QA build (v1.208.0-rc, versionCode 222)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,19 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Per-biome first-race guide — 20 December 2026 (1.208.0-rc).** Each circuit
+now shows the non-blocking STEER → BOOST → fork guide once on a player's first
+run, instead of only when career finishes are zero:
+- `scripts/hud.gd` stores `guide_seen_tracks` (three bools) with the legacy
+  `woodworks_guide_seen` property kept as a setter-backed view of track 0;
+  `_load_controls_config()` migrates `controls/woodworks_guide_seen` to track 0
+  and reads `controls/guide_seen_track_0..2`, `_save_controls_config()` writes
+  both; the guide activates when `not guide_seen_tracks[track]` and
+  `career.layouts_completed(track) == 0`, so finishing Woodworks no longer
+  hides the Glacier/Forge first-run guide;
+- new regressions `tests/biome_guide.gd` and updated `tests/all_track_guide.gd`
+  wired into `verify.yml`.
 
 **All-circuit first-race guide — 19 December 2026 (1.207.0-rc).** The
 existing non-blocking steer/boost/fork guide now runs on Woodworks, Glacier
