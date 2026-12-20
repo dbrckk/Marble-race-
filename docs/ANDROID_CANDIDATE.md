@@ -1,11 +1,17 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.210.0-rc, versionCode 224
+## Next candidate (unverified upload gate) — 1.211.0-rc, versionCode 225
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
+- **FOCUS HUD pause toggle (20 December 2026, 1.211.0-rc):** the race pause
+  menu now offers `HUD: FULL / FOCUS` through `pause_hud_button`
+  (`HudFocusPause`); `_refresh_hud_focus_labels()` keeps the main-menu button,
+  pause button and `controls/hud_focus` in sync, and toggling while paused
+  hides or restores TOP RACERS, speed and ghost PB immediately. `hud_focus`
+  regression extended.
 - **Lumen & patina pass (20 December 2026, 1.210.0-rc):** soft-knee dual-ring
   bloom plus a hot-only six-tap anamorphic streak (`bloom_streak` 0.30/0.55,
   cool streak tint) and per-biome `highlight_tone`; existing pendant practicals
@@ -311,7 +317,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.210.0-rc and proposed versionCode 224; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.211.0-rc and proposed versionCode 225; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 
