@@ -7,6 +7,7 @@ const FILL_COLORS := [Color("#cee6ce"), Color("#c5eaff"), Color("#bdc6e5")]
 const FILL_COLORS_HIGH := [Color("#cfe9d0"), Color("#bfe8ff"), Color("#c4c8f0")]
 const AMBIENT_COLORS := [Color("#e0e6d9"), Color("#d7eaff"), Color("#dfdce4")]
 const AMBIENT_COLORS_HIGH := [Color("#eaf3e2"), Color("#dff2ff"), Color("#ece3f1")]
+const LAMP_COLORS_HIGH := [Color("#ffdca6"), Color("#cfe8ff"), Color("#ffbe86")]
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -43,6 +44,11 @@ func _run() -> void:
         assert(is_equal_approx(fill.light_specular, 0.0))
         assert(env.ambient_light_color == AMBIENT_COLORS[biome])
         assert(is_equal_approx(env.ambient_light_energy, [0.50, 0.52, 0.50][biome]))
+        assert(stage.workshop_lamps.size() >= 8, "Pendant practicals stay on the existing lamp rig")
+        for lamp in stage.workshop_lamps:
+            assert(lamp.light_color == Color("#ffe3b4"), "Economy pendant colour unchanged")
+            assert(is_equal_approx(lamp.light_energy, 0.22))
+            assert(is_equal_approx(lamp.omni_range, 19.0))
     # Balanced raises sculpting, fill and ambient and softens shadows.
     for biome in range(3):
         assert(stage.set_track(biome))
@@ -63,6 +69,10 @@ func _run() -> void:
         assert(is_equal_approx(env.adjustment_brightness, 1.02))
         assert(is_equal_approx(env.adjustment_contrast, 1.05))
         assert(is_equal_approx(env.adjustment_saturation, [1.09, 1.09, 1.06][biome]))
+        for lamp in stage.workshop_lamps:
+            assert(lamp.light_color == LAMP_COLORS_HIGH[biome], "Balanced pendant palette matches the biome")
+            assert(is_equal_approx(lamp.light_energy, 0.30))
+            assert(is_equal_approx(lamp.omni_range, 22.0))
     # Ultra: slightly stronger key specular, softer shadows.
     stage.set_track(0)
     stage.graphics_setting = 2
@@ -73,6 +83,10 @@ func _run() -> void:
     assert(is_equal_approx(key.shadow_blur, 2.10))
     assert(is_equal_approx(key.shadow_opacity, 0.86))
     assert(is_equal_approx(fill.light_energy, 0.56 * 1.06))
+    for lamp in stage.workshop_lamps:
+        assert(lamp.light_color == LAMP_COLORS_HIGH[0])
+        assert(is_equal_approx(lamp.light_energy, 0.36))
+        assert(is_equal_approx(lamp.omni_range, 25.0))
     print("LIGHT_RIG_PASS: studio key/fill/ambient retuned on Balanced and Ultra, Economy unchanged, no new light")
     stage.queue_free()
     await process_frame

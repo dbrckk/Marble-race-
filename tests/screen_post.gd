@@ -55,6 +55,9 @@ func _run() -> void:
     assert(is_equal_approx(float(mat.get_shader_parameter("bloom_threshold")),0.80))
     assert(is_equal_approx(float(mat.get_shader_parameter("bloom_knee")),0.16))
     assert(mat.get_shader_parameter("bloom_tint") == Color(1.0,0.93,0.86))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_streak")),0.30))
+    assert(mat.get_shader_parameter("streak_tint") == Color(0.84,0.92,1.0))
+    assert(mat.get_shader_parameter("highlight_tone") == Color(0.020,0.012,0.002))
 
     # Ultra: faint grain and a wider chromatic split on the same single pass.
     stage.graphics_setting = 2
@@ -68,6 +71,7 @@ func _run() -> void:
     assert(is_equal_approx(float(mat.get_shader_parameter("dither")),0.0020))
     assert(is_equal_approx(float(mat.get_shader_parameter("bloom")),0.18))
     assert(is_equal_approx(float(mat.get_shader_parameter("bloom_wide")),0.95))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_streak")),0.55))
     stage.graphics_setting = 1
     stage.graphics_quality = 1
     stage._apply_graphics_quality()
@@ -78,9 +82,11 @@ func _run() -> void:
     assert(is_equal_approx(float(mat.get_shader_parameter("exposure")),1.01))
     assert(mat.get_shader_parameter("tint") == Color(0.958,1.004,1.062))
     assert(mat.get_shader_parameter("vignette_color") == Color("#060c14"))
+    assert(mat.get_shader_parameter("highlight_tone") == Color(0.002,0.014,0.030))
     assert(stage.set_track(2))
     assert(is_equal_approx(float(mat.get_shader_parameter("exposure")),1.0))
     assert(mat.get_shader_parameter("tint") == Color(1.044,0.994,0.948))
+    assert(mat.get_shader_parameter("highlight_tone") == Color(0.034,0.016,0.002))
     assert(mat.get_shader_parameter("shadow_tone") == Color(0.026,0.011,0.009))
 
     # Pulse: full on boost in RACING and written to the shader uniform.
@@ -112,6 +118,7 @@ func _run() -> void:
     assert(is_equal_approx(float(mat.get_shader_parameter("dither")),0.0))
     assert(is_equal_approx(float(mat.get_shader_parameter("bloom")),0.0))
     assert(is_equal_approx(float(mat.get_shader_parameter("bloom_wide")),0.0))
+    assert(is_equal_approx(float(mat.get_shader_parameter("bloom_streak")),0.0))
 
     print("SCREEN_POST_PASS: lens pass below HUD, Economy skip, per-biome/tier grade, FXAA strength and boost pulse")
     stage.queue_free()

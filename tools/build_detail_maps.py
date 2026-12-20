@@ -6,6 +6,7 @@ Run with:
 Writes:
   assets/textures/materials/micro_normal.png  RGB OpenGL normal map (tileable)
   assets/textures/materials/wood_detail.png   R fibres, G pores, B wear patches
+  assets/textures/materials/marble_patina.png R scratches, G dust, B pits
 Both are linear data maps: never bind these samplers with source_color.
 """
 from pathlib import Path
@@ -87,7 +88,36 @@ def build_wood_detail():
           f"wear_mean={wear.mean():.3f} seam={wrap_seam(fibres):.3f}")
 
 
+def build_marble_patina():
+    fy = np.fft.fftfreq(SIZE)[:, None]
+    fx = np.fft.rfftfreq(SIZE)[None, :]
+
+    def streak_field(angle, sx, sy, seed):
+        rng = np.random.default_rng(seed)
+        raw = rng.normal(0.0, 1.0, (SIZE, SIZE)).astype(np.float32)
+        ca, sa = np.cos(angle), np.sin(angle)
+        u = fx * ca + fy * sa
+        v = -fx * sa + fy * ca
+        kernel = np.exp(-2.0 * np.pi ** 2 * ((u * sx) ** 2 + (v * sy) ** 2))
+        field = np.fft.irfft2(np.fft.rfft2(raw) * kernel, s=(SIZE, SIZE))
+        return (field - field.mean()) / max(float(field.std()), 1e-5)
+
+    scratches = np.clip(0.5 + streak_field(0.65, 1.4, 10.0, 9606) * 0.075
+                        + streak_field(-0.35, 1.0, 7.0, 9607) * 0.060, 0.0, 1.0)
+    dust = standardize(tile_fbm(9608, ((5, 0.55), (10, 0.30), (20, 0.15))), 0.12)
+    rng = np.random.default_rng(9609)
+    dots = (rng.random((SIZE, SIZE)) > 0.993).astype(np.float32)
+    pit_kernel = np.exp(-2.0 * np.pi ** 2 * ((fx * 1.2) ** 2 + (fy * 1.2) ** 2))
+    pits = np.fft.irfft2(np.fft.rfft2(dots) * pit_kernel, s=(SIZE, SIZE))
+    pits = np.clip(pits / max(float(pits.max()), 1e-5) * 1.2, 0.0, 1.0)
+    img = np.stack([scratches, dust, pits], axis=2)
+    save_rgb(img, "marble_patina.png")
+    print(f"marble_patina: 512px scratches_std={scratches.std():.3f} dust_mean={dust.mean():.3f} "
+          f"pits_mean={pits.mean():.4f} seam={wrap_seam(scratches):.3f}")
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     build_micro_normal()
     build_wood_detail()
+    build_marble_patina()

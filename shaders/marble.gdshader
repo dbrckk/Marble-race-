@@ -18,6 +18,8 @@ uniform sampler2D env_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float env_strength : hint_range(0.0, 1.5) = 0.0;
 uniform float inner_depth : hint_range(0.0, 0.25) = 0.0;
 uniform float iridescence : hint_range(0.0, 1.0) = 0.0;
+uniform sampler2D patina_map : hint_default_white, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float patina_strength = 0.0;
 varying vec3 marble_local;
 varying flat vec3 rival_base;
 varying flat vec3 rival_accent;
@@ -74,6 +76,19 @@ void fragment() {
         stripes = 0.3+mod(rival_id,7.0)*0.29;
     }
     vec3 p = normalize(marble_local);
+    vec3 patina = vec3(0.5, 0.5, 0.0);
+    if (patina_strength > 0.0001 && visual_quality >= 0.5) {
+        // Tileable handling patina: diagonal micro-scratches (R), dust clouds
+        // (G) and sparse pits (B), triplanar in object space on the glass shell.
+        vec3 q = marble_local * 1.6 + vec3(seed * 0.13);
+        vec3 qx = dFdx(q);
+        vec3 qy = dFdy(q);
+        vec3 aw = pow(abs(p), vec3(6.0));
+        aw /= max(aw.x + aw.y + aw.z, 1e-4);
+        patina = aw.z * textureGrad(patina_map, q.xy, qx.xy, qy.xy).rgb
+            + aw.y * textureGrad(patina_map, q.xz, qx.xz, qy.xz).rgb
+            + aw.x * textureGrad(patina_map, q.zy, qx.zy, qy.zy).rgb;
+    }
     // Use whole angular harmonics: fractional winding counts split the
     // pattern at the atan seam. Blend adjacent harmonics for variation.
     float radial = length(p.xz);
@@ -155,14 +170,20 @@ void fragment() {
     }
     float inner_glow = 0.84+0.13*sin(swirl*0.37 + theta*2.0)*polar_fade;
     glass *= inner_glow;
+    glass *= 1.0 - patina.g * 0.08 * patina_strength;
     // Economy uses the smooth glass layers without subpixel micrograin.
     // The branch is uniform for the whole draw, so derivatives stay valid.
     if (visual_quality >= 0.5) {
         vec3 grain = p*(68.0+visual_quality*14.0)+seed*7.0;
         float grain_coverage = 1.0-smoothstep(0.50,1.45,length(fwidth(grain)));
         if (grain_coverage > 0.0) {
-            float sparkle = step(0.994,hash_13(floor(grain)));
-            glass += sparkle*grain_coverage*paint_vein*0.22;
+            // Soft round sparkle dots instead of blocky voxel glints: hash gives a
+            // per-cell centre and sparse mask, smoothstep keeps circular falloff.
+            vec3 cell = floor(grain);
+            vec3 offs = vec3(hash_13(cell), hash_13(cell + 7.1), hash_13(cell + 13.7)) - 0.5;
+            float d = length(fract(grain) - 0.5 - offs * 0.5);
+            float sparkle = smoothstep(0.24, 0.05, d) * step(0.88, hash_13(cell + 3.3));
+            glass += paint_vein * sparkle * grain_coverage * 0.09;
         }
     }
     // Fake optical Fresnel: helps spheres read as glass without expensive transparency.
@@ -198,15 +219,15 @@ void fragment() {
         // Narrow edge light without transparency or an extra draw pass.
         edge_caustic = pow(1.0-facing,6.0)*(0.5+0.5*max(dot(p,vec3(0.0,1.0,0.0)),0.0));
     }
-    vec3 chrome_luster = vec3(0.98,0.94,0.84)*softbox_a*0.33
-                         + vec3(0.78,0.91,1.0)*softbox_b*0.21
-                         + vec3(0.94,0.97,1.0)*strip_reflection*0.24;
+    vec3 chrome_luster = vec3(0.98,0.94,0.84)*softbox_a*0.25
+                         + vec3(0.78,0.91,1.0)*softbox_b*0.16
+                         + vec3(0.94,0.97,1.0)*strip_reflection*0.19;
     float shell = 1.0-facing;
     vec3 optical_core = glass*(1.0-0.18*shell*shell);
-    ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.58)+chrome_luster+
-        rim_color*edge_caustic*0.12,vec3(0.0),vec3(1.0));
+    ALBEDO = clamp(mix(optical_core,rim_color,fresnel*0.50)+chrome_luster+
+        rim_color*edge_caustic*0.10,vec3(0.0),vec3(1.0));
     float exclusive_roughness = 0.0;
-    float coat_strength = 0.91;
+    float coat_strength = 0.80;
     if (skin_radiance > 0.001) {
         // Obsidian/void are satin dark glass, ice/quantum sharper crystal.
         exclusive_roughness = (skin_signature == 2.0 || skin_signature == 8.0) ? 0.10 :
@@ -219,13 +240,14 @@ void fragment() {
             coat_strength = 0.98;
         }
     }
-    ROUGHNESS = clamp(mix(0.12,0.056,boost_strength) + layer*0.028+exclusive_roughness,0.05,0.30);
+    ROUGHNESS = clamp(mix(0.12,0.056,boost_strength) + layer*0.028 + exclusive_roughness
+        + (patina.r - 0.5) * 0.14 * patina_strength + patina.b * 0.04 * patina_strength, 0.05, 0.38);
     METALLIC = 0.03;
-    SPECULAR = 0.96;
-    CLEARCOAT = coat_strength;
+    SPECULAR = 0.84;
+    CLEARCOAT = coat_strength * (1.0 - patina.g * 0.22 * patina_strength);
     RIM = 0.23 + boost_strength*0.18;
     RIM_TINT = 0.26;
-    EMISSION = glass*(0.022+boost_strength*0.09+skin_radiance*(0.21+stardust*0.34));
+    EMISSION = glass*(0.015+boost_strength*0.075+skin_radiance*(0.19+stardust*0.30));
     if (env_strength > 0.0001) {
         // Studio reflection: equirect lookup around the reflected view
         // direction, roughness-blurred by mip level, Fresnel-weighted.
@@ -236,6 +258,6 @@ void fragment() {
             acos(clamp(rdir.y, -1.0, 1.0)) * 0.31830989);
         vec3 env = textureLod(env_map, euv, clamp(ROUGHNESS * 6.0, 0.0, 6.0)).rgb;
         float fres = pow(1.0 - clamp(dot(wn, wv), 0.0, 1.0), 4.0);
-        EMISSION += env * env_strength * (0.10 + 0.55 * fres);
+        EMISSION += env * env_strength * (0.07 + 0.42 * fres);
     }
 }

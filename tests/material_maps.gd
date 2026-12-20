@@ -4,6 +4,7 @@ const ICE := "res://assets/textures/materials/ice_craze.png"
 const ALLOY := "res://assets/textures/materials/alloy_brush.png"
 const MICRO_NORMAL := "res://assets/textures/materials/micro_normal.png"
 const WOOD_DETAIL := "res://assets/textures/materials/wood_detail.png"
+const MARBLE_PATINA := "res://assets/textures/materials/marble_patina.png"
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -66,7 +67,7 @@ func _run() -> void:
         "Pitting must stay sparse (%.4f)" % _mean(alloy, 2))
     for c in range(3):
         assert(_seam(alloy, c) < 0.16, "Alloy map must wrap seamlessly (channel %d)" % c)
-    for path in [MICRO_NORMAL, WOOD_DETAIL]:
+    for path in [MICRO_NORMAL, WOOD_DETAIL, MARBLE_PATINA]:
         var extra := load(path) as Texture2D
         assert(extra != null and extra.get_width() == 512 and extra.get_height() == 512,
             "Detail map must load at 512px: %s" % path)
@@ -84,5 +85,14 @@ func _run() -> void:
         "Wood pores must stay sparse (%.3f)" % _mean(wood, 1))
     for c in range(3):
         assert(_seam(wood, c) < 0.16, "Wood detail must wrap seamlessly (channel %d)" % c)
-    print("MATERIAL_MAPS_PASS: 512px mipmapped ice cracks/frost, alloy brush/oxide, micro-normal and wood detail maps wrap seamlessly")
+    var patina := (load(MARBLE_PATINA) as Texture2D).get_image()
+    assert(_spread(patina, 0) > 0.05, "Marble patina scratches need visible slope")
+    assert(_spread(patina, 1) > 0.06, "Marble dust must show gentle clouds")
+    assert(_mean(patina, 1) > 0.40 and _mean(patina, 1) < 0.60,
+        "Marble dust must stay around mid grey (%.3f)" % _mean(patina, 1))
+    assert(_mean(patina, 2) > 0.005 and _mean(patina, 2) < 0.08,
+        "Marble pits must stay sparse (%.4f)" % _mean(patina, 2))
+    for c in range(3):
+        assert(_seam(patina, c) < 0.16, "Marble patina must wrap seamlessly (channel %d)" % c)
+    print("MATERIAL_MAPS_PASS: 512px mipmapped ice/alloy/wood/micro-normal/marble-patina maps wrap seamlessly")
     quit(0)

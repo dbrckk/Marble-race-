@@ -124,16 +124,19 @@ const SCREEN_GRADES := [
     {   # Woodworks — warm amber key, quiet olive-teal shadows
         "exposure":1.02,"contrast":1.07,"saturation":1.09,
         "tint":Color(1.035,1.006,0.955),"shadow_tone":Color(0.014,0.02,0.022),
+        "highlight_tone":Color(0.020,0.012,0.002),
         "vignette_strength":0.33,"vignette_color":Color("#0b0d0a")
     },
     {   # Glacier — crisp cyan-mint highlights, violet-blue shadows
         "exposure":1.01,"contrast":1.06,"saturation":1.08,
         "tint":Color(0.958,1.004,1.062),"shadow_tone":Color(0.006,0.014,0.032),
+        "highlight_tone":Color(0.002,0.014,0.030),
         "vignette_strength":0.34,"vignette_color":Color("#060c14")
     },
     {   # Forge — hot amber highlights, sooty plum shadows
         "exposure":1.0,"contrast":1.06,"saturation":1.06,
         "tint":Color(1.044,0.994,0.948),"shadow_tone":Color(0.026,0.011,0.009),
+        "highlight_tone":Color(0.034,0.016,0.002),
         "vignette_strength":0.33,"vignette_color":Color("#120a08")
     }
 ]
@@ -527,6 +530,22 @@ func toggle_fps_overlay() -> bool:
     _save_visual_preferences()
     return show_fps
 
+func _configure_workshop_lamps() -> void:
+    # Pendant practicals reuse the existing omni lights: warmer, wider pools
+    # on Balanced/Ultra per biome while Economy keeps the original values.
+    var high_colors: Array = [Color("#ffdca6"), Color("#cfe8ff"), Color("#ffbe86")]
+    for lamp in workshop_lamps:
+        if not is_instance_valid(lamp):
+            continue
+        if graphics_quality == 0:
+            lamp.light_color = Color("#ffe3b4")
+            lamp.light_energy = 0.22
+            lamp.omni_range = 19.0
+        else:
+            lamp.light_color = high_colors[selected_track]
+            lamp.light_energy = 0.36 if graphics_quality == 2 else 0.30
+            lamp.omni_range = 25.0 if graphics_quality == 2 else 22.0
+
 func _apply_graphics_quality() -> void:
     var balanced := graphics_quality == 1
     # Reuse existing light and material instances across track and quality
@@ -549,6 +568,7 @@ func _apply_graphics_quality() -> void:
             hero_light.visible = false
             hero_light.light_energy = 0.0
         fill.light_energy *= 0.88 if graphics_quality == 0 else 1.0
+    _configure_workshop_lamps()
     for key in render_materials:
         if str(key).begins_with("lacquer_"):
             _configure_lacquer(render_materials[key] as ShaderMaterial)
@@ -680,6 +700,7 @@ func _apply_graphics_quality() -> void:
         screen_post_material.set_shader_parameter("saturation",float(grade["saturation"]))
         screen_post_material.set_shader_parameter("tint",grade["tint"])
         screen_post_material.set_shader_parameter("shadow_tone",grade["shadow_tone"])
+        screen_post_material.set_shader_parameter("highlight_tone",grade["highlight_tone"])
         screen_post_material.set_shader_parameter("vignette_strength",float(grade["vignette_strength"]))
         screen_post_material.set_shader_parameter("vignette_color",grade["vignette_color"])
         screen_post_material.set_shader_parameter("aberration",0.0016 if graphics_quality == 2 else 0.0009)
@@ -689,6 +710,8 @@ func _apply_graphics_quality() -> void:
         screen_post_material.set_shader_parameter("dither",[0.0,0.0020,0.0020][graphics_quality])
         screen_post_material.set_shader_parameter("bloom",[0.0,0.10,0.18][graphics_quality])
         screen_post_material.set_shader_parameter("bloom_wide",[0.0,0.62,0.95][graphics_quality])
+        screen_post_material.set_shader_parameter("bloom_streak",[0.0,0.30,0.55][graphics_quality])
+        screen_post_material.set_shader_parameter("streak_tint",Color(0.84,0.92,1.0))
         screen_post_material.set_shader_parameter("bloom_threshold",0.80)
         screen_post_material.set_shader_parameter("bloom_knee",0.16)
         screen_post_material.set_shader_parameter("bloom_tint",Color(1.0,0.93,0.86))

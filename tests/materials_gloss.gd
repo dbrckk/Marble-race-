@@ -13,18 +13,26 @@ func _initialize() -> void:
 
 func _run() -> void:
     var img := Image.load_from_file(ProjectSettings.globalize_path(ENV))
-    assert(img != null and img.get_width() == 1024 and img.get_height() == 512,
-        "Studio equirect must exist at 1024x512")
+    assert(img != null and img.get_width() == 2048 and img.get_height() == 1024,
+        "Studio equirect must exist at 2048x1024")
     var mean := 0.0
     var peak := 0.0
-    for y in range(0, 512, 32):
-        for x in range(0, 1024, 32):
-            var value := img.get_pixel(x, y).v
-            mean += value
-            peak = maxf(peak, value)
+    var blue_peak := 0.0
+    for y in range(0, 1024, 64):
+        for x in range(0, 2048, 64):
+            var c := img.get_pixel(x, y)
+            mean += c.v
+            peak = maxf(peak, c.v)
+            blue_peak = maxf(blue_peak, c.b - c.r)
     mean /= float(32 * 16)
     assert(mean > 0.05 and mean < 0.60, "Studio env mean luminance must be moderate (%.2f)" % mean)
     assert(peak > 0.6, "Studio env must contain readable softbox highlights")
+    var seam := 0.0
+    for y in range(0, 1024, 16):
+        seam += absf(img.get_pixel(0, y).v - img.get_pixel(2047, y).v)
+    seam /= 64.0
+    assert(seam < 0.03, "Studio equirect must wrap horizontally (seam %.3f)" % seam)
+    assert(blue_peak > 0.08, "Studio env needs a cool fill/strip contrast (%.2f)" % blue_peak)
     for path in SHADERS:
         var sh := load(path) as Shader
         assert(sh != null and sh.code.find("env_map") != -1 and sh.code.find("env_strength") != -1,

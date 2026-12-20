@@ -16,6 +16,7 @@ func _ready() -> void:
     material = ShaderMaterial.new()
     material.shader = Racer.SHADER
     material.set_shader_parameter("instanced_rivals",true)
+    material.set_shader_parameter("patina_map", preload("res://assets/textures/materials/marble_patina.png"))
     distant_material = material.duplicate() as ShaderMaterial
     distant_material.set_shader_parameter("visual_quality",0.0)
     slot_ids.resize(CAPACITY*2)
@@ -43,6 +44,7 @@ func set_quality(value: int) -> void:
     material.set_shader_parameter("visual_quality",float(quality))
     material.set_shader_parameter("inner_depth", [0.0, 0.10, 0.16][clampi(value, 0, 2)])
     material.set_shader_parameter("iridescence", [0.0, 0.45, 0.75][clampi(value, 0, 2)])
+    material.set_shader_parameter("patina_strength", [0.0, 0.55, 0.85][clampi(value, 0, 2)])
     pools[0].mesh = Racer.get_sphere(false,quality)
     pools[1].mesh = Racer.get_sphere(false,0)
     pools[1].visible_instance_count = 0

@@ -27,6 +27,9 @@ uniform float bloom = 0.0;
 uniform float bloom_threshold = 0.80;
 uniform float bloom_knee = 0.16;
 uniform float bloom_wide = 0.0;
+uniform float bloom_streak = 0.0;
+uniform vec3 streak_tint : source_color = vec3(0.78, 0.90, 1.0);
+uniform vec3 highlight_tone : source_color = vec3(0.0);
 uniform float finish_flash = 0.0;
 uniform vec3 bloom_tint : source_color = vec3(1.0, 0.93, 0.86);
 
@@ -50,6 +53,16 @@ vec3 bloom_bright(vec2 uv_c, vec2 offset_px, vec2 px) {
     vec3 c = texture(screen_texture, clamp(uv_c + offset_px * px, vec2(0.0), vec2(1.0))).rgb;
     float l = dot(c, LUMA);
     float w = smoothstep(max(bloom_threshold - bloom_knee, 0.0), bloom_threshold + bloom_knee, l);
+    return c * (w * w);
+}
+
+vec3 bloom_hot(vec2 uv_c, vec2 offset_px, vec2 px) {
+    // Only the hottest cores seed the anamorphic streak; normal cyan glow
+    // stays in the soft bloom rings instead of drawing a hard horizontal bar.
+    vec3 c = texture(screen_texture, clamp(uv_c + offset_px * px, vec2(0.0), vec2(1.0))).rgb;
+    float l = dot(c, LUMA);
+    float hot = bloom_threshold + 0.10;
+    float w = smoothstep(max(hot - bloom_knee * 0.6, 0.0), hot + bloom_knee * 0.6, l);
     return c * (w * w);
 }
 
@@ -105,6 +118,9 @@ void fragment() {
     // Split tone: tint the darks only; highlights already carry the biome
     // tint, which keeps hazards and pickups reading against the deck.
     color += shadow_tone * (1.0 - smoothstep(0.0, 0.55, clamp(luma, 0.0, 1.0)));
+    // Highlight split tone: warm or icy gain on the highs only, mirroring the
+    // shadow split so mid-tones keep the biome grade intact.
+    color += highlight_tone * smoothstep(0.55, 0.98, clamp(luma, 0.0, 1.0));
     if (bloom > 0.001) {
         // Dual-scale soft-knee halation: a tight ring keeps emitters crisp and
         // a wide, horizontally biased ring adds atmospheric glow. One pass,
@@ -120,6 +136,17 @@ void fragment() {
             + bloom_bright(uv, vec2(18.0, -13.0), bpx) + bloom_bright(uv, vec2(-18.0, -13.0), bpx);
         vec3 halo = (tight * 0.125) * 0.58 + (wide * 0.125) * bloom_wide;
         color += halo * bloom * bloom_tint;
+        if (bloom_streak > 0.001) {
+            // Anamorphic streak: four horizontal taps add a cool lens flare
+            // around lamps and emissives without a second pass.
+            vec3 streak = bloom_hot(uv, vec2(24.0, 0.0), bpx)
+                + bloom_hot(uv, vec2(-24.0, 0.0), bpx)
+                + bloom_hot(uv, vec2(42.0, 0.0), bpx)
+                + bloom_hot(uv, vec2(-42.0, 0.0), bpx)
+                + bloom_hot(uv, vec2(64.0, 0.0), bpx)
+                + bloom_hot(uv, vec2(-64.0, 0.0), bpx);
+            color += (streak * 0.1667) * bloom * bloom_streak * streak_tint;
+        }
     }
     // Radial vignette, a little tighter and darker while boosting.
     float vig = smoothstep(vignette_inner, vignette_outer, radius + pulse * 0.055);

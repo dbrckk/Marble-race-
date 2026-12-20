@@ -37,8 +37,7 @@ func set_render_quality(quality: int) -> void:
             glass_material.set_shader_parameter("env_strength", [0.0, 0.55, 0.85][render_quality])
             glass_material.set_shader_parameter("inner_depth", [0.0, 0.10, 0.16][render_quality])
             glass_material.set_shader_parameter("iridescence", [0.0, 0.45, 0.75][render_quality])
-        glass_material.set_shader_parameter("inner_depth", [0.0, 0.10, 0.16][render_quality])
-        glass_material.set_shader_parameter("iridescence", [0.0, 0.45, 0.75][render_quality])
+            glass_material.set_shader_parameter("patina_strength", [0.0, 0.55, 0.85][render_quality])
 
 func update_render_detail(projected_diameter: float, keep_detail: bool) -> void:
     if is_player or render_quality != 1:
@@ -174,6 +173,8 @@ func setup(index: int, player: bool, base_position: Vector3, chosen_perk: String
         glass_material.shader = SHADER
         glass_material.set_shader_parameter("env_map", preload("res://assets/textures/env/studio_env.png"))
         glass_material.set_shader_parameter("env_strength", [0.0, 0.55, 0.85][render_quality])
+        glass_material.set_shader_parameter("patina_map", preload("res://assets/textures/materials/marble_patina.png"))
+        glass_material.set_shader_parameter("patina_strength", [0.0, 0.55, 0.85][render_quality])
         glass_material.set_shader_parameter("base_color",Color("#f29b48"))
         glass_material.set_shader_parameter("accent_color",Color("#542b1d"))
         glass_material.set_shader_parameter("vein_color",Color(0.98,0.94,0.82) if (
