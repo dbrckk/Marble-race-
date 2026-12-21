@@ -148,6 +148,7 @@ var driving_cue_backgrounds: Dictionary[Label,Panel] = {}
 # live hazard state. Avoid repeatedly shaping the same text on Android.
 var driving_cue_measure_cache: Dictionary[Label,String] = {}
 var locator_sample_time := 0.0
+var back_dispatch_frame := -1
 var bridge_approach_active := false
 var woodworks_guide_label: Label
 var guide_seen_tracks: Array[bool] = [false, false, false]
@@ -1837,15 +1838,21 @@ func _toggle_pause() -> void:
         pause_race()
 
 func _unhandled_input(event: InputEvent) -> void:
-    if event.is_action_pressed("ui_cancel") and sector_map_panel.is_visible_in_tree():
-        _close_sector_map()
+    if event.is_action_pressed("ui_cancel"):
+        _dispatch_back()
         get_viewport().set_input_as_handled()
         return
-    if (event.is_action_pressed("ui_cancel") or (
-        event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P
-    )) and (game.race_state in ["RACING","COUNTDOWN"]):
+    if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P and (
+            game.race_state in ["RACING","COUNTDOWN"]):
         _toggle_pause()
         get_viewport().set_input_as_handled()
+
+func _dispatch_back() -> void:
+    var frame := Engine.get_process_frames()
+    if frame == back_dispatch_frame:
+        return
+    back_dispatch_frame = frame
+    _on_back_request()
 
 func _notification(what: int) -> void:
     if what == MainLoop.NOTIFICATION_APPLICATION_PAUSED:
@@ -1855,7 +1862,7 @@ func _notification(what: int) -> void:
             else:
                 pause_race()
     elif what == Node.NOTIFICATION_WM_GO_BACK_REQUEST:
-        _on_back_request()
+        _dispatch_back()
 
 func _on_back_request() -> void:
     if not is_instance_valid(game):

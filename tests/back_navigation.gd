@@ -21,18 +21,21 @@ func _run() -> void:
     _back(hud)
     assert(hud.menu_layer.visible and not hud.backup_layer.visible,
         "Back must close the save/restore dialog and return to the menu")
+    await process_frame
 
     hud.show_skin_shop()
     assert(hud.skin_shop_layer.visible, "Skin shop must open")
     _back(hud)
     assert(hud.menu_layer.visible and not hud.skin_shop_layer.visible,
         "Back must close the skin shop and return to the menu")
+    await process_frame
 
     hud.show_perks()
     assert(hud.perks_layer.visible, "Perks screen must open")
     _back(hud)
     assert(hud.menu_layer.visible and not hud.perks_layer.visible,
         "Back must close the perks screen and return to the menu")
+    await process_frame
 
     stage.set_track(0)
     stage.start_race("Grip Tape")
@@ -42,15 +45,18 @@ func _run() -> void:
     _back(hud)
     assert(hud.pause_layer.visible and paused,
         "Back during a race must open the pause menu")
+    await process_frame
     _back(hud)
     assert(not hud.pause_layer.visible and not paused,
         "Back while paused must resume the race")
+    await process_frame
 
     stage.race_state = "RESULTS"
     hud.results_layer.visible = true
     _back(hud)
     assert(hud.menu_layer.visible and not hud.results_layer.visible,
         "Back from results must return to the main menu")
+    await process_frame
 
     hud.show_menu()
     _back(hud)
