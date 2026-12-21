@@ -26,6 +26,9 @@ var interstitial_loading := false
 var interstitial_visible := false
 var pacing = AdPacing.new()
 var ump_consent_ready := false
+var privacy_sdk_available := false
+var privacy_options_required := false
+var privacy_form_visible := false
 var rewarded_consumed := false
 var ads_initialized := false
 var billing: Node
@@ -138,18 +141,53 @@ func can_buy() -> bool:
         billed_product_available and not verifying and verify_url != "" and
         pending_token == "")
 
+func ads_units_configured() -> bool:
+    return rewarded_unit != "" or interstitial_unit != ""
+
+func _consent_status_allows_ads(status: int) -> bool:
+    # ConsentStatus: NOT_REQUIRED = 1, OBTAINED = 3; UNKNOWN/REQUIRED never target ads.
+    return status in [1,3]
+
+func can_manage_privacy() -> bool:
+    return privacy_sdk_available and privacy_options_required and not privacy_form_visible
+
+func show_privacy_options() -> bool:
+    if not can_manage_privacy() or not Engine.has_singleton(
+            "PoingGodotAdMobUserMessagingPlatform"):
+        return false
+    var consent_api: Script = load(UMP_ROOT+"api/UserMessagingPlatform.gd")
+    privacy_form_visible = true
+    var on_dismissed := func(_error: Variant) -> void:
+        privacy_form_visible = false
+        _refresh_privacy_state()
+        changed.emit()
+    # Poing AdMob v5.1.0 static API: show_privacy_options_form(callback).
+    consent_api.call("show_privacy_options_form",on_dismissed)
+    return true
+
 func _init_ads() -> void:
-    if rewarded_unit == "" or not ResourceLoader.exists(
-        ADS_ROOT+"RewardedAdLoader.gd") or not Engine.has_singleton(
-        "PoingGodotAdMobRewardedAd") or not Engine.has_singleton(
-        "PoingGodotAdMobUserMessagingPlatform") or not Engine.has_singleton(
-        "PoingGodotAdMobConsentInformation"):
+    if not ads_units_configured():
         info = "Rewarded ads require native AdMob, UMP consent and live ad ID."
+        return
+    if not Engine.has_singleton("PoingGodotAdMobUserMessagingPlatform") or not Engine.has_singleton(
+            "PoingGodotAdMobConsentInformation"):
+        info = "Ads require native AdMob and UMP consent."
+        return
+    if rewarded_unit != "" and (not ResourceLoader.exists(
+            ADS_ROOT+"RewardedAdLoader.gd") or not Engine.has_singleton(
+            "PoingGodotAdMobRewardedAd")):
+        info = "Rewarded ads require native AdMob, UMP consent and live ad ID."
+        return
+    if interstitial_unit != "" and (not ResourceLoader.exists(
+            ADS_ROOT+"InterstitialAdLoader.gd") or not Engine.has_singleton(
+            "PoingGodotAdMobInterstitialAd")):
+        info = "Interstitial ads require native AdMob and UMP consent."
         return
     if not ResourceLoader.exists(UMP_ROOT+"api/UserMessagingPlatform.gd") or (
         not ResourceLoader.exists(UMP_ROOT+"core/ConsentRequestParameters.gd")):
-        info = "Google UMP privacy SDK is missing. No rewarded ads."
+        info = "Google UMP privacy SDK is missing. No ads."
         return
+    privacy_sdk_available = true
     var consent_info_script: Script = load(UMP_ROOT+"api/ConsentInformation.gd")
     var request_script: Script = load(UMP_ROOT+"core/ConsentRequestParameters.gd")
     var consent_api: Script = load(UMP_ROOT+"api/UserMessagingPlatform.gd")
@@ -176,10 +214,11 @@ func _init_ads() -> void:
     info_object.update(request_script.new(),on_consent_success,on_consent_failed)
 
 func _consent_complete(info_object: Object) -> void:
+    privacy_options_required = int(
+        info_object.get_privacy_options_requirement_status()) == 2
     var status: int = int(info_object.get_consent_status())
-    # The plugin defines status 1=NOT_REQUIRED and 3=OBTAINED. Treat all
-    # other states conservatively rather than targeting ads without consent.
-    if status not in [1,3]:
+    # Treat all non-permitted states conservatively rather than targeting ads.
+    if not _consent_status_allows_ads(status):
         info = "Video ad unavailable under the current privacy choices."
         changed.emit()
         return
@@ -194,9 +233,55 @@ func _consent_complete(info_object: Object) -> void:
         # RewardedAd before this callback would crash Android SDK v5.
         initialized.set("on_initialization_complete",
             func(_status: Variant) -> void:
-                _load_rewarded_ad()
-                _load_interstitial_ad())
+                if rewarded_unit != "":
+                    _load_rewarded_ad()
+                if interstitial_unit != "":
+                    _load_interstitial_ad())
         mobile_ads_script.call("initialize",initialized)
+
+func _discard_ads() -> void:
+    if is_instance_valid(rewarded_ad):
+        rewarded_ad.destroy()
+    rewarded_ad = null
+    rewarded_loading = false
+    if is_instance_valid(interstitial_ad):
+        interstitial_ad.destroy()
+    interstitial_ad = null
+    interstitial_loading = false
+    interstitial_visible = false
+    watching = false
+
+func _refresh_privacy_state() -> void:
+    if not privacy_sdk_available or not ResourceLoader.exists(
+            UMP_ROOT+"api/UserMessagingPlatform.gd") or not ResourceLoader.exists(
+            UMP_ROOT+"core/ConsentRequestParameters.gd"):
+        return
+    var consent_api: Script = load(UMP_ROOT+"api/UserMessagingPlatform.gd")
+    var request_script: Script = load(UMP_ROOT+"core/ConsentRequestParameters.gd")
+    var info_object: Object = consent_api.get("consent_information")
+    if info_object == null:
+        return
+    var on_success := func() -> void:
+        privacy_options_required = int(
+            info_object.get_privacy_options_requirement_status()) == 2
+        if not _consent_status_allows_ads(int(info_object.get_consent_status())):
+            ump_consent_ready = false
+            _discard_ads()
+            info = "Video ads unavailable under the current privacy choices."
+        elif not ads_initialized:
+            _consent_complete(info_object)
+            return
+        else:
+            ump_consent_ready = true
+            if rewarded_unit != "" and rewarded_ad == null and not rewarded_loading:
+                _load_rewarded_ad()
+            if interstitial_unit != "" and interstitial_ad == null and not interstitial_loading:
+                _load_interstitial_ad()
+        changed.emit()
+    var on_failure := func(_error: Variant) -> void:
+        info = "Ad privacy status unavailable; video reward disabled."
+        changed.emit()
+    info_object.update(request_script.new(),on_success,on_failure)
 
 func _load_rewarded_ad() -> void:
     if rewarded_loading or not ump_consent_ready or rewarded_unit == "":
@@ -211,6 +296,12 @@ func _load_rewarded_ad() -> void:
     var callback: Object = callback_script.new()
     callback.set("on_ad_loaded",func(ad: Object) -> void:
         rewarded_loading = false
+        if not ump_consent_ready:
+            if is_instance_valid(ad):
+                ad.destroy()
+            rewarded_ad = null
+            changed.emit()
+            return
         rewarded_ad = ad
         info = "Rewarded skin video ready."
         changed.emit())
@@ -278,6 +369,12 @@ func _load_interstitial_ad() -> void:
     var callback: Object = callback_script.new()
     callback.set("on_ad_loaded",func(ad: Object) -> void:
         interstitial_loading = false
+        if not ump_consent_ready:
+            if is_instance_valid(ad):
+                ad.destroy()
+            interstitial_ad = null
+            changed.emit()
+            return
         interstitial_ad = ad
         changed.emit())
     callback.set("on_ad_failed_to_load",func(_err: Variant) -> void:

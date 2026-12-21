@@ -53,6 +53,8 @@ verify_url="${MARBLE_PLAY_VERIFY_URL:-}"
   say_no "Trusted production Google Play purchase verification API not configured"
 [[ "${MARBLE_ADMOB_APP_ID:-}" =~ ^ca-app-pub-[0-9]+~[0-9]+$ ]] ||
   say_no "Expected a real AdMob application ID (with ~)"
+[[ "${MARBLE_ADMOB_APP_ID}" != "ca-app-pub-3940256099942544~3347511713" ]] ||
+  say_no "Do not use Google's sample AdMob application ID in a public release"
 [[ -n "${MARBLE_KEYSTORE_B64:-}" && -n "${MARBLE_KEY_ALIAS:-}" &&
    -n "${MARBLE_KEY_PASSWORD:-}" && -n "${MARBLE_CERT_SHA256:-}" ]] ||
   say_no "Pinned production Play signing key not configured"

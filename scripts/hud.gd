@@ -57,6 +57,7 @@ var skin_shop_status: Label
 var skin_shop_notice: Label
 var skin_ad_button: Button
 var skin_purchase_button: Button
+var privacy_options_button: Button
 var perks_layer: Control
 var hud_layer: Control
 var player_locator: Control
@@ -1088,6 +1089,16 @@ func _build_skin_shop() -> void:
     skin_shop_notice = _text("",14,DIM)
     skin_shop_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     col.add_child(skin_shop_notice)
+    privacy_options_button = _action("PRIVACY OPTIONS",Color("#34495a"))
+    privacy_options_button.name = "AdPrivacyOptions"
+    privacy_options_button.custom_minimum_size.y = 40
+    privacy_options_button.add_theme_font_size_override("font_size",17)
+    privacy_options_button.pressed.connect(func():
+        if not game.monetization.show_privacy_options():
+            skin_shop_notice.text = "Privacy choices are unavailable right now."
+        refresh_skin_shop())
+    privacy_options_button.visible = false
+    col.add_child(privacy_options_button)
     var back := _action("BACK TO MAIN MENU",Color("#343b47"))
     back.custom_minimum_size.y = 42
     back.add_theme_font_size_override("font_size",18)
@@ -1132,6 +1143,8 @@ func refresh_skin_shop() -> void:
         skin_purchase_button.text = "BUY  %s  ·  6 H" % game.monetization.displayed_price
     if is_instance_valid(skin_shop_notice):
         skin_shop_notice.text = game.monetization.info
+    if is_instance_valid(privacy_options_button):
+        privacy_options_button.visible = game.monetization.can_manage_privacy()
 
 func show_skin_shop() -> void:
     _hide_all()
