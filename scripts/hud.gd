@@ -892,8 +892,9 @@ func _refresh_daily_card() -> void:
             float(snapshot["time"]),int(snapshot["place"])]
     if streak > 0:
         line1 += "  ·  STREAK %d" % streak
-    var line2 := "%s  ·  LAYOUT %d  ·  %s" % [
-        track_name,int(info["layout"])+1,str(info["perk"]).to_upper()]
+    var line2 := "%s  ·  LAYOUT %d  ·  %s  ·  %s" % [
+        track_name,int(info["layout"])+1,str(info["perk"]).to_upper(),
+        DAILY_DASH.goal_text(streak)]
     daily_button.text = line1 + "\n" + line2
     _set_chip(stat_streak_chip, str(streak))
 
@@ -3593,6 +3594,9 @@ func _daily_summary(leaders: String, finished: bool, time: float, place: int) ->
     var best: float = float(status.get("daily_best",0.0))
     var head := "DAILY DASH  ·  %s" % DAILY_DASH.short_label(int(game.daily_info.get("day",0)))
     var streak_line := "STREAK  %d DAY%s%s" % [streak,"" if streak == 1 else "S","  ·  NEW RECORD!" if bool(status.get("daily_improved",false)) else ""]
+    var note: String = DAILY_DASH.milestone_note(streak)
+    if not note.is_empty():
+        streak_line += "  ·  " + note
     var best_line := "TODAY'S BEST  %.2fs  ·  #%d/30" % [best,int(status.get("daily_place",0))] if best > 0.0 else "TODAY'S BEST  —"
     var result_line := "%.2fs  ·  #%d/30" % [time,place] if finished else "NO FINISH — RUN IT AGAIN"
     return "%s\n%s\n%s  ·  %s\n\nTOP 5\n%s" % [head,streak_line,best_line,result_line,leaders]

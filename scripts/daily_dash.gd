@@ -10,6 +10,8 @@ const LAYOUT_COUNT := 3
 const PERK_NAMES := ["Lead Core", "Grip Tape", "Bounce Back", "Aerodynamic", "Sticky Magnet", "Head Start"]
 const WEEKDAYS := ["THU", "FRI", "SAT", "SUN", "MON", "TUE", "WED"]
 const MONTHS := ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+const STREAK_MILESTONES := [3, 7, 14, 30, 60, 100]
+const STORE_URL := "https://play.google.com/store/apps/details?id=com.dbrckk.marble_race"
 
 ## Stable 31-bit mixer. Kept local and mask-based so results are identical on
 ## every platform and GDScript version (no signed overflow).
@@ -87,13 +89,49 @@ static func month_day_label(day: int) -> String:
 static func short_label(day: int) -> String:
     return month_day_label(day)
 
-## Shareable, spoiler-light summary. Kept ASCII-safe for clipboard targets and
-## stable across locales; the store URL is intentionally omitted (no network).
+static func next_streak_milestone(streak: int) -> int:
+    for milestone in STREAK_MILESTONES:
+        if streak < milestone:
+            return milestone
+    return 0
+
+static func is_streak_milestone(streak: int) -> bool:
+    return streak in STREAK_MILESTONES
+
+static func goal_text(streak: int) -> String:
+    if streak <= 0:
+        return "STREAK GOAL %d" % STREAK_MILESTONES[0]
+    if is_streak_milestone(streak):
+        return "MILESTONE %d" % streak
+    var next := next_streak_milestone(streak)
+    return "STREAK MASTER" if next <= 0 else "GOAL %d" % next
+
+static func milestone_note(streak: int) -> String:
+    if streak <= 0:
+        return ""
+    if is_streak_milestone(streak):
+        return "%d-DAY MILESTONE!" % streak
+    var next := next_streak_milestone(streak)
+    if next <= 0:
+        return "STREAK MASTER"
+    var remaining := next - streak
+    return "NEXT MILESTONE %d DAY%s" % [remaining, "" if remaining == 1 else "S"]
+
+## Shareable, spoiler-light summary. Kept ASCII-safe for clipboard targets;
+## the store URL is plain static text (no network request, no tracking).
 static func share_text(info: Dictionary, time_seconds: float, place: int, finished: bool, streak: int, track_name: String, perk: String) -> String:
     var headline := "MARBLE RACE: LOST TRACKS - DAILY DASH %s" % short_label(int(info.get("day", 0)))
     var run := "%s | LAYOUT %d | %s" % [
         track_name.to_upper(), int(info.get("layout", 0)) + 1, perk.to_upper()]
     var score := "DNF - run it yourself!" if not finished else (
         "%.2fs | #%d/30" % [time_seconds, place])
-    var fire := " | %d-day streak" % streak if streak > 0 else ""
-    return "%s\n%s\n%s%s\nCan you beat my time?" % [headline, run, score, fire]
+    var fire := ""
+    if streak > 0:
+        fire = " | %d-day streak" % streak
+        if is_streak_milestone(streak):
+            fire += " | %d-DAY MILESTONE!" % streak
+        else:
+            var next := next_streak_milestone(streak)
+            if next > 0:
+                fire += " | NEXT %d-DAY GOAL" % next
+    return "%s\n%s\n%s%s\nCan you beat my time?\n%s" % [headline, run, score, fire, STORE_URL]
