@@ -348,6 +348,12 @@ jobs:
           set -euo pipefail
           timeout 120s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1200 --path . --script res://tests/back_navigation.gd 2>&1 | tee back-navigation.log
           grep -Fq "BACK_NAVIGATION_PASS:" back-navigation.log
+      - name: Master volume preference regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1200 --path . --script res://tests/audio_volume.gd 2>&1 | tee audio-volume.log
+          grep -Fq "AUDIO_VOLUME_PASS:" audio-volume.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |
