@@ -247,6 +247,39 @@ func attach_game(owner_game: Node3D) -> void:
     game.net.lobby_changed.connect(_lan_status_update)
     game.net.session_closed.connect(_lan_status_update)
     _load_controls_config()
+    _apply_safe_area_insets()
+    if not get_viewport().size_changed.is_connected(_apply_safe_area_insets):
+        get_viewport().size_changed.connect(_apply_safe_area_insets)
+
+func safe_area_insets(safe: Rect2i, window: Vector2i, viewport: Vector2) -> Vector4:
+    if window.x <= 0 or window.y <= 0 or viewport.x <= 0.0 or viewport.y <= 0.0:
+        return Vector4.ZERO
+    if safe.size.x <= 0 or safe.size.y <= 0:
+        return Vector4.ZERO
+    var scale := Vector2(viewport.x / float(window.x), viewport.y / float(window.y))
+    var max_inset := viewport * 0.08
+    var left := clampf(float(safe.position.x) * scale.x, 0.0, max_inset.x)
+    var top := clampf(float(safe.position.y) * scale.y, 0.0, max_inset.y)
+    var right := clampf(float(window.x - safe.end.x) * scale.x, 0.0, max_inset.x)
+    var bottom := clampf(float(window.y - safe.end.y) * scale.y, 0.0, max_inset.y)
+    return Vector4(left, top, right, bottom)
+
+func _set_safe_area_insets(insets: Vector4) -> void:
+    if not is_instance_valid(root):
+        return
+    root.offset_left = insets.x
+    root.offset_top = insets.y
+    root.offset_right = -insets.z
+    root.offset_bottom = -insets.w
+
+func _apply_safe_area_insets() -> void:
+    if not is_instance_valid(root):
+        return
+    var insets := Vector4.ZERO
+    if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
+        insets = safe_area_insets(DisplayServer.get_display_safe_area(),
+            DisplayServer.window_get_size(),get_viewport().get_visible_rect().size)
+    _set_safe_area_insets(insets)
 
 func _surface(bg: Color, border: Color = Color(1,1,1,0.09), radius: int = 12) -> StyleBoxFlat:
     var style = StyleBoxFlat.new()
