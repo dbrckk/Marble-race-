@@ -113,6 +113,9 @@ var hazard_duck := 0.0
 var hazard_cooldown := 0.0
 var target_marble: RigidBody3D
 var enabled := true
+const VOLUME_LABELS := ["LOW","NORMAL","HIGH"]
+const VOLUME_DB := [-8.0,0.0,2.0]
+var volume_index := 1
 var collision_delay := 0.0
 var boost_delay := 0.0
 var turbo_requested := false
@@ -155,6 +158,8 @@ func _ready() -> void:
     if cfg.load("user://marble_settings.cfg") == OK:
         enabled = bool(cfg.get_value("audio","enabled",true))
         haptics_enabled = bool(cfg.get_value("audio","haptics",true))
+        volume_index = clampi(int(cfg.get_value("audio","volume_index",1)),0,2)
+    _apply_master_volume()
     music = AudioStreamPlayer.new()
     music.name = "OriginalSoundtrack"
     music.stream = SCORE
@@ -898,6 +903,23 @@ func toggle_haptics() -> bool:
     cfg.set_value("audio","haptics",haptics_enabled)
     cfg.save("user://marble_settings.cfg")
     return haptics_enabled
+
+func _apply_master_volume() -> void:
+    var master := AudioServer.get_bus_index("Master")
+    if master >= 0:
+        AudioServer.set_bus_volume_db(master,VOLUME_DB[clampi(volume_index,0,2)])
+
+func cycle_volume() -> int:
+    volume_index = (clampi(volume_index,0,2)+1)%VOLUME_LABELS.size()
+    _apply_master_volume()
+    var cfg := ConfigFile.new()
+    cfg.load("user://marble_settings.cfg")
+    cfg.set_value("audio","volume_index",volume_index)
+    cfg.save("user://marble_settings.cfg")
+    return volume_index
+
+func volume_label() -> String:
+    return VOLUME_LABELS[clampi(volume_index,0,2)]
 
 func toggle_sound() -> bool:
     enabled = not enabled

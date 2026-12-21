@@ -121,6 +121,7 @@ var rival_marker: Label3D
 var quality_button: Button
 var fps_button: Button
 var hud_button: Button
+var volume_button: Button
 var hud_focus := false
 var course_progress: ProgressBar
 var race_radar: Control
@@ -552,8 +553,14 @@ func _build_menu() -> void:
     hud_button = _action("HUD: FULL", option_fill)
     hud_button.name = "HudFocusPreference"
     hud_button.pressed.connect(_toggle_hud_focus)
+    volume_button = _action("VOLUME: " + game.audio.volume_label(), option_fill)
+    volume_button.name = "AudioVolumePreference"
+    volume_button.pressed.connect(func():
+        game.audio.cycle_volume()
+        volume_button.text = "VOLUME: " + game.audio.volume_label()
+    )
     for button: Button in [skins_button,backup_button,sensitivity_button,
-            hand_button,quality_button,fps_button,hud_button]:
+            hand_button,quality_button,fps_button,hud_button,volume_button]:
         button.add_theme_font_size_override("font_size",17)
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.size_flags_vertical = Control.SIZE_EXPAND_FILL
