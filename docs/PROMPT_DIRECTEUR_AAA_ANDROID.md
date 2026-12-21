@@ -1090,6 +1090,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **Menu** : `scripts/hud.gd` ajoute `volume_button` (`AudioVolumePreference`) comme 8ᵉ bouton de la grille d'options (2 colonnes × 4 rangées), libellé `VOLUME: LOW/NORMAL/HIGH` mis à jour au clic.
 - **Tests** : nouveau `audio_volume` câblé dans `verify.yml` / `citests.json` ; `audio_mix`, `race_feedback`, `hud_focus`, `back_navigation` revérifiés PASS. QA visuelle : sonde menu `menu_audio_volume.png` **Pass** — 8 boutons équilibrés, `VOLUME: NORMAL` lisible.
 
+### 2026-12-21 — Navigation Retour unifiée Échap + garde anti-double événement Android (1.214.0-rc / versionCode 228)
+
+- **Diagnostic** : Échap (`ui_cancel`) ne fermait pas les dialogues/menus sur desktop alors que le bouton Retour Android le faisait depuis 1.212.0-rc ; et un même appui Retour Android pouvant émettre `ui_cancel` puis la notification système dans la même frame, la pause pouvait s'ouvrir puis se refermer aussitôt.
+- **UX** : `scripts/hud.gd` ajoute `_dispatch_back()` avec garde par frame (`back_dispatch_frame`) autour de `_on_back_request()` ; `_unhandled_input()` route `ui_cancel` dans ce point d'entrée unique, tandis que `P` conserve le raccourci pause direct ; `_notification()` route `NOTIFICATION_WM_GO_BACK_REQUEST` dans le même point d'entrée. Aucun changement de rendu, de gameplay ou de sauvegarde.
+- **Tests** : nouveau `escape_navigation` câblé dans `verify.yml` / `citests.json` ; `back_navigation`, `pause_lifecycle`, `sector_timing` et `ui_regression` revérifiés PASS.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

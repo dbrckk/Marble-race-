@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.213.0-rc, versionCode 227)
+## Current state: Android QA build (v1.214.0-rc, versionCode 228)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,17 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Unified Escape/back navigation — 21 December 2026 (1.214.0-rc).** Escape
+now follows the same path as the Android system Back button:
+- `scripts/hud.gd` adds `_dispatch_back()`, a once-per-frame gate around
+  `_on_back_request()`; `_unhandled_input()` routes `ui_cancel` through it
+  (closing dialogs, perks, shop, results, sector map, pausing/resuming),
+  while the `P` shortcut still toggles pause directly;
+- `_notification()` routes `NOTIFICATION_WM_GO_BACK_REQUEST` through the same
+  gate, so a single Android back press emitting both `ui_cancel` and the
+  system notification in one frame pauses once instead of pause+resume;
+- new regression `tests/escape_navigation.gd` wired into `verify.yml`.
 
 **Master volume pref — 20 December 2026 (1.213.0-rc).** The menu options grid
 now includes a persistent general volume level:
