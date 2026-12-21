@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.216.0-rc, versionCode 230)
+## Current state: Android QA build (v1.217.0-rc, versionCode 231)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,16 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Android safe-area HUD — 21 December 2026 (1.217.0-rc).** HUD panels now stay
+clear of notches and camera cutouts in landscape:
+- `scripts/hud.gd` computes scaled logical insets from
+  `DisplayServer.get_display_safe_area()` against the real window and viewport
+  (`safe_area_insets`, clamped to 8% per side), applies them to the HUD root
+  offsets (`_set_safe_area_insets`/`_apply_safe_area_insets`) and listens to
+  viewport size changes; desktop/headless keeps zero insets;
+- new regression `tests/safe_area.gd` wired into `verify.yml`.
+- Device verification is still required on a notched Android handset.
 
 **Ads privacy completion — 21 December 2026 (1.216.0-rc).** AdMob compliance
 is now complete on the client side:

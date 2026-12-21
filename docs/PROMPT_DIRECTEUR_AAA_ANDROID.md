@@ -1109,6 +1109,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **P0** : `monetization_bridge.gd` initialise UMP/ads dès qu'un rôle rewarded ou interstitiel est configuré, expose `can_manage_privacy()` / `show_privacy_options()` (Poing UMP `show_privacy_options_form`), relit le consentement et détruit les pubs si révoqué ; `hud.gd` ajoute `PRIVACY OPTIONS` dans la boutique ; préflight refuse aussi l'ID application AdMob de test.
 - **Tests** : nouveau `ads_privacy` câblé dans `verify.yml` / `citests.json` ; `freemium_skins`, `ad_pacing`, `ui_regression` revérifiés PASS.
 
+### 2026-12-21 — HUD dans la safe area Android (1.217.0-rc / versionCode 231)
+
+- **Diagnostic** : aucun traitement de `DisplayServer.get_display_safe_area()` ; sur téléphone à poinçon/encoche en paysage, les panneaux HUD des bords pouvaient passer sous le cutout.
+- **UX** : `scripts/hud.gd` calcule des marges logiques à partir de la safe area physique, de la taille de fenêtre et du viewport (`safe_area_insets`, plafonnées à 8 % par côté), les applique aux offsets du `root` HUD (`_set_safe_area_insets` / `_apply_safe_area_insets`) et écoute `size_changed`. Desktop/headless restent à zéro ; contrôles tactiles et rendu 3D restent dans la zone sûre.
+- **Tests** : nouveau `safe_area` câblé dans `verify.yml` / `citests.json` ; `ui_regression`, `hud_focus` et `back_navigation` revérifiés PASS. Validation sur téléphone à encoche encore requise.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
