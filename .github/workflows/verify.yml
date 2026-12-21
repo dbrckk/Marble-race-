@@ -366,6 +366,12 @@ jobs:
           set -euo pipefail
           timeout 120s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1200 --path . --script res://tests/ads_privacy.gd 2>&1 | tee ads-privacy.log
           grep -Fq "ADS_PRIVACY_PASS:" ads-privacy.log
+      - name: Android safe-area HUD regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s ./Godot_v4.5.1-stable_linux.x86_64 --headless --quit-after 1200 --path . --script res://tests/safe_area.gd 2>&1 | tee safe-area.log
+          grep -Fq "SAFE_AREA_PASS:" safe-area.log
       - name: Real Android neutral-drift steering and nine-layout physics authority
         shell: bash
         run: |
