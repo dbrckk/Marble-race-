@@ -1,6 +1,6 @@
 # Marble Race: Lost Tracks — kit de lancement Google Play
 
-État au **21 décembre 2026** — candidat QA `1.215.0-rc` (versionCode 229).
+État au **21 décembre 2026** — candidat QA `1.216.0-rc` (versionCode 230).
 
 Ce document rassemble ce qui est **prêt dans le code** et ce qui reste
 **obligatoirement à faire par l'éditeur** avant une publication Play. Il ne
@@ -98,7 +98,8 @@ de fausse récompense. Les captures 16:9 (1280×720 minimum) sont acceptées.
    Data Safety, politique de confidentialité HTTPS publique, e-mail d'assistance.
 6. **Tests réels** : performance, chaleur et ressenti tactile sur au moins un
    appareil, consentement, achat test, expiration 4 h/6 h, remboursement,
-   reprise après arrière-plan.
+   reprise après arrière-plan. Vérifier aussi PRIVACY OPTIONS (UMP) dans la
+   boutique.
 
 ## 5. Déclaration Data Safety (brouillon à confirmer en console)
 

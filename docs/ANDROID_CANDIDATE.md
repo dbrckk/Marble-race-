@@ -1,11 +1,18 @@
 # Android consolidated candidate — 2026-12-15
 
-## Next candidate (unverified upload gate) — 1.215.0-rc, versionCode 229
+## Next candidate (unverified upload gate) — 1.216.0-rc, versionCode 230
 
 **Added 17 December 2026.** Not yet built by GitHub Actions and not yet
 validated on a physical handset; do not upload it as the verified package
 below until the full `verify.yml` run is green.
 
+- **Ads privacy completion (21 December 2026, 1.216.0-rc):** UMP/ads now
+  initialize for rewarded OR interstitial-only configs; the skin shop exposes
+  `PRIVACY OPTIONS` when `PrivacyOptionsRequirementStatus.REQUIRED` and calls
+  the Poing v5.1.0 `show_privacy_options_form`; consent is re-read on
+  dismissal and withdrawn consent destroys loaded ads (UNKNOWN/REQUIRED stay
+  closed). Preflight rejects Google's sample AdMob app ID. New regression
+  `ads_privacy` wired into `verify.yml`.
 - **Play Store release preparation (21 December 2026, 1.215.0-rc):**
   refreshed `docs/store/` icon/feature graphic/boot splash and six 1920×1080
   screenshots from 1.215.0-rc renders; `assets/textures/boot_splash.png`
@@ -342,7 +349,7 @@ or in the earlier targeted runs. Confirm on GitHub Actions and on the handset.
 | Permanent signing and Play AAB | Not established by this debug artifact |
 | Store publication | Not performed |
 
-Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.215.0-rc and proposed versionCode 229; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
+Before creating a new version, reconcile #74 with main and rerun full validation of the combined revision. The next proposed QA name is 1.216.0-rc and proposed versionCode 230; confirm the code exceeds the publisher's highest distributed code before issuing it. Preserve the Play public name 1.0.0 until the publisher selects a different release name.
 
 ## Physical handset acceptance
 

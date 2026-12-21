@@ -1,7 +1,7 @@
 # Marble Race: Lost Tracks — checklist finale de mise en ligne Play Store
 
-État au **21 décembre 2026** — candidat QA `1.215.0-rc` (versionCode 229),
-préréglage Play `Android Play` : **1.0.0 (code 229)**, paquet
+État au **21 décembre 2026** — candidat QA `1.216.0-rc` (versionCode 230),
+préréglage Play `Android Play` : **1.0.0 (code 230)**, paquet
 `com.dbrckk.marble_race`, AAB ARM64.
 
 > **Statut : prêt dans le dépôt, pas encore publié.** La publication exige
@@ -16,7 +16,7 @@ préréglage Play `Android Play` : **1.0.0 (code 229)**, paquet
 | --- | --- |
 | Nom de l'application | `Marble Race: Lost Tracks` |
 | Nom du paquet | `com.dbrckk.marble_race` |
-| Version Play | `1.0.0` — versionCode `229` |
+| Version Play | `1.0.0` — versionCode `230` |
 | Type d'artefact | Android App Bundle (`.aab`), ARM64 uniquement |
 | Modèle économique | Gratuit, achats intégrés facultatifs, publicité récompensée facultative |
 | Catégorie | Jeux > Course (à confirmer dans la console) |
@@ -103,7 +103,10 @@ renseigné les secrets et variables ci-dessous.
    d'achat/hash transmises au backend si le service de vérification est actif.
 7. **Publicités** : cocher « contient des publicités » (vidéo récompensée
    facultative) et renseigner l'ID application AdMob réel dans le workflow ;
-   ne jamais publier les IDs de test Google.
+   ne jamais publier les IDs de test Google. L'entrée **PRIVACY OPTIONS** de la
+   boutique de skins permet de modifier les choix de consentement UMP ;
+   vérifier qu'elle apparaît quand UMP l'exige et qu'un refus désactive les
+   vidéos.
 8. **Produits intégrés** : créer `random_skin_6h` comme produit ponctuel
    consommable, prix de base cible 2,00 € en France, vérifier le prix local
    affiché et la mention « 10 % par skin » avant paiement.
@@ -130,7 +133,7 @@ renseigné les secrets et variables ci-dessous.
 | Situation | Données déclarées | Remarques |
 | --- | --- | --- |
 | Build sans SDK natifs (debug / QA) | Aucune collecte ; sauvegarde locale uniquement | Carrière, réglages, préférences, skin local restent sur l'appareil |
-| Production avec AdMob récompensé | Identifiant publicitaire et données d'usage/publicité techniques collectées par Google Mobile Ads | Consentement UMP EEE avant chargement ; lien politique Google |
+| Production avec AdMob récompensé | Identifiant publicitaire et données d'usage/publicité techniques collectées par Google Mobile Ads | Consentement UMP EEE avant chargement ; choix modifiables via PRIVACY OPTIONS ; lien politique Google |
 | Production avec achat `random_skin_6h` | Jeton d'achat et identifiant de paquet envoyés au service de vérification sur HTTPS ; jeton haché côté serveur | Backend isolé, accès restreint, durée de conservation documentée |
 | Multijoueur en ligne | Adresse IP et identifiants techniques de session côté hébergeur | Sécurité et fiabilité de la connexion ; ne pas demander de compte |
 

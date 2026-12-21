@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.215.0-rc, versionCode 229)
+## Current state: Android QA build (v1.216.0-rc, versionCode 230)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,20 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Ads privacy completion — 21 December 2026 (1.216.0-rc).** AdMob compliance
+is now complete on the client side:
+- `scripts/monetization_bridge.gd` initializes UMP/ads when either a rewarded
+  or an interstitial unit is configured (interstitial-only configs no longer
+  stay uninitialized), reads the UMP privacy-options requirement, and exposes
+  `can_manage_privacy()` / `show_privacy_options()` using Poing AdMob v5.1.0
+  `show_privacy_options_form`; dismissing the form re-reads consent, destroys
+  ads if consent was withdrawn, and fails closed for UNKNOWN/REQUIRED states;
+- `scripts/hud.gd` adds a `PRIVACY OPTIONS` button in the skin shop, visible
+  only when UMP requires privacy options;
+- `ci/play_release_preflight.sh` also rejects Google's sample AdMob
+  application ID; new regression `tests/ads_privacy.gd` wired into
+  `verify.yml`.
 
 **Play Store release preparation — 21 December 2026 (1.215.0-rc).** The
 repository now holds a fresh, publish-ready asset set and release references:
