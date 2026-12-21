@@ -1,13 +1,15 @@
 # Marble Race: Lost Tracks — kit de lancement Google Play
 
-État au **20 décembre 2026** — candidat QA `1.214.0-rc` (versionCode 228).
+État au **21 décembre 2026** — candidat QA `1.215.0-rc` (versionCode 229).
 
 Ce document rassemble ce qui est **prêt dans le code** et ce qui reste
 **obligatoirement à faire par l'éditeur** avant une publication Play. Il ne
 remplace pas les guides détaillés : voir
-[PLAY_STORE_V1_FR.md](PLAY_STORE_V1_FR.md) pour la procédure technique et
+[PLAY_STORE_V1_FR.md](PLAY_STORE_V1_FR.md) pour la procédure technique,
 [PLAY_STORE_LISTING_FR_EN.md](PLAY_STORE_LISTING_FR_EN.md) pour les textes de
-fiche (corrigés à 30 billes et complétés avec le Défi du jour).
+fiche (corrigés à 30 billes et complétés avec le Défi du jour) et
+[PLAY_STORE_FINAL_CHECKLIST_FR.md](PLAY_STORE_FINAL_CHECKLIST_FR.md) pour
+l'état de validation et la liste finale des actions éditeur.
 
 ## 1. Ce qui est livré dans le dépôt
 
@@ -56,8 +58,9 @@ Les captures sont rendues par le jeu lui-même avec le moteur Godot 4.5.1
 (rendu logiciel Mesa pour la préparation ; ce ne sont pas des captures d'un
 téléphone réel). Elles servent de référence visuelle et de base de fiche ;
 remplacer par des captures d'écran d'un appareil Android réel dès qu'il est
-disponible. Les captures 1920×1080, la bannière et l'icône héros ont été
-régénérées depuis les captures 1280×720 du candidat `1.205.0-rc`.
+disponible. Les captures 1920×1080, la bannière, l'icône héros, le splash et
+le jeu d'écrans ont été régénérés le 21 décembre 2026 depuis les captures
+1280×720 du candidat `1.215.0-rc` (éclairage lumen/patine, menu à 8 options).
 
 | Fichier | Usage |
 | --- | --- |

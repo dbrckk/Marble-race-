@@ -1096,6 +1096,13 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **UX** : `scripts/hud.gd` ajoute `_dispatch_back()` avec garde par frame (`back_dispatch_frame`) autour de `_on_back_request()` ; `_unhandled_input()` route `ui_cancel` dans ce point d'entrée unique, tandis que `P` conserve le raccourci pause direct ; `_notification()` route `NOTIFICATION_WM_GO_BACK_REQUEST` dans le même point d'entrée. Aucun changement de rendu, de gameplay ou de sauvegarde.
 - **Tests** : nouveau `escape_navigation` câblé dans `verify.yml` / `citests.json` ; `back_navigation`, `pause_lifecycle`, `sector_timing` et `ui_regression` revérifiés PASS.
 
+### 2026-12-21 — Finalisation Play Store : assets et dossier de soumission (1.215.0-rc / versionCode 229)
+
+- **Assets** : `docs/store/` régénéré depuis des rendus réels 1.215.0-rc — icône 512, bannière 1024×500, icône héros, splash et six captures 1920×1080 (menu 8 options, Woodworks, Switchback, Gauntlet, briefing, résultats) ; `assets/textures/boot_splash.png` synchronisé. QA visuelle : menu, course, bannière, icône et planche des 4 autres écrans **Pass**.
+- **Release** : `ci/build_play_release.sh` lit dynamiquement le nom/code de version du préréglage `Android Play` (1.0.0 / code 229) pour `play-release-info.txt` ; `docs/PLAY_STORE_V1_FR.md` et `export_presets.cfg` alignés (debug 1.215.0-rc / 229, Play 1.0.0 / 229).
+- **Dossier** : nouveau `docs/PLAY_STORE_FINAL_CHECKLIST_FR.md` (checklist Play Console, matrice Data Safety, preuves de validation, blocages externes : keystore, AdMob/UMP, produit `random_skin_6h`, backend de vérification, politique HTTPS, tests appareil). Tests billing `8/8` + configuration Play `3/3` PASS ; préflight local bloqué comme prévu sans SDK/secrets (plugins installés par le workflow CI).
+- **Hors dépôt (éditeur)** : secrets de signature, IDs AdMob réels, backend HTTPS, fiche et déclarations Play Console, tests sur appareil réel. Aucune publication automatique.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

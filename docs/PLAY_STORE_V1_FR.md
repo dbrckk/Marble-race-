@@ -84,7 +84,7 @@ sans initier un deuxième achat.
 Le dépôt contient `export_presets.cfg` avec :
 
 - `Android` : APK de debug actuel, destiné aux tests. Ce **n'est pas** un AAB Play Store.
-- `Android Play` : v1.0.0 (code 100), ARM64, Gradle AAB, paquet `com.dbrckk.marble_race`.
+- `Android Play` : v1.0.0 (code 229), ARM64, Gradle AAB, paquet `com.dbrckk.marble_race`.
 
 Une fois le modèle Gradle installé, les dépendances natives intégrées, les variables d'environnement présentes et la signature configurée :
 

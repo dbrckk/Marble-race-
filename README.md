@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.214.0-rc, versionCode 228)
+## Current state: Android QA build (v1.215.0-rc, versionCode 229)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,18 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Play Store release preparation — 21 December 2026 (1.215.0-rc).** The
+repository now holds a fresh, publish-ready asset set and release references:
+- `docs/store/` icon, feature graphic, boot splash and six 1920×1080 phone
+  screenshots were regenerated from real 1.215.0-rc renders (lumen/patina
+  lighting, 8-option menu, all three biomes, briefing and results);
+- `ci/build_play_release.sh` now reads the `Android Play` version name/code
+  from `export_presets.cfg` (1.0.0 / code 229) instead of hardcoding code 100;
+- new `docs/PLAY_STORE_FINAL_CHECKLIST_FR.md` consolidates the Play Console
+  submission steps, validation evidence and remaining owner-only blockers;
+- `assets/textures/boot_splash.png` matches the refreshed store splash. No
+  gameplay change; all 107 headless tests remain green.
 
 **Unified Escape/back navigation — 21 December 2026 (1.214.0-rc).** Escape
 now follows the same path as the Android system Back button:

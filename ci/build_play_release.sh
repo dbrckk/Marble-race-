@@ -41,10 +41,19 @@ aab_cert="$("$JAVA_HOME/bin/keytool" -printcert -jarfile \
   echo 'AAB signer certificate does not match the pinned upload key'
   exit 1
 }
+play_version="$(python3 - <<'PY'
+import re
+s = open('export_presets.cfg', encoding='utf-8').read()
+block = s.split('[preset.1.options]', 1)[1].split('[', 1)[0]
+name = re.search(r'^version/name="([^"]+)"', block, re.M).group(1)
+code = re.search(r'^version/code=(\d+)', block, re.M).group(1)
+print(f'{name} (code {code})')
+PY
+)"
 cat > build/play-release-info.txt <<EOF
 MARBLE RACE — Google Play internal-track candidate (not published automatically)
 Package: com.dbrckk.marble_race
-Version: 1.0.0 (code 100)
+Version: $play_version
 AAB: marble-race-play.aab
 Signing certificate SHA-256: $expected
 Git revision: ${GITHUB_SHA:-unknown}
