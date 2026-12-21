@@ -1083,6 +1083,13 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **UX** : `scripts/hud.gd` traite `NOTIFICATION_WM_GO_BACK_REQUEST` via `_on_back_request()` : ferme carte des secteurs, dialogue de sortie en ligne et rapport de performance ; reprend la course si la pause est ouverte ; sinon met en pause une course en cours ; sinon revient au menu principal depuis résultats, perks, boutique, sauvegarde ou lobby ; ne quitte l'application que depuis le menu principal sur mobile.
 - **Tests** : nouveau `back_navigation` câblé dans `verify.yml` / `citests.json` ; `pause_lifecycle`, `ui_regression` et `hud_focus` revérifiés PASS. Aucun changement de rendu ou de sauvegarde.
 
+### 2026-12-20 — Volume général LOW / NORMAL / HIGH (1.213.0-rc / versionCode 227)
+
+- **Diagnostic** : le menu ne proposait que Sound ON/OFF et Vibration ON/OFF ; aucun réglage de volume, et la grille d'options à 7 boutons laissait `HUD: FULL` seul sur sa rangée.
+- **Audio** : `scripts/audio.gd` ajoute `volume_index` (LOW / NORMAL / HIGH → bus Master -8 / 0 / +2 dB), chargé depuis `audio/volume_index` et appliqué dans `_ready()` ; `cycle_volume()` fait défiler et sauvegarde, `volume_label()` alimente le bouton. NORMAL par défaut laisse le mix historique à 0 dB ; le mute existant reste indépendant.
+- **Menu** : `scripts/hud.gd` ajoute `volume_button` (`AudioVolumePreference`) comme 8ᵉ bouton de la grille d'options (2 colonnes × 4 rangées), libellé `VOLUME: LOW/NORMAL/HIGH` mis à jour au clic.
+- **Tests** : nouveau `audio_volume` câblé dans `verify.yml` / `citests.json` ; `audio_mix`, `race_feedback`, `hud_focus`, `back_navigation` revérifiés PASS. QA visuelle : sonde menu `menu_audio_volume.png` **Pass** — 8 boutons équilibrés, `VOLUME: NORMAL` lisible.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

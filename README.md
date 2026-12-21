@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.212.0-rc, versionCode 226)
+## Current state: Android QA build (v1.213.0-rc, versionCode 227)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,17 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Master volume pref — 20 December 2026 (1.213.0-rc).** The menu options grid
+now includes a persistent general volume level:
+- `scripts/audio.gd` adds `volume_index` (`LOW` / `NORMAL` / `HIGH` →
+  `Master` bus `-8 / 0 / +2 dB`), loaded from `audio/volume_index` and applied
+  in `_ready()`; `cycle_volume()` cycles and persists it, `volume_label()`
+  feeds the menu label; default `NORMAL` keeps the historical 0 dB mix and the
+  existing mute remains independent;
+- `scripts/hud.gd` adds `volume_button` (`AudioVolumePreference`) as the
+  eighth option-grid button, completing the 2×4 layout; new regression
+  `tests/audio_volume.gd` wired into `verify.yml`.
 
 **Android back navigation — 20 December 2026 (1.212.0-rc).** The system Back
 button now behaves like a mobile game instead of ignoring or quitting the app:
