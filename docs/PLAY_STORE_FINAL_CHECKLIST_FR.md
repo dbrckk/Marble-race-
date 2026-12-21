@@ -1,7 +1,7 @@
 # Marble Race: Lost Tracks — checklist finale de mise en ligne Play Store
 
-État au **21 décembre 2026** — candidat QA `1.217.0-rc` (versionCode 231),
-préréglage Play `Android Play` : **1.0.0 (code 231)**, paquet
+État au **21 décembre 2026** — candidat QA `1.218.0-rc` (versionCode 232),
+préréglage Play `Android Play` : **1.0.0 (code 232)**, paquet
 `com.dbrckk.marble_race`, AAB ARM64.
 
 > **Statut : prêt dans le dépôt, pas encore publié.** La publication exige
@@ -16,7 +16,7 @@ préréglage Play `Android Play` : **1.0.0 (code 231)**, paquet
 | --- | --- |
 | Nom de l'application | `Marble Race: Lost Tracks` |
 | Nom du paquet | `com.dbrckk.marble_race` |
-| Version Play | `1.0.0` — versionCode `231` |
+| Version Play | `1.0.0` — versionCode `232` |
 | Type d'artefact | Android App Bundle (`.aab`), ARM64 uniquement |
 | Modèle économique | Gratuit, achats intégrés facultatifs, publicité récompensée facultative |
 | Catégorie | Jeux > Course (à confirmer dans la console) |

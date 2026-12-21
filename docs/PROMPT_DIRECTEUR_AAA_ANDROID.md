@@ -1115,6 +1115,12 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **UX** : `scripts/hud.gd` calcule des marges logiques à partir de la safe area physique, de la taille de fenêtre et du viewport (`safe_area_insets`, plafonnées à 8 % par côté), les applique aux offsets du `root` HUD (`_set_safe_area_insets` / `_apply_safe_area_insets`) et écoute `size_changed`. Desktop/headless restent à zéro ; contrôles tactiles et rendu 3D restent dans la zone sûre.
 - **Tests** : nouveau `safe_area` câblé dans `verify.yml` / `citests.json` ; `ui_regression`, `hud_focus` et `back_navigation` revérifiés PASS. Validation sur téléphone à encoche encore requise.
 
+### 2026-12-21 — Paliers de série Daily Dash et partage Play Store (1.218.0-rc / versionCode 232)
+
+- **Constat** : le Daily Dash affichait la série localement mais sans objectif suivant ni célébration, et le texte partagé n'orientait pas vers la fiche Play.
+- **UX** : `scripts/daily_dash.gd` ajoute les paliers 3/7/14/30/60/100 jours (`next_streak_milestone`, `is_streak_milestone`, `goal_text`, `milestone_note`) ; la carte Daily du menu affiche l'objectif courant, l'écran de résultats célèbre un palier atteint ou compte les jours restants, et le partage inclut le palier/objectif ainsi que l'URL Play Store statique (aucun appel réseau).
+- **Tests** : nouveau `daily_milestones` câblé dans `verify.yml` / `citests.json` ; `daily_dash` et `ui_regression` revérifiés PASS.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.

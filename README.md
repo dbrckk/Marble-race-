@@ -6,7 +6,7 @@ Original **3D Android marble-racing game** inspired by the look and mechanics sh
 
 Independent implementation in **Godot 4.5.1**, focused on real mobile playability, physics, and stylized toy-table graphics. No proprietary material from the reference game is redistributed.
 
-## Current state: Android QA build (v1.217.0-rc, versionCode 231)
+## Current state: Android QA build (v1.218.0-rc, versionCode 232)
 
 **Visual foundations pass — 19 December 2026 (1.190.0-rc).** This revision
 raises the whole 3D presentation (signal cleanliness, film look, materials,
@@ -65,6 +65,15 @@ keeps the V1–V5 budget rules and adds:
   `tests/forge_material.gd`, `tests/marble_optics.gd` wired into `verify.yml`;
   `pbr_surfaces.gd`, `pbr_triplanar.gd` and `visual_foundations.gd` updated for
   the per-biome shader routing.
+
+**Daily Dash streak milestones — 21 December 2026 (1.218.0-rc).** Local
+retention polish for the daily challenge:
+- `scripts/daily_dash.gd` adds milestone helpers (3/7/14/30/60/100 days),
+  next-goal copy and a milestone note; share text now carries the streak goal
+  or milestone celebration plus the plain Play Store URL (no network call);
+- `scripts/hud.gd` shows the next streak goal on the menu daily card and the
+  milestone or countdown in the Daily results summary; new regression
+  `tests/daily_milestones.gd` wired into `verify.yml`.
 
 **Android safe-area HUD — 21 December 2026 (1.217.0-rc).** HUD panels now stay
 clear of notches and camera cutouts in landscape:
