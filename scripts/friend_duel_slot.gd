@@ -69,20 +69,37 @@ func accept(new_code: String) -> bool:
     var canonical := new_code.to_upper().strip_edges()
     if canonical == code:
         return true
+    return _commit(canonical,remembered_best(canonical),_archive_after_selection(canonical))
+
+func _archive_after_selection(canonical: String) -> Array[Dictionary]:
+    if canonical == code:
+        return _archive
     var archive: Array[Dictionary] = []
     if not code.is_empty():
         archive.append({"code":code,"best_ms":best_ms})
     for entry in _archive:
         if entry["code"] != canonical and archive.size() < RECENT_LIMIT-1:
             archive.append(entry)
-    return _commit(canonical,remembered_best(canonical),archive)
+    return archive
+
+func record_for(invitation: String, elapsed_ms: int) -> Dictionary:
+    # Acceptance can fail on a full disk without invalidating the race.
+    # Retry selection and settlement as a single atomic write, scoped to
+    # the exact incoming code; never record against some other active duel.
+    var canonical := invitation.to_upper().strip_edges()
+    if CHALLENGE.parse(canonical).get("compatibility","") != "current" or (
+        elapsed_ms <= 0 or elapsed_ms > CHALLENGE.MAX_MS):
+        return {"saved":false,"new_best":false,"best_ms":0,"before_ms":0}
+    var before := remembered_best(canonical)
+    var improved := before == 0 or elapsed_ms < before
+    var best := elapsed_ms if improved else before
+    var saved := (canonical == code and not improved) or (
+        _commit(canonical,best,_archive_after_selection(canonical)))
+    return {"saved":saved,"new_best":saved and improved,
+        "best_ms":best if saved else before,"before_ms":before}
 
 func record(elapsed_ms: int) -> bool:
-    if CHALLENGE.parse(code).get("compatibility","") != "current" or (
-        elapsed_ms <= 0 or elapsed_ms > CHALLENGE.MAX_MS) or (
-        best_ms > 0 and elapsed_ms >= best_ms):
-        return false
-    return _commit(code,elapsed_ms,_archive)
+    return bool(record_for(code,elapsed_ms)["new_best"])
 
 func forget(remembered: String = "") -> bool:
     if not remembered.is_empty() and remembered != code:

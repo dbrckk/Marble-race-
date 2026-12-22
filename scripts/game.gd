@@ -2625,8 +2625,9 @@ func start_friend_challenge(code: String) -> bool:
         return false
     # An unversioned invitation opens the route for training but must
     # never evict a saved invitation or update its historical record.
-    if target["compatibility"] == "current" and not friend_duel_slot.accept(code):
-        return false
+    if target["compatibility"] == "current":
+        target["incoming_code"] = code.to_upper().strip_edges()
+        target["saved_locally"] = friend_duel_slot.accept(code)
     challenge_return_track = selected_track
     challenge_return_variation = race_variation
     friend_challenge = target
@@ -3833,6 +3834,20 @@ func _capture_replay_guidance(finish_time: float) -> Dictionary:
         last_previous = previous[i]
     return recap
 
+func _settle_friend_duel(valid_time: bool, finish_ms: int) -> void:
+    var incoming := str(friend_challenge.get("incoming_code",""))
+    var before: int = friend_duel_slot.remembered_best(incoming)
+    var result := {"before_ms":before,"best_ms":before,"new_best":false,
+        "saved":bool(friend_challenge.get("saved_locally",false))}
+    if valid_time:
+        result = friend_duel_slot.record_for(incoming,finish_ms)
+        if result["saved"]:
+            friend_challenge["saved_locally"] = true
+    last_result["duel_best_before_ms"] = result["before_ms"]
+    last_result["duel_new_best"] = result["new_best"]
+    last_result["duel_best_ms"] = result["best_ms"]
+    last_result["duel_store_failed"] = not result["saved"]
+
 func _capture_solo_fall() -> void:
     if is_finite(solo_fall_elapsed) or net.role != "offline" or not friend_challenge.is_empty() or (
         not is_instance_valid(player) or not player.eliminated or player.finished):
@@ -3938,9 +3953,11 @@ func _end_race() -> void:
             var finish_ms := times[-1] if valid_time else 0
             last_result["duel_time_ms"] = finish_ms
             last_result["duel_target_ms"] = targets[targets.size()-1] if comparable_duel else 0
-            last_result["duel_best_before_ms"] = friend_duel_slot.best_ms if comparable_duel else 0
-            last_result["duel_new_best"] = comparable_duel and friend_duel_slot.record(finish_ms)
-            last_result["duel_best_ms"] = friend_duel_slot.best_ms if comparable_duel else 0
+            last_result["duel_best_before_ms"] = 0
+            last_result["duel_new_best"] = false
+            last_result["duel_best_ms"] = 0
+            if comparable_duel:
+                _settle_friend_duel(valid_time,finish_ms)
         last_result["ghost_record"] = ghost_record
         last_result["ghost_deltas"] = ghost_deltas
         last_result["clean_passes"] = race_director.clean_pass_count(player.racer_id) if (

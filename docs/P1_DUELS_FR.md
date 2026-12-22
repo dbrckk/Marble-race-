@@ -30,3 +30,18 @@ La changer en modifiant la piste, les collisions ou les règles qui changent
 les chronos réalisables. Ne pas la changer pour une texture ou un menu.
 L’ancien APK n’acceptera pas un code MR2 ; les deux joueurs doivent utiliser
 un jeu qui accepte ce format et partage la même révision de course.
+
+## Préserver la partie quand le stockage est indisponible
+
+Un MR2 compatible reste jouable si le jeu ne peut pas mémoriser le code
+au départ. À l’arrivée classée, le jeu peut réessayer : invitation et
+meilleur temps sont enregistrés ensemble pour **ce code exact**. Si
+l’écriture échoue toujours, le récapitulatif le dit sans prétendre qu’un
+record est enregistré et sans toucher au défi précédemment mémorisé.
+Un abandon ne crée aucun chrono.
+
+Après avoir strictement battu le temps de l’ami, **Proposer une revanche**
+ouvre l’aperçu avec le nouveau chrono réellement réalisé. En cas d’égalité
+ou de temps plus lent, seul le libellé habituel **Partager ton temps**
+est proposé si l’arrivée est valide. Rien n’est envoyé automatiquement.
+Le format MR2 et la révision physique sont inchangés.

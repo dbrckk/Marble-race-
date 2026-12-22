@@ -6220,8 +6220,13 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         summary.text = "TOP FINISHERS\n%s" % leaders
     duel_share_button.visible = not online and finished and not legacy_duel and (not duel or (
         bool(status.get("duel_valid_time",finished)))) and not game.friend_challenge_code().is_empty()
-    duel_share_button.text = _race_words("SHARE YOUR TIME","PARTAGER TON TEMPS") if duel else (
-        _race_words("CHALLENGE A FRIEND","DÉFIER UN AMI"))
+    var beat_duel_target: bool = duel and bool(status.get("duel_valid_time",false)) and (
+        int(status.get("duel_time_ms",0)) > 0 and int(status.get("duel_time_ms",0)) < (
+            int(status.get("duel_target_ms",0))))
+    duel_share_button.text = _race_words("CHALLENGE A FRIEND","DÉFIER UN AMI")
+    if duel:
+        duel_share_button.text = _race_words("OFFER A REMATCH","PROPOSER UNE REVANCHE") if beat_duel_target else (
+            _race_words("SHARE YOUR TIME","PARTAGER TON TEMPS"))
     if legacy_duel:
         replay_button_ref.text = _race_words("PRACTICE AGAIN","REFAIRE L’ENTRAÎNEMENT")
     else:
@@ -6329,6 +6334,9 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         result_context.text = "%s  •  %s" % [
             _race_words("VERIFIED TIME","CHRONO VALIDÉ") if valid_time else (
                 _race_words("NO VALID TIME","PAS DE CHRONO VALIDÉ")),course]
+        var duel_store_failed := bool(status.get("duel_store_failed",false))
+        if duel_store_failed:
+            result_context.text = _race_words("NOT SAVED LOCALLY","NON ENREGISTRÉ EN LOCAL") + "  •  " + course
         if valid_time and elapsed_ms < target_ms:
             _skin_result_ticket(Color("#a2e8cc"),"VS")
         focus_title = _race_words("TARGET  %.3fs","OBJECTIF  %.3f s") % (float(target_ms)/1000.0)
@@ -6373,6 +6381,9 @@ func show_results(place: int, time: float, ranking: Array) -> void:
                         costliest+1,float(worst_loss)/1000.0]
                     rows.append(_race_words("GAIN TIME IN SECTOR %d  •  %+.3fs",
                         "TEMPS À GAGNER AU SECTEUR %d  •  %+.3f s") % [costliest+1,float(worst_loss)/1000.0])
+        if duel_store_failed:
+            rows.append(_race_words("The duel record could not be saved.",
+                "Le résultat du duel n’a pas pu être enregistré."))
         summary.text = _race_words("TARGET  %.3fs\n%s\nCareer unchanged.",
             "OBJECTIF  %.3f s\n%s\nCarrière inchangée.") % [float(target_ms)/1000.0,"\n".join(rows)]
         result_photo_finish.hide()

@@ -110,7 +110,20 @@ export/android/debug_keystore_user = "androiddebugkey"
 export/android/debug_keystore_pass = "android"
 EOF
     "$bin" --headless --editor --path . --import
-    "$bin" --headless --path . --export-debug Android "$apk" 2>&1 | tee build/android16-export.txt
+    if "$bin" --headless --path . --export-debug Android "$apk" 2>&1 | tee build/android16-export.txt; then
+      :
+    else
+      status=$?
+      # Retry once after a pause for explicit upstream throttling only.
+      # Never accept a partial APK or hide an unrelated Gradle error.
+      if ! grep -Eq 'Received status code 429 from server|HTTP[^[:space:]]* 429 Too Many Requests' build/android16-export.txt; then
+        exit "$status"
+      fi
+      echo "API 36 QA artifact: repository throttled dependency download; retry once after 60s" | tee -a build/android16-export.txt
+      rm -f -- "$apk"
+      sleep 60
+      "$bin" --headless --path . --export-debug Android "$apk" 2>&1 | tee -a build/android16-export.txt
+    fi
     aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
     "$aapt" dump badging "$apk" > build/android16-badging.txt
     grep -Fq "package: name='$pkg'" build/android16-badging.txt
