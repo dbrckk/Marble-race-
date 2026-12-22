@@ -3171,7 +3171,7 @@ func _pause_snapshot() -> void:
     var has_player := is_instance_valid(game.player)
     var at: Vector3 = game.player.global_position if has_player else Vector3.ZERO
     var percentage := int(clampf(-at.z/absf(game.FINISH_Z)*100.0,0.0,100.0)) if has_player else 0
-    var seconds := int(game.race_time)
+    var seconds := int(game.player_elapsed_time())
     var perk: String = game.selected_perk
     for i in range(PERKS.size()):
         if PERKS[i][0] == perk:
@@ -4577,7 +4577,7 @@ func update_hud() -> void:
         _show_pending_race_data(game.net.targets_received)
         return
     var finished: bool = game.player.finished
-    var centiseconds := roundi(game.player.finish_time*100.0) if finished else int(game.race_time*100.0)
+    var centiseconds := roundi(game.player.finish_time*100.0) if finished else int(game.player_elapsed_time()*100.0)
     var seconds := centiseconds/100
     clock_label.text = "%02d:%02d.%02d" % [seconds / 60, seconds % 60, centiseconds % 100]
     # Share one standings sort between the rank and top-three HUD.
@@ -5910,9 +5910,13 @@ func _show_partial_attempt(show: bool, status: Dictionary) -> void:
         return
     var sectors: Array = status.get("sector_times",[])
     var total: int = game.CHECKPOINT_Z.size()
-    var recorded := clampi(sectors.size(),0,total)
+    var recorded := clampi(int(status.get("confirmed_checkpoints",sectors.size())),0,total)
     result_attempt_caption.text = _race_words("CHECKPOINTS RECORDED  ·  %d / %d",
         "PASSAGES ENREGISTRÉS  ·  %d / %d") % [recorded,total]
+    var confirmed_time := float(status.get("last_confirmed_checkpoint_time",NAN))
+    if recorded > 0 and is_finite(confirmed_time) and confirmed_time > 0.0:
+        result_attempt_caption.text += "  ·  " + _race_words("LAST %s","DERNIER À %s") % (
+            _format_result_clock(confirmed_time,2))
     result_attempt_progress.max_value = maxi(1,total)
     result_attempt_progress.step = 1.0
     result_attempt_progress.value = recorded

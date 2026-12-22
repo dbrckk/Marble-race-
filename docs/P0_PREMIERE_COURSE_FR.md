@@ -19,3 +19,16 @@ Point de départ : [audit](https://github.com/dbrckk/Marble-race-/blob/91fa07219
 Le premier prochain choix de produit doit venir de la preuve : corriger l’étape qui bloque réellement des novices ou la fenêtre qui rame sur le Redmi avant de modifier la difficulté, les trajets ou d’ajouter du contenu.
 
 Travail mené en parallèle, sans modifier la conduite : [aide au rejeu et contrôle des preuves](P1_REJEU_FR.md).
+
+## Sortie de piste en solo
+
+À l'élimination confirmée, le chrono personnel se fige. Le récap s'ouvre
+environ une demi-seconde plus tard au lieu d'attendre une seconde et demie ;
+le bouton de rejeu conserve le tracé et l'aptitude. Le dernier passage
+affiché correspond à un temps validé avant la chute. Si aucun passage
+n'a été validé, seul le compteur des passages est affiché.
+
+La course n'attribue pas une chute à un obstacle qu'elle n'a pas identifié.
+Le délai de présentation et le chrono en ligne ou en duel ne changent pas,
+ni les collisions, les critères d'élimination et le chronomètre d'une
+arrivée classée.

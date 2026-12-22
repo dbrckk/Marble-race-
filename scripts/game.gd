@@ -155,7 +155,9 @@ var render_materials := {}
 var race_state := "MENU"
 var race_time := 0.0
 var countdown := 3.0
+const SOLO_FALL_RECAP_DELAY_SECONDS := 0.45
 var result_delay := 0.0
+var solo_fall_elapsed := NAN
 var boost_energy := 1.0
 var boosting := false
 var steer := 0.0
@@ -2686,6 +2688,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     race_time = 0.0
     countdown = 3.3
     result_delay = 0.0
+    solo_fall_elapsed = NAN
     finish_announced = false
     last_checkpoint = -1
     checkpoint_splits.clear()
@@ -2893,6 +2896,8 @@ func _process(delta: float) -> void:
             replica_velocity = net.local_replica_velocity()
             if replica_velocity.is_finite():
                 replica_speed = Vector2(replica_velocity.x,replica_velocity.z).length()
+        if is_instance_valid(player) and player.eliminated:
+            _capture_solo_fall()
         race_time += delta
         if not net.is_active() and is_instance_valid(player) and not player.finished and not player.eliminated:
             practice_timing.sample(self,player.position,race_time)
@@ -2915,7 +2920,7 @@ func _process(delta: float) -> void:
                     break
             # Award split times only when the marble actually passes a sector
             # within the rolling surface; falling out of bounds is not progress.
-            if cp > last_checkpoint and absf(player.global_position.x-track_center_at(player.global_position.z)) < 6.75 and (
+            if not player.eliminated and cp > last_checkpoint and absf(player.global_position.x-track_center_at(player.global_position.z)) < 6.75 and (
                 player.global_position.y > height_at(player.global_position.z)-0.3
                 and player.global_position.y < height_at(player.global_position.z)+9.0):
                 # A missing checkpoint invalidates split records: never invent a
@@ -2971,7 +2976,7 @@ func _process(delta: float) -> void:
                 is_instance_valid(player) and (player.finished or player.eliminated))
             if ended:
                 result_delay += delta
-                if result_delay > 1.5 and not finish_announced:
+                if result_delay > _result_delay_target() and not finish_announced:
                     finish_announced = true
                     _end_race()
             elif race_time >= current_timeout():
@@ -3145,6 +3150,8 @@ func _physics_process(delta: float) -> void:
         var axis: float = remote_input.x if m.network_controlled else (steer if m.is_player and not net.is_host() else 0.0)
         var turbo: bool = remote_input.y>0.5 if m.network_controlled else (boosting and boost_energy>0.0 and m.is_player and not net.is_host())
         m.drive(delta,race_time,axis,turbo)
+        if m == player and m.eliminated:
+            _capture_solo_fall()
         var current: Vector3 = m.position
         var fraction := finish_crossing_fraction(m.previous_race_position,current) if (
             not m.finished and not m.eliminated) else -1.0
@@ -3826,9 +3833,39 @@ func _capture_replay_guidance(finish_time: float) -> Dictionary:
         last_previous = previous[i]
     return recap
 
+func _capture_solo_fall() -> void:
+    if is_finite(solo_fall_elapsed) or net.role != "offline" or not friend_challenge.is_empty() or (
+        not is_instance_valid(player) or not player.eliminated or player.finished):
+        return
+    # Capture the sampled race clock once, not the later recap clock.
+    solo_fall_elapsed = maxf(0.0,race_time)
+
+func player_elapsed_time() -> float:
+    return solo_fall_elapsed if net.role == "offline" and is_finite(solo_fall_elapsed) else race_time
+
+func _result_delay_target() -> float:
+    return SOLO_FALL_RECAP_DELAY_SECONDS if net.role == "offline" and (
+        is_finite(solo_fall_elapsed)) else 1.5
+
+func _final_attempt_progress() -> Dictionary:
+    var previous := 0.0
+    var confirmed := 0
+    var attempt_time := player_elapsed_time()
+    for split in checkpoint_splits:
+        if confirmed >= CHECKPOINT_Z.size() or not is_finite(split) or split <= previous or (
+            split > attempt_time):
+            break
+        previous = split
+        confirmed += 1
+    var progress := {"confirmed_checkpoints":confirmed}
+    if confirmed > 0:
+        progress["last_confirmed_checkpoint_time"] = previous
+    return progress
+
 func _end_race() -> void:
     if race_state == "RESULTS":
         return
+    _capture_solo_fall()
     start_gate.set_signal(-1)
     ui.hide_countdown()
     var finish_place := player_rank() if is_instance_valid(player) and player.finished else 0
@@ -3882,6 +3919,8 @@ func _end_race() -> void:
             last_result = career.complete(selected_track,player_rank(),
                 player.finish_time if completed else race_time,completed,built_variation)
         last_result["outcome"] = outcome
+        if not completed and not net.is_active() and friend_challenge.is_empty():
+            last_result.merge(_final_attempt_progress())
         if not friend_challenge.is_empty():
             var targets: PackedInt32Array = friend_challenge["targets"]
             var splits := PackedInt32Array()
@@ -3994,7 +4033,7 @@ func _end_race() -> void:
             duel_ms > 0 and duel_ms < target_ms) else 4
     audio.finish_fanfare(fanfare_place)
     audio.menu_music()
-    var recorded_time: float = player.finish_time if is_instance_valid(player) and player.finished else race_time
+    var recorded_time: float = player.finish_time if is_instance_valid(player) and player.finished else player_elapsed_time()
     var rankings := get_rankings()
     ui.show_results(rankings.find(player)+1,recorded_time,rankings)
 
@@ -4005,5 +4044,5 @@ func retry_result_career_save() -> void:
     # Retry only writing the snapshot already earned, never settlement.
     last_result["save_error"] = career.save()
     var rankings := get_rankings()
-    var time: float = player.finish_time if is_instance_valid(player) and player.finished else race_time
+    var time: float = player.finish_time if is_instance_valid(player) and player.finished else player_elapsed_time()
     ui.show_results(rankings.find(player)+1,time,rankings)
