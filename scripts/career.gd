@@ -470,6 +470,17 @@ func record_sectors(index: int, splits: Array[float]) -> Array[bool]:
 func is_unlocked(index: int) -> bool:
     return index >= 0 and index < unlocked
 
+func next_qualification() -> Dictionary:
+    # Indexed by the actual career frontier, not the selected track or the
+    # last layout. Every valid layout of this circuit counts equally.
+    var source := unlocked-1
+    if source < 0 or source+1 >= TRACKS.size():
+        return {}
+    var target := int(TARGETS[source])
+    var best := clampi(track_best[source],0,MAX_RACE_RANK)
+    return {"source":source,"destination":source+1,"target":target,
+        "best":best,"gap":maxi(0,best-target) if best > 0 else -1}
+
 func next_locked_requirement() -> String:
     if unlocked == 1:
         return "Finish TOP 10 on WOODWORKS to unlock SWITCHBACK."

@@ -32,3 +32,18 @@ La course n'attribue pas une chute à un obstacle qu'elle n'a pas identifié.
 Le délai de présentation et le chrono en ligne ou en duel ne changent pas,
 ni les collisions, les critères d'élimination et le chronomètre d'une
 arrivée classée.
+
+## Objectif de carrière après les premières arrivées
+
+La carte du prochain circuit verrouillé montre le seuil et, s'il existe,
+le meilleur classement du joueur sur le circuit requis. Après une arrivée
+de carrière sur ce circuit, le récapitulatif nomme le prochain circuit ;
+il indique les places qui séparent le meilleur classement du seuil.
+Le conseil d'entraînement ciblant un secteur garde la priorité lorsqu'il
+est étayé : le détail du récapitulatif conserve alors l'objectif de carrière.
+
+Sans classement valide, aucun écart n'est inventé. Un exercice, un duel, un
+abandon ou une sauvegarde en attente n'affiche pas de nouvelle qualification.
+Woodworks exige toujours un top 10 pour ouvrir Glacier, et Glacier un top 8
+pour ouvrir Forge. Les records, le format de sauvegarde et la physique ne
+changent pas.

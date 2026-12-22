@@ -299,6 +299,21 @@ const RARE_EFFECT_FR := {
     "stabilizer":"STABILISATEUR","slingshot":"ASPIRATION","aegis":"BOUCLIER"
 }
 
+const QUALIFICATION_TRACK_LABELS := ["Woodworks","Glacier","Forge"]
+
+func _qualification_goal(target: Dictionary) -> String:
+    return _race_words("TOP %d TO UNLOCK %s","TOP %d POUR DÉBLOQUER %s") % [
+        int(target["target"]),QUALIFICATION_TRACK_LABELS[int(target["destination"])].to_upper()]
+
+func _qualification_gap(target: Dictionary) -> String:
+    var best := int(target["best"])
+    var gap := int(target["gap"])
+    if best <= 0 or gap <= 0:
+        return ""
+    var caption := _race_words("Best: #%d. Gain %d place.","Record : #%d. Gagne %d place.") if gap == 1 else (
+        _race_words("Best: #%d. Gain %d places.","Record : #%d. Gagne %d places."))
+    return caption % [best,gap]
+
 func _race_words(en: String, fr: String) -> String:
     return fr if race_ui_fr else en
 
@@ -1698,18 +1713,26 @@ func _refresh_career_menu() -> void:
         track_card_names[i].add_theme_font_size_override("font_size",29 if selected else 24)
         track_card_scrims[i].visible = selected
         var stats := ""
+        var lock_explanation := ""
         if available:
             stats = _race_words("%d/3 LAYOUTS","%d/3 TRACÉS") % game.career.layouts_completed(i)
             if best > 0:
                 stats += "  ·  #%d  %.1fs  %s" % [best,game.career.track_time[i],"★".repeat(stars)]
         else:
             stats = _race_words("TOP %d ON %s","TOP %d SUR %s") % [game.career.TARGETS[i-1],game.TRACK_NAMES[i-1]]
+            if i == game.career.unlocked:
+                var qualification: Dictionary = game.career.next_qualification()
+                if not qualification.is_empty() and int(qualification["gap"]) > 0:
+                    lock_explanation = stats+" · "+_qualification_gap(qualification)
+                    stats = _race_words("TOP %d  ·  BEST #%d","TOP %d  ·  RECORD #%d") % [
+                        int(qualification["target"]),int(qualification["best"])]
         track_card_states[i].text = _race_words("✓  SELECTED","✓  SÉLECTIONNÉ") if selected else (
             _race_words("AVAILABLE","DISPONIBLE") if available else _race_words("LOCKED","VERROUILLÉ"))
         track_card_states[i].add_theme_color_override("font_color",accent if available else Color("#abb9c4"))
         track_card_labels[i].text = stats
         track_images[i].modulate = Color.WHITE if selected else (Color("#dce8f0") if available else Color("#8696a5"))
-        button.tooltip_text = "%s — %s: %s" % [game.TRACK_NAMES[i],track_card_states[i].text,stats]
+        button.tooltip_text = "%s — %s: %s" % [
+            game.TRACK_NAMES[i],track_card_states[i].text,stats if lock_explanation.is_empty() else lock_explanation]
         button.accessibility_name = button.tooltip_text
         button.disabled = not available
         var fill := Color("#172536")
@@ -6256,6 +6279,24 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         focus_title = _race_words("FIRST FINISH","PREMIÈRE ARRIVÉE")
         focus_hint = _race_words("Race the same layout again to improve your first time.",
             "Rejoue le même tracé pour améliorer ton premier temps.")
+    if finished and not online and not duel and not practice_run and not save_pending:
+        var qualification: Dictionary = game.career.next_qualification()
+        if int(qualification.get("source",-1)) == game.selected_track:
+            var goal := _qualification_goal(qualification)
+            var remaining := _qualification_gap(qualification)
+            if is_instance_valid(summary):
+                summary.text = "%s\n%s\n\n%s" % [goal,remaining,summary.text]
+            # Do not displace a specific, measured sector suggestion or
+            # the first finish itself. The details retain the career target.
+            if target_sector < 0:
+                if game.career.finishes == 1 and bool(status.get("layout_first",false)):
+                    focus_hint = _race_words("Replay this layout. A top %d unlocks %s.",
+                        "Rejoue ce tracé. Un top %d débloque %s.") % [
+                        int(qualification["target"]),QUALIFICATION_TRACK_LABELS[int(qualification["destination"])]]
+                else:
+                    focus_title = goal
+                    focus_hint = remaining if not remaining.is_empty() else (
+                        _race_words("Replay this layout to qualify.","Rejoue ce tracé pour te qualifier."))
     if legacy_duel:
         var elapsed_ms: int = status.get("duel_time_ms",0)
         result_header.text = _race_words("PRACTICE  •  MR1","ENTRAÎNEMENT  •  MR1")
@@ -6372,6 +6413,9 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     replay_button_ref.get_parent().visible = not online
     next_course_button.visible = not save_pending and not online and not duel and not practice_run and finished and (
         game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1))
+    if next_course_button.visible:
+        next_course_button.text = _race_words("RACE %s  →","COURIR SUR %s  →") % (
+            QUALIFICATION_TRACK_LABELS[game.selected_track+1].to_upper())
     results_exit_button.text = _race_words("LEAVE ROOM","QUITTER LE SALON") if online else (
         _race_words("MAIN MENU","MENU PRINCIPAL"))
     update_online_rematch()
