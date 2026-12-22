@@ -270,6 +270,7 @@ const RACE_CUE_FR := {
     "BRIDGE TRAFFIC LEFT":"BILLES SUR LE PONT À GAUCHE",
     "BRIDGE TRAFFIC RIGHT":"BILLES SUR LE PONT À DROITE",
     "DODGE! CHECK GAP":"ÉVITE LE BRAS", "DODGE! AIM CENTER":"VISE LE CENTRE !",
+    "DODGE! LOOK FOR GAP":"ÉVITE ! REPÈRE L’OUVERTURE",
     "THEN AIM CENTER":"PUIS AU CENTRE", "AIM CENTER":"VISE LE CENTRE",
     "MERGE RIGHT NOW":"REVIENS À DROITE !", "MERGE LEFT NOW":"REVIENS À GAUCHE !",
     "STEER GENTLY":"GUIDE EN DOUCEUR", "SAVE BOOST":"GARDE LE TURBO",
@@ -4456,6 +4457,20 @@ static func _set_race_caption_size(caption: Label, font_size: int) -> void:
     if caption.get(&"theme_override_font_sizes/font_size") != font_size:
         caption.add_theme_font_size_override(&"font_size",font_size)
 
+static func _gate_dodge_caption(evasion: Vector3, gate_z: float, driver_x: float,
+        return_arm: bool) -> String:
+    # Gate side describes the obstacle, not a verified escape path. In
+    # alternate cameras, or when the gap is occupied, no arrow/direction
+    # is better than a contradictory or untested steering instruction.
+    if evasion.is_finite() and absf(evasion.z-gate_z) < 0.25:
+        var movement := evasion.x-driver_x
+        if absf(movement) >= 0.65:
+            return "DODGE! GO LEFT" if movement < 0.0 else "DODGE! GO RIGHT"
+    return "DODGE! CHECK GAP" if return_arm else "DODGE! LOOK FOR GAP"
+
+static func _gate_contact_caption(eta: float) -> String:
+    return "NOW" if eta < 0.10 else "%.1fs" % eta
+
 func update_hud() -> void:
     var elapsed: float = get_process_delta_time()
     # The 3D-to-screen locator performs several camera projections and
@@ -4760,13 +4775,18 @@ func update_hud() -> void:
                 game.race_director.sweep_contact_eta(gate_id,game.race_director.clock,
                     gate_eta,maxf(2.0,forward_speed),at.x,velocity.x))
         var gate_side: String = str(moving_event["side"])
-        var dodge_action := "DODGE! GO "+("LEFT" if gate_side == "RIGHT" else "RIGHT")
-        if return_arm:
-            dodge_action = "DODGE! CHECK GAP"
-        if evasion.is_finite() and absf(evasion.z-float(moving_event["z"])) < 0.25:
-            var steering: float = evasion.x-game.player.global_position.x
-            dodge_action = "HOLD LINE" if absf(steering) < 0.65 else (
-                "DODGE! GO LEFT" if steering < 0.0 else "DODGE! GO RIGHT")
+        var dodge_action := _gate_dodge_caption(evasion,float(moving_event["z"]),at.x,return_arm)
+        if game.selected_track == 2 and player_threatened and not bridge_exit_preview and (
+            dodge_action == "DODGE! LOOK FOR GAP" and piston_contact_eta >= 0.45):
+            # Forge's piston does not sweep laterally. Its opposite lane
+            # can still be checked without a chase-camera gap marker.
+            var direction := -1.0 if gate_side == "RIGHT" else 1.0
+            var lane_x: float = game.track_center_at(float(moving_event["z"]))+direction*2.0
+            var drift := RaceFeedback.projected_lane_x(at.x,velocity.x,piston_contact_eta)
+            if (lane_x-at.x)*direction > 0.65 and absf(lane_x-drift) <= 0.50+5.3*piston_contact_eta and (
+                not is_finite(game.race_director.forge_piston_contact_eta(
+                    gate_id,gate_eta,forward_speed,lane_x,0.0))):
+                dodge_action = "DODGE! GO LEFT" if direction < 0.0 else "DODGE! GO RIGHT"
         if game.selected_track == 1 and player_threatened:
             shutter_side = gate_side
         var glacier_exit_preview: bool = game.selected_track == 1 and bridge_approach_active and (
@@ -4803,14 +4823,15 @@ func update_hud() -> void:
                     timed_gate_label.text += "  •  SHUTTER %s" % gate_side
         elif game.selected_track == 2:
             var action := dodge_action if player_threatened else lane_verdict
-            timed_gate_label.text = "FORGE PISTON %s  •  EST. %s  •  %s  •  %.1fs" % [
-                gate_side,"BLOCKED" if projected_blocking else "OPEN",action,
-                piston_contact_eta if player_threatened else gate_eta]
+            var timing := _gate_contact_caption(piston_contact_eta) if player_threatened else "%.1fs" % gate_eta
+            timed_gate_label.text = "FORGE PISTON %s  •  EST. %s  •  %s  •  %s" % [
+                gate_side,"BLOCKED" if projected_blocking else "OPEN",action,timing]
         else:
             if player_threatened:
                 lane_verdict = dodge_action
-            timed_gate_label.text = "%s %s  •  %s  •  %.1fs" % [
-                str(moving_event["kind"]),gate_side,lane_verdict,warning_eta if player_threatened else gate_eta]
+            var timing := _gate_contact_caption(warning_eta) if player_threatened else "%.1fs" % gate_eta
+            timed_gate_label.text = "%s %s  •  %s  •  %s" % [
+                str(moving_event["kind"]),gate_side,lane_verdict,timing]
         var tint := Color("#a1edcc")
         if bridge_piston_warning or glacier_exit_preview:
             tint = Color("#ffd494")
@@ -4830,11 +4851,8 @@ func update_hud() -> void:
                 piston_contact_eta >= audio_minimum and piston_contact_eta <= PISTON_WARNING_SECONDS):
             audible_gate_eta = piston_contact_eta
         if first_shutter_exit:
-            var action := "LINE CLEAR"
-            if player_threatened:
-                var has_marked_lane := evasion.is_finite() and absf(evasion.z-float(moving_event["z"])) < 0.25
-                action = dodge_action if has_marked_lane else "DODGE! AIM CENTER"
-            var arrival := "NOW" if piston_contact_eta < 0.10 else "%.1fs" % piston_contact_eta
+            var action := dodge_action if player_threatened else "LINE CLEAR"
+            var arrival := _gate_contact_caption(piston_contact_eta)
             timed_gate_label.text = "ICE SHUTTER  •  %s  •  %s" % [action,arrival]
         _set_race_caption_color(timed_gate_label,tint)
         # Keep the opening module readable. A real imminent interception
@@ -5140,8 +5158,7 @@ func update_hud() -> void:
     for cue: Label in driving_cue_backgrounds:
         if race_ui_fr and cue.visible:
             cue.text = _localize_live_cue(cue.text)
-            if cue == shortcut_label or (cue == biome_lane_label and route_choice) or (
-                    cue == timed_gate_label and (glacier_return_panel or cue.text.begins_with("APRÈS LE PISTON"))):
+            if cue in [shortcut_label,biome_lane_label,timed_gate_label,hazard_label]:
                 cue.text = _localize_route_units(cue.text)
         _refresh_driving_cue_background(cue)
     if practice_entry_pending or not practice_landmarks.is_empty() or practice_passage_bounds != Vector2.ZERO:
@@ -5344,7 +5361,7 @@ func _show_final_danger(gate_id: int, urgent_gate_eta: float, piston_contact_eta
         hazard_label.hide()
         timed_gate_backdrop.show()
         if final_obstacle_eta < minf(final_gate_eta,final_surface_eta):
-            timed_gate_label.text = "%s  •  %.1fs" % [final_warning["text"],final_obstacle_eta]
+            timed_gate_label.text = "%s  •  %s" % [final_warning["text"],_gate_contact_caption(final_obstacle_eta)]
             _set_race_caption_color(timed_gate_label,Color("#ffae91"))
             timed_gate_label.show()
             biome_lane_label.hide()

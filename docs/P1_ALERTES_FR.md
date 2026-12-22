@@ -51,3 +51,19 @@ jeu, ni la restitution d’un haut-parleur de Redmi 13C.
 À Forge, un bloc latéral réellement prévu après le piston (contact à
 0,625 s) affiche le triangle au volume zéro. La ligne libre et le même
 type de danger à 0,833 s n’affichent pas ce symbole d’urgence.
+
+## Une direction seulement si le jeu a un passage à proposer
+
+Un balayage peut condamner la ligne actuelle sans laisser de passage
+latéral confirmé. L’alerte garde son triangle et son horaire, mais ne
+déduit plus « gauche » ou « droite » du côté où le mécanisme est fixé.
+Une flèche peut encore être donnée par le repère du même obstacle.
+Le piston de Forge ne se déplace pas latéralement : s'il reste assez
+de temps, la prévision vérifie le côté opposé avant de l'indiquer,
+y compris sans repère de la caméra de poursuite. Sinon, l’avertissement
+demande simplement de repérer une ouverture.
+
+Sous 0,10 s, un contact imminent indique « MAINTENANT » au lieu de
+« 0,0 s ». Les distances et durées des alertes principales utilisent
+les unités françaises (« 12 m », « 0,7 s »). Aucun changement de
+collision, de détection du danger ou du volume des alertes.
