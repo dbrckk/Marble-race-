@@ -538,6 +538,8 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
     # Surface impulses and continuous grip only change velocity. Sample each
     # eligible racer once and keep the original zone and racer ordering.
     zone_samples.resize(racers.size())
+    var min_z := INF
+    var max_z := -INF
     for marble in racers:
         if is_instance_valid(marble) and not marble.finished and not marble.eliminated and not marble.freeze:
             var at := marble.global_position
@@ -545,16 +547,26 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
                 continue
             zone_samples[zone_racers.size()] = at
             zone_racers.append(marble)
+            min_z = minf(min_z,at.z)
+            max_z = maxf(max_z,at.z)
+    if zone_racers.is_empty():
+        return
     var ice := track_id == 1
+    var depth := ZONE_LENGTH*0.5
     for i in range(zones.size()):
         var zone := zones[i]
         if not is_instance_valid(zone):
             continue
         var center := zone.global_position
+        # Reject a whole station when the active pack has not reached it
+        # or has cleared it. Keep the same strict per-marble boundary for
+        # stations straddled by any racers, including bridge traffic.
+        if max_z-center.z <= -depth or min_z-center.z >= depth:
+            continue
         var side := signf(lane_offset(i, track_id, variation))
         for racer_index in range(zone_racers.size()):
             var at := zone_samples[racer_index]
-            if absf(at.z-center.z) >= ZONE_LENGTH*0.5:
+            if absf(at.z-center.z) >= depth:
                 continue
             var offset := at-center
             if absf(offset.y) > 1.7 or not (absf(offset.x) < ZONE_WIDTH*0.5):
@@ -589,13 +601,13 @@ func _tick_vents(racers: Array[RigidBody3D], net: Node) -> void:
             if not is_instance_valid(marble) or marble.finished or marble.eliminated or marble.freeze:
                 continue
             var at := marble.global_position
-            if not at.is_finite() or not marble.linear_velocity.is_finite():
-                continue
-            if absf(at.z-center.z) >= depth:
+            # Distant racers need neither a velocity read nor a radius test.
+            if not at.is_finite() or absf(at.z-center.z) >= depth:
                 continue
             var offset := at-center
             if absf(offset.y) > 1.7 or not (
-                offset.x*offset.x+offset.z*offset.z < VENT_RADIUS_SQUARED):
+                offset.x*offset.x+offset.z*offset.z < VENT_RADIUS_SQUARED) or (
+                not marble.linear_velocity.is_finite()):
                 continue
             var key := "%d:%d" % [i,marble.racer_id]
             if race_clock-float(last_burst.get(key,-100.0)) < LAVA_CYCLE-0.3:

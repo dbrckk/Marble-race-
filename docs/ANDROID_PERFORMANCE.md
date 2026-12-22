@@ -5,6 +5,22 @@ render profile. The profile affects rendering only.
 
 ## Gameplay-preserving optimizations
 
+- **Speed pads, ice and Forge vents:** Woodworks and Glacier skip the
+  individual overlap checks for stations that cannot touch the live pack's
+  longitudinal range. Forge first rejects racers outside the actual vent's
+  physical radius and height before reading velocity. The exact guards,
+  order of effect application, race clocks and 30 rigid bodies are unchanged.
+  Fixed-position Godot 4.5.1 probes place the whole pack at the launch,
+  at the bridge return and inside one station on each circuit. They
+  compare activation keys and velocities, not full-frame or Android times.
+  All nine fixture signatures matched across four alternating runs.
+  Isolated median tick time (microseconds, baseline → candidate), launch /
+  bridge return: Woodworks 33.81 → 20.91 / 34.98 → 19.48; Glacier
+  31.90 → 21.35 / 34.30 → 20.44; Forge 23.43 → 17.79 / 23.20 → 18.97.
+  These are local CPU timings of the zone subsystem only, not handset FPS.
+  The course mechanics, bridge precision, 30-racer smoke and three-course
+  career paths are also covered by the existing headless scenarios.
+
 - **Shortcut:** the physics-only reward check is evaluated for racers
   in the conservative `-88.0 <= z <= -46.5` band. The first portal,
   all biome takeoffs and the reward gate are within this interval.
