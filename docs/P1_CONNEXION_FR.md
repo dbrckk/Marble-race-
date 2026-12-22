@@ -46,3 +46,23 @@ arrivée, un classement ou un temps.
   le tracé précédent, sans progression de carrière.
 - Vérification visuelle de l’attente, de la réception normale, du gel et
   du retour au menu à 1000 × 450 en français et à 960 × 540 en anglais.
+
+## Sortie du salon avant la première course
+
+Pendant une connexion, l’adresse, le code saisi et les boutons de
+recherche sont en lecture seule : une deuxième pression ne remplace
+plus visuellement la demande en cours. **Annuler** ferme le salon et
+revient au menu. **Courir en solo** ferme la connexion et lance
+directement le tracé et l’aptitude choisis en solo. Aucune relance réseau
+n’est automatique.
+
+Si la demande échoue avant le premier départ, le message revient dans
+le salon avec la même adresse et le même code saisi, pour réessayer sans
+tout retaper. Si une course a déjà commencé, ou lorsque l’application
+passe en arrière-plan, le retour au menu solo reste le comportement de
+récupération. Aucun changement de délai ni de classement.
+
+Dans un salon privé, le code confirmé par le serveur remplace visuellement
+la zone de saisie sans écraser sa valeur. Il est sélectionnable et peut
+être copié lorsque le système confirme l’écriture dans le presse-papiers.
+Aucune invitation n’est envoyée par le jeu.

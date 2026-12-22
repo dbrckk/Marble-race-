@@ -122,7 +122,12 @@ var pause_obstacle_hint: Label
 var lan_layer: Control
 var lan_address: LineEdit
 var lan_invite: LineEdit
+var lan_issued_code: LineEdit
+var lan_copy_code: Button
 var lan_status: Label
+var lan_request_actions: Array[Button] = []
+var lan_back_button: Button
+var online_lobby_attempt := false
 var online_recovery_banner: PanelContainer
 var online_recovery_text: Label
 var lan_start_button: Button
@@ -1828,6 +1833,9 @@ func _build_online_lobby() -> void:
     private_create.pressed.connect(func(): _start_online_connection("private_create"))
     col.add_child(private_create)
 
+    var invite_row := HBoxContainer.new()
+    invite_row.add_theme_constant_override("separation",8)
+    col.add_child(invite_row)
     lan_invite = LineEdit.new()
     lan_invite.name = "InviteCode"
     lan_invite.placeholder_text = _race_words("6-character invitation code","Code d’invitation à 6 caractères")
@@ -1835,30 +1843,106 @@ func _build_online_lobby() -> void:
     lan_invite.custom_minimum_size.y = 44
     lan_invite.add_theme_font_override("font",FONT_REGULAR)
     lan_invite.add_theme_font_size_override("font_size",18)
-    col.add_child(lan_invite)
+    lan_invite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    invite_row.add_child(lan_invite)
+    lan_issued_code = LineEdit.new()
+    lan_issued_code.name = "IssuedRoomCode"
+    lan_issued_code.accessibility_name = _race_words("Code for your private room","Code de ton salon privé")
+    lan_issued_code.editable = false
+    lan_issued_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+    lan_issued_code.add_theme_font_override("font",FONT_HEAVY)
+    lan_issued_code.add_theme_font_size_override("font_size",22)
+    lan_issued_code.custom_minimum_size.y = 44
+    lan_issued_code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    lan_issued_code.hide()
+    invite_row.add_child(lan_issued_code)
+    lan_copy_code = _action(_race_words("COPY CODE","COPIER LE CODE"),Color("#375d63"))
+    lan_copy_code.name = "CopyPrivateRoomCode"
+    lan_copy_code.add_theme_font_size_override("font_size",17)
+    lan_copy_code.custom_minimum_size.y = 44
+    lan_copy_code.hide()
+    lan_copy_code.pressed.connect(_copy_issued_lobby_code)
+    invite_row.add_child(lan_copy_code)
 
     var join_private := _action(_race_words("JOIN PRIVATE ROOM","REJOINDRE LE SALON PRIVÉ"),Color("#42636a"))
     join_private.name = "OnlineJoinPrivate"
     join_private.custom_minimum_size.y = 47
     join_private.pressed.connect(func(): _start_online_connection("private_join"))
     col.add_child(join_private)
+    lan_request_actions.assign([restore_server,quick,private_create,join_private])
 
-    var disconnect := _action(_race_words("DISCONNECT / BACK TO SOLO","RETOUR EN SOLO"),Color("#343c46"))
-    disconnect.name = "DisconnectOnline"
-    disconnect.custom_minimum_size.y = 47
-    disconnect.pressed.connect(func():
-        if game.net.is_active():
-            game.net.leave_room()
-        show_menu()
-    )
-    col.add_child(disconnect)
+    var navigation := HBoxContainer.new()
+    navigation.add_theme_constant_override("separation",8)
+    col.add_child(navigation)
+    lan_back_button = _action(_race_words("MAIN MENU","MENU PRINCIPAL"),Color("#343c46"))
+    lan_back_button.name = "DisconnectOnline"
+    lan_back_button.custom_minimum_size.y = 47
+    lan_back_button.add_theme_font_size_override("font_size",18)
+    lan_back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    lan_back_button.pressed.connect(_leave_multiplayer)
+    navigation.add_child(lan_back_button)
+    var solo := _action(_race_words("PLAY SOLO NOW","COURIR EN SOLO"),Color("#41656b"))
+    solo.name = "OnlinePlaySolo"
+    solo.custom_minimum_size.y = 47
+    solo.add_theme_font_size_override("font_size",18)
+    solo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    solo.pressed.connect(_play_solo_from_online_lobby)
+    navigation.add_child(solo)
     lan_layer.visible = false
 
 func _start_online_connection(mode: String) -> void:
+    if not lan_layer.is_visible_in_tree() or game.race_state != "MENU" or game.net.is_active():
+        return
     var endpoint := lan_address.text.strip_edges()
     var failure: String = game.net.connect_server(endpoint,mode,lan_invite.text)
-    if failure != "":
+    online_lobby_attempt = failure.is_empty()
+    if not failure.is_empty():
         _lan_status_update(failure)
+
+func _refresh_lobby_controls() -> void:
+    var active: bool = game.net.is_active()
+    for action: Button in lan_request_actions:
+        action.disabled = active
+    lan_address.editable = not active
+    lan_invite.editable = not active
+    var issued: String = game.net.room_code if active else ""
+    var has_code: bool = game.net.role == "client" and game.net.room_mode == "private" and (
+        game.net._valid_room_code(issued))
+    lan_invite.visible = not has_code
+    lan_issued_code.visible = has_code
+    lan_copy_code.visible = has_code
+    var display_code := issued if has_code else ""
+    if lan_issued_code.text != display_code:
+        lan_issued_code.text = display_code
+        lan_copy_code.text = _race_words("COPY CODE","COPIER LE CODE") if (
+            DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)) else (
+            _race_words("SELECT CODE","SÉLECTIONNER"))
+    lan_back_button.text = _race_words("CANCEL","ANNULER") if active else (
+        _race_words("MAIN MENU","MENU PRINCIPAL"))
+
+func _copy_issued_lobby_code() -> void:
+    if not lan_copy_code.is_visible_in_tree() or game.net.role != "client" or (
+        game.net.room_mode != "private"):
+        return
+    var code: String = game.net.room_code
+    if code != lan_issued_code.text or not game.net._valid_room_code(code):
+        return
+    if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+        DisplayServer.clipboard_set(code)
+        if DisplayServer.clipboard_get() == code:
+            lan_copy_code.text = _race_words("COPIED","COPIÉ")
+            return
+    lan_issued_code.grab_focus()
+    lan_issued_code.select_all()
+    lan_copy_code.text = _race_words("SELECT CODE","SÉLECTIONNER")
+
+func _play_solo_from_online_lobby() -> void:
+    if not lan_layer.is_visible_in_tree() or game.race_state != "MENU":
+        return
+    _leave_multiplayer()
+    # Leave restores the pre-room solo selection, including its layout.
+    # Start using the real menu path rather than starting inside a room.
+    _quick_solo_race()
 
 func _restore_default_online_server() -> void:
     if game.net.is_active():
@@ -1875,6 +1959,7 @@ func _restore_default_online_server() -> void:
 func _lan_status_update(message: String) -> void:
     if is_instance_valid(lan_status):
         lan_status.text = _online_status_text(message)
+        _refresh_lobby_controls()
     if results_layer.is_visible_in_tree():
         update_online_rematch()
 
@@ -1935,6 +2020,15 @@ func _online_status_text(message: String) -> String:
     return message.left(192)
 
 func _online_session_closed(message: String) -> void:
+    var return_to_lobby: bool = online_lobby_attempt and not message.is_empty() and (
+        message != "Disconnected on backgrounding" and game.race_state == "MENU" and not game.net.is_active())
+    online_lobby_attempt = false
+    if return_to_lobby:
+        # The network layer has already restored solo state. Before the
+        # first race, put the error beside the unchanged invite and URL.
+        show_online_lobby()
+        _lan_status_update(message)
+        return
     _lan_status_update(message)
     # The network layer has already returned an interrupted race to the
     # actual main menu. Do not lose the reason in the hidden online lobby.
@@ -1981,6 +2075,7 @@ func show_online_lobby() -> void:
         _lan_status_update("Public Quick Match or private invite code. Internet required.")
 
 func _leave_multiplayer() -> void:
+    online_lobby_attempt = false
     if game.net.is_active():
         game.net.leave_room()
     game.return_to_menu()
@@ -4234,6 +4329,7 @@ func show_perks() -> void:
     perks_layer.visible = true
 
 func show_race_ui() -> void:
+    online_lobby_attempt = false
     quiet_driving_hud = false
     refresh_race_console()
     boost_label.hide()
