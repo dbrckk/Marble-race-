@@ -3876,6 +3876,7 @@ func _end_race() -> void:
             # Network and friendly time targets never rewrite solo career.
             last_result = {"finished":completed,"stars":0,"record":false,"unlocked":false}
         else:
+            career.begin_result_update()
             last_result = career.complete(selected_track,player_rank(),
                 player.finish_time if completed else race_time,completed,built_variation)
         last_result["outcome"] = outcome
@@ -3980,6 +3981,7 @@ func _end_race() -> void:
             last_result["league_tier"] = league["tier"]
             last_result["league_score"] = league["score"]
             last_result["league_next"] = league["next"]
+            last_result["save_error"] = career.commit_result_update()
     if net.is_host():
         net.on_host_finish()
     var fanfare_place := finish_place
@@ -3993,3 +3995,13 @@ func _end_race() -> void:
     var recorded_time: float = player.finish_time if is_instance_valid(player) and player.finished else race_time
     var rankings := get_rankings()
     ui.show_results(rankings.find(player)+1,recorded_time,rankings)
+
+func retry_result_career_save() -> void:
+    if race_state != "RESULTS" or net.is_active() or not friend_challenge.is_empty() or (
+        int(last_result.get("save_error",OK)) == OK):
+        return
+    # Retry only writing the snapshot already earned, never settlement.
+    last_result["save_error"] = career.save()
+    var rankings := get_rankings()
+    var time: float = player.finish_time if is_instance_valid(player) and player.finished else race_time
+    ui.show_results(rankings.find(player)+1,time,rankings)

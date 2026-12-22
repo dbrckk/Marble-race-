@@ -41,12 +41,14 @@ capture_failure() {
       adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
       adb logcat -d -b main -b system -b crash || true
     } > build/android-upgrade-logcat.txt 2>&1
+    adb exec-out screencap -p > build/android-upgrade-screen.png || true
   fi
 }
 trap capture_failure EXIT
 
 android_home_roundtrip() {
   local activity="$1" visible until=$((SECONDS + 25)) stable=0
+  printf 'Android HOME: before background; pid=%s\n' "$(adb shell pidof "$pkg" | tr -d '\r' || true)"
   adb shell input keyevent KEYCODE_HOME
   while (( SECONDS < until )); do
     visible="$(adb shell dumpsys activity activities | grep -Ei 'mResumedActivity|topResumedActivity' || true)"

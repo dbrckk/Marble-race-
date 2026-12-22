@@ -56,6 +56,16 @@ case "${1:-}" in
     python3 - <<'PY'
 from pathlib import Path
 import re
+wrapper = Path("android/build/gradle/wrapper/gradle-wrapper.properties")
+properties = wrapper.read_text()
+# The default 10 s network read timeout failed while fetching the pinned
+# wrapper distribution. Extend it for this QA package only.
+properties, count = re.subn(r"(?m)^networkTimeout=.*$", "networkTimeout=60000", properties)
+if count == 0:
+    properties = properties.rstrip() + "\nnetworkTimeout=60000\n"
+elif count != 1:
+    raise SystemExit("Unexpected duplicate Gradle networkTimeout")
+wrapper.write_text(properties)
 p = Path("android/build/config.gradle")
 s = p.read_text()
 for key in ("compileSdk", "targetSdk"):
@@ -100,7 +110,7 @@ export/android/debug_keystore_user = "androiddebugkey"
 export/android/debug_keystore_pass = "android"
 EOF
     "$bin" --headless --editor --path . --import
-    "$bin" --headless --path . --export-debug Android "$apk"
+    "$bin" --headless --path . --export-debug Android "$apk" 2>&1 | tee build/android16-export.txt
     aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
     "$aapt" dump badging "$apk" > build/android16-badging.txt
     grep -Fq "package: name='$pkg'" build/android16-badging.txt

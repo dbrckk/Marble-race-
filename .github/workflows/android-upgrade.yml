@@ -139,5 +139,6 @@ jobs:
             build/upgrade-base-code.txt
             build/upgrade-identity.txt
             build/android-upgrade-logcat.txt
+            build/android-upgrade-screen.png
           if-no-files-found: ignore
           retention-days: 7

@@ -3541,7 +3541,12 @@ func _build_results() -> void:
     focus_column.add_child(result_next_hint)
     result_map_shortcut = _action(_race_words("VIEW SECTOR MAP","CARTE DES SECTEURS"),Color("#375d63"))
     result_map_shortcut.name = "ResultMapShortcut"
-    result_map_shortcut.pressed.connect(func(): _open_sector_map(true))
+    result_map_shortcut.pressed.connect(func():
+        if int(game.last_result.get("save_error",OK)) != OK:
+            game.retry_result_career_save()
+        else:
+            _open_sector_map(true)
+    )
     result_focus.add_child(result_map_shortcut)
 
     var detail_scroll := ScrollContainer.new()
@@ -5903,6 +5908,15 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     results_scroll.set_deferred("scroll_vertical", 0)
     var rival: RigidBody3D = game.race_moments.photo_finish_rival()
     var status: Dictionary = game.last_result
+    var save_pending := int(status.get("save_error",OK)) != OK
+    if save_pending:
+        # Keep the actual time, position and splits. Keep career awards in
+        # the underlying snapshot for retry, not in this presentation.
+        status = status.duplicate()
+        for key in ["record","unlocked","layout_first","layout_record","layout_first_win",
+            "layout_first_podium","precision_new_record","league_promoted"]:
+            status[key] = false
+        status["sector_records"] = [false,false,false,false]
     var finished: bool = bool(status.get("finished",false))
     var duel: bool = not game.friend_challenge.is_empty()
     var legacy_duel: bool = duel and bool(status.get("duel_legacy",false))
@@ -5993,7 +6007,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     if finished:
         award = _race_words("VICTORY","VICTOIRE") if place == 1 else (
             "PODIUM" if place <= 3 else _race_words("FINISHED","ARRIVÉE"))
-        if not game.net.is_active() and not duel:
+        if not game.net.is_active() and not duel and not save_pending:
             award += " / "+(_race_words("3 STARS","3 ÉTOILES") if place <= 3 else (
                 _race_words("2 STARS","2 ÉTOILES") if place <= 10 else _race_words("1 STAR","1 ÉTOILE")))
     var result_tint := Color("#efadab") if not finished else Color("#a6d9eb")
@@ -6011,7 +6025,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var highlight := earned_result_highlight(status,game.net.is_active(),place)
     result_highlight.text = new_ghost_text if saved_new_ghost and highlight == "PERSONAL BEST" and (
         not bool(status.get("layout_record",false))) else _localize_result_highlight(highlight)
-    result_highlight_panel.visible = not highlight.is_empty()
+    result_highlight_panel.visible = not save_pending and not highlight.is_empty()
     if result_highlight_panel.visible:
         var highlight_style := _surface(Color("#24302f"),result_tint.darkened(0.25),9)
         highlight_style.content_margin_top = 1
@@ -6028,7 +6042,8 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         result_header.text = "%s  •  %s" % [game.track_title(),award]
         result_header.add_theme_color_override("font_color",result_tint)
         result_overview.add_theme_color_override("font_color",TEXT if finished else TIME_LOSS)
-        _present_result_showcase(place,time,podium_finishers,status,result_tint,duel)
+        if not save_pending:
+            _present_result_showcase(place,time,podium_finishers,status,result_tint,duel)
         # Animate only presentation, never the buttons, layout, or timer.
         # Economy retains an immediate, fully readable results screen.
         if game.graphics_quality > 0 and not reduced_motion:
@@ -6269,18 +6284,26 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         result_photo_finish.hide()
         result_highlight_panel.hide()
         sector_results.hide()
+    if save_pending:
+        focus_title = _race_words("CAREER NOT SAVED","CARRIÈRE NON ENREGISTRÉE")
+        focus_hint = _race_words("Retry before closing the game.","Réessaie avant de fermer le jeu.")
+        map_text = _race_words("RETRY SAVE","RÉESSAYER LA SAUVEGARDE")
+        summary.text = _race_words("CAREER NOT SAVED\nRace ranking\n%s",
+            "CARRIÈRE NON ENREGISTRÉE\nClassement de la course\n%s") % leaders
+        result_podium.hide()
     result_next_title.text = focus_title
     result_next_hint.text = focus_hint
     result_map_shortcut.text = map_text
     # A legitimate photo finish still merits a direct route to its split
     # map, but without a compatible comparison it must not suggest a sector.
-    result_map_shortcut.visible = not online and not duel and sector_results.visible and (
-        sector_result_hint.visible and (target_sector >= 0 or game.practice_sector >= 0 or (
-            result_photo_finish.visible)))
+    result_map_shortcut.visible = save_pending or (
+        not online and not duel and sector_results.visible and sector_result_hint.visible and (
+            target_sector >= 0 or game.practice_sector >= 0 or result_photo_finish.visible))
     result_details_button.visible = not online
     _set_result_details(online)
     replay_button_ref.get_parent().visible = not online
-    next_course_button.visible = not online and not duel and finished and game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1)
+    next_course_button.visible = not save_pending and not online and not duel and finished and (
+        game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1))
     results_exit_button.text = _race_words("LEAVE ROOM","QUITTER LE SALON") if online else (
         _race_words("MAIN MENU","MENU PRINCIPAL"))
     update_online_rematch()

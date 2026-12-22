@@ -47,6 +47,22 @@ var league_shortcuts: Array[int] = [0,0,0]
 const SECTORS_PER_TRACK := 4
 var sector_best: Array[float] = [0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0]
 
+# A ranked result updates several career systems, but lands on disk as
+# one snapshot. Direct callers keep their immediate-write behavior.
+var _collecting_result := false
+
+func begin_result_update() -> void:
+    assert(not _collecting_result)
+    _collecting_result = true
+
+func commit_result_update() -> int:
+    assert(_collecting_result)
+    _collecting_result = false
+    return save()
+
+func _save_progress() -> int:
+    return ERR_BUSY if _collecting_result else save()
+
 func load_save() -> void:
     var file := ConfigFile.new()
     if file.load(save_path) != OK:
@@ -144,7 +160,7 @@ func save() -> int:
 
 func begin() -> void:
     starts += 1
-    save()
+    _save_progress()
 
 func layout_best_time(track: int, layout: int) -> float:
     if track < 0 or track >= TRACKS.size() or layout < 0 or layout >= LAYOUTS_PER_TRACK:
@@ -230,8 +246,8 @@ func complete(index: int, place: int, time_seconds: float, finished: bool,
         elif index == 1 and place <= TARGETS[1] and unlocked == 2:
             unlocked = 3
             newly_unlocked = true
-    save()
-    return {"record":record,"unlocked":newly_unlocked,"stars":stars[index],
+    var save_error := _save_progress()
+    return {"save_error":save_error,"record":record,"unlocked":newly_unlocked,"stars":stars[index],
         "best":track_best[index],"place":place,"finished":valid_finish,
         "layout_record":layout_record,"layout_first":layout_first,
         "layout_previous":layout_previous,"layout_best":layout_best_time(index,layout),
@@ -278,7 +294,7 @@ func choose_style(style: int) -> bool:
         return false
     if selected_style != style:
         selected_style = style
-        save()
+        _save_progress()
     return true
 
 func cycle_style() -> int:
@@ -333,7 +349,7 @@ func complete_mastery(index: int, finished: bool,
     result["new_styles"] = new_styles
     result["count"] = new_total
     result["track_count"] = track_mastery_count(index)
-    save()
+    _save_progress()
     return result
 
 
@@ -363,7 +379,7 @@ func award_precision(index: int, count: int, finished: bool) -> Dictionary:
     result["best"] = precision_best[index]
     result["medal"] = precision_medal(index)
     result["perfect_runs"] = precision_perfect_runs
-    save()
+    _save_progress()
     return result
 
 func league_tier() -> int:
@@ -424,7 +440,7 @@ func award_league(index: int, place: int, finished: bool,
     result["promoted"] = league_tier() > old_tier
     result["score"] = league_points
     result["next"] = league_next_goal()
-    save()
+    _save_progress()
     return result
 
 func best_sector(index: int, sector: int) -> float:
@@ -448,7 +464,7 @@ func record_sectors(index: int, splits: Array[float]) -> Array[bool]:
             sector_best[position] = splits[sector]
             improved[sector] = true
     if improved.has(true):
-        save()
+        _save_progress()
     return improved
 
 func is_unlocked(index: int) -> bool:
