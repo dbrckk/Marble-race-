@@ -44,6 +44,19 @@ Noter une observation incertaine comme « non observé », pas comme réussite.
 Si un blocage de l’application empêche une étape, le signaler séparément
 avec l’écran et les actions précédentes ; ne pas retirer la session du bilan.
 
+## Points de friction à noter
+
+- Au lancement, noter si le joueur comprend que le signal distinct
+  « PARTEZ ! » (avec vibration si elle est activée) marque la mise en
+  mouvement, et s’il tente de diriger dès ce moment.
+- Au premier obstacle du Moulin, noter le repère réellement suivi :
+  indication gauche/droite, chevrons, ou autre. Si le joueur semble suivre
+  un conseil de turbo pendant la traversée, relever le texte affiché et
+  sa position avant, dans ou après le passage.
+- Après les premiers essais, vérifier séparément que le même départ
+  reste compréhensible sans son ni vibrations. Ne pas compter cet essai
+  comme une deuxième première course.
+
 ## Feuille de relevé
 
 | Profil | Départ (s) | Diriger / turbo (s) | Arrivée (s) ou motif | Rejouer (s) | Cause citée / aide reçue |

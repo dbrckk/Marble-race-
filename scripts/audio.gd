@@ -691,6 +691,18 @@ func tone(key: String) -> void:
     if TONES.has(key):
         _voice(TONES[key],-13.0,1.0)
 
+func play_start_signal(stage: int) -> void:
+    if not race_active:
+        return
+    if stage == 0:
+        # The release is the only time this sound plays. The short pulse
+        # follows the same settings and event budget as other race feedback.
+        _voice(TONES["start"],-12.0)
+        _haptic_pulse(18,0.30)
+    elif stage >= 1 and stage <= 3:
+        # The ascending pitches remain distinguishable on a mono speaker.
+        _voice(TONES["count"],-17.0,1.14-0.13*float(stage-1))
+
 func set_track_theme(track: int) -> void:
     track_theme = clampi(track,0,2)
     if is_instance_valid(rolling) and rolling.stream != ROAD_ROLLS[track_theme]:
@@ -746,7 +758,6 @@ func begin_race() -> void:
     music_target_db = ([-20.0,-22.5,-18.5][track_theme]) if enabled else -80.0
     race_active = true
     finish_progress = 0.0
-    tone("start")
 
 func menu_music() -> void:
     flight_intensity = 0.0

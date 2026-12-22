@@ -4354,7 +4354,8 @@ func show_race_ui() -> void:
     practice_sector_label.hide()
     race_notification_backdrop.hide()
     woodworks_guide_active = game.selected_track == 0 and not game.net.is_active() and (
-        game.friend_challenge.is_empty() and not woodworks_guide_seen and game.career.finishes == 0)
+        game.friend_challenge.is_empty() and game.practice_sector < 0 and
+        not woodworks_guide_seen and game.career.finishes == 0)
     woodworks_steered = false
     woodworks_boosted = false
     woodworks_guide_label.get_parent().hide()
@@ -4539,11 +4540,14 @@ func _update_woodworks_guide(route_mode: String, turbo_ahead: bool, urgent: bool
         _save_controls_config()
         return
     var prompt := ""
+    var near_opening: bool = is_finite(game.first_obstacle_entry_z) and (
+        at.z <= game.first_obstacle_entry_z+12.0 and not game.woodworks_opening_cleared(at.z) and
+        (woodworks_boosted or game.race_start_z-at.z >= 5.0))
     if not woodworks_steered:
         coach = TOUCH_CONTROLS.CoachCue.STEER
         prompt = _woodworks_control_prompt(OS.has_feature("mobile"),true)
-    elif at.z > game.first_obstacle_entry_z and at.z <= game.first_obstacle_entry_z+12.0 and (
-        woodworks_boosted or game.race_start_z-at.z >= 5.0):
+    elif near_opening:
+        # Do not advertise acceleration while traveling through the obstacle.
         prompt = "FOLLOW THE MINT CHEVRONS THROUGH THE GAP"
     elif not woodworks_boosted:
         coach = TOUCH_CONTROLS.CoachCue.BOOST
@@ -5240,7 +5244,8 @@ func update_hud() -> void:
     # to itself. Quiet previews and ordinary course signs do not suppress it.
     _update_woodworks_guide(str(route_hint.get("mode","")),
         rare_item_label.visible and int(next_item.get("index",-1)) == 0,
-        final_danger_active or is_finite(urgent_gate_eta) or focus_warning or opening_traffic_blocks)
+        final_danger_active or is_finite(urgent_gate_eta) or focus_warning or
+        opening_traffic_blocks or opening_gap_visible)
     var coaching := woodworks_guide_label.is_visible_in_tree() and (
         player_z > SHORTCUT_ROUTE.ENTRY_PORTAL_Z-SHORTCUT_ROUTE.PORTAL_HALF_LENGTH)
     if coaching and not opening_turbo:

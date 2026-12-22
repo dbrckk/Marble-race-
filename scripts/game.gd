@@ -2881,7 +2881,7 @@ func _process(delta: float) -> void:
             if count != last_count and count < 4:
                 start_gate.set_signal(count)
                 ui.show_countdown(str(count))
-                audio.tone("count")
+                audio.play_start_signal(count)
                 last_count = count
         else:
             race_state = "RACING"
@@ -2891,7 +2891,7 @@ func _process(delta: float) -> void:
                     m.sleeping = false
             ui.show_countdown("GO!")
             start_gate.set_signal(0)
-            audio.tone("start")
+            audio.play_start_signal(0)
     elif race_state == "RACING":
         if net.is_client() and is_instance_valid(player) and not player.finished and not player.eliminated:
             replica_velocity = net.local_replica_velocity()
