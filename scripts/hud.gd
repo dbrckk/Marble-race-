@@ -165,6 +165,8 @@ var result_attempt_progress: ProgressBar
 var result_next_title: Label
 var result_next_hint: Label
 var result_map_shortcut: Button
+var result_practice_shortcut: Button
+var result_focus_actions: HBoxContainer
 var result_details_button: Button
 var results_scroll: ScrollContainer
 var results_card: PanelContainer
@@ -3547,7 +3549,19 @@ func _build_results() -> void:
         else:
             _open_sector_map(true)
     )
-    result_focus.add_child(result_map_shortcut)
+    result_focus_actions = HBoxContainer.new()
+    result_focus_actions.add_theme_constant_override("separation",8)
+    result_focus.add_child(result_focus_actions)
+    result_practice_shortcut = _action("",Color("#506b55"))
+    result_practice_shortcut.name = "PracticeSuggestedSector"
+    result_practice_shortcut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    result_practice_shortcut.add_theme_font_size_override("font_size",17)
+    result_practice_shortcut.hide()
+    result_practice_shortcut.pressed.connect(_practice_suggested_sector)
+    result_focus_actions.add_child(result_practice_shortcut)
+    result_map_shortcut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    result_map_shortcut.add_theme_font_size_override("font_size",17)
+    result_focus_actions.add_child(result_map_shortcut)
 
     var detail_scroll := ScrollContainer.new()
     detail_scroll.name = "RaceResultsScroll"
@@ -3610,7 +3624,7 @@ func _build_results() -> void:
     col.add_child(race_actions)
     var replay = _action(_race_words("RETRY SAME LAYOUT","REJOUER CE TRACÉ"), ORANGE, Color("#251b0d"))
     replay.name = "Replay"
-    replay.pressed.connect(func(): game.retry_current_layout())
+    replay.pressed.connect(func(): game.retry_current_layout(game.practice_sector))
     replay.add_theme_font_size_override("font_size",18)
     replay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     race_actions.add_child(replay)
@@ -4060,6 +4074,9 @@ func _start_solo_layout(perk: String, opener: Control) -> void:
 func _next_solo_layout() -> void:
     if not results_layer.visible or game.race_state != "RESULTS" or game.net.is_active():
         return
+    if game.practice_sector >= 0:
+        game.retry_current_layout()
+        return
     var layout: int = game.race_variation
     _prepare_course(game.restart_race,next_layout_button,game.selected_track,layout,
         game.friend_challenge.is_empty() and game.needs_course_setup_for_layout(layout))
@@ -4285,8 +4302,8 @@ func show_countdown(value: String) -> void:
     start_card_count = 3 if start_card_go else clampi(value.to_int(),0,3)
     var accent := Color("#9cf2cb") if start_card_go else start_card_ink
     start_card_title.text = START_CARD_TITLES[index]
-    if game.practice_sector > 0 and not game.net.is_active():
-        start_card_title.text = "SECTOR %d" % (game.practice_sector+1)
+    if game.practice_sector >= 0 and not game.net.is_active():
+        start_card_title.text = _race_words("SECTOR %d","SECTEUR %d") % (game.practice_sector+1)
     start_card_title.add_theme_color_override("font_color",start_card_ink)
     start_card_style.border_color = Color(accent,0.82)
     countdown_label.text = (_race_words("GO!","PARTEZ !") if value == "GO!" else (
@@ -5899,6 +5916,16 @@ func _replay_coaching_sector(status: Dictionary) -> int:
     return sector-1 if guidance.get("has_reference",false) == true and (
         sector >= 1 and sector <= 4 and int(guidance.get("loss_ms",0)) >= 20) else -1
 
+func _practice_suggested_sector() -> void:
+    if not result_practice_shortcut.is_visible_in_tree() or game.race_state != "RESULTS" or (
+        int(game.last_result.get("save_error",OK)) != OK):
+        return
+    var sector := _replay_coaching_sector(game.last_result)
+    var times: Array = game.last_result.get("sector_times",[])
+    if sector >= 0 and times.size() == game.CHECKPOINT_Z.size()+1 and (
+        is_finite(float(times[sector])) and float(times[sector]) > 0.0):
+        game.retry_current_layout(sector)
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -5920,6 +5947,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var finished: bool = bool(status.get("finished",false))
     var duel: bool = not game.friend_challenge.is_empty()
     var legacy_duel: bool = duel and bool(status.get("duel_legacy",false))
+    var practice_run: bool = game.practice_sector >= 0 and not duel and not game.net.is_active()
     var solo_incomplete: bool = not finished and not duel and not game.net.is_active()
     _show_partial_attempt(solo_incomplete,status)
     var photo: bool = finished and not duel and is_instance_valid(rival) and is_finite(time) and (
@@ -6001,13 +6029,13 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         compare_performance.text = _race_words("TEST BALANCED","TESTER ÉQUILIBRÉ") if (
             game.graphics_setting == 0) else _race_words("TEST ECONOMY","TESTER ÉCONOMIE")
     # The diagnostic footer already uses the spare vertical room.
-    _show_result_podium(podium_finishers,finished and not duel and not game.net.is_active()
+    _show_result_podium(podium_finishers,finished and not duel and not practice_run and not game.net.is_active()
         and not performance_actions.visible,photo)
     var award := _race_words("DNF","NON CLASSÉ")
     if finished:
         award = _race_words("VICTORY","VICTOIRE") if place == 1 else (
             "PODIUM" if place <= 3 else _race_words("FINISHED","ARRIVÉE"))
-        if not game.net.is_active() and not duel and not save_pending:
+        if not game.net.is_active() and not duel and not practice_run and not save_pending:
             award += " / "+(_race_words("3 STARS","3 ÉTOILES") if place <= 3 else (
                 _race_words("2 STARS","2 ÉTOILES") if place <= 10 else _race_words("1 STAR","1 ÉTOILE")))
     var result_tint := Color("#efadab") if not finished else Color("#a6d9eb")
@@ -6022,7 +6050,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var saved_new_ghost: bool = finished and not duel and not game.net.is_active() and (
         bool(status.get("ghost_record",false)) and _archived_ghost_time() > 0.0)
     var new_ghost_text := _race_words("LAYOUT GHOST SAVED","FANTÔME DU TRACÉ SAUVÉ")
-    var highlight := earned_result_highlight(status,game.net.is_active(),place)
+    var highlight := "" if practice_run else earned_result_highlight(status,game.net.is_active(),place)
     result_highlight.text = new_ghost_text if saved_new_ghost and highlight == "PERSONAL BEST" and (
         not bool(status.get("layout_record",false))) else _localize_result_highlight(highlight)
     result_highlight_panel.visible = not save_pending and not highlight.is_empty()
@@ -6042,7 +6070,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         result_header.text = "%s  •  %s" % [game.track_title(),award]
         result_header.add_theme_color_override("font_color",result_tint)
         result_overview.add_theme_color_override("font_color",TEXT if finished else TIME_LOSS)
-        if not save_pending:
+        if not save_pending and not practice_run:
             _present_result_showcase(place,time,podium_finishers,status,result_tint,duel)
         # Animate only presentation, never the buttons, layout, or timer.
         # Economy retains an immediate, fully readable results screen.
@@ -6155,7 +6183,11 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     else:
         replay_button_ref.text = _race_words("RETRY DUEL","REJOUER LE DUEL") if duel else (
             _race_words("RETRY SAME LAYOUT","REJOUER CE TRACÉ"))
-    next_layout_button.visible = not duel and not solo_incomplete
+    if practice_run:
+        replay_button_ref.text = _race_words("RETRY PRACTICE","REFAIRE L’EXERCICE")
+    next_layout_button.text = _race_words("BACK TO CAREER","RETOUR EN CARRIÈRE") if practice_run else (
+        _race_words("NEXT LAYOUT","TRACÉ SUIVANT"))
+    next_layout_button.visible = practice_run or (not duel and not solo_incomplete)
     var focus_title: String = game.career.layout_goal(game.selected_track,game.built_variation)
     var focus_hint := "Retry this layout or take on the next one."
     var target_sector := _replay_coaching_sector(status)
@@ -6284,6 +6316,13 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         result_photo_finish.hide()
         result_highlight_panel.hide()
         sector_results.hide()
+    if practice_run:
+        result_header.text = _race_words("PRACTICE  •  SECTOR %d","ENTRAÎNEMENT  •  SECTEUR %d") % (
+            game.practice_sector+1)
+        if not finished:
+            focus_title = _race_words("TRY THE SECTOR AGAIN","RÉESSAIE LE SECTEUR")
+        summary.text = _race_words("PRACTICE  •  CAREER UNCHANGED\n%s",
+            "ENTRAÎNEMENT  •  CARRIÈRE INCHANGÉE\n%s") % leaders
     if save_pending:
         focus_title = _race_words("CAREER NOT SAVED","CARRIÈRE NON ENREGISTRÉE")
         focus_hint = _race_words("Retry before closing the game.","Réessaie avant de fermer le jeu.")
@@ -6294,15 +6333,23 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     result_next_title.text = focus_title
     result_next_hint.text = focus_hint
     result_map_shortcut.text = map_text
+    var practice_times: Array = status.get("sector_times",[])
+    result_practice_shortcut.visible = not save_pending and target_sector >= 0 and (
+        practice_times.size() == game.CHECKPOINT_Z.size()+1 and sector_results.visible and (
+            is_finite(float(practice_times[target_sector])) and float(practice_times[target_sector]) > 0.0))
+    if result_practice_shortcut.visible:
+        result_practice_shortcut.text = _race_words("PRACTISE SECTOR %d","TRAVAILLER SECTEUR %d") % (
+            target_sector+1)
     # A legitimate photo finish still merits a direct route to its split
     # map, but without a compatible comparison it must not suggest a sector.
     result_map_shortcut.visible = save_pending or (
         not online and not duel and sector_results.visible and sector_result_hint.visible and (
             target_sector >= 0 or game.practice_sector >= 0 or result_photo_finish.visible))
+    result_focus_actions.visible = result_practice_shortcut.visible or result_map_shortcut.visible
     result_details_button.visible = not online
     _set_result_details(online)
     replay_button_ref.get_parent().visible = not online
-    next_course_button.visible = not save_pending and not online and not duel and finished and (
+    next_course_button.visible = not save_pending and not online and not duel and not practice_run and finished and (
         game.selected_track < 2 and game.career.is_unlocked(game.selected_track+1))
     results_exit_button.text = _race_words("LEAVE ROOM","QUITTER LE SALON") if online else (
         _race_words("MAIN MENU","MENU PRINCIPAL"))

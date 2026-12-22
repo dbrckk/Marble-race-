@@ -2637,7 +2637,8 @@ func is_comparable_friend_challenge() -> bool:
     return friend_challenge.get("compatibility","") == "current"
 
 func friend_challenge_code() -> String:
-    if race_state != "RESULTS" or net.is_active() or not bool(last_result.get("finished",false)) or (
+    if race_state != "RESULTS" or net.is_active() or practice_sector >= 0 or (
+        not bool(last_result.get("finished",false))) or (
         not friend_challenge.is_empty() and not is_comparable_friend_challenge()):
         return ""
     if not is_instance_valid(player) or not player.finished:
@@ -2656,7 +2657,8 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     selected_perk = perk_name
     var promote_at_grid := _take_auto_recovery()
     practice_sector = sector_to_practice if (
-        not net.is_active() and sector_to_practice >= 0 and sector_to_practice <= CHECKPOINT_Z.size()) else -1
+        not net.is_active() and friend_challenge.is_empty() and sector_to_practice >= 0 and (
+        sector_to_practice <= CHECKPOINT_Z.size())) else -1
     practice_passage = passage_to_practice if practice_sector >= 0 and (
         passage_to_practice >= 1 and passage_to_practice <= PracticeTiming.PASSAGES) else 0
     practice_previous_time = previous_sector_time if (
@@ -2664,7 +2666,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     practice_previous_passages = previous_passages if is_finite(practice_previous_time) else PackedFloat64Array()
     if not net.is_active():
         kinetic_time = 0.0 # Same timed-hazard opening for offline attempts.
-        if friend_challenge.is_empty():
+        if friend_challenge.is_empty() and practice_sector < 0:
             career.begin()
     result_saved = false
     last_result = {}
@@ -2729,7 +2731,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
         guide_art.reset_round()
     _reset_vane_skill()
     best_ghost.begin(selected_track,built_variation,selected_perk,
-        not net.is_active() and friend_challenge.is_empty())
+        not net.is_active() and friend_challenge.is_empty(),practice_sector < 0)
     audio.bind_marble(player)
     player.body_entered.connect(_camera_bump)
     audio.begin_race()
@@ -2760,7 +2762,7 @@ func retry_current_layout(sector_to_practice := -1) -> void:
             if int(practice.get("sector",-1)) == sector_to_practice:
                 var loss: Dictionary = practice.get("worst_passage",{})
                 target_passage = int(loss.get("number",0))
-    elif race_state in ["COUNTDOWN","RACING"] and sector_to_practice == practice_sector:
+    elif race_state in ["COUNTDOWN","RACING","RESULTS"] and sector_to_practice == practice_sector:
         previous_time = practice_previous_time
         passages = practice_previous_passages
         target_passage = practice_passage
@@ -3871,9 +3873,9 @@ func _end_race() -> void:
                 ghost_deltas.append(best_ghost.crossing_delta(CHECKPOINT_Z.size(),player.finish_time))
             ghost_record = best_ghost.finish(player.finish_time if completed else race_time,
                 completed,PackedFloat64Array(checkpoint_splits))
-        var career_race: bool = not net.is_active() and friend_challenge.is_empty()
+        var career_race: bool = not net.is_active() and friend_challenge.is_empty() and practice_sector < 0
         if not career_race:
-            # Network and friendly time targets never rewrite solo career.
+            # Network, friendly time targets and sector training never rewrite career.
             last_result = {"finished":completed,"stars":0,"record":false,"unlocked":false}
         else:
             career.begin_result_update()
@@ -3984,7 +3986,7 @@ func _end_race() -> void:
             last_result["save_error"] = career.commit_result_update()
     if net.is_host():
         net.on_host_finish()
-    var fanfare_place := finish_place
+    var fanfare_place := 4 if practice_sector >= 0 and finish_place > 0 else finish_place
     if not friend_challenge.is_empty() and finish_place > 0:
         var duel_ms := int(last_result.get("duel_time_ms",0))
         var target_ms := int(last_result.get("duel_target_ms",0))

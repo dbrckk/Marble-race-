@@ -17,3 +17,24 @@ Le détail « VS GHOST » existant reste un outil séparé. Les anciens chronos 
 - Pour API 36, le précontrôle reste strict. Le paquet audio hôte dont dépend l’exécutable de l’émulateur est présent avant de vérifier ce dernier. Si le binaire ne démarre pas, le diagnostic est distinct d’un échec de téléchargement SDK. La reprise sur Android est un scénario ultérieur, pas une conséquence d’un précontrôle vert.
 - La [procédure Redmi](ANDROID_PERFORMANCE.md) permet de vérifier en option le **fichier APK extrait** contre son SHA-256 avant d’évaluer les six rapports ; l’archive GitHub ne remplace pas l’APK. Cela ne prouve pas quelle application est installée et ne change aucun seuil.
 - Restent ouverts : essai avec cinq débutants, données physiques froides/chaudes sur Redmi, essai réseau de production, installation réellement signée Play. Un export debug et un rendu logiciel ne valident pas ces étapes.
+
+## Accès direct et entraînement hors carrière
+
+Une perte réellement mesurée entre deux courses comparables affiche maintenant
+« Travailler secteur N » à côté de la carte. Le bouton « Rejouer ce tracé »
+reste la course de carrière normale. Aucun raccourci d'entraînement n'est
+proposé sur une première arrivée, si les temps ne sont pas comparables ou
+si une sauvegarde de carrière attend toujours une confirmation.
+
+L'exercice reprend la course depuis le départ, sur le même tracé et avec la
+même aptitude. Les repères ciblent le secteur, sans prétendre y téléporter
+la bille. Après un abandon, « Refaire l’exercice » conserve la référence
+précédente. Après une arrivée valide, le nouvel essai peut servir de référence
+pour travailler le même secteur. « Retour en carrière » relance une course
+normale sur ce tracé.
+
+Les tours guidés n'entrent pas dans la carrière, les records, les étoiles,
+la ligue ni les duels partageables. Un fantôme compatible déjà enregistré
+reste visible en lecture seule ; l'entraînement ne le remplace pas.
+Aucune modification de la physique, des conditions de victoire ou des
+anciens chronos.

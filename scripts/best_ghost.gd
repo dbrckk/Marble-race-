@@ -20,6 +20,7 @@ var save_path := SAVE_PATH
 var legacy_save_path := LEGACY_SAVE_PATH
 var replay_available := false
 var race_enabled := false
+var recording_enabled := false
 var recording_elapsed := 0.0
 var key := ""
 var sphere: MeshInstance3D
@@ -81,7 +82,7 @@ func _include_historical(cfg: ConfigFile, section: String) -> void:
         if _valid_samples(cfg.get_value(section,"points",PackedVector3Array())):
             historical_best_time = stored_time
 
-func begin(track: int, variation: int, perk: String, enabled: bool) -> void:
+func begin(track: int, variation: int, perk: String, enabled: bool, allow_recording := true) -> void:
     recording.clear()
     replay_samples.clear()
     replay_checkpoints.clear()
@@ -90,6 +91,7 @@ func begin(track: int, variation: int, perk: String, enabled: bool) -> void:
     replay_available = false
     recording_elapsed = 0.0
     race_enabled = enabled
+    recording_enabled = enabled and allow_recording
     visible = false
     key = storage_key(track,variation,perk)
     if not enabled:
@@ -139,7 +141,7 @@ func tick(elapsed: float, current_pos: Vector3, quality: int) -> void:
     if not race_enabled:
         visible = false
         return
-    if is_finite(elapsed) and elapsed >= 0.0 and elapsed <= 180.0 and (
+    if recording_enabled and is_finite(elapsed) and elapsed >= 0.0 and elapsed <= 180.0 and (
         current_pos.is_finite() and current_pos.length() <= MAX_WORLD
     ):
         if recording.is_empty():
@@ -166,7 +168,7 @@ func gap_text(player_pos: Vector3) -> String:
 
 func finish(elapsed: float, completed: bool, checkpoints := PackedFloat64Array()) -> bool:
     visible = false
-    if not race_enabled or not completed or not is_finite(elapsed) or elapsed < 0.1 or elapsed > MAX_TIME:
+    if not recording_enabled or not completed or not is_finite(elapsed) or elapsed < 0.1 or elapsed > MAX_TIME:
         return false
     if recording.size() < 3 or recording.size() >= MAX_SAMPLES or not _valid_checkpoints(checkpoints,elapsed):
         return false
@@ -191,5 +193,6 @@ func finish(elapsed: float, completed: bool, checkpoints := PackedFloat64Array()
 
 func stop() -> void:
     race_enabled = false
+    recording_enabled = false
     visible = false
     recording.clear()
