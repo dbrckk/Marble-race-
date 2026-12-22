@@ -31,3 +31,17 @@ Ne pas la changer pour une texture, un menu ou un réglage purement visuel.
 Ne jamais reclasser automatiquement un enregistrement sans preuve de sa
 révision. Le code de sauvegarde portable de carrière n’inclut pas les
 trajectoires des fantômes.
+
+## Lire l’écart en Économie
+
+Un fantôme compatible reste mesurable en Économie sans réactiver sa bille
+translucide. Le même enregistrement alimente l’écart en mètres et un petit
+losange cyan sur le radar. Le rond principal reste la bille du joueur.
+L’écart s’affiche en français ou en anglais, indique les billes au même
+niveau à moins d’un demi-mètre et n’invente pas de position après l’arrivée
+du fantôme. Les courses en ligne et les duels n’affichent pas ce repère.
+
+Le radar ignore les adversaires éliminés et place les billes arrivées à
+l’extrémité de la barre, même si elles rebondissent derrière la ligne.
+Le nombre de billes simulées, la cadence du radar, les sauvegardes et
+le classement restent inchangés.

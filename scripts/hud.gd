@@ -4742,9 +4742,9 @@ func update_hud() -> void:
         playing and not finished)
     if is_instance_valid(game.best_ghost):
         ghost_label.get_parent().visible = game.best_ghost.replay_available and (
-            not game.net.is_active() and not countdown_label.is_visible_in_tree())
-        if game.best_ghost.replay_available:
-            ghost_label.text = game.best_ghost.gap_text(game.player.global_position)
+            playing and not finished and not game.net.is_active() and not countdown_label.is_visible_in_tree())
+        if ghost_label.get_parent().visible:
+            ghost_label.text = game.best_ghost.gap_text(game.player.global_position,race_ui_fr)
     # Solo duel indicator: sampled from real 3D positions by RaceMoments
     # (10Hz), with no extra physics queries.
     var duel: RefCounted = game.race_moments

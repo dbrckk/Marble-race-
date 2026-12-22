@@ -11,6 +11,7 @@ const TRACK_PROGRESS := Color("#ffcf82")
 const TRACK_TICK := Color("#a6b9c7")
 const PLAYER_COLOR := Color("#fff2be")
 const OPPONENT_COLOR := Color(0.67,0.83,0.90,0.58)
+const GHOST_INK := Color("#bff7ff")
 const FINISHED_COLOR := Color(0.60,0.98,0.71,0.85)
 const PRACTICE_COLOR := Color("#ffc18d")
 const PracticeTiming = preload("res://scripts/practice_timing.gd")
@@ -20,6 +21,7 @@ var elapsed := 0.0
 var positions := PackedFloat32Array()
 var finished := PackedByteArray()
 var player_id := -1
+var ghost_progress := NAN
 var last_count := 0
 var updates := 0
 var practice_progress := NAN
@@ -41,6 +43,7 @@ func reset() -> void:
     positions.clear()
     finished.clear()
     player_id = -1
+    ghost_progress = NAN
     elapsed = 0.0
     last_count = 0
     opponent_dots.visible_instance_count = 0
@@ -87,8 +90,18 @@ func sample(delta: float) -> void:
             continue
         if marble == stage.player:
             player_id = positions.size()
-        positions.append(progress_at(marble.global_position.z))
+        elif marble.eliminated and not marble.finished:
+            # A fallen opponent is no longer on the track.
+            continue
+        positions.append(1.0 if marble.finished else progress_at(marble.global_position.z))
         finished.append(1 if marble.finished else 0)
+    ghost_progress = NAN
+    if stage.race_state == "RACING" and not stage.net.is_active() and (
+            is_instance_valid(stage.player) and not stage.player.finished and not stage.player.eliminated and
+            is_instance_valid(stage.best_ghost)):
+        var ghost_z: float = stage.best_ghost.reference_z()
+        if is_finite(ghost_z):
+            ghost_progress = progress_at(ghost_z)
     last_count = positions.size()
     updates += 1
     queue_redraw()
@@ -136,6 +149,14 @@ func _draw() -> void:
         var x: float = lerpf(3.0,width_px-3.0,positions[player_id])
         draw_circle(Vector2(x,baseline),4.5,Color(0.04,0.09,0.13,0.95))
         draw_circle(Vector2(x,baseline),3.2,course_ink.lightened(0.34))
+    if is_finite(ghost_progress):
+        # A pale diamond at the top contrasts with the solid, themed
+        # player circle below it, even if the two are level.
+        var gx := lerpf(3.0,width_px-3.0,ghost_progress)
+        var gy := maxf(2.0,baseline-3.0)
+        var diamond := PackedVector2Array([Vector2(gx,gy-2.0),Vector2(gx+4.0,gy),
+            Vector2(gx,gy+2.0),Vector2(gx-4.0,gy)])
+        draw_colored_polygon(diamond,GHOST_INK)
     if is_finite(practice_progress):
         var entry_x := lerpf(3.0,width_px-3.0,practice_progress)
         draw_colored_polygon(PackedVector2Array([Vector2(entry_x-5.0,0.0),

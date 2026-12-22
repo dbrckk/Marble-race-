@@ -22,6 +22,7 @@ var replay_available := false
 var race_enabled := false
 var recording_enabled := false
 var recording_elapsed := 0.0
+var replay_elapsed := NAN
 var key := ""
 var sphere: MeshInstance3D
 
@@ -90,6 +91,7 @@ func begin(track: int, variation: int, perk: String, enabled: bool, allow_record
     historical_best_time = 0.0
     replay_available = false
     recording_elapsed = 0.0
+    replay_elapsed = NAN
     race_enabled = enabled
     recording_enabled = enabled and allow_recording
     visible = false
@@ -149,22 +151,46 @@ func tick(elapsed: float, current_pos: Vector3, quality: int) -> void:
         while recording_elapsed + SAMPLE_SECONDS <= elapsed and recording.size() < MAX_SAMPLES:
             recording_elapsed += SAMPLE_SECONDS
             recording.append(current_pos)
-    visible = replay_available and quality > 0 and elapsed < best_time and replay_samples.size() >= 3
+    replay_elapsed = elapsed
+    visible = quality > 0 and _has_live_reference()
     if visible:
-        var frame: float = clampf(elapsed / SAMPLE_SECONDS,0.0,float(replay_samples.size()-1))
-        var index: int = mini(int(floorf(frame)),replay_samples.size()-2)
+        var frame := _replay_frame()
+        var index := mini(floori(frame),replay_samples.size()-2)
         sphere.global_position = replay_samples[index].lerp(
             replay_samples[index+1],frame-float(index))
 
-func gap_text(player_pos: Vector3) -> String:
-    if not replay_available:
+func _has_live_reference() -> bool:
+    return race_enabled and replay_available and is_finite(replay_elapsed) and (
+        replay_elapsed >= 0.0 and replay_elapsed < best_time and replay_samples.size() >= 3)
+
+func _replay_frame() -> float:
+    return clampf(replay_elapsed/SAMPLE_SECONDS,0.0,float(replay_samples.size()-1))
+
+func reference_z() -> float:
+    # Sample the same recording as the 3D ghost, even when Économie does
+    # not submit the translucent sphere. No extra physics or scene object.
+    if not _has_live_reference():
+        return NAN
+    var frame := _replay_frame()
+    var index := mini(floori(frame),replay_samples.size()-2)
+    return lerpf(replay_samples[index].z,replay_samples[index+1].z,frame-float(index))
+
+func gap_text(player_pos: Vector3, french := false) -> String:
+    if not race_enabled or not replay_available:
         return ""
-    if not visible:
-        return "YOUR BEST %.1fs" % best_time
-    var metres: int = mini(999,int(roundf(absf(player_pos.z-sphere.global_position.z))))
-    if player_pos.z < sphere.global_position.z:
-        return "YOU AHEAD %dm  |  BEST %.1fs" % [metres,best_time]
-    return "GHOST AHEAD %dm  |  BEST %.1fs" % [metres,best_time]
+    var suffix := ("  ·  %.1f s" if french else "  |  BEST %.1fs") % best_time
+    var ghost_z := reference_z()
+    if not is_finite(ghost_z) or not player_pos.is_finite():
+        if is_finite(replay_elapsed) and replay_elapsed >= best_time:
+            return ("FANTÔME ARRIVÉ" if french else "GHOST FINISHED")+suffix
+        return ("TON RECORD %.1f s" if french else "YOUR BEST %.1fs") % best_time
+    var metres := mini(999,roundi(absf(player_pos.z-ghost_z)))
+    if metres == 0:
+        return ("AU COUDE-À-COUDE" if french else "LEVEL WITH GHOST")+suffix
+    var unit := "%d m" if french else "%dm"
+    var heading := ("EN AVANCE " if french else "YOU AHEAD ") if (
+        player_pos.z < ghost_z) else ("EN RETARD " if french else "GHOST AHEAD ")
+    return heading+(unit % metres)+suffix
 
 func finish(elapsed: float, completed: bool, checkpoints := PackedFloat64Array()) -> bool:
     visible = false
