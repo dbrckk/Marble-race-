@@ -176,13 +176,18 @@ EOF
     adb shell wm user-rotation lock 1
     adb shell wm fixed-to-user-rotation enabled
     adb install --no-streaming "$apk"
-    # A stable display size alone does not mean Android has delivered the
-    # configuration broadcasts. The traces show a Godot Activity relaunch
-    # while that first batch is still being delivered. Drain broadcasts
-    # queued by the install and overlay before checking the final cutout.
-    if ! timeout 35s adb shell am wait-for-broadcast-barrier > build/android16-broadcasts.txt 2>&1; then
+    # Wait specifically for the configuration work this test triggered.
+    # A device-wide barrier can stall on unrelated Google Play services
+    # (observed before the game ever launched). Keep the overlay check
+    # strict without requiring those background queues to drain.
+    if ! {
+      timeout 25s adb shell am wait-for-broadcast-dispatch \
+        -a android.intent.action.OVERLAY_CHANGED &&
+      timeout 15s adb shell am wait-for-broadcast-dispatch \
+        -a android.intent.action.CONFIGURATION_CHANGED
+    } > build/android16-broadcasts.txt 2>&1; then
       cat build/android16-broadcasts.txt >&2
-      echo 'ANDROID36_BROADCAST_BARRIER_FAIL: did not start or test the game' >&2
+      echo 'ANDROID36_DISPLAY_BROADCAST_FAIL: did not start or test the game' >&2
       exit 1
     fi
     stable_landscape=0
