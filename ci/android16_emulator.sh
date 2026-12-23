@@ -215,14 +215,34 @@ EOF
       return 1
     }
     await_game_focus() {
-      local focus
+      local phase="$1" focus original_pid current_pid launcher_recovered=0
+      original_pid="$(adb shell pidof "$pkg" | tr -d '\r')"
+      [[ "$original_pid" =~ ^[0-9]+$ ]] || return 1
       for attempt in {1..20}; do
-        adb shell dumpsys window | tr -d '\r' > build/android16-tap-focus.txt
-        focus="$(grep -F 'mCurrentFocus=' build/android16-tap-focus.txt || true)"
-        if [[ "$focus" == *"$pkg/"* && "$focus" != *"ImmersiveModeConfirmation"* ]]; then return; fi
+        adb shell dumpsys window | tr -d '\r' > "build/android16-focus-$phase.txt"
+        focus="$(grep -F 'mCurrentFocus=' "build/android16-focus-$phase.txt" || true)"
+        if [[ "$focus" == *"$pkg/"* && "$focus" != *"ImmersiveModeConfirmation"* ]]; then
+          current_pid="$(adb shell pidof "$pkg" | tr -d '\r')"
+          [[ "$current_pid" == "$original_pid" ]]
+          return
+        fi
+        # The stock Pixel launcher can ANR during the emulator's initial
+        # landscape/cutout setup and put its dialog over the healthy game.
+        # Recover only before the very first tap and only for that package.
+        # Never dismiss an app ANR, restart the game or recover focus after Back.
+        if [[ "$phase" == start && "$launcher_recovered" == 0 &&
+              "$focus" =~ Application\ Not\ Responding:\ com\.google\.android\.apps\.nexuslauncher\}[[:space:]]*$ ]]; then
+          current_pid="$(adb shell pidof "$pkg" | tr -d '\r')"
+          [[ "$current_pid" == "$original_pid" ]] || return 1
+          cp "build/android16-focus-$phase.txt" build/android16-launcher-anr-focus.txt
+          adb logcat -d > build/android16-launcher-anr-logcat.txt
+          echo 'ANDROID36_LAUNCHER_ANR_RECOVERY: stopping the blocked CI launcher before the first tap' >&2
+          adb shell am force-stop --user 0 com.google.android.apps.nexuslauncher
+          launcher_recovered=1
+        fi
         sleep 1
       done
-      echo "System window owns touch focus: $focus" >&2
+      echo "System window owns touch focus ($phase): $focus" >&2
       return 1
     }
     retry_cutout_interrupted_launch() {
@@ -262,7 +282,7 @@ EOF
       fi
       read -r x y extra <<< "$point"
       [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ && -z "${extra:-}" ]]
-      await_game_focus
+      await_game_focus start
       adb exec-out screencap -p > build/android16-before-start.png
       adb shell input tap "$x" "$y"
     }
@@ -270,7 +290,7 @@ EOF
     wait_marker MR36_RACING
     pid="$(adb shell pidof "$pkg" | tr -d '\r')"
     [[ "$pid" =~ ^[0-9]+$ ]]
-    await_game_focus
+    await_game_focus before-back
     adb shell input keyevent KEYCODE_BACK
     point="$(wait_marker MR36_RESUME)"
     adb shell dumpsys activity activities | tr -d '\r' > build/android16-paused-activity.txt
@@ -278,7 +298,7 @@ EOF
     [[ "$(adb shell pidof "$pkg" | tr -d '\r')" == "$pid" ]]
     read -r x y extra <<< "$point"
     [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ && -z "${extra:-}" ]]
-    await_game_focus
+    await_game_focus resume
     adb shell input tap "$x" "$y"
     wait_marker ANDROID36_BACK_PASS
     adb logcat -d -s godot:I | grep -F 'ANDROID36_BACK_PASS:' > build/android16-proof.txt
