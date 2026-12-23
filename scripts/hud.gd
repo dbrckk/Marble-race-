@@ -5885,7 +5885,7 @@ func _gap_color(seconds: float) -> Color:
         return TIME_GAIN
     return TIME_LOSS if seconds >= VISIBLE_TIME_GAP else TEXT
 
-func show_checkpoint(number: int, sector_time: float = 0.0, best_before: float = 0.0,
+func show_checkpoint(number: int, sector_time: float = 0.0, previous_try: float = NAN,
         ghost_delta: float = NAN, friend_target := false) -> void:
     var timing := "  •  %.2fs" % sector_time if sector_time > 0.0 else ""
     var comparison := ""
@@ -5893,14 +5893,14 @@ func show_checkpoint(number: int, sector_time: float = 0.0, best_before: float =
         comparison = (_race_words("\n%+.3fs VS TARGET","\n%+.3fs SUR L’OBJECTIF") % ghost_delta if (
             friend_target) else _race_words("\n%s VS GHOST","\n%s SUR LE FANTÔME") % _gap_time(ghost_delta))
         checkpoint_label.add_theme_color_override("font_color",_gap_color(ghost_delta))
-    elif best_before > 0.0 and sector_time > 0.0:
-        var delta := sector_time-best_before
-        comparison = "  %+.2fs" % delta
-        checkpoint_label.add_theme_color_override("font_color",
-            Color("#a7f4d3") if delta <= 0.0 else Color("#ffc18d"))
+    elif is_finite(previous_try) and previous_try > 0.0 and sector_time > 0.0:
+        var delta := sector_time-previous_try
+        comparison = _race_words("\n%s VS LAST RUN","\n%s SUR TON DERNIER ESSAI") % _gap_time(delta)
+        checkpoint_label.add_theme_color_override("font_color",_gap_color(delta))
     else:
         checkpoint_label.add_theme_color_override("font_color",ORANGE)
-    var checkpoint_text := _race_words("SECTOR %d / 3%s%s","SECTEUR %d / 3%s%s") % [number,timing,comparison]
+    var checkpoint_text := _race_words("SECTOR %d / %d%s%s","SECTEUR %d / %d%s%s") % [
+        number,game.CHECKPOINT_Z.size()+1,timing,comparison]
     checkpoint_label.text = _localize_route_units(checkpoint_text) if race_ui_fr else checkpoint_text
     toast_remaining = 2.5 if is_finite(ghost_delta) else 2.15
     _refresh_race_notification()

@@ -2938,17 +2938,18 @@ func _process(delta: float) -> void:
                     # Capture cumulative times; calculate each true sector duration.
                     var duration: float = maxf(0.01,race_time-previous)
                     checkpoint_splits.append(race_time)
-                    var prior_best: float = career.best_sector(selected_track,sector)
                     var ghost_delta: float = NAN
                     if not net.is_active() and checkpoint_splits.size() == sector+1:
                         ghost_delta = best_ghost.crossing_delta(sector,race_time)
                     var comparable_duel := is_comparable_friend_challenge()
-                    if not friend_challenge.is_empty():
-                        prior_best = 0.0
                     if comparable_duel:
                         var targets: PackedInt32Array = friend_challenge["targets"]
                         ghost_delta = float(roundi(race_time*1000.0)-targets[sector])/1000.0
-                    ui.show_checkpoint(sector+1,duration,prior_best,ghost_delta,comparable_duel)
+                    # A career record can come from another layout or perk.
+                    # Only compare to the same race, and only with intact splits.
+                    var previous_try := _previous_try_sector_time(sector) if (
+                        not is_finite(ghost_delta) and checkpoint_splits.size() == sector+1) else NAN
+                    ui.show_checkpoint(sector+1,duration,previous_try,ghost_delta,comparable_duel)
                     audio.tone("checkpoint")
                     var cosmetics := board.get_node_or_null("PolishedToyDetails")
                     if is_instance_valid(cosmetics):
@@ -3847,6 +3848,22 @@ func _update_finish_stage(delta: float) -> void:
     if progress >= 1.0:
         finish_stage_clock = -1.0
         _clear_finish_ribbons()
+
+func _previous_try_sector_time(sector: int) -> float:
+    if net.is_active() or not friend_challenge.is_empty() or sector < 0 or sector > CHECKPOINT_Z.size():
+        return NAN
+    if practice_sector >= 0:
+        return practice_previous_time if sector == practice_sector else NAN
+    var perk_id := RaceChallenge.PERKS.find(selected_perk)
+    if perk_id < 0:
+        return NAN
+    var key := Vector3i(selected_track,built_variation,perk_id)
+    var splits: PackedInt32Array = session_replay_splits.get(key,PackedInt32Array())
+    if splits.size() != CHECKPOINT_Z.size()+1:
+        return NAN
+    var start_ms := splits[sector-1] if sector > 0 else 0
+    var span_ms := splits[sector]-start_ms
+    return span_ms/1000.0 if span_ms > 0 else NAN
 
 func _capture_replay_guidance(finish_time: float) -> Dictionary:
     if net.is_active() or not friend_challenge.is_empty() or practice_sector >= 0:

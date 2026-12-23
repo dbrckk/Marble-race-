@@ -59,3 +59,11 @@ ensemble, le turbo reste engagé jusqu’au dernier relâchement ; après
 focus, le changement de manche et une suspension réseau effacent les
 commandes retenues. Courbes de direction, consommation et physique
 inchangées.
+
+### Chronos intermédiaires
+
+Le bandeau compte les quatre secteurs, dernier tronçon compris. Sans
+fantôme compatible ni cible de duel, il compare au dernier essai terminé
+dans la session, uniquement sur le même tracé et avec le même équipement.
+En entraînement, il n’utilise que la référence du secteur travaillé. En
+l’absence d’une référence valable, seul le temps du secteur est affiché.
