@@ -61,3 +61,12 @@ les trois profils : aucune différence avant le départ, chevrons distincts
 en niveaux de gris au départ. Le scénario Godot contrôle séparément la
 synchronisation du jeu sur les neuf tracés. Cela ne remplace pas un essai
 visuel en jeu sur Android.
+
+## Stabiliser la caméra de poursuite
+
+Le réglage « Caméra : stable », accessible dans les menus principal et de
+pause, garde une distance de référence à l’accélération et au freinage,
+atténue le déplacement du regard lié aux corrections latérales et ne
+recadre plus sur un duel. Le virage, l’obstacle imminent, la zone de réception
+et la foule devant un danger restent pris en compte. Les autres vues,
+la caméra dynamique et la physique ne changent pas.

@@ -81,7 +81,7 @@ static func camera_pose(position: Vector3, velocity: Vector3,
     hazard_distance: float, close_duel: bool = false,
     airborne_weight: float = 0.0, duel_side: float = 0.0,
     pack_pressure: float = 0.0, jump_preview: Dictionary = {},
-    evasion_target := Vector3.INF) -> Dictionary:
+    evasion_target := Vector3.INF, calm_chase := false) -> Dictionary:
     # Invalid physics samples must not propagate NaNs into camera transforms.
     # This is presentation-only and leaves actual marble physics untouched.
     if not position.is_finite():
@@ -121,13 +121,19 @@ static func camera_pose(position: Vector3, velocity: Vector3,
             focus = position+Vector3(bend*0.38,0.0,-3.5-lead*0.36)
         _:
             var early_view := risk*smoothstep(13.0,24.0,-velocity.z)
+            # A consistent follow distance keeps the marble anchored when
+            # accelerating or braking, without sacrificing hazard lookahead.
+            var framing_pace := 0.50 if calm_chase else pace
+            var framing_pullback := 0.0 if calm_chase else speed_pullback
+            var framing_lead := 3.0 if calm_chase else lead
+            var lateral_lead := clampf(velocity.x*0.10,-0.7,0.7)
             desired = position+Vector3(
                 bend*0.30,
-                6.6+pace*0.75+risk+early_view*0.40+speed_pullback*0.30,
-                11.6+pace*1.6+risk+speed_pullback*1.25)
+                6.6+framing_pace*0.75+risk+early_view*0.40+framing_pullback*0.30,
+                11.6+framing_pace*1.6+risk+framing_pullback*1.25)
             focus = position+Vector3(
-                bend*0.72+clampf(velocity.x*0.10,-0.7,0.7),
-                0.25,-5.6-lead*0.70-early_view*1.15)
+                bend*0.72+lateral_lead*(0.25 if calm_chase else 1.0),
+                0.25,-5.6-framing_lead*0.70-early_view*1.15)
     # Reveal more of the actual track before a high-speed hazard. This is
     # a camera-only focus adjustment: no new raycasts or physics impulses.
     # The additional lookahead is deliberately capped to keep the player
@@ -149,7 +155,7 @@ static func camera_pose(position: Vector3, velocity: Vector3,
     # the competing sphere. Only camera mode 0 changes; overhead/manual
     # modes retain their exact original framing and human control.
     var duel_lift: float = 0.0
-    if close_duel and camera_mode == 0:
+    if close_duel and camera_mode == 0 and not calm_chase:
         var intensity: float = clampf((planar_speed-7.0)/13.0,0.0,1.0)
         duel_lift = 0.9*intensity
         desired += Vector3(0.0,duel_lift,1.3*intensity)

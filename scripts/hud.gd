@@ -787,9 +787,7 @@ func _build_menu() -> void:
     reduced_motion_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     reduced_motion_button.custom_minimum_size.y = 42
     reduced_motion_button.add_theme_font_size_override("font_size",17)
-    reduced_motion_button.tooltip_text = _race_words(
-        "Reduce camera tilt, shake and zoom effects",
-        "Réduit les secousses, l’inclinaison et les effets de zoom")
+    reduced_motion_button.tooltip_text = _calm_camera_hint()
     reduced_motion_button.accessibility_name = reduced_motion_button.text
     reduced_motion_button.pressed.connect(_toggle_reduced_motion)
     feedback_row.add_child(reduced_motion_button)
@@ -3165,6 +3163,11 @@ func _motion_preference_text() -> String:
         return _race_words("CAMERA: CALM","CAMÉRA : STABLE")
     return _race_words("CAMERA: DYNAMIC","CAMÉRA : DYNAMIQUE")
 
+func _calm_camera_hint() -> String:
+    return _race_words(
+        "Steadier chase view without zoom or pans toward rivals",
+        "Vue de poursuite plus stable, sans zoom ni recadrage vers les rivaux")
+
 func _refresh_motion_preference() -> void:
     var content := _motion_preference_text()
     if is_instance_valid(reduced_motion_button):
@@ -3281,9 +3284,7 @@ func _build_pause_menu() -> void:
     pause_motion_button.name = "PauseCameraPreference"
     pause_motion_button.custom_minimum_size = Vector2(188,50)
     pause_motion_button.add_theme_font_size_override("font_size",17)
-    pause_motion_button.tooltip_text = _race_words(
-        "Reduce camera tilt, shake and zoom without leaving the race",
-        "Réduit les secousses, l’inclinaison et le zoom sans quitter la course")
+    pause_motion_button.tooltip_text = _calm_camera_hint()
     pause_motion_button.accessibility_name = pause_motion_button.text
     pause_motion_button.pressed.connect(_toggle_reduced_motion)
     heading_row.add_child(pause_motion_button)

@@ -3297,7 +3297,7 @@ func _update_camera(delta: float, force := false) -> void:
         race_moments.pack_pressure if race_moments != null and race_state == "RACING" else 0.0,
         jump_preview,
         race_moments.evasion_target if race_moments != null and race_state == "RACING" and (
-            not net.is_client() or velocity != Vector3.ZERO) else Vector3.INF)
+            not net.is_client() or velocity != Vector3.ZERO) else Vector3.INF,calm_motion)
     var desired: Vector3 = pose["position"]
     var focus: Vector3 = pose["focus"]
     var target_fov: float = pose["fov"]
@@ -3349,7 +3349,7 @@ func _update_camera(delta: float, force := false) -> void:
         weight *= 1.0-0.65*competing_cue
         if weight > 0.0:
             var rival: RigidBody3D = race_moments.closest_rival if (
-                race_moments != null and race_moments.side_by_side_active) else null
+                not calm_motion and race_moments != null and race_moments.side_by_side_active) else null
             var offset := Vector3.ZERO
             if is_instance_valid(rival) and not rival.finished and not rival.eliminated:
                 var separation := rival.global_position-player.global_position
