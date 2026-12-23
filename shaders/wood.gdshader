@@ -57,6 +57,15 @@ float grid_plate(vec2 p, vec2 r, float cut) {
     return max(max(d.x,d.y),dot(d,vec2(0.707107))+cut);
 }
 
+// Release is a solid, forward chevron in each socket. During the
+// countdown the same area shows a straight bar, so hue is not the cue.
+float start_release_mark(vec2 at, vec2 fw) {
+    float station = abs(at.x);
+    vec2 tile = vec2(mod(station,1.76)-0.88,at.y);
+    float arms = seam_ink(abs(tile.y+0.094-abs(tile.x)*0.43),0.047,fw.y);
+    return arms*(1.0-smoothstep(0.39-fw.x,0.51+fw.x,abs(tile.x)));
+}
+
 vec4 starting_grid(vec2 p, float top) {
     vec3 ivory = vec3(0.84,0.70,0.48);
     vec3 edge = vec3(0.56,0.34,0.159);
@@ -88,17 +97,19 @@ vec4 starting_grid(vec2 p, float top) {
         float joint = max(grout*mix(0.69,1.0,checker),0.50);
         joint = mix(0.84,joint,1.0-smoothstep(0.043,0.12,fw.x));
         vec3 stripe = mix(edge,ivory*joint,bar);
-        // Keep the permanent start stripe legible. Six inset lamps count
-        // down in mirrored pairs; GO unifies them. No geometry or light pass.
-        if (visual_quality >= 0.5) {
+        // GO replaces the amber rectangles with directional shapes,
+        // including in Economy. Reuse the physical plank's shading pass.
+        if (grid_signal_stage == 0) {
+            float mark = start_release_mark(at,fw)*rail;
+            stripe = mix(edge*0.40,vec3(0.78,1.0,0.90),mark);
+        } else if (visual_quality >= 0.5) {
             float station = abs(at.x);
             float slot = floor(station/1.76);
             vec2 tile = vec2(mod(station,1.76)-0.88,at.y);
             float trim = 1.0-smoothstep(-aa,aa,grid_plate(tile,vec2(0.66,0.181),0.024));
             float lens = 1.0-smoothstep(-aa,aa,grid_plate(tile,vec2(0.58,0.150),0.034));
-            float lit = grid_signal_stage == 0 ? 1.0 :
-                step(slot+1.0,float(grid_signal_stage));
-            vec3 core = grid_signal_stage == 0 ? vec3(0.42,0.99,0.72) : vec3(1.0,0.67,0.29);
+            float lit = step(slot+1.0,float(grid_signal_stage));
+            vec3 core = vec3(1.0,0.67,0.29);
             float bevel = 0.83+0.17*smoothstep(-0.15,0.13,tile.y);
             stripe = mix(stripe,edge*0.68,trim*0.81);
             stripe = mix(stripe,mix(socket*1.35,core*bevel,lit),lens*0.88);
@@ -437,8 +448,13 @@ void fragment() {
             float tile = abs(mod(from_center,1.76)-0.88);
             float light_mask = (1.0-smoothstep(0.51,0.61,tile))*
                 (1.0-smoothstep(0.09,0.15,abs(deck_world.y-2.25)));
-            float lit = grid_signal_stage == 0 ? 1.0 :
-                step(slot+1.0,float(grid_signal_stage));
+            float lit = step(slot+1.0,float(grid_signal_stage));
+            if (grid_signal_stage == 0) {
+                vec2 at = vec2(deck_world.x-grid_line_center,deck_world.y-2.25);
+                vec2 fw = clamp(fwidth(deck_world)*0.66,vec2(0.006),vec2(0.139));
+                light_mask = start_release_mark(at,fw);
+                lit = 1.0;
+            }
             bounced_light += paint.rgb*(0.39*paint.a*light_mask*lit);
         }
         ROUGHNESS = mix(ROUGHNESS,0.58,paint.a);

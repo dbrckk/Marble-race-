@@ -46,3 +46,18 @@ La fiche [Redmi à froid et à chaud](ANDROID_PERFORMANCE.md) reste le contrôle
 de sortie : trois sessions par condition, même APK, Économie, même tracé et
 même ligne au retour du pont. Ne pas convertir un résultat Mesa logiciel
 en débit d’images sur téléphone.
+
+## Reconnaître le départ sans se fier à la couleur
+
+Les tours allument leur lentille centrale au départ, à la place du signal
+de compte à rebours. La barre au sol affiche simultanément six chevrons
+clairs, orientés vers la course, jusque dans le profil Économie. Le motif
+utilise le matériau de la piste : pas de nouvelle géométrie, source de
+lumière, texture ou passe de rendu. Le compte à rebours et le lâcher des
+billes ne changent pas.
+
+Le rendu isolé du motif sur Mesa GLES 3 compare les trois matériaux et
+les trois profils : aucune différence avant le départ, chevrons distincts
+en niveaux de gris au départ. Le scénario Godot contrôle séparément la
+synchronisation du jeu sur les neuf tracés. Cela ne remplace pas un essai
+visuel en jeu sur Android.

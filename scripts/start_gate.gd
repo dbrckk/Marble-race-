@@ -71,13 +71,15 @@ func set_signal(stage: int) -> void:
         return
     signal_stage = stage
     for i in range(lamps.instance_count):
-        var color := DARK_LAMP
-        if stage == 0:
-            color = GO
-        elif i%3 < stage:
-            color = READY
-        lamps.set_instance_color(i,color)
+        lamps.set_instance_color(i,signal_lens_ink(stage,i%3))
     display_stage_changed.emit(stage)
+
+static func signal_lens_ink(stage: int, lens: int) -> Color:
+    if stage == 0:
+        # The last countdown lamp lives at the top. GO moves
+        # to the brighter centre lens, not just another hue.
+        return GO if lens == 1 else DARK_LAMP
+    return READY if lens < stage else DARK_LAMP
 
 ## A wide instrument lens survives the chase camera's sub-pixel edge loss.
 ## Local +Y faces forward after the original instance rotation; the dark
