@@ -3627,8 +3627,11 @@ func cycle_camera() -> void:
 func change_steer(value: float) -> void:
     steer_target = clampf(value,-1.0,1.0) if is_finite(value) else 0.0
 
+func can_start_boost() -> bool:
+    return is_finite(boost_energy) and boost_energy > 0.03
+
 func change_boost(value: bool) -> void:
-    boosting = value and boost_energy > 0.03
+    boosting = value and can_start_boost()
 
 func clear_driver_inputs() -> void:
     _driving_keys.clear()
@@ -3644,13 +3647,13 @@ func touch_steer(value: float, held: bool) -> void:
     _update_steer_intent()
 
 func touch_boost(held: bool) -> void:
-    var was_held := _boost_intent()
+    var was_held := is_boost_held()
     _touch_boost_held = held
-    var now_held := _boost_intent()
+    var now_held := is_boost_held()
     if was_held != now_held:
         change_boost(now_held)
 
-func _boost_intent() -> bool:
+func is_boost_held() -> bool:
     return _touch_boost_held or _driving_keys.has(KEY_SPACE)
 
 func _update_steer_intent() -> void:
@@ -3663,13 +3666,13 @@ func _driving_key(key: int, pressed: bool) -> void:
         return
     if pressed == _driving_keys.has(key):
         return
-    var boost_was_held := _boost_intent()
+    var boost_was_held := is_boost_held()
     if pressed:
         _driving_keys[key] = true
     else:
         _driving_keys.erase(key)
     if key == KEY_SPACE:
-        var boost_is_held := _boost_intent()
+        var boost_is_held := is_boost_held()
         if boost_was_held != boost_is_held:
             change_boost(boost_is_held)
     else:

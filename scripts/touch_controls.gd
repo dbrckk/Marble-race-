@@ -13,6 +13,7 @@ const CONTROL_TEXT := [Color("#fff1d2"),Color("#dbfbff"),Color("#ffe6d7")]
 const CONTROL_WELL := [Color("#211b21"),Color("#142630"),Color("#291d22")]
 const CHARGE_SECTORS := 10
 enum CoachCue { NONE, STEER, BOOST }
+enum BoostState { READY, ACTIVE, RECHARGE, RELEASE, WAITING }
 const COACH_RING := Color("#fff1c8")
 var coach_cue := CoachCue.NONE
 var joystick_finger := -1
@@ -26,6 +27,7 @@ var left_handed := false
 var enabled := true
 var boost_percent := 100
 var boost_active := false
+var boost_state := BoostState.READY
 var tap_sound: AudioStreamPlayer
 var game: Node3D
 var _camera_action: Control
@@ -172,12 +174,19 @@ func steering_radius() -> float:
 func boost_center_fraction() -> float:
     return 0.20 if left_handed else 0.79
 
-func set_boost_state(charge: float, active: bool) -> void:
-    var percent := roundi(clampf(charge,0.0,1.0)*100.0)
-    if percent == boost_percent and active == boost_active:
+func set_boost_state(charge: float, active: bool, start_available: bool,
+        held: bool, awaiting_sync := false) -> void:
+    # Rounded charge is display-only, not the threshold for activation.
+    var known := not awaiting_sync and is_finite(charge)
+    var percent := roundi(clampf(charge,0.0,1.0)*100.0) if known else 0
+    var state := BoostState.WAITING if not known else (BoostState.ACTIVE if active else (
+        BoostState.RECHARGE if not start_available else (
+        BoostState.RELEASE if held else BoostState.READY)))
+    if percent == boost_percent and state == boost_state:
         return
     boost_percent = percent
-    boost_active = active
+    boost_state = state
+    boost_active = state == BoostState.ACTIVE
     queue_redraw()
 
 func set_coach_cue(cue: CoachCue) -> void:
@@ -278,15 +287,16 @@ func _draw_precision_boost(center: Vector2, scale: float) -> void:
     var accent: Color = CONTROL_ACCENT[visual_theme]
     var white: Color = CONTROL_TEXT[visual_theme]
     var well: Color = CONTROL_WELL[visual_theme]
-    var ready := boost_percent > 3
     var tint := white if boost_active else (accent if boost_percent > 12 else Color("#ffb7ab"))
-    var engaged := boost_active or boost_pressed
+    if boost_state == BoostState.WAITING:
+        tint = Color("#a5bacd")
+    var engaged := boost_active
     # Fill progress within ten physical sectors. Keep the highest contrast
     # on the integer charge, state below it, and lightning as a small cue.
     draw_circle(center,radius,Color(well.lerp(accent,0.25 if boost_active else 0.08),0.92),
         true,-1.0,true)
     draw_circle(center,radius-6.0*scale,Color(well,0.93),true,-1.0,true)
-    var boost_coached := ready and coach_cue == CoachCue.BOOST
+    var boost_coached := boost_state == BoostState.READY and coach_cue == CoachCue.BOOST
     draw_arc(center,radius-9.0*scale,0.0,TAU,40,
         COACH_RING if boost_coached else Color(white,0.23),
         (3.2 if boost_coached else 1.0)*scale,true)
@@ -308,15 +318,16 @@ func _draw_precision_boost(center: Vector2, scale: float) -> void:
     for i in bolt.size():
         bolt[i] = bolt_center+bolt[i]*scale
     draw_colored_polygon(bolt,Color(tint,1.0 if engaged else 0.82))
-    _draw_centered_text(center,"%d%%" % boost_percent,10.0*scale,roundi(34.0*scale),white)
-    var title := _boost_title(ready)
+    _draw_centered_text(center,_boost_charge_text(),10.0*scale,roundi(34.0*scale),white)
+    var title := _boost_title()
     _draw_centered_text(center,title,29.0*scale,roundi(14.0*scale),tint)
 
 func _draw_boost(center: Vector2, scale: float) -> void:
     var radius := clampf(size.y*0.11,56.0,89.0)*scale
     var reserve := Color("#ffc276") if boost_percent > 12 else Color("#ffaaa0")
-    var ready := boost_percent > 3
     var tint := Color("#fff0bf") if boost_active else reserve
+    if boost_state == BoostState.WAITING:
+        tint = Color("#a5bacd")
     var fill := Color("#182230",0.86)
     if boost_active:
         fill = Color("#583019",0.94)
@@ -336,7 +347,7 @@ func _draw_boost(center: Vector2, scale: float) -> void:
         dial_tick_center = center
         dial_tick_radius = radius
     draw_circle(center,radius,fill,true,-1.0,true)
-    var boost_coached := ready and coach_cue == CoachCue.BOOST
+    var boost_coached := boost_state == BoostState.READY and coach_cue == CoachCue.BOOST
     draw_arc(center,radius-3.0*scale,DIAL_START,DIAL_START+TAU,48,
         Color("#777d87",0.65),3.0*scale,true)
     draw_multiline(dial_ticks,Color(tint,0.50 if boost_active else 0.38),1.2*scale,true)
@@ -348,21 +359,25 @@ func _draw_boost(center: Vector2, scale: float) -> void:
         draw_arc(center,radius+4.0*scale,DIAL_START-0.31,DIAL_START+0.31,9,
             Color(tint,0.82),2.0*scale,true)
     draw_colored_polygon(boost_pictogram,Color(tint,0.94 if boost_active else 0.70))
-    var title := _boost_title(ready)
+    var title := _boost_title()
     _draw_centered_text(center,title,3.0*scale,roundi(20.0*scale),Color("#fcf8ec"))
-    _draw_centered_text(center,"%d%%" % boost_percent,23.0*scale,roundi(18.0*scale),tint)
+    _draw_centered_text(center,_boost_charge_text(),23.0*scale,roundi(18.0*scale),tint)
 
-func _boost_title(ready: bool) -> String:
-    # A spent boost does not restart while the original finger is held.
-    # Say how to re-arm it once enough energy is back, rather than showing
-    # a ready control that looks broken. Countdown touches stay unchanged.
-    var racing: bool = is_instance_valid(game) and game.race_state == "RACING"
-    if boost_active or (racing and game.boosting):
-        return "TURBO"
-    if not ready:
-        return "RECHARGE"
-    if racing and boost_pressed:
-        return "RELÂCHE" if _french_dial else "RELEASE"
+func _boost_charge_text() -> String:
+    return "--" if boost_state == BoostState.WAITING else "%d%%" % boost_percent
+
+func _boost_title() -> String:
+    match boost_state:
+        BoostState.WAITING:
+            return "SYNCHRO" if _french_dial else "SYNC"
+        BoostState.ACTIVE:
+            return "TURBO"
+        BoostState.RECHARGE:
+            return "RECHARGE"
+        BoostState.RELEASE:
+            # Release every held input before pressing again. Restored
+            # charge never automatically triggers another boost.
+            return "RELÂCHE" if _french_dial else "RELEASE"
     return "TURBO" if _french_dial else "BOOST"
 
 func _draw_centered_text(center: Vector2, value: String, baseline: float,

@@ -67,3 +67,11 @@ fantôme compatible ni cible de duel, il compare au dernier essai terminé
 dans la session, uniquement sur le même tracé et avec le même équipement.
 En entraînement, il n’utilise que la référence du secteur travaillé. En
 l’absence d’une référence valable, seul le temps du secteur est affiché.
+
+### Lire la jauge de turbo
+
+La disponibilité suit la charge réelle, pas le pourcentage arrondi. Une
+commande maintenue après épuisement affiche « RELÂCHE » dès que le turbo
+peut repartir, sur écran tactile ou au clavier. En attendant les données
+réseau, la jauge indique « SYNCHRO » plutôt qu’une ancienne réserve. La
+commande, la dépense et la recharge du turbo restent inchangées.

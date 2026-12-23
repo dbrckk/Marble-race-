@@ -4410,7 +4410,7 @@ func show_race_ui() -> void:
     race_console_captions[2].show()
     speed_label.get_parent().show()
     label_timer = 0.12
-    touch_controls.set_boost_state(game.boost_energy,false)
+    touch_controls.set_boost_state(game.boost_energy,false,game.can_start_boost(),false)
     last_seen_rank = -1
     rank_toast_seconds = 0.0
     moment_remaining = 0.0
@@ -4761,7 +4761,8 @@ func update_hud() -> void:
     toast_remaining = maxf(0.0,toast_remaining-elapsed)
     _refresh_race_notification()
     touch_controls.set_boost_state(game.boost_energy,
-        playing and not pending_race_data and game.boosting and game.boost_energy > 0.0)
+        playing and not pending_race_data and game.boosting and game.boost_energy > 0.0,
+        game.can_start_boost(),playing and game.is_boost_held(),pending_race_data)
     label_timer += get_process_delta_time()
     if label_timer < 0.11:
         return
@@ -5527,7 +5528,7 @@ func _show_opening_traffic(guidance: Dictionary) -> void:
     if blocked:
         hazard_label.text = "ENTRY TRAFFIC  •  SAVE BOOST"
         if race_ui_fr:
-            var action := "RELÂCHE LE TURBO" if game.boosting or touch_controls.boost_pressed else "ATTENDS POUR LE TURBO"
+            var action := "RELÂCHE LE TURBO" if game.boosting or game.is_boost_held() else "ATTENDS POUR LE TURBO"
             hazard_label.text = "PASSAGE OCCUPÉ  •  "+action
         _set_race_caption_color(hazard_label,TIME_LOSS)
     else:
