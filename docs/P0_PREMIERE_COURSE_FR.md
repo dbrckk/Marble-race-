@@ -47,3 +47,15 @@ abandon ou une sauvegarde en attente n'affiche pas de nouvelle qualification.
 Woodworks exige toujours un top 10 pour ouvrir Glacier, et Glacier un top 8
 pour ouvrir Forge. Les records, le format de sauvegarde et la physique ne
 changent pas.
+
+## Entrées au clavier et au tactile
+
+Les flèches et A/D peuvent se chevaucher sans qu’un relâchement annule
+une touche encore tenue. Deux directions opposées se neutralisent. Si
+un doigt tient le joystick, sa direction prime, puis le clavier reprend
+la main au lever du doigt. En utilisant Espace et le bouton tactile
+ensemble, le turbo reste engagé jusqu’au dernier relâchement ; après
+épuisement, il faut relâcher avant de réarmer. La pause, la perte de
+focus, le changement de manche et une suspension réseau effacent les
+commandes retenues. Courbes de direction, consommation et physique
+inchangées.

@@ -162,6 +162,10 @@ var boost_energy := 1.0
 var boosting := false
 var steer := 0.0
 var steer_target := 0.0
+var _driving_keys: Dictionary[int,bool] = {}
+var _touch_axis := 0.0
+var _touch_axis_held := false
+var _touch_boost_held := false
 var selected_perk := ""
 var cam_mode := 0
 var world_time := 0.0
@@ -2695,8 +2699,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     checkpoint_splits.clear()
     course_flash = 0.0
     steer = 0.0
-    steer_target = 0.0
-    boosting = false
+    clear_driver_inputs()
     boost_energy = 1.0 # A fresh race always has a full, fair turbo meter.
     if slipstream != null:
         slipstream.reset_round()
@@ -2779,8 +2782,7 @@ func retry_current_layout(sector_to_practice := -1) -> void:
 
 func restore_solo_after_network(track: int, layout: int) -> void:
     steer = 0.0
-    change_steer(0.0)
-    change_boost(false)
+    clear_driver_inputs()
     if race_state != "MENU":
         return_to_menu()
     # Online runs can visit circuits the solo career hasn't unlocked.
@@ -3627,21 +3629,66 @@ func change_steer(value: float) -> void:
 func change_boost(value: bool) -> void:
     boosting = value and boost_energy > 0.03
 
-func _unhandled_input(event: InputEvent) -> void:
-    if race_state != "RACING" or ui.online_leave_layer.visible or (
-            is_instance_valid(player) and player.finished):
+func clear_driver_inputs() -> void:
+    _driving_keys.clear()
+    _touch_axis = 0.0
+    _touch_axis_held = false
+    _touch_boost_held = false
+    change_steer(0.0)
+    change_boost(false)
+
+func touch_steer(value: float, held: bool) -> void:
+    _touch_axis = value
+    _touch_axis_held = held
+    _update_steer_intent()
+
+func touch_boost(held: bool) -> void:
+    var was_held := _boost_intent()
+    _touch_boost_held = held
+    var now_held := _boost_intent()
+    if was_held != now_held:
+        change_boost(now_held)
+
+func _boost_intent() -> bool:
+    return _touch_boost_held or _driving_keys.has(KEY_SPACE)
+
+func _update_steer_intent() -> void:
+    var left := _driving_keys.has(KEY_LEFT) or _driving_keys.has(KEY_A)
+    var right := _driving_keys.has(KEY_RIGHT) or _driving_keys.has(KEY_D)
+    change_steer(_touch_axis if _touch_axis_held else float(int(right)-int(left)))
+
+func _driving_key(key: int, pressed: bool) -> void:
+    if key not in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D,KEY_SPACE]:
         return
-    if event is InputEventKey:
-        if event.echo:
-            return
-        if event.keycode == KEY_LEFT or event.keycode == KEY_A:
-            change_steer(-1.0 if event.pressed else 0.0)
-        elif event.keycode == KEY_RIGHT or event.keycode == KEY_D:
-            change_steer(1.0 if event.pressed else 0.0)
-        elif event.keycode == KEY_SPACE:
-            change_boost(event.pressed)
-        elif event.keycode == KEY_C and event.pressed:
+    if pressed == _driving_keys.has(key):
+        return
+    var boost_was_held := _boost_intent()
+    if pressed:
+        _driving_keys[key] = true
+    else:
+        _driving_keys.erase(key)
+    if key == KEY_SPACE:
+        var boost_is_held := _boost_intent()
+        if boost_was_held != boost_is_held:
+            change_boost(boost_is_held)
+    else:
+        _update_steer_intent()
+
+func _input(event: InputEvent) -> void:
+    # GUI navigation can consume release events after a key began steering.
+    # Observe releases early, but don't consume shortcuts or start inputs here.
+    if event is InputEventKey and not event.pressed and _driving_keys.has(event.keycode):
+        _driving_key(event.keycode,false)
+
+func _unhandled_input(event: InputEvent) -> void:
+    if race_state != "RACING" or get_tree().paused or ui.online_leave_layer.visible or (
+            is_instance_valid(player) and (player.finished or player.eliminated)):
+        return
+    if event is InputEventKey and not event.echo:
+        if event.keycode == KEY_C and event.pressed:
             cycle_camera()
+        else:
+            _driving_key(event.keycode,event.pressed)
 
 func _burst(where: Vector3, finale: bool, place := 0) -> void:
     # Short-lived particles carry no collision meshes and remain inexpensive on mobile.
@@ -3894,9 +3941,8 @@ func _end_race() -> void:
         slipstream.reset_round()
     if is_instance_valid(race_items):
         race_items.clear_activation()
-    boosting = false
     steer = 0.0
-    steer_target = 0.0
+    clear_driver_inputs()
     if not result_saved:
         result_saved = true
         var completed: bool = is_instance_valid(player) and player.finished

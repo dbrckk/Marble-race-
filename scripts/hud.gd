@@ -2938,8 +2938,10 @@ func _build_race_hud() -> void:
     hud_layer.add_child(touch_controls)
     touch_controls.configure(game)
     refresh_race_console()
-    touch_controls.direction_changed.connect(func(v: float): game.change_steer(v))
-    touch_controls.boost_changed.connect(func(v: bool): game.change_boost(v))
+    touch_controls.direction_changed.connect(func(v: float):
+        game.touch_steer(v,touch_controls.joystick_finger >= 0 or not is_zero_approx(v))
+    )
+    touch_controls.boost_changed.connect(func(v: bool): game.touch_boost(v))
     boost_label = _text("DRAFT", 17, Color("#a4f4e5"))
     boost_label.hide()
     boost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3431,8 +3433,7 @@ func pause_race() -> void:
         return
     # Release individual pointers before stopping physics, so boost cannot latch.
     touch_controls.release_all()
-    game.change_boost(false)
-    game.change_steer(0.0)
+    game.clear_driver_inputs()
     _pause_snapshot()
     _set_setting_caption(pause_audio_button,_audio_menu_caption())
     rival_marker.hide()
@@ -3461,8 +3462,7 @@ func _toggle_pause() -> void:
             _close_online_leave()
         elif game.race_state in ["RACING", "COUNTDOWN"]:
             touch_controls.release_all()
-            game.change_steer(0.0)
-            game.change_boost(false)
+            game.clear_driver_inputs()
             touch_controls.enabled = false
             online_leave_layer.show()
             online_stay_button.grab_focus()
@@ -3537,8 +3537,7 @@ func _release_after_focus_loss() -> void:
     if is_instance_valid(game) and is_instance_valid(touch_controls) and (
         game.race_state in ["RACING","COUNTDOWN"]):
         touch_controls.release_all()
-        game.change_steer(0.0)
-        game.change_boost(false)
+        game.clear_driver_inputs()
 
 func _notification(what: int) -> void:
     if what == MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -4193,6 +4192,7 @@ func _hide_all() -> void:
     practice_farthest_z = INF
     if is_instance_valid(touch_controls):
         touch_controls.release_all()
+        game.clear_driver_inputs()
     if is_instance_valid(online_leave_layer):
         _close_online_leave()
     menu_layer.visible = false
@@ -4515,7 +4515,7 @@ func release_finished_controls() -> void:
     quiet_driving_hud = false
     touch_controls.release_all()
     touch_controls.enabled = false
-    game.change_boost(false)
+    game.clear_driver_inputs()
     checkpoint_label.hide()
     duel_label.hide()
     rival_marker.hide()

@@ -101,8 +101,7 @@ func _update_client_control_hold(ready: bool) -> void:
     # acquired during the outage must not replay old steer or turbo.
     if is_instance_valid(game.ui) and is_instance_valid(game.ui.touch_controls):
         game.ui.touch_controls.release_all()
-    game.change_steer(0.0)
-    game.change_boost(false)
+    game.clear_driver_inputs()
 
 func local_replica_velocity() -> Vector3:
     return replica_velocity(game.player)
