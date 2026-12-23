@@ -131,12 +131,9 @@ EOF
     grep -Fq "native-code: 'x86_64'" build/android16-badging.txt
     ;;
   smoke)
-    [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 36 ]]
     # Do not change any setting on a handset. This script owns a CI emulator.
-    boot_qemu="$(adb shell getprop ro.boot.qemu | tr -d '\r')"
-    kernel_qemu="$(adb shell getprop ro.kernel.qemu | tr -d '\r')"
-    [[ "$boot_qemu" == 1 || "$kernel_qemu" == 1 ]]
-    [[ "$(adb shell am get-current-user | tr -d '\r')" == 0 ]]
+    source ci/android_emulator_ready.sh
+    wait_for_ci_emulator 36 build/android16-framework.txt
     cutout="com.android.internal.display.cutout.emulation.tall"
     immersive="$(adb shell settings --user 0 get secure immersive_mode_confirmations | tr -d '\r')"
     [[ -z "$immersive" || "$immersive" == null || "$immersive" == confirmed ]]
@@ -178,6 +175,16 @@ EOF
     # slow runners previously relaunched Godot during initial rotation.
     adb shell wm user-rotation lock 1
     adb shell wm fixed-to-user-rotation enabled
+    adb install --no-streaming "$apk"
+    # A stable display size alone does not mean Android has delivered the
+    # configuration broadcasts. The traces show a Godot Activity relaunch
+    # while that first batch is still being delivered. Drain broadcasts
+    # queued by the install and overlay before checking the final cutout.
+    if ! timeout 35s adb shell am wait-for-broadcast-barrier > build/android16-broadcasts.txt 2>&1; then
+      cat build/android16-broadcasts.txt >&2
+      echo 'ANDROID36_BROADCAST_BARRIER_FAIL: did not start or test the game' >&2
+      exit 1
+    fi
     stable_landscape=0
     for attempt in {1..20}; do
       adb shell dumpsys window displays | tr -d '\r' > build/android16-displays.txt
@@ -196,7 +203,6 @@ EOF
       grep -E 'cur=|mCurrentRotation=|DisplayCutout\{insets=' build/android16-displays.txt >&2 || true
       exit 1
     fi
-    adb install --no-streaming "$apk"
     adb logcat -c
     activity="$(sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p" build/android16-badging.txt)"
     [[ "$activity" =~ ^[.a-zA-Z0-9_]+$ ]]

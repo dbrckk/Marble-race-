@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/android-upgrade.yml'
+      - 'ci/android_emulator_ready.sh'
       - 'ci/android_upgrade_emulator.sh'
       - '.github/qa/android_upgrade_state.gd'
       - 'export_presets.cfg'
@@ -138,6 +139,7 @@ jobs:
           path: |
             build/upgrade-base-code.txt
             build/upgrade-identity.txt
+            build/android-upgrade-framework.txt
             build/android-upgrade-logcat.txt
             build/android-upgrade-screen.png
           if-no-files-found: ignore

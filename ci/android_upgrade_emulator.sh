@@ -120,6 +120,11 @@ save_digests() {
   adb shell "run-as $pkg sh -c 'sha256sum files/marble_career.cfg files/marble_ghosts.cfg files/marble_ghosts_versioned.cfg files/marble_settings.cfg files/marble_friend_duel.cfg'" | tr -d '\r'
 }
 
+# The emulator runner can see boot_completed while system_server is
+# still being replaced. Wait before mutating display settings or installing A.
+source ci/android_emulator_ready.sh
+wait_for_ci_emulator 30 build/android-upgrade-framework.txt
+
 # Keep graphics work low when the Android system runs in software.
 adb shell wm size 720x1280
 adb shell wm density 240

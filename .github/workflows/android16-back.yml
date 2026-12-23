@@ -8,6 +8,7 @@ on:
       - '.github/workflows/android16-back.yml'
       - '.github/qa/android16_back.gd'
       - 'ci/android16_emulator.sh'
+      - 'ci/android_emulator_ready.sh'
       - 'ci/android_play_back.py'
       - 'export_presets.cfg'
       - 'project.godot'
