@@ -38,3 +38,14 @@ la ligue ni les duels partageables. Un fantôme compatible déjà enregistré
 reste visible en lecture seule ; l'entraînement ne le remplace pas.
 Aucune modification de la physique, des conditions de victoire ou des
 anciens chronos.
+
+## Classement autour du joueur
+
+Le détail d’arrivée conserve les cinq premiers et repère la ligne du
+joueur. S’il termine plus loin, le tableau montre aussi son rang et les
+arrivées voisines. Un écart affiché compare des chronos d’arrivée valides
+entre places adjacentes : la place précédente, ou la deuxième pour le
+vainqueur. Une égalité exacte est distinguée d’un écart inférieur à 1 ms.
+Pas d’écart si le joueur n’est pas classé ou si personne d’autre n’est
+arrivé. En ligne, seuls les chronos déjà reçus du serveur sont utilisés.
+Les duels gardent le comparatif de l’invitation, sans classement de bots.

@@ -6071,6 +6071,35 @@ func _practice_suggested_sector() -> void:
         is_finite(float(times[sector])) and float(times[sector]) > 0.0):
         game.retry_current_layout(sector)
 
+func _result_standings(finishers: Array, photo: bool, local_classified: bool) -> String:
+    if finishers.is_empty():
+        return _race_words("No finishers yet","Aucune arrivée validée")
+    var rows := PackedStringArray()
+    var local_index := finishers.find(game.player) if local_classified else -1
+    for i in mini(5,finishers.size()):
+        rows.append(_result_standing_row(finishers[i],i,photo))
+    if local_index >= 5:
+        rows.append("")
+        rows.append(_race_words("AROUND YOU","AUTOUR DE TOI"))
+        for i in range(maxi(5,local_index-1),mini(local_index+2,finishers.size())):
+            rows.append(_result_standing_row(finishers[i],i,photo))
+    if local_index >= 0 and finishers.size() > 1:
+        var nearby: int = 1 if local_index == 0 else local_index-1
+        var signed_gap: float = finishers[local_index].finish_time-finishers[nearby].finish_time
+        var gap := _format_result_clock(absf(signed_gap),3)
+        if absf(signed_gap) > 0.0 and absf(signed_gap) < 0.001:
+            gap = _race_words("<0.001s","<0,001 s")
+        var label := _race_words("%s BEHIND P%d","%s DERRIÈRE P%d") if signed_gap > 0.0 else (
+            _race_words("%s AHEAD OF P%d","%s DEVANT P%d"))
+        rows.append("")
+        rows.append(label % [gap,nearby+1] if signed_gap != 0.0 else (
+            _race_words("SAME TIME AS P%d","MÊME TEMPS QUE P%d") % (nearby+1)))
+    return "\n".join(rows)
+
+func _result_standing_row(marble: RigidBody3D, index: int, photo: bool) -> String:
+    var name := _race_words("YOU ★","TOI ★") if marble == game.player else str(marble.display_name)
+    return "%02d  %s  %s" % [index+1,name,_format_result_clock(marble.finish_time,3 if photo else 2)]
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -6111,22 +6140,13 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             var relation := _race_words("AHEAD OF","DEVANT") if gap > 0.0 else _race_words("BEHIND","DERRIÈRE")
             result_photo_finish.text = _race_words("PHOTO FINISH  •  %s %s %s",
                 "PHOTO-FINISH  •  %s %s %s") % [margin,relation,name]
-    var leaders := ""
-    var finisher_count := 0
-    var podium_finishers := []
-    var row := "%02d  %s  %.3fs\n" if photo else "%02d  %s  %.2fs\n"
+    var finishers: Array[RigidBody3D] = []
     for marble in ranking:
-        if not is_instance_valid(marble) or not marble.finished or (
-            not is_finite(marble.finish_time) or marble.finish_time <= 0.0):
-            continue
-        finisher_count += 1
-        if finisher_count <= 3:
-            podium_finishers.append(marble)
-        leaders += row % [finisher_count,marble.display_name,marble.finish_time]
-        if finisher_count == 5:
-            break
-    if leaders.is_empty():
-        leaders = "No finishers yet\n"
+        if is_instance_valid(marble) and marble.finished and (
+            is_finite(marble.finish_time) and marble.finish_time > 0.0):
+            finishers.append(marble)
+    var podium_finishers := finishers.slice(0,3)
+    var leaders := _result_standings(finishers,photo,finished)
     _show_sector_results(status,finished and not duel and not game.net.is_active())
     var outcome: String = str(status.get("outcome", "FINISHED" if finished else "DNF"))
     var course := _race_words("LAYOUT %d / 3","TRACÉ %d / 3") % (game.built_variation + 1)
@@ -6272,7 +6292,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             _gap_time(float(ghost_deltas[0])),_gap_time(float(ghost_deltas[1])),
             _gap_time(float(ghost_deltas[2]))]
     if summary:
-        summary.text = "TOP 5\n%s\nCLEAN PASSES  %d / 3  •  OVERTAKES %d\nBANKED APEXES  %d / 4\nBRIDGE GATES  %d / 3%s\nREAL LANDINGS  %d  •  BEST AIR %.2fs\n%s\n%s\n%s\n%s%s\nBEST  #%s" % [
+        summary.text = _race_words("TOP 5","5 PREMIÈRES ARRIVÉES")+"\n%s\n\nCLEAN PASSES  %d / 3  •  OVERTAKES %d\nBANKED APEXES  %d / 4\nBRIDGE GATES  %d / 3%s\nREAL LANDINGS  %d  •  BEST AIR %.2fs\n%s\n%s\n%s\n%s%s\nBEST  #%s" % [
             leaders,clean_passes,overtakes,apex_passes,bridge_gates,
             "  •  PERFECT!" if perfect_bridge else "",landings,best_air,
             precision_text,league_text,mastery_text,stars_text,checkpoint_text,
@@ -6318,7 +6338,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
         # Solo challenge counters are not available on a display-only
         # multiplayer client: never show a false zero instead of the
         # server-authoritative remote clean-pass count.
-        summary.text = "TOP FINISHERS\n%s" % leaders
+        summary.text = _race_words("TOP FINISHERS\n%s","PREMIÈRES ARRIVÉES\n%s") % leaders
     duel_share_button.visible = not online and finished and not legacy_duel and (not duel or (
         bool(status.get("duel_valid_time",finished)))) and not game.friend_challenge_code().is_empty()
     var beat_duel_target: bool = duel and bool(status.get("duel_valid_time",false)) and (
