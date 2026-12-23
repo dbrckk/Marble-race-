@@ -70,3 +70,11 @@ atténue le déplacement du regard lié aux corrections latérales et ne
 recadre plus sur un duel. Le virage, l’obstacle imminent, la zone de réception
 et la foule devant un danger restent pris en compte. Les autres vues,
 la caméra dynamique et la physique ne changent pas.
+
+## Lire un évitement urgent d’un coup d’œil
+
+Le pictogramme d’alerte affiche une flèche blanche quand le message urgent
+donne une direction explicite. Une mention comme « herse à gauche » ne
+suffit pas : tant qu’aucun passage n’est indiqué, le triangle reste affiché.
+Le symbole suit le bandeau prioritaire en français et en anglais, sans
+ajouter de ligne ni modifier la prédiction, les sons ou la physique.

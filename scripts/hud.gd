@@ -249,6 +249,7 @@ var translated_cues: Dictionary[String,String] = {}
 var urgent_driving_style: StyleBoxFlat
 var ordinary_driving_style: StyleBoxFlat
 var driving_focused := false
+var urgent_steer_side := 0
 var route_emblem := 0
 var route_emblem_style: StyleBoxFlat
 var route_unit_matcher: RegEx
@@ -5340,11 +5341,7 @@ func update_hud() -> void:
     if quiet_driving_hud != quiet:
         quiet_driving_hud = quiet
         _refresh_race_notification()
-    if focus_warning != driving_focused:
-        driving_focused = focus_warning
-        timed_gate_backdrop.queue_redraw()
-        timed_gate_backdrop.add_theme_stylebox_override("panel",
-            urgent_driving_style if focus_warning else ordinary_driving_style)
+    _refresh_warning_badge(focus_warning)
     var shown_emblem := clean_route_emblem if shortcut_label.visible and not (
         focus_warning or final_danger_active or timed_gate_backdrop.visible) else 0
     if route_emblem != shown_emblem:
@@ -5455,6 +5452,43 @@ func _draw_route_emblem() -> void:
     else:
         plaque.draw_line(center+Vector2(-side*6,5),center+Vector2(0,-2),ink,2.4,true)
 
+# Only an explicit steering instruction can turn the warning into a
+# directional symbol. A hazard's side ("SHUTTER LEFT") is not a safe lane.
+static func _explicit_warning_side(caption: String) -> int:
+    var side := 0
+    for part in caption.split("•",false):
+        var next_side := 0
+        match part.strip_edges():
+            "DODGE! GO LEFT", "GAP LEFT", "DODGE LEFT":
+                next_side = -1
+            "DODGE! GO RIGHT", "GAP RIGHT", "DODGE RIGHT":
+                next_side = 1
+        if next_side == 0:
+            continue
+        if side != 0 and side != next_side:
+            return 0
+        side = next_side
+    return side
+
+func _refresh_warning_badge(focused: bool) -> void:
+    var side := 0
+    if focused:
+        # Use the winning banner before localization. A secondary ice
+        # forecast must never supply an arrow for a different obstacle.
+        if timed_gate_label.visible:
+            side = _explicit_warning_side(timed_gate_label.text)
+        elif biome_lane_label.visible and is_equal_approx(
+                biome_lane_label.anchor_top,timed_gate_label.anchor_top):
+            side = _explicit_warning_side(biome_lane_label.text)
+    if driving_focused == focused and urgent_steer_side == side:
+        return
+    if driving_focused != focused:
+        driving_focused = focused
+        timed_gate_backdrop.add_theme_stylebox_override("panel",
+            urgent_driving_style if focused else ordinary_driving_style)
+    urgent_steer_side = side
+    timed_gate_backdrop.queue_redraw()
+
 func _draw_imminent_warning() -> void:
     if not driving_focused:
         return
@@ -5462,12 +5496,24 @@ func _draw_imminent_warning() -> void:
     # changes a cue's location. White outline + dark fill deliberately
     # communicate urgency even without color or sound.
     var center := Vector2(-18.0,timed_gate_backdrop.size.y*0.5)
+    var ink := Color("#fff9f1")
+    if urgent_steer_side != 0:
+        var tip := center+Vector2(7.5*urgent_steer_side,0)
+        var tail := center-Vector2(7.5*urgent_steer_side,0)
+        var wing := center-Vector2(0.5*urgent_steer_side,0)
+        var bounds := Rect2(center-Vector2(12,10),Vector2(24,20))
+        timed_gate_backdrop.draw_rect(bounds,Color("#151720"))
+        timed_gate_backdrop.draw_rect(bounds,ink,false,2.0,true)
+        timed_gate_backdrop.draw_line(tail,tip,ink,2.4,true)
+        timed_gate_backdrop.draw_polyline(PackedVector2Array([
+            wing+Vector2(0,-5),tip,wing+Vector2(0,5)
+        ]),ink,2.4,true)
+        return
     var vertices := PackedVector2Array([
         center+Vector2(0,-12),center+Vector2(13,10),center+Vector2(-13,10)
     ])
     var outline := vertices.duplicate()
     outline.append(vertices[0])
-    var ink := Color("#fff9f1")
     timed_gate_backdrop.draw_colored_polygon(vertices,Color("#151720"))
     timed_gate_backdrop.draw_polyline(outline,ink,2.4,true)
     timed_gate_backdrop.draw_line(center+Vector2(0,-4),center+Vector2(0,2),ink,2.6,true)
