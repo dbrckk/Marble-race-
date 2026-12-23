@@ -463,6 +463,10 @@ var audio_master_button: Button
 var audio_music_slider: HSlider
 var audio_effects_slider: HSlider
 var audio_settings_status: Label
+var audio_preview_button: Button
+var audio_session_button: Button
+var audio_preview_player: AudioStreamPlayer
+var audio_pending_save := false
 var backup_status: Label
 var backup_input: TextEdit
 var backup_confirm_button: Button
@@ -576,7 +580,7 @@ func _text(value: String, size: int = 21, color: Color = TEXT) -> Label:
     label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     return label
 
-func _action(value: String, fill: Color = Color("#343947"), font_color: Color = TEXT) -> Button:
+func _action(value: String, fill: Color = Color("#343947"), font_color: Color = TEXT, click_sound := true) -> Button:
     var button = Button.new()
     button.text = value
     button.custom_minimum_size = Vector2(0, 51)
@@ -601,7 +605,8 @@ func _action(value: String, fill: Color = Color("#343947"), font_color: Color = 
     button.add_theme_stylebox_override("pressed",pressed_style)
     button.add_theme_stylebox_override("disabled",_surface(fill.darkened(0.32)))
     button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-    button.pressed.connect(func(): game.audio.ui_click())
+    if click_sound:
+        button.pressed.connect(func(): game.audio.ui_click())
     return button
 
 func _shade() -> ColorRect:
@@ -894,8 +899,8 @@ func _build_audio_settings() -> void:
     panel.anchor_bottom = 0.5
     panel.offset_left = -241
     panel.offset_right = 241
-    panel.offset_top = -170
-    panel.offset_bottom = 170
+    panel.offset_top = -191
+    panel.offset_bottom = 191
     audio_settings_dialog.add_child(panel)
     var content := _column(6)
     panel.add_child(content)
@@ -908,7 +913,8 @@ func _build_audio_settings() -> void:
     audio_master_button.name = "AudioMasterPreference"
     audio_master_button.custom_minimum_size.y = 48
     audio_master_button.pressed.connect(func():
-        game.audio.toggle_sound()
+        game.audio.toggle_sound(false)
+        audio_pending_save = true
         _refresh_audio_controls()
     )
     content.add_child(audio_master_button)
@@ -922,17 +928,53 @@ func _build_audio_settings() -> void:
     audio_settings_status.autowrap_mode = TextServer.AUTOWRAP_OFF
     audio_settings_status.custom_minimum_size.y = 34
     content.add_child(audio_settings_status)
+    audio_preview_button = _action(_race_words("PLAY A DANGER ALERT","ÉCOUTER UNE ALERTE"),
+        Color("#353f57"),TEXT,false)
+    audio_preview_button.name = "AudioAlertPreview"
+    audio_preview_button.custom_minimum_size.y = 42
+    audio_preview_button.accessibility_name = audio_preview_button.text
+    audio_preview_player = AudioStreamPlayer.new()
+    audio_preview_player.name = "SettingsAlertPreviewPlayer"
+    audio_preview_player.bus = game.audio.EFFECTS_BUS
+    audio_preview_player.volume_db = -14.0
+    audio_preview_player.process_mode = Node.PROCESS_MODE_ALWAYS
+    audio_settings_dialog.add_child(audio_preview_player)
+    audio_preview_button.pressed.connect(_preview_audio_alert)
+    content.add_child(audio_preview_button)
+    var actions := HBoxContainer.new()
+    content.add_child(actions)
+    audio_session_button = _action(_race_words("SESSION ONLY","POUR CETTE SESSION"),Color("#353f57"))
+    audio_session_button.name = "AudioSessionOnly"
+    audio_session_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    audio_session_button.accessibility_name = audio_session_button.text
+    audio_session_button.pressed.connect(_dismiss_audio_settings)
+    actions.add_child(audio_session_button)
+    audio_session_button.hide()
     audio_done_button = _action(_race_words("DONE","TERMINÉ"),Color("#42615f"))
+    audio_done_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     audio_done_button.name = "CloseAudioSettings"
     audio_done_button.accessibility_name = audio_done_button.text
     audio_done_button.pressed.connect(_close_audio_settings)
-    content.add_child(audio_done_button)
-    var controls: Array[Control] = [
-        audio_master_button,audio_music_slider,audio_effects_slider,audio_done_button]
+    actions.add_child(audio_done_button)
+    audio_settings_dialog.hide()
+
+func _audio_settings_focus_order() -> void:
+    var controls: Array[Control] = [audio_master_button,audio_music_slider,audio_effects_slider]
+    if not audio_preview_button.disabled:
+        controls.append(audio_preview_button)
+    if audio_session_button.visible:
+        controls.append(audio_session_button)
+    controls.append(audio_done_button)
     for i in range(controls.size()):
         controls[i].focus_next = controls[i].get_path_to(controls[(i+1)%controls.size()])
         controls[i].focus_previous = controls[i].get_path_to(controls[posmod(i-1,controls.size())])
-    audio_settings_dialog.hide()
+
+func _preview_audio_alert() -> void:
+    if not audio_settings_dialog.visible or audio_preview_button.disabled:
+        return
+    audio_preview_player.stop()
+    audio_preview_player.stream = game.audio.settings_alert_sample()
+    audio_preview_player.play()
 
 func _audio_slider(content: VBoxContainer, slider_name: String, caption: String, value: int) -> HSlider:
     var headline := _text("%s : %d%%" % [caption,value],19)
@@ -949,6 +991,8 @@ func _audio_slider(content: VBoxContainer, slider_name: String, caption: String,
     slider.value_changed.connect(func(level: float):
         headline.text = "%s : %d%%" % [caption,int(level)]
         game.audio.set_audio_levels(int(audio_music_slider.value),int(audio_effects_slider.value))
+        audio_pending_save = true
+        _refresh_audio_controls()
     )
     content.add_child(slider)
     return slider
@@ -958,11 +1002,18 @@ func _refresh_audio_controls() -> void:
         _setting_toggle("ALL SOUND","TOUT LE SON",game.audio.enabled))
     _set_setting_caption(menu_audio_button,_audio_menu_caption())
     _set_setting_caption(pause_audio_button,_audio_menu_caption())
+    audio_preview_button.disabled = not game.audio.enabled or game.audio.effects_percent <= 0
+    if audio_preview_button.disabled:
+        audio_preview_player.stop()
+    _audio_settings_focus_order()
 
 func _show_audio_settings(opener: Button) -> void:
     if not opener.is_visible_in_tree() or audio_settings_dialog.visible:
         return
     audio_settings_opener = opener
+    audio_session_button.hide()
+    audio_done_button.text = _race_words("DONE","TERMINÉ")
+    audio_done_button.accessibility_name = audio_done_button.text
     _refresh_audio_controls()
     audio_settings_status.text = _race_words(
         "Game sounds include impacts and danger alerts.",
@@ -971,11 +1022,28 @@ func _show_audio_settings(opener: Button) -> void:
     audio_master_button.grab_focus()
 
 func _close_audio_settings() -> void:
-    if game.audio.save_audio_levels() != OK:
-        audio_settings_status.text = _race_words(
-            "These levels could not be saved.",
-            "Impossible d’enregistrer ces volumes.")
+    if audio_pending_save and game.audio.save_audio_levels() != OK:
+        audio_settings_status.text = _race_words("Audio not saved. Retry or keep it for this session.",
+            "Son non enregistré. Réessaie ou garde-le pour cette session.")
+        audio_session_button.show()
+        audio_done_button.text = _race_words("RETRY","RÉESSAYER")
+        audio_done_button.accessibility_name = audio_done_button.text
+        _audio_settings_focus_order()
+        audio_done_button.grab_focus()
         return
+    audio_pending_save = false
+    _dismiss_audio_settings()
+
+func _back_audio_settings() -> void:
+    # Back saves as usual. If a failure was already presented, it works
+    # as a way out rather than trapping the player in the same modal.
+    if audio_session_button.visible:
+        _dismiss_audio_settings()
+    else:
+        _close_audio_settings()
+
+func _dismiss_audio_settings() -> void:
+    audio_preview_player.stop()
     audio_settings_dialog.hide()
     if is_instance_valid(audio_settings_opener) and audio_settings_opener.is_visible_in_tree():
         audio_settings_opener.grab_focus()
@@ -3407,7 +3475,7 @@ func _toggle_pause() -> void:
 func _unhandled_input(event: InputEvent) -> void:
     if audio_settings_dialog.visible:
         if event.is_action_pressed("ui_cancel"):
-            _close_audio_settings()
+            _back_audio_settings()
         # P resumes a paused race elsewhere, never underneath this modal.
         if event.is_action_pressed("ui_cancel") or (
                 event is InputEventKey and event.keycode == KEY_P):
@@ -3435,7 +3503,7 @@ func _system_back() -> void:
     if course_preparation.visible:
         _cancel_course_preparation()
     elif audio_settings_dialog.visible:
-        _close_audio_settings()
+        _back_audio_settings()
     elif duel_card_dialog.visible:
         duel_card_dialog.hide()
     elif duel_dialog.visible:
@@ -4153,6 +4221,8 @@ func _hide_all() -> void:
         duel_dialog.hide()
     if is_instance_valid(audio_settings_dialog) and audio_settings_dialog.visible:
         _close_audio_settings()
+        if audio_settings_dialog.visible:
+            _dismiss_audio_settings()
     if is_instance_valid(lan_layer):
         lan_layer.visible = false
     if is_instance_valid(pause_layer):

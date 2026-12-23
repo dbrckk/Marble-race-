@@ -18,3 +18,16 @@ python tools/generate_race_signals.py
 ```
 
 Le contrôle Godot `tests/biome_soundtracks.gd` ouvre le vrai menu audio, règle les deux bus, vérifie le silence général, ferme via Retour et relit les niveaux conservés. Le scénario de pause vérifie que Retour ou Terminé ferme d’abord le panneau Audio, puis laisse la même course en pause, sans rendre les commandes à un doigt relâché. Les contrôles existants couvrent les alertes, l’alternance des thèmes, le mix selon les états de course, les impacts et la reprise Android. Les mesures d’une bande mono simulent partiellement un petit haut-parleur : elles ne remplacent pas une écoute sur Redmi 13C.
+
+## Écouter et conserver ses réglages
+
+Depuis le menu ou la pause, « Écouter une alerte » joue le vrai signal du
+biome sélectionné au niveau d’effets courant. Le test ne déclenche pas
+de vibration, ne consomme aucun avertissement et ne modifie pas la
+course. Il s’arrête quand on ferme les réglages ou coupe les effets.
+
+Le bouton Terminé et le premier retour Android enregistrent ensemble
+le son général, la musique et les effets. Si l’écriture échoue, l’ancien
+fichier reste intact. Réessayer permet de retenter ; « Pour cette session »
+ou un second retour ferme le panneau sans perdre le réglage temporaire
+ni reprendre la course automatiquement.

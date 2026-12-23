@@ -999,13 +999,11 @@ func toggle_haptics() -> bool:
     cfg.save("user://marble_settings.cfg")
     return haptics_enabled
 
-func toggle_sound() -> bool:
+func toggle_sound(persist_changes := true) -> bool:
     enabled = not enabled
     _apply_audio_buses()
-    var cfg = ConfigFile.new()
-    cfg.load("user://marble_settings.cfg")
-    cfg.set_value("audio","enabled",enabled)
-    cfg.save("user://marble_settings.cfg")
+    if persist_changes:
+        save_audio_levels()
     music_target_db = -80.0 if not enabled else (
         [-20.0,-22.5,-18.5][track_theme] if race_active else -23.0)
     music.volume_db = music_target_db
@@ -1050,14 +1048,30 @@ func set_audio_levels(next_music: int, next_effects: int) -> void:
         hazard_voice = null
     _apply_audio_buses()
 
+func settings_alert_sample() -> AudioStream:
+    # Same biome voice as the live warning, without modifying its
+    # de-duplication, cooldown, haptics, or music attenuation.
+    if hazard_cues.is_empty():
+        hazard_cues = HazardAudio.build()
+    return hazard_cues[track_theme]
+
 func save_audio_levels() -> Error:
+    const path := "user://marble_settings.cfg"
+    const staged := path+".audio-new"
     var cfg := ConfigFile.new()
-    var error := cfg.load("user://marble_settings.cfg")
+    var error := cfg.load(path)
     if error != OK and error != ERR_FILE_NOT_FOUND:
         return error
+    cfg.set_value("audio","enabled",enabled)
     cfg.set_value("audio","music_percent",music_percent)
     cfg.set_value("audio","effects_percent",effects_percent)
-    return cfg.save("user://marble_settings.cfg")
+    error = cfg.save(staged)
+    if error != OK:
+        return error
+    error = DirAccess.rename_absolute(ProjectSettings.globalize_path(staged),ProjectSettings.globalize_path(path))
+    if error != OK:
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(staged))
+    return error
 
 func _apply_audio_buses() -> void:
     _apply_audio_bus(MUSIC_BUS,music_percent)
