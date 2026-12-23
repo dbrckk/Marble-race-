@@ -78,3 +78,11 @@ donne une direction explicite. Une mention comme « herse à gauche » ne
 suffit pas : tant qu’aucun passage n’est indiqué, le triangle reste affiché.
 Le symbole suit le bandeau prioritaire en français et en anglais, sans
 ajouter de ligne ni modifier la prédiction, les sons ou la physique.
+
+## Repérer la prochaine borne de chrono
+
+En solo, le radar distingue par une encoche plus haute la prochaine borne,
+puis l’arrivée après le troisième intermédiaire. Une borne sautée n’est
+pas validée en se fiant à la position seule. En ligne, les deux indicateurs
+de progression sont masqués quand les données sont suspendues. Le radar
+est rafraîchi dès la reprise, puis retrouve sa cadence d’origine.

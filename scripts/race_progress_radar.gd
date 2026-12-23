@@ -23,6 +23,7 @@ var finished := PackedByteArray()
 var player_id := -1
 var ghost_progress := NAN
 var last_count := 0
+var next_timing_gate := -1
 var updates := 0
 var practice_progress := NAN
 var passage_progress := Vector2.ZERO
@@ -46,6 +47,7 @@ func reset() -> void:
     ghost_progress = NAN
     elapsed = 0.0
     last_count = 0
+    next_timing_gate = -1
     opponent_dots.visible_instance_count = 0
     practice_progress = NAN
     passage_progress = Vector2.ZERO
@@ -88,12 +90,15 @@ func sample(delta: float) -> void:
     for marble in stage.racers:
         if not is_instance_valid(marble):
             continue
+        var z: float = marble.global_position.z
+        if not marble.finished and not is_finite(z):
+            continue
         if marble == stage.player:
             player_id = positions.size()
         elif marble.eliminated and not marble.finished:
             # A fallen opponent is no longer on the track.
             continue
-        positions.append(1.0 if marble.finished else progress_at(marble.global_position.z))
+        positions.append(1.0 if marble.finished else progress_at(z))
         finished.append(1 if marble.finished else 0)
     ghost_progress = NAN
     if stage.race_state == "RACING" and not stage.net.is_active() and (
@@ -102,6 +107,11 @@ func sample(delta: float) -> void:
         var ghost_z: float = stage.best_ghost.reference_z()
         if is_finite(ghost_z):
             ghost_progress = progress_at(ghost_z)
+    next_timing_gate = -1
+    if stage.race_state == "RACING" and not stage.net.is_active() and player_id >= 0 and (
+            not stage.player.finished and not stage.player.eliminated and
+            stage.checkpoint_splits.size() == stage.last_checkpoint+1):
+        next_timing_gate = stage.checkpoint_splits.size()
     last_count = positions.size()
     updates += 1
     queue_redraw()
@@ -122,8 +132,8 @@ func _draw() -> void:
     var progress := positions[player_id] if player_id >= 0 and player_id < positions.size() else 0.0
     draw_rect(Rect2(3.0,baseline-1.0,maxf(0.0,(width_px-6.0)*progress),2.0),course_ink)
     # Anchor the tick marks to the three true timing planes, not quarters.
-    for z: float in stage.CHECKPOINT_Z:
-        var marker_x := lerpf(3.0,width_px-3.0,progress_at(z))
+    for i in stage.CHECKPOINT_Z.size():
+        var marker_x := lerpf(3.0,width_px-3.0,progress_at(stage.CHECKPOINT_Z[i]))
         draw_line(Vector2(marker_x,baseline-3.0),Vector2(marker_x,baseline+3.0),
             Color(TRACK_TICK,0.35),1.0)
     if passage_progress.y > passage_progress.x:
@@ -145,6 +155,16 @@ func _draw() -> void:
     opponent_dots.visible_instance_count = opponent_index
     if opponent_index > 0:
         draw_multimesh(opponent_dots,null)
+    # The next verified timing plane uses a taller notch, not just color.
+    # After the last split, emphasize the actual finish at the right edge.
+    if next_timing_gate >= 0:
+        var marker_z: float = stage.CHECKPOINT_Z[next_timing_gate] if (
+            next_timing_gate < stage.CHECKPOINT_Z.size()) else FINISH_Z
+        var marker_x := lerpf(3.0,width_px-3.0,progress_at(marker_z))
+        draw_line(Vector2(marker_x,baseline-5.0),Vector2(marker_x,baseline+5.0),
+            TRACK_INK,4.0)
+        draw_line(Vector2(marker_x,baseline-4.0),Vector2(marker_x,baseline+4.0),
+            PLAYER_COLOR,1.8,true)
     if player_id >= 0 and player_id < positions.size():
         var x: float = lerpf(3.0,width_px-3.0,positions[player_id])
         draw_circle(Vector2(x,baseline),4.5,Color(0.04,0.09,0.13,0.95))

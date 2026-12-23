@@ -4754,8 +4754,7 @@ func update_hud() -> void:
             line.color = stripe_color
     overtake_chain_seconds = maxf(0.0,overtake_chain_seconds-elapsed)
     _update_rival_marker()
-    if is_instance_valid(race_radar):
-        race_radar.sample(elapsed)
+    _update_race_progress_widgets(elapsed,pending_race_data)
     moment_remaining = maxf(0.0,moment_remaining-elapsed)
     rank_toast_seconds = maxf(0.0,rank_toast_seconds-elapsed)
     toast_remaining = maxf(0.0,toast_remaining-elapsed)
@@ -4850,7 +4849,7 @@ func update_hud() -> void:
                 _set_race_caption_color(performance_label,
                     Color("#ffbd9c") if float(game.performance_budget.report[
                         "p95_ms"]) > 33.3 else Color("#a8dfd2"))
-    course_progress.value = clampf((-game.player.global_position.z/absf(game.FINISH_Z))*100.0,0.0,100.0)
+    _refresh_course_progress_value()
     if game.obstacle_notice > 0.0:
         _set_race_caption_color(place_label,Color("#ffb089"))
     else:
@@ -5369,6 +5368,31 @@ func _update_network_quality() -> void:
     _set_race_caption_color(network_quality_label,
         Color("#ffac9b") if quality.contains("SLOW") or quality.contains("STALLED") else (
             Color("#ffe1a3") if quality.contains("FAIR") else Color("#b7f5d9")))
+
+func _refresh_course_progress_value() -> void:
+    if is_instance_valid(game.player):
+        var z: float = game.player.global_position.z
+        if game.player.finished:
+            course_progress.value = 100.0
+        elif is_finite(z):
+            course_progress.value = clampf(-z/absf(game.FINISH_Z)*100.0,0.0,100.0)
+
+func _update_race_progress_widgets(elapsed: float, awaiting_snapshot: bool) -> void:
+    if not is_instance_valid(race_radar):
+        return
+    if awaiting_snapshot or opening_grid.visible:
+        if awaiting_snapshot and race_radar.visible:
+            # Drop the old sample; don't redraw stale dots during recovery.
+            race_radar.reset()
+        race_radar.hide()
+        course_progress.hide()
+        return
+    var returning := not race_radar.visible
+    race_radar.show()
+    if returning:
+        _refresh_course_progress_value()
+    course_progress.show()
+    race_radar.sample(maxf(elapsed,PROGRESS_RADAR.UPDATE_PERIOD) if returning else elapsed)
 
 func _show_pending_race_data(had_snapshot: bool) -> void:
     # A quiet socket is not a disconnect. Stop presenting estimates based
