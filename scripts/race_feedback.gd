@@ -46,9 +46,17 @@ static func projected_lane_x(current_x: float, lateral_speed: float, eta: float)
 
 static func traffic_span_clear(from: Vector2, to: Vector2, first: float, last: float,
         origins: PackedVector2Array, velocities: PackedVector2Array, clearance: float) -> bool:
+    # Network snapshots can arrive with different array lengths. Never read
+    # past the velocity buffer or feed invalid vectors into geometry math.
+    if not is_finite(first) or not is_finite(last) or not is_finite(clearance) or clearance < 0.0 or not from.is_finite() or not to.is_finite():
+        return false
+    if origins.size() != velocities.size():
+        return false
     for i in range(origins.size()):
         var origin := origins[i]
         var speed := velocities[i]
+        if not origin.is_finite() or not speed.is_finite():
+            return false
         var before := from-Vector2(projected_lane_x(origin.x,speed.x,first),origin.y+speed.y*first)
         var after := to-Vector2(projected_lane_x(origin.x,speed.x,last),origin.y+speed.y*last)
         var nearest := Geometry2D.get_closest_point_to_segment(Vector2.ZERO,before,after)
@@ -161,9 +169,12 @@ static func camera_pose(position: Vector3, velocity: Vector3,
         var crowd := clampf((pack_pressure-0.25)/0.75,0.0,1.0)
         var crowd_lift := 2.20*crowd*pace*risk
         desired.y += maxf(0.0,crowd_lift-duel_lift)*(1.0-air)
-    if camera_mode == 0 and not jump_preview.is_empty():
-        var weight: float = jump_preview["weight"]*(1.0-0.45*risk)
+    if camera_mode == 0 and jump_preview.has("weight") and jump_preview.has("landing") and jump_preview["weight"] is float and jump_preview["landing"] is Vector3:
+        var weight: float = jump_preview["weight"]
         var landing: Vector3 = jump_preview["landing"]
+        if not is_finite(weight) or not landing.is_finite():
+            weight = 0.0
+        weight = clampf(weight,0.0,1.0)*(1.0-0.45*risk)
         # Reveal the landing line with a small lift and a bounded look ahead.
         # Obstacle anticipation and the player's overhead views still win.
         desired.y += 0.64*weight*(1.0-0.50*air)
