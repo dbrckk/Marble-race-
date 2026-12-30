@@ -41,12 +41,18 @@ float hash12(vec2 p) {
     return fract((p3.x + p3.y) * p3.z);
 }
 
+// Standard ordered 2x2 and 4x4 Bayer thresholds. The previous nested
+// fractional expression did not generate sixteen distinct thresholds and
+// biased the fog gradient. These functions run only when dither is enabled.
 float bayer2(vec2 a) {
-    a = floor(a);
-    return fract(a.x / 2.0 + a.y * a.y * 0.75);
+    vec2 cell = mod(floor(a), 2.0);
+    return cell.y < 0.5
+        ? (cell.x < 0.5 ? 0.0 : 2.0)
+        : (cell.x < 0.5 ? 3.0 : 1.0);
 }
 float bayer4(vec2 a) {
-    return bayer2(0.5 * a) * 0.25 + bayer2(a);
+    vec2 cell = mod(floor(a), 4.0);
+    return (4.0 * bayer2(cell) + bayer2(floor(cell * 0.5))) / 16.0;
 }
 
 vec3 bloom_bright(vec2 uv_c, vec2 offset_px, vec2 px) {
@@ -68,13 +74,15 @@ vec3 bloom_hot(vec2 uv_c, vec2 offset_px, vec2 px) {
 
 void fragment() {
     vec2 uv = SCREEN_UV;
-    // Aspect-corrected radius: 0 at centre, ~0.89 at the side edges, ~1.02 in
-    // the corners of a 16:9 frame.
-    vec2 centered = (uv - vec2(0.5)) * vec2(1.7778, 1.0);
+    // Use the actual Android render-target aspect ratio, not a hardcoded
+    // 16:9 assumption. Ultra-wide and 4:3 screens keep circular lens effects.
+    vec2 viewport_px = vec2(textureSize(screen_texture, 0));
+    float aspect = viewport_px.x / max(viewport_px.y, 1.0);
+    vec2 centered = (uv - vec2(0.5)) * vec2(aspect, 1.0);
     float radius = length(centered);
     vec2 radial = centered / max(radius, 1e-4);
-    // The split direction is stored in aspect space, so rescale x back to UV.
-    vec2 dir = vec2(radial.x / 1.7778, radial.y);
+    // Convert the aspect-space radial direction back to texture UVs.
+    vec2 dir = vec2(radial.x / aspect, radial.y);
     float split = aberration + pulse * 0.0026;
     vec3 raw;
     raw.r = texture(screen_texture, clamp(uv + dir * split, vec2(0.0), vec2(1.0))).r;
