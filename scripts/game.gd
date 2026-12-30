@@ -198,6 +198,7 @@ var boost_energy := 1.0
 var boosting := false
 var steer := 0.0
 var steer_target := 0.0
+var _held_drive_keys: Dictionary = {}
 var selected_perk := ""
 var cam_mode := 0
 var world_time := 0.0
@@ -2719,6 +2720,9 @@ func sector_entry_z(sector: int) -> float:
 
 func start_race(perk_name: String, sector_to_practice := -1, previous_sector_time := NAN,
         previous_passages := PackedFloat64Array(), passage_to_practice := 0) -> void:
+    _held_drive_keys.clear()
+    change_steer(0.0)
+    change_boost(false)
     selected_perk = perk_name
     practice_sector = sector_to_practice if (
         not net.is_active() and sector_to_practice >= 0 and sector_to_practice <= CHECKPOINT_Z.size()) else -1
@@ -2854,6 +2858,9 @@ func retry_current_layout(sector_to_practice := -1) -> void:
     start_race(selected_perk,sector_to_practice,previous_time,passages,target_passage)
 
 func return_to_menu() -> void:
+    _held_drive_keys.clear()
+    change_steer(0.0)
+    change_boost(false)
     # Optional interstitial break: only when leaving the results screen of a
     # completed solo race. Online rooms, DNF runs, mid-race exits and plain
     # menu visits never count. Without SDK, consent and unit id this is a
@@ -3524,21 +3531,34 @@ func change_boost(value: bool) -> void:
     if boosting and not was_boosting and race_state == "RACING" and is_instance_valid(airtime):
         airtime.boost_ignite(player)
 
-func _unhandled_input(event: InputEvent) -> void:
-    if race_state != "RACING" or ui.online_leave_layer.visible or (
-            is_instance_valid(player) and player.finished):
+func _input(event: InputEvent) -> void:
+    # Releases can be consumed by UI controls; always release a held key.
+    if event is InputEventKey and not event.pressed and _held_drive_keys.has(event.keycode):
+        _update_held_drive_key(event.keycode,false)
+
+func _update_held_drive_key(key: int, pressed: bool) -> void:
+    if key not in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D,KEY_SPACE]:
         return
-    if event is InputEventKey:
-        if event.echo:
-            return
-        if event.keycode == KEY_LEFT or event.keycode == KEY_A:
-            change_steer(-1.0 if event.pressed else 0.0)
-        elif event.keycode == KEY_RIGHT or event.keycode == KEY_D:
-            change_steer(1.0 if event.pressed else 0.0)
-        elif event.keycode == KEY_SPACE:
-            change_boost(event.pressed)
-        elif event.keycode == KEY_C and event.pressed:
+    if pressed:
+        _held_drive_keys[key] = true
+    else:
+        _held_drive_keys.erase(key)
+    if key == KEY_SPACE:
+        change_boost(_held_drive_keys.has(KEY_SPACE))
+    else:
+        var left := _held_drive_keys.has(KEY_LEFT) or _held_drive_keys.has(KEY_A)
+        var right := _held_drive_keys.has(KEY_RIGHT) or _held_drive_keys.has(KEY_D)
+        change_steer(float(int(right)-int(left)))
+
+func _unhandled_input(event: InputEvent) -> void:
+    if race_state != "RACING" or get_tree().paused or ui.online_leave_layer.visible or (
+            is_instance_valid(player) and (player.finished or player.eliminated)):
+        return
+    if event is InputEventKey and not event.echo:
+        if event.keycode == KEY_C and event.pressed:
             cycle_camera()
+        else:
+            _update_held_drive_key(event.keycode,event.pressed)
 
 func _burst(where: Vector3, finale: bool, place := 0) -> void:
     # Short-lived particles carry no collision meshes and remain inexpensive on mobile.
