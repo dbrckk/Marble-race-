@@ -3545,11 +3545,12 @@ func clear_driver_inputs() -> void:
 
 func touch_steer(value: float) -> void:
     # Ignore stale touch signals after a pause, race finish or menu transition.
-    if race_state != "RACING" or get_tree().paused or (
+    if race_state != "RACING" or get_tree().paused or ui.online_leave_layer.visible or (
             is_instance_valid(player) and (player.finished or player.eliminated)):
         _touch_drive_axis = 0.0
         _touch_drive_active = false
-        _update_drive_axis()
+        # Do not restore held keyboard steering while driving is blocked.
+        change_steer(0.0)
         return
     # Filter touch-centering noise without reducing full-lock steering.
     # A released stick immediately yields control to held keyboard keys.
@@ -3562,7 +3563,7 @@ func touch_steer(value: float) -> void:
     _update_drive_axis()
 
 func touch_boost(held: bool) -> void:
-    if race_state != "RACING" or get_tree().paused or (
+    if race_state != "RACING" or get_tree().paused or ui.online_leave_layer.visible or (
             is_instance_valid(player) and (player.finished or player.eliminated)):
         _touch_boost_active = false
         change_boost(false)
