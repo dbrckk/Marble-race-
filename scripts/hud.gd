@@ -3726,7 +3726,7 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     if is_instance_valid(result_earned_highlight):
         var earned := earned_result_highlight(game.last_result,game.net.is_active(),place)
         result_earned_highlight.text = earned
-        result_earned_highlight.visible = not earned.is_empty() and not sector_results.visible
+        result_earned_highlight.visible = not earned.is_empty()
         result_earned_highlight.modulate = Color.WHITE
     if is_instance_valid(result_medal_label):
         result_medal_label.text = "DNF" if not finished else "%02d" % place
