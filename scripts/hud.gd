@@ -1858,6 +1858,7 @@ func resume_race() -> void:
     pause_layer.visible = false
     get_tree().paused = false
     touch_controls.release_all()
+    game.clear_driver_inputs()
 
 func _restart_from_pause() -> void:
     resume_race()
@@ -1873,8 +1874,7 @@ func _toggle_pause() -> void:
             _close_online_leave()
         elif game.race_state in ["RACING", "COUNTDOWN"]:
             touch_controls.release_all()
-            game.change_steer(0.0)
-            game.change_boost(false)
+            game.clear_driver_inputs()
             touch_controls.enabled = false
             online_leave_layer.show()
             online_stay_button.grab_focus()
@@ -1982,6 +1982,7 @@ func _close_online_leave() -> void:
     if not online_leave_layer.visible:
         return
     online_leave_layer.hide()
+    game.clear_driver_inputs()
     touch_controls.enabled = not is_instance_valid(game.player) or not game.player.finished
 
 func _build_results() -> void:
