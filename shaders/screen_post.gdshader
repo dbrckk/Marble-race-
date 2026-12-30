@@ -68,13 +68,15 @@ vec3 bloom_hot(vec2 uv_c, vec2 offset_px, vec2 px) {
 
 void fragment() {
     vec2 uv = SCREEN_UV;
-    // Aspect-corrected radius: 0 at centre, ~0.89 at the side edges, ~1.02 in
-    // the corners of a 16:9 frame.
-    vec2 centered = (uv - vec2(0.5)) * vec2(1.7778, 1.0);
+    // Use the actual Android render-target aspect ratio, not a hardcoded
+    // 16:9 assumption. Ultra-wide and 4:3 screens keep circular lens effects.
+    vec2 viewport_px = vec2(textureSize(screen_texture, 0));
+    float aspect = viewport_px.x / max(viewport_px.y, 1.0);
+    vec2 centered = (uv - vec2(0.5)) * vec2(aspect, 1.0);
     float radius = length(centered);
     vec2 radial = centered / max(radius, 1e-4);
-    // The split direction is stored in aspect space, so rescale x back to UV.
-    vec2 dir = vec2(radial.x / 1.7778, radial.y);
+    // Convert the aspect-space radial direction back to texture UVs.
+    vec2 dir = vec2(radial.x / aspect, radial.y);
     float split = aberration + pulse * 0.0026;
     vec3 raw;
     raw.r = texture(screen_texture, clamp(uv + dir * split, vec2(0.0), vec2(1.0))).r;
