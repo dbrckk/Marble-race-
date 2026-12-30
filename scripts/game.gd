@@ -842,20 +842,27 @@ func set_track(index: int) -> bool:
     return true
 
 func upcoming_hazard_distance(at_z: float) -> float:
-    # Presentation-only fast path: avoid building a hazard notice dictionary
-    # at camera frame rate. Keep the same gate/event priority as the HUD.
+    # Allocation-free beacon scan for the camera. Keep sub-meter precision
+    # consistent with upcoming_hazard(), including its 25m preview window.
+    if not is_finite(at_z):
+        return -1.0
     var nearest := 25.0
     var found := false
     for hazard in hazard_beacons:
-        var candidate: float = at_z-float(hazard["z"])
+        var beacon_z := float(hazard.get("z",NAN))
+        if not is_finite(beacon_z):
+            continue
+        var candidate := at_z-beacon_z
         if candidate >= -1.0 and candidate < nearest:
             nearest = candidate
             found = true
-    var result: float = float(maxi(0,int(round(nearest)))) if found else -1.0
+    var result := maxf(0.0,nearest) if found else -1.0
     if is_instance_valid(race_director):
         var event: Dictionary = race_director.event_ahead(at_z)
-        if not event.is_empty() and float(event["distance"]) < nearest:
-            result = float(event["distance"])
+        if not event.is_empty():
+            var event_distance := float(event.get("distance",NAN))
+            if is_finite(event_distance) and event_distance >= 0.0 and event_distance < nearest:
+                result = event_distance
     return result
 
 func upcoming_hazard(at_z: float, downstream_limit := INF) -> Dictionary:
