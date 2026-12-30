@@ -14,6 +14,8 @@ const GLACIER_PASS_OFFSET := 1.75
 const TRAFFIC_SWITCH_MARGIN := 0.55
 const PASS_REAR_REACH := 9.0
 const PASS_PREDICTION := 0.42
+const PASS_MIN_LEADER_GAP := 1.25
+const PASS_BLOCKED_COST := 1.65
 
 const ZONE_MECHANICS = preload("res://scripts/course_mechanics.gd")
 
@@ -199,7 +201,6 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
         var future_x: float = other.position.x+clampf(
             other.linear_velocity.x,-5.0,5.0)*0.42
         if swept_lane_gap(desired_x,other.position.x,future_x) > TRAFFIC_WIDTH:
-
             continue
         # A faster marble approaching from behind is not an obstruction.
         var speed_gain: float = other.linear_velocity.z-own_speed_z
@@ -223,6 +224,10 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
     var lane_penalties := Vector2.ZERO
     var left_x: float = center_x+left
     var right_x: float = center_x+right
+    # Clamping a candidate at the outside rail may leave it alongside
+    # the leader rather than beyond the leader's physical width.
+    var left_fits := absf(left-lead_offset) >= PASS_MIN_LEADER_GAP
+    var right_fits := absf(right-lead_offset) >= PASS_MIN_LEADER_GAP
     for other in rivals:
         if other == own or not is_instance_valid(other) or (
             other.finished or other.eliminated):
@@ -255,6 +260,18 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
         if dx_right < 1.10:
             lane_penalties.y += (1.10-dx_right)*(
                 2.4*proximity+rear_risk)
+    # A packed field is not an invitation to force a pass. Hold the
+    # actual current corridor until the next already scheduled scan.
+    # This avoids entering another marble's line, without changing speed
+    # limits or overriding existing obstacle/shortcut steering.
+    var left_blocked := not left_fits or lane_penalties.x >= PASS_BLOCKED_COST
+    var right_blocked := not right_fits or lane_penalties.y >= PASS_BLOCKED_COST
+    if left_blocked and right_blocked:
+        return clampf(origin.x-center_x,-TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
+    if left_blocked:
+        return right
+    if right_blocked:
+        return left
     var left_cost: float = absf(left-preferred)*cautious+(
         absf(left)/TRAFFIC_SAFE_LANE)*0.45+lane_penalties.x
     var right_cost: float = absf(right-preferred)*cautious+(
