@@ -199,6 +199,9 @@ var boosting := false
 var steer := 0.0
 var steer_target := 0.0
 var _held_drive_keys: Dictionary = {}
+var _touch_drive_axis := 0.0
+var _touch_drive_active := false
+var _touch_boost_active := false
 var selected_perk := ""
 var cam_mode := 0
 var world_time := 0.0
@@ -2720,9 +2723,7 @@ func sector_entry_z(sector: int) -> float:
 
 func start_race(perk_name: String, sector_to_practice := -1, previous_sector_time := NAN,
         previous_passages := PackedFloat64Array(), passage_to_practice := 0) -> void:
-    _held_drive_keys.clear()
-    change_steer(0.0)
-    change_boost(false)
+    clear_driver_inputs()
     selected_perk = perk_name
     practice_sector = sector_to_practice if (
         not net.is_active() and sector_to_practice >= 0 and sector_to_practice <= CHECKPOINT_Z.size()) else -1
@@ -2858,9 +2859,7 @@ func retry_current_layout(sector_to_practice := -1) -> void:
     start_race(selected_perk,sector_to_practice,previous_time,passages,target_passage)
 
 func return_to_menu() -> void:
-    _held_drive_keys.clear()
-    change_steer(0.0)
-    change_boost(false)
+    clear_driver_inputs()
     # Optional interstitial break: only when leaving the results screen of a
     # completed solo race. Online rooms, DNF runs, mid-race exits and plain
     # menu visits never count. Without SDK, consent and unit id this is a
@@ -3536,6 +3535,28 @@ func _input(event: InputEvent) -> void:
     if event is InputEventKey and not event.pressed and _held_drive_keys.has(event.keycode):
         _update_held_drive_key(event.keycode,false)
 
+func clear_driver_inputs() -> void:
+    _held_drive_keys.clear()
+    _touch_drive_axis = 0.0
+    _touch_drive_active = false
+    _touch_boost_active = false
+    change_steer(0.0)
+    change_boost(false)
+
+func touch_steer(value: float) -> void:
+    _touch_drive_axis = clampf(value,-1.0,1.0) if is_finite(value) else 0.0
+    _touch_drive_active = absf(_touch_drive_axis) > 0.001
+    _update_drive_axis()
+
+func touch_boost(held: bool) -> void:
+    _touch_boost_active = held
+    change_boost(held or _held_drive_keys.has(KEY_SPACE))
+
+func _update_drive_axis() -> void:
+    var left := _held_drive_keys.has(KEY_LEFT) or _held_drive_keys.has(KEY_A)
+    var right := _held_drive_keys.has(KEY_RIGHT) or _held_drive_keys.has(KEY_D)
+    change_steer(_touch_drive_axis if _touch_drive_active else float(int(right)-int(left)))
+
 func _update_held_drive_key(key: int, pressed: bool) -> void:
     if key not in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D,KEY_SPACE]:
         return
@@ -3544,11 +3565,9 @@ func _update_held_drive_key(key: int, pressed: bool) -> void:
     else:
         _held_drive_keys.erase(key)
     if key == KEY_SPACE:
-        change_boost(_held_drive_keys.has(KEY_SPACE))
+        change_boost(_touch_boost_active or _held_drive_keys.has(KEY_SPACE))
     else:
-        var left := _held_drive_keys.has(KEY_LEFT) or _held_drive_keys.has(KEY_A)
-        var right := _held_drive_keys.has(KEY_RIGHT) or _held_drive_keys.has(KEY_D)
-        change_steer(float(int(right)-int(left)))
+        _update_drive_axis()
 
 func _unhandled_input(event: InputEvent) -> void:
     if race_state != "RACING" or get_tree().paused or ui.online_leave_layer.visible or (
