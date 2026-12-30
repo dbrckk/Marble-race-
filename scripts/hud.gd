@@ -3630,7 +3630,11 @@ func show_results(place: int, time: float, ranking: Array) -> void:
     var summary = results_layer.find_child("Summary", true, false) as Label
     results_scroll.set_deferred("scroll_vertical", 0)
     var rival: RigidBody3D = game.race_moments.photo_finish_rival()
-    var photo := is_instance_valid(rival)
+    # A previous race rival must never produce a photo finish for a DNF,
+    # nor can non-finite timing samples appear in the results card.
+    var photo := bool(game.last_result.get("finished",false)) and is_instance_valid(rival) and is_finite(time) and time > 0.0
+    if photo:
+        photo = is_finite(rival.finish_time) and rival.finish_time > 0.0
     result_photo_finish.visible = photo
     if photo:
         var gap: float = rival.finish_time-time
