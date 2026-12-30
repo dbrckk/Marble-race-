@@ -3567,10 +3567,17 @@ func clear_driver_inputs() -> void:
     change_steer(0.0)
     change_boost(false)
 
+func _driver_input_blocked() -> bool:
+    # HUD nodes are created dynamically; online_leave_layer can be null
+    # during scene initialization or teardown.
+    return race_state != "RACING" or get_tree().paused or (
+        is_instance_valid(ui) and is_instance_valid(ui.online_leave_layer) and
+        ui.online_leave_layer.visible) or not is_instance_valid(player) or (
+        player.finished or player.eliminated)
+
 func touch_steer(value: float) -> void:
     # Ignore stale touch signals after a pause, race finish or menu transition.
-    if race_state != "RACING" or get_tree().paused or ui.online_leave_layer.visible or (
-            is_instance_valid(player) and (player.finished or player.eliminated)):
+    if _driver_input_blocked():
         _touch_drive_axis = 0.0
         _touch_drive_active = false
         # Do not restore held keyboard steering while driving is blocked.
@@ -3587,8 +3594,7 @@ func touch_steer(value: float) -> void:
     _update_drive_axis()
 
 func touch_boost(held: bool) -> void:
-    if race_state != "RACING" or get_tree().paused or ui.online_leave_layer.visible or (
-            is_instance_valid(player) and (player.finished or player.eliminated)):
+    if _driver_input_blocked():
         _touch_boost_active = false
         change_boost(false)
         return
@@ -3603,6 +3609,13 @@ func _update_drive_axis() -> void:
 func _update_held_drive_key(key: int, pressed: bool) -> void:
     if key not in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D,KEY_SPACE]:
         return
+    # Key-up events still need to clear cached state when a modal opens.
+    # Never re-enable steering or turbo underneath that modal.
+    if _driver_input_blocked():
+        _held_drive_keys.erase(key)
+        change_steer(0.0)
+        change_boost(false)
+        return
     if pressed:
         _held_drive_keys[key] = true
     else:
@@ -3613,8 +3626,7 @@ func _update_held_drive_key(key: int, pressed: bool) -> void:
         _update_drive_axis()
 
 func _unhandled_input(event: InputEvent) -> void:
-    if race_state != "RACING" or get_tree().paused or ui.online_leave_layer.visible or (
-            is_instance_valid(player) and (player.finished or player.eliminated)):
+    if _driver_input_blocked():
         return
     if event is InputEventKey and not event.echo:
         if event.keycode == KEY_C and event.pressed:
