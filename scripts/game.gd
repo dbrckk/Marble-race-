@@ -859,21 +859,28 @@ func upcoming_hazard_distance(at_z: float) -> float:
     return result
 
 func upcoming_hazard(at_z: float, downstream_limit := INF) -> Dictionary:
+    # Keep distance continuous for cinematic framing: rounding to whole
+    # meters made the chase camera visibly step as each beacon approached.
     # An exterior bridge bypasses main-track hazards upstream of its merge.
-
+    if not is_finite(at_z) or is_nan(downstream_limit):
+        return {}
     var nearest := 25.0
     var notice: Dictionary = {}
     for hazard in hazard_beacons:
-        var hazard_z := float(hazard["z"])
+        var hazard_z := float(hazard.get("z",NAN))
+        if not is_finite(hazard_z):
+            continue
         var distance := at_z-hazard_z
         if hazard_z <= downstream_limit and distance >= -1.0 and distance < nearest:
             nearest = distance
-            notice = {"side":hazard["side"],"distance":maxi(0,int(round(distance))),
-                "z":hazard["z"], "final":hazard.get("final",false)}
+            notice = {"side":hazard["side"],"distance":maxf(0.0,distance),
+                "z":hazard_z, "final":hazard.get("final",false)}
     if is_instance_valid(race_director):
         var event: Dictionary = race_director.event_ahead(at_z,downstream_limit)
-        if not event.is_empty() and float(event["distance"]) < nearest:
-            notice = event
+        if not event.is_empty():
+            var event_distance := float(event.get("distance",NAN))
+            if is_finite(event_distance) and event_distance >= 0.0 and event_distance < nearest:
+                notice = event
     return notice
 
 func pack_hazard_ahead(at: Vector3, velocity: Vector3) -> Vector3:
