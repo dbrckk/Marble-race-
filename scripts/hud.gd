@@ -1594,8 +1594,8 @@ func _build_race_hud() -> void:
     touch_controls.name = "MultitouchJoystickAndBoost"
     hud_layer.add_child(touch_controls)
     touch_controls.configure(game)
-    touch_controls.direction_changed.connect(func(v: float): game.change_steer(v))
-    touch_controls.boost_changed.connect(func(v: bool): game.change_boost(v))
+    touch_controls.direction_changed.connect(func(v: float): game.touch_steer(v))
+    touch_controls.boost_changed.connect(func(v: bool): game.touch_boost(v))
     boost_label = _text("DRAFT", 17, Color("#a4f4e5"))
     boost_label.hide()
     boost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1827,8 +1827,7 @@ func pause_race() -> void:
         return
     # Release individual pointers before stopping physics, so boost cannot latch.
     touch_controls.release_all()
-    game.change_boost(false)
-    game.change_steer(0.0)
+    game.clear_driver_inputs()
     var seconds := int(game.race_time)
     var percentage := int(clampf(-game.player.global_position.z/absf(game.FINISH_Z)*100.0,0.0,100.0)) if is_instance_valid(game.player) else 0
     pause_details.text = "%s   ·   POSITION #%d / %d
