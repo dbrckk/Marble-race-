@@ -3544,8 +3544,14 @@ func clear_driver_inputs() -> void:
     change_boost(false)
 
 func touch_steer(value: float) -> void:
-    _touch_drive_axis = clampf(value,-1.0,1.0) if is_finite(value) else 0.0
-    _touch_drive_active = absf(_touch_drive_axis) > 0.001
+    # Filter touch-centering noise without reducing full-lock steering.
+    # A released stick immediately yields control to held keyboard keys.
+    var raw_axis := clampf(value,-1.0,1.0) if is_finite(value) else 0.0
+    const TOUCH_DEADZONE := 0.07
+    var magnitude := absf(raw_axis)
+    _touch_drive_active = magnitude > TOUCH_DEADZONE
+    _touch_drive_axis = signf(raw_axis)*clampf(
+        (magnitude-TOUCH_DEADZONE)/(1.0-TOUCH_DEADZONE),0.0,1.0) if _touch_drive_active else 0.0
     _update_drive_axis()
 
 func touch_boost(held: bool) -> void:
