@@ -2720,6 +2720,9 @@ func sector_entry_z(sector: int) -> float:
 
 func start_race(perk_name: String, sector_to_practice := -1, previous_sector_time := NAN,
         previous_passages := PackedFloat64Array(), passage_to_practice := 0) -> void:
+    _held_drive_keys.clear()
+    change_steer(0.0)
+    change_boost(false)
     selected_perk = perk_name
     practice_sector = sector_to_practice if (
         not net.is_active() and sector_to_practice >= 0 and sector_to_practice <= CHECKPOINT_Z.size()) else -1
@@ -2855,6 +2858,9 @@ func retry_current_layout(sector_to_practice := -1) -> void:
     start_race(selected_perk,sector_to_practice,previous_time,passages,target_passage)
 
 func return_to_menu() -> void:
+    _held_drive_keys.clear()
+    change_steer(0.0)
+    change_boost(false)
     # Optional interstitial break: only when leaving the results screen of a
     # completed solo race. Online rooms, DNF runs, mid-race exits and plain
     # menu visits never count. Without SDK, consent and unit id this is a
