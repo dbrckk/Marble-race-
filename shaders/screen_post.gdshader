@@ -41,12 +41,18 @@ float hash12(vec2 p) {
     return fract((p3.x + p3.y) * p3.z);
 }
 
+// Standard ordered 2x2 and 4x4 Bayer thresholds. The previous nested
+// fractional expression did not generate sixteen distinct thresholds and
+// biased the fog gradient. These functions run only when dither is enabled.
 float bayer2(vec2 a) {
-    a = floor(a);
-    return fract(a.x / 2.0 + a.y * a.y * 0.75);
+    vec2 cell = mod(floor(a), 2.0);
+    return cell.y < 0.5
+        ? (cell.x < 0.5 ? 0.0 : 2.0)
+        : (cell.x < 0.5 ? 3.0 : 1.0);
 }
 float bayer4(vec2 a) {
-    return bayer2(0.5 * a) * 0.25 + bayer2(a);
+    vec2 cell = mod(floor(a), 4.0);
+    return (4.0 * bayer2(cell) + bayer2(floor(cell * 0.5))) / 16.0;
 }
 
 vec3 bloom_bright(vec2 uv_c, vec2 offset_px, vec2 px) {
