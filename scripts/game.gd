@@ -3004,20 +3004,20 @@ func _process(delta: float) -> void:
             start_gate.set_signal(-1)
         if is_instance_valid(trail) and is_instance_valid(player):
             audio.update_progress(clampf(-player.position.z/absf(FINISH_Z),0.0,1.0))
-            var speed: float = replica_speed if net.is_client() else (
-                Vector2(player.linear_velocity.x,player.linear_velocity.z).length())
-            if not is_finite(speed):
-                speed = 0.0
-            # Hysteresis prevents the premium dust trail from flickering when
-            # physics speed oscillates around the activation threshold.
-            # Keep Economy mode particle-free and retain the existing pool.
+            # Visual speed is based on genuine forward travel, matching the
+            # chase camera and screen effects. Lateral bumps and backward
+            # rebounds should not produce a high-speed racing wake.
+            var travel: Vector3 = replica_velocity if net.is_client() else player.linear_velocity
+            var speed := maxf(0.0,-travel.z) if travel.is_finite() else 0.0
+            var turbo_visual := boosting and boost_energy > 0.0 and speed > 3.0
+            # Hysteresis avoids flicker near the threshold. Reuse the one
+            # emitter; Economy remains particle-free even during turbo.
             var trail_threshold := 3.3 if trail.emitting else 4.5
             trail.emitting = graphics_quality > 0 and (
                 speed > trail_threshold and not player.finished and not player.eliminated)
             if trail.emitting and player.global_position.is_finite():
                 # The wake follows actual travel through drifts and curves.
                 # Online uses the same validated replica velocity as audio.
-                var travel: Vector3 = replica_velocity if net.is_client() else player.linear_velocity
                 var planar := Vector3(travel.x,0.0,travel.z)
                 var wake := -planar.normalized() if planar.is_finite() and planar.length_squared() > 0.1 else Vector3.BACK
                 trail.global_transform = Transform3D(Basis.IDENTITY,
@@ -3028,11 +3028,11 @@ func _process(delta: float) -> void:
             # the local player owns this emitter; no extra particle system.
             var velocity_weight := smoothstep(7.0,24.0,maxf(0.0,speed))
             trail.lifetime = lerpf(0.34,0.55,velocity_weight)
-            trail.spread = lerpf(23.0,11.0,velocity_weight) if boosting else lerpf(27.0,17.0,velocity_weight)
-            trail.initial_velocity_max = 2.6 if boosting else lerpf(
+            trail.spread = lerpf(23.0,11.0,velocity_weight) if turbo_visual else lerpf(27.0,17.0,velocity_weight)
+            trail.initial_velocity_max = 2.6 if turbo_visual else lerpf(
                 0.45,0.95,smoothstep(4.5,24.0,maxf(0.0,speed)))
-            trail.color = PremiumSkinVisuals.trail_tint(self,boosting)
-            if is_instance_valid(airtime) and not boosting and (
+            trail.color = PremiumSkinVisuals.trail_tint(self,turbo_visual)
+            if is_instance_valid(airtime) and not turbo_visual and (
                     not is_instance_valid(skins) or skins.active_id() < 0):
                 var tint_weight := maxf(0.32 if airtime.bridge_grounded else 0.0,0.62*airtime.ice_skid)
                 tint_weight = maxf(tint_weight,0.78*airtime.ice_entry_weight())
