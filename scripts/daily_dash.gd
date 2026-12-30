@@ -68,7 +68,16 @@ static func day_from_key(key: String) -> int:
     var year: int = int(parts[0])
     var month: int = int(parts[1])
     var day: int = int(parts[2])
-    if year < 1970 or year > 9999 or month < 1 or month > 12 or day < 1 or day > 31:
+    # Reject impossible dates instead of silently normalizing them into a
+    # different challenge day (e.g. February 31 or February 29 in 2025).
+    # Require the canonical save format so malformed keys cannot alias a day.
+    if key.length() != 10 or parts[0].length() != 4 or parts[1].length() != 2 or parts[2].length() != 2:
+        return -1
+    if year < 1970 or year > 9999 or month < 1 or month > 12 or day < 1:
+        return -1
+    var leap := year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    var days_in_month := [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    if day > days_in_month[month - 1]:
         return -1
     return day_number(year, month, day)
 
