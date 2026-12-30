@@ -80,6 +80,7 @@ var next_layout_button: Button
 var results_exit_button: Button
 var result_overview: Label
 var result_photo_finish: Label
+var result_earned_highlight: Label
 var result_medal: PanelContainer
 var result_medal_label: Label
 var result_medal_caption: Label
@@ -2011,6 +2012,12 @@ func _build_results() -> void:
     result_photo_finish.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     result_photo_finish.hide()
     col.add_child(result_photo_finish)
+    result_earned_highlight = _text("",17,Color("#f6e8b6"))
+    result_earned_highlight.name = "EarnedRaceHighlight"
+    result_earned_highlight.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    result_earned_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    result_earned_highlight.hide()
+    col.add_child(result_earned_highlight)
     var hero := HBoxContainer.new()
     hero.name = "ResultHero"
     hero.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2359,6 +2366,9 @@ func _hide_all() -> void:
         result_header.modulate = Color.WHITE
     if is_instance_valid(result_overview):
         result_overview.modulate = Color.WHITE
+    if is_instance_valid(result_earned_highlight):
+        result_earned_highlight.hide()
+        result_earned_highlight.modulate = Color.WHITE
     results_layer.visible = false
     sector_map_panel.hide()
     results_card.show()
@@ -3622,6 +3632,31 @@ func _copy_result() -> void:
     if is_instance_valid(share_button):
         share_button.text = "COPIED  ✓"
 
+static func earned_result_highlight(status: Dictionary, online: bool, place: int) -> String:
+    # Presentation only: never invent rewards for online races or a DNF.
+    if online or not bool(status.get("finished",false)) or place < 1:
+        return ""
+    if bool(status.get("unlocked",false)):
+        return "NEW CIRCUIT UNLOCKED"
+    var styles: Array = status.get("mastery_styles",[])
+    if not styles.is_empty():
+        return "NEW MARBLE  •  "+str(styles.back())
+    if bool(status.get("league_promoted",false)):
+        return "LICENSE PROMOTION  •  "+str(status.get("league_tier",""))
+    if bool(status.get("layout_first_win",false)):
+        return "FIRST LAYOUT VICTORY"
+    if bool(status.get("layout_first_podium",false)):
+        return "FIRST LAYOUT PODIUM"
+    if bool(status.get("precision_new_record",false)):
+        return "PRECISION MEDAL  •  "+str(status.get("precision_medal",""))
+    if bool(status.get("ghost_record",false)) or bool(status.get("layout_record",false)):
+        return "PERSONAL BEST"
+    if bool(status.get("perfect_bridge",false)):
+        return "PERFECT BRIDGE  •  3/3 GATES"
+    if int(status.get("precision_passes",0)) == 3:
+        return "PERFECT PRECISION  •  3/3"
+    return ""
+
 func show_results(place: int, time: float, ranking: Array) -> void:
     if get_tree().paused:
         get_tree().paused = false
@@ -3689,6 +3724,11 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             award += " / "+("3 STARS" if place <= 3 else ("2 STARS" if place <= 10 else "1 STAR"))
     var result_tint := Color("#f6d58a") if finished and place == 1 else (
         TIME_GAIN if finished and place <= 3 else (TEXT if finished else TIME_LOSS))
+    if is_instance_valid(result_earned_highlight):
+        var earned := earned_result_highlight(game.last_result,game.net.is_active(),place)
+        result_earned_highlight.text = earned
+        result_earned_highlight.visible = not earned.is_empty() and not sector_results.visible
+        result_earned_highlight.modulate = Color.WHITE
     if is_instance_valid(result_medal_label):
         result_medal_label.text = "DNF" if not finished else "%02d" % place
         result_medal_label.add_theme_color_override("font_color",
