@@ -778,17 +778,27 @@ func _apply_graphics_quality() -> void:
 func _update_screen_pulse(delta: float) -> void:
     if screen_post_material == null or not is_instance_valid(screen_post_rect) or not screen_post_rect.visible:
         return
+    # Mobile resume can deliver a large or invalid visual frame delta.
+    # Limit post-process easing without altering race simulation time.
+    if not is_finite(delta) or delta <= 0.0:
+        return
+    var visual_delta := minf(delta,0.10)
     var target := 0.0
-    if race_state == "RACING":
-        if boosting:
-            target = 1.0
-        elif is_instance_valid(player) and not player.finished and not player.eliminated:
-            target = clampf((player.linear_velocity.length()-18.0)/46.0,0.0,0.42)
-    screen_pulse = lerpf(screen_pulse,target,1.0 - exp(-6.0 * delta))
+    if race_state == "RACING" and is_instance_valid(player) and (
+            not player.finished and not player.eliminated):
+        var velocity: Vector3 = player.linear_velocity
+        if velocity.is_finite():
+            # Vertical bounce should not look like a sudden speed boost.
+            var forward_speed := maxf(0.0,-velocity.z)
+            if boosting and boost_energy > 0.0 and forward_speed > 3.0:
+                target = 1.0
+            else:
+                target = clampf((forward_speed-18.0)/46.0,0.0,0.42)
+    screen_pulse = lerpf(screen_pulse,target,1.0 - exp(-6.0 * visual_delta))
     if absf(screen_pulse-screen_pulse_applied) > 0.0015:
         screen_pulse_applied = screen_pulse
         screen_post_material.set_shader_parameter("pulse",screen_pulse)
-    finish_flash = maxf(0.0, finish_flash - delta * 2.4)
+    finish_flash = maxf(0.0, finish_flash - visual_delta * 2.4)
     if absf(finish_flash - finish_flash_applied) > 0.0015:
         finish_flash_applied = finish_flash
         screen_post_material.set_shader_parameter("finish_flash",finish_flash)
