@@ -105,21 +105,23 @@ static func camera_pose(position: Vector3, velocity: Vector3,
             "focus":position+Vector3(0.0,0.25,-5.0),
             "fov":64.0,"pace":0.0,"risk":0.0}
 
-    var planar_speed: float = Vector2(velocity.x,velocity.z).length()
-    var pace: float = clampf((planar_speed-3.0)/19.0,0.0,1.0)
+    # Only genuine forward travel widens the chase framing. Sideways
+    # collisions and backward rebounds must not look like acceleration.
+    var forward_speed := maxf(0.0,-velocity.z)
+    var pace: float = clampf((forward_speed-3.0)/19.0,0.0,1.0)
     # Chase view reacts to the actual velocity, not merely the boost button.
     # A modest high-speed pullback makes overtakes and near misses readable
     # without introducing particles, physics queries or draw calls.
-    var speed_pullback: float = clampf((-velocity.z-13.0)/11.0,0.0,1.0)
+    var speed_pullback: float = clampf((forward_speed-13.0)/11.0,0.0,1.0)
     # A compact preview pulls the camera up and back before a near-side
     # obstacle, without hiding the marble or exaggerating the speed.
     # Anticipation follows actual time-to-impact, not an arbitrary fixed
     # 18m bubble. At 24m/s a gate 24m away is already one second ahead;
     # at walking pace the same gate must not zoom out prematurely.
     # Pure presentation math, zero additional physics or network queries.
-    var risk: float = hazard_preview_weight(hazard_distance,-velocity.z)
+    var risk: float = hazard_preview_weight(hazard_distance,forward_speed)
     var bend: float = clampf(center_ahead_x-position.x,-2.4,2.4)
-    var lead: float = clampf(-velocity.z*0.23,0.0,4.2)
+    var lead: float = clampf(forward_speed*0.23,0.0,4.2)
     var focus: Vector3
     var desired: Vector3
     match camera_mode:
@@ -130,7 +132,7 @@ static func camera_pose(position: Vector3, velocity: Vector3,
             desired = position+Vector3(bend*0.20,19.0+pace*1.0,2.5)
             focus = position+Vector3(bend*0.38,0.0,-3.5-lead*0.36)
         _:
-            var early_view := risk*smoothstep(13.0,24.0,-velocity.z)
+            var early_view := risk*smoothstep(13.0,24.0,forward_speed)
             desired = position+Vector3(
                 bend*0.30,
                 6.6+pace*0.75+risk+early_view*0.40+speed_pullback*0.30,
@@ -143,7 +145,7 @@ static func camera_pose(position: Vector3, velocity: Vector3,
     # The additional lookahead is deliberately capped to keep the player
     # marble visible on small landscape Android screens.
     if camera_mode == 0 and risk > 0.0:
-        var anticipation: float = risk*clampf((-velocity.z-7.0)/17.0,0.0,1.0)
+        var anticipation: float = risk*clampf((forward_speed-7.0)/17.0,0.0,1.0)
         focus += Vector3(bend*0.12*anticipation,0.18*anticipation,
             -2.0*anticipation)
 
@@ -160,7 +162,7 @@ static func camera_pose(position: Vector3, velocity: Vector3,
     # modes retain their exact original framing and human control.
     var duel_lift: float = 0.0
     if close_duel and camera_mode == 0:
-        var intensity: float = clampf((planar_speed-7.0)/13.0,0.0,1.0)
+        var intensity: float = clampf((forward_speed-7.0)/13.0,0.0,1.0)
         duel_lift = 0.9*intensity
         desired += Vector3(0.0,duel_lift,1.3*intensity)
         var framing_side := clampf(duel_side,-1.0,1.0) if is_finite(duel_side) else 0.0
@@ -183,12 +185,12 @@ static func camera_pose(position: Vector3, velocity: Vector3,
         focus.x += clampf(landing.x-focus.x,-2.2,2.2)*0.30*weight
         focus.z -= clampf(focus.z-landing.z,0.0,3.0)*0.44*weight
     if camera_mode == 0 and evasion_target.is_finite():
-        var approach := hazard_preview_weight(position.z-evasion_target.z,-velocity.z)*(1.0-air)
+        var approach := hazard_preview_weight(position.z-evasion_target.z,forward_speed)*(1.0-air)
         focus.x += clampf(evasion_target.x-focus.x,-2.4,2.4)*0.35*approach
         focus.z -= clampf(focus.z-evasion_target.z,0.0,4.0)*0.44*approach
         desired.y += 0.55*approach
     var fov: float = clampf(
-        64.0+pace*9.0+(3.1 if boosting else 0.0)+risk*1.4+
+        64.0+pace*9.0+(3.1 if boosting and forward_speed > 3.0 else 0.0)+risk*1.4+
         duel_lift*2.1+(1.5*air if camera_mode == 0 else 0.0),
         FOV_MIN,FOV_MAX)
     return {"position":desired,"focus":focus,"fov":fov,"pace":pace,"risk":risk}
