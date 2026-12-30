@@ -12,13 +12,13 @@ const TERRAIN_LOOK_CLEARANCE := 0.95
 const CAMERA_GROUND_CLEARANCE := 3.8
 
 static func terrain_safe_focus(focus: Vector3, floor_height: float) -> Vector3:
-    if not is_finite(floor_height):
+    if not focus.is_finite() or not is_finite(floor_height):
         return focus
     return Vector3(focus.x,maxf(focus.y,
         floor_height+TERRAIN_LOOK_CLEARANCE),focus.z)
 
 static func terrain_safe_camera(position: Vector3, floor_height: float) -> Vector3:
-    if not is_finite(floor_height):
+    if not position.is_finite() or not is_finite(floor_height):
         return position
     return Vector3(position.x,maxf(position.y,
         floor_height+CAMERA_GROUND_CLEARANCE),position.z)
@@ -42,7 +42,9 @@ const HAZARD_MAX_PREVIEW := 37.0
 
 static func projected_lane_x(current_x: float, lateral_speed: float, eta: float) -> float:
     # Predict short-term drift while leaving room for the player's next input.
-    return current_x+clampf(lateral_speed,-5.0,5.0)*minf(eta,0.40)
+    if not is_finite(current_x) or not is_finite(lateral_speed) or not is_finite(eta):
+        return current_x
+    return current_x+clampf(lateral_speed,-5.0,5.0)*clampf(eta,0.0,0.40)
 
 static func traffic_span_clear(from: Vector2, to: Vector2, first: float, last: float,
         origins: PackedVector2Array, velocities: PackedVector2Array, clearance: float) -> bool:
@@ -67,12 +69,12 @@ static func hazard_preview_weight(distance: float, forward_speed: float) -> floa
     return clampf((reach-distance)/maxf(4.0,reach*0.78),0.0,1.0)
 
 static func finish_focus_weight(racer_z: float, clear_z: float, finish_z: float, speed: float) -> float:
-    if not is_finite(racer_z) or not is_finite(speed) or racer_z <= finish_z:
+    if not is_finite(racer_z) or not is_finite(clear_z) or not is_finite(finish_z) or not is_finite(speed) or racer_z <= finish_z:
         return 0.0
     return smoothstep(0.0,4.5,clear_z-racer_z)*smoothstep(4.0,16.0,speed)
 
 static func finish_view_weight(racer_z: float, bank_exit_z: float, finish_z: float, speed: float) -> float:
-    if not is_finite(racer_z) or not is_finite(speed) or racer_z <= finish_z:
+    if not is_finite(racer_z) or not is_finite(bank_exit_z) or not is_finite(finish_z) or not is_finite(speed) or racer_z <= finish_z:
         return 0.0
     return (1.0-smoothstep(3.0,12.0,racer_z-bank_exit_z))*smoothstep(8.0,21.0,speed)
 
