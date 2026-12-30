@@ -171,7 +171,7 @@ static func camera_pose(position: Vector3, velocity: Vector3,
         var crowd := clampf((pack_pressure-0.25)/0.75,0.0,1.0)
         var crowd_lift := 2.20*crowd*pace*risk
         desired.y += maxf(0.0,crowd_lift-duel_lift)*(1.0-air)
-    if camera_mode == 0 and jump_preview.has("weight") and jump_preview.has("landing") and jump_preview["weight"] is float and jump_preview["landing"] is Vector3:
+    if camera_mode == 0 and jump_preview.has("weight") and jump_preview.has("landing") and (jump_preview["weight"] is float or jump_preview["weight"] is int) and jump_preview["landing"] is Vector3:
         var weight: float = jump_preview["weight"]
         var landing: Vector3 = jump_preview["landing"]
         if not is_finite(weight) or not landing.is_finite():
