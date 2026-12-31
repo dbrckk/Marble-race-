@@ -1776,10 +1776,10 @@ func _make_course() -> void:
                 _gate_with_posts(section_node, center_z, section)
             else:
                 _slalom(section_node, center_z, section)
-            # Only static gardens and slaloms in the new solo remix;
-            # moving gates, shortcut merges and legacy layouts retain their
-            # proven control. Geometry is indexed once, before race start.
-            if _mid_remix(section) and layout != 2:
+            # Only the solo remix: index static and moving physical shapes
+            # once. Shortcut merges and legacy/Daily/network layouts retain
+            # their established control.
+            if _mid_remix(section):
                 mid_racecraft_sections[section] = MidRacecraft.index_section(section_node,center_z)
             if section == 1 or section == FINAL_OBSTACLE_SECTION:
                 var art := OpeningObstacles.new()
