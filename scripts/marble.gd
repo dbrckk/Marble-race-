@@ -5,6 +5,7 @@ signal fell_off(racer)
 
 const SHADER = preload("res://shaders/marble.gdshader")
 const AIPath = preload("res://scripts/ai_race_strategy.gd")
+const MidRacecraft = preload("res://scripts/mid_racecraft.gd")
 static var mesh_cache: Dictionary = {}
 static var default_physics: PhysicsMaterial
 
@@ -108,6 +109,10 @@ var glacier_merge_recovery := 0.0
 var glacier_merge_scan := 0.0
 var glacier_merge_leader: RigidBody3D
 var ai_traffic_offset := 0.0
+var mid_racecraft_section := -1
+var mid_racecraft_timer := 0.0
+var mid_racecraft_goal := INF
+var mid_racecraft_active := false
 var last_boosting := false
 
 ## Distinct reward-only glass palettes with zero physics or networking changes.
@@ -366,6 +371,11 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
             # still has final priority. Never apply this to human steering,
             # or to specialists currently on their exterior physical road.
             var planned_offset: float = ai_traffic_offset if traffic_safe else ai_lane_goal
+            var remix_goal := _mid_racecraft_line(delta,origin,velocity,
+                center_ahead+planned_offset,side_force,shortcut_specialist)
+            if is_finite(remix_goal):
+                side_force = MidRacecraft.steering(remix_goal,origin.x,velocity.x)
+                planned_offset = remix_goal-center_ahead
             if is_instance_valid(course_owner.course_mechanics):
                 var zone_offset: float = AIPath.biome_zone_safe_lane(
                     course_owner.course_mechanics,position.z,
@@ -411,6 +421,7 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
                 drive_force = _glacier_merge_force(delta,drive_force)
             side_force += AIPath.baffle_dodge(origin,main_center)
         elif following_bypass:
+            _reset_mid_racecraft()
             # Real shortcut steering retains full priority over crowd
             # strategy, especially at Glacier's narrow entry portal.
             ai_traffic_timer = 0.0
@@ -483,6 +494,41 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
     if origin.y < -55.0 or absf(relative_x) > 26.0:
         eliminated = true
         fell_off.emit(self)
+
+func _reset_mid_racecraft() -> void:
+    mid_racecraft_section = -1
+    mid_racecraft_timer = 0.0
+    mid_racecraft_goal = INF
+    mid_racecraft_active = false
+
+func _mid_racecraft_line(delta: float, origin: Vector3, velocity: Vector3,
+        preferred: float, base_force: float, specialist: bool) -> float:
+    # No changes to player input, network opponents, moving gates,
+    # airborne racers, shortcut specialists or the Daily Dash.
+    if specialist or course_owner.mid_racecraft_sections.is_empty() or (
+            not origin.is_finite() or not velocity.is_finite() or velocity.z > -2.0 or velocity.z < -14.0):
+        _reset_mid_racecraft()
+        return INF
+    var section := floori((14.0-origin.z)/course_owner.SEGMENT_LENGTH)
+    if not course_owner.mid_racecraft_sections.has(section):
+        _reset_mid_racecraft()
+        return INF
+    var data: Dictionary = course_owner.mid_racecraft_sections[section]
+    var deck_height: float = origin.y-course_owner.height_at(origin.z)
+    if absf(origin.x-float(data["center_x"]))>3.25 or deck_height<0.10 or deck_height>1.30 or (
+            absf(origin.z-float(data["center_z"]))>5.0 or absf(velocity.y)>5.0):
+        _reset_mid_racecraft()
+        return INF
+    if mid_racecraft_section != section:
+        _reset_mid_racecraft()
+        mid_racecraft_section = section
+    mid_racecraft_timer -= delta
+    if mid_racecraft_timer <= 0.0:
+        mid_racecraft_timer = MidRacecraft.SCAN_PERIOD+float(racer_id%4)*0.04
+        mid_racecraft_goal = MidRacecraft.choose(self,course_owner.racers,data,
+            preferred,base_force,mid_racecraft_goal)
+    mid_racecraft_active = is_finite(mid_racecraft_goal)
+    return mid_racecraft_goal
 
 func _glacier_return_pass(delta: float, center_x: float) -> float:
     if not is_instance_valid(course_owner.race_director) or not is_instance_valid(course_owner.shortcut_route):
@@ -638,6 +684,7 @@ func teleport_to_start(new_position: Vector3) -> void:
     ai_traffic_timer = 0.0
     ai_traffic_goal = 0.0
     ai_traffic_offset = 0.0
+    _reset_mid_racecraft()
     glacier_pass_remaining = 0.0
     glacier_pass_scan = 0.0
     glacier_leader = null
