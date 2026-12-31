@@ -3064,6 +3064,21 @@ func update_hud() -> void:
         timed_gate_backdrop.visible = is_finite(urgent_gate_eta) or (
             game.selected_track == 1 and bridge_approach_active and timed_gate_label.visible)
         _update_biome_lane(lane_hint,urgent_gate_eta)
+    # An optional racing line can use the existing surface cue only when it
+    # is free; actual ice, vent, gate and fork warnings keep their priority.
+    if still_racing and not hazard_label.visible and not biome_lane_label.visible and (
+            not timed_gate_label.visible and not shortcut_label.visible and (
+            is_instance_valid(game.course_mechanics))):
+        var technical: String = game.course_mechanics.technical_hint(game.player)
+        if not technical.is_empty():
+            biome_lane_label.anchor_left = 0.285
+            biome_lane_label.anchor_right = 0.715
+            biome_lane_label.anchor_top = SURFACE_CUE_TOP
+            biome_lane_label.anchor_bottom = SURFACE_CUE_BOTTOM
+            biome_lane_label.add_theme_font_size_override("font_size",17)
+            biome_lane_label.add_theme_color_override("font_color",Color("#a8f4cc"))
+            biome_lane_label.text = technical
+            biome_lane_label.show()
     _show_final_danger(gate_id,urgent_gate_eta,piston_contact_eta,lane_hint,vent_eta,still_racing)
     var arm_warning_was_active := return_arm_warning
     return_arm_warning = return_arm and is_finite(urgent_gate_eta) and return_eta >= urgent_gate_eta and (
@@ -3655,6 +3670,9 @@ static func earned_result_highlight(status: Dictionary, online: bool, place: int
         return "PERFECT BRIDGE  •  3/3 GATES"
     if int(status.get("precision_passes",0)) == 3:
         return "PERFECT PRECISION  •  3/3"
+    var technical := str(status.get("technical_line",""))
+    if not technical.is_empty():
+        return technical+"  •  CLEAN PASS"
     return ""
 
 func show_results(place: int, time: float, ranking: Array) -> void:
@@ -3821,6 +3839,9 @@ func show_results(place: int, time: float, ranking: Array) -> void:
             precision_text,league_text,mastery_text,stars_text,checkpoint_text,
             str(game.career.track_best[game.selected_track]) if game.career.track_best[game.selected_track] > 0 else "—"]
     var online: bool = game.net.is_active()
+    var technical := str(status.get("technical_line",""))
+    if not online and finished and is_instance_valid(summary) and not technical.is_empty():
+        summary.text += "\nTECHNICAL LINE  •  "+technical
     if not online and finished and is_instance_valid(summary):
         var layout_best: float = float(status.get("layout_best",0.0))
         var previous: float = float(status.get("layout_previous",0.0))
