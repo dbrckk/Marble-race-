@@ -215,8 +215,11 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
     # Keep both choices inside the physical rail margins: close-to-wall
     # candidates are penalized even if their projected path looks empty.
     var lead_offset: float = leader.position.x-center_x
-    var left: float = clampf(lead_offset-1.55,-TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
-    var right: float = clampf(lead_offset+1.55,-TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
+    # Leave room for the leader's entire near-term lateral sweep, not
+    # just its current position. Never aim into a drifting leader.
+    var projected_offset: float = lead_offset+clampf(leader.linear_velocity.x,-5.0,5.0)*PASS_PREDICTION
+    var left: float = clampf(minf(lead_offset,projected_offset)-1.55,-TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
+    var right: float = clampf(maxf(lead_offset,projected_offset)+1.55,-TRAFFIC_SAFE_LANE,TRAFFIC_SAFE_LANE)
     var cautious: float = [1.0,0.65,0.38][clampi(temperament_id,0,2)]
     # Evaluate both corridors in a single pass over the 30-racer field.
     # Reuse the same predicted rival position and relative speed instead
@@ -226,8 +229,8 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
     var right_x: float = center_x+right
     # Clamping a candidate at the outside rail may leave it alongside
     # the leader rather than beyond the leader's physical width.
-    var left_fits := absf(left-lead_offset) >= PASS_MIN_LEADER_GAP
-    var right_fits := absf(right-lead_offset) >= PASS_MIN_LEADER_GAP
+    var left_fits := minf(lead_offset,projected_offset)-left >= PASS_MIN_LEADER_GAP
+    var right_fits := right-maxf(lead_offset,projected_offset) >= PASS_MIN_LEADER_GAP
     for other in rivals:
         if other == own or not is_instance_valid(other) or (
             other.finished or other.eliminated):
