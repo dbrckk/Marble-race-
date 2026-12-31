@@ -81,6 +81,7 @@ const ArcadeBumpers = preload("res://scripts/arcade_bumpers.gd")
 const TrackUniverses = preload("res://scripts/track_universes.gd")
 const BiomeSignature = preload("res://scripts/biome_signature.gd")
 const CourseSculptures = preload("res://scripts/course_sculptures.gd")
+const CourseRemix = preload("res://scripts/course_remix.gd")
 const AirtimeDirector = preload("res://scripts/airtime_director.gd")
 const JumpGuides = preload("res://scripts/jump_guides.gd")
 
@@ -1702,6 +1703,7 @@ func _make_course() -> void:
     forge_first_piston_z = RaceDirector.event_z_for(2,built_variation,0) if selected_track == 2 else NAN
     board.set_meta("solo_course_clearance",_uses_solo_course_clearance(built_variation))
     board.set_meta("solo_late_variants",_uses_solo_late_variants(built_variation))
+    board.set_meta("solo_mid_remix",_uses_solo_mid_remix(built_variation))
     var last_bank: int = CourseSculptures.BANK_SECTIONS.back()
     final_straight_z = CourseSculptures.bank_z(last_bank,built_variation)-(
         CourseSculptures.BANK_HALF_LENGTH+Racer.RADIUS)
@@ -1893,6 +1895,20 @@ func _uses_solo_late_variants(layout: int) -> bool:
     return layout > 0 and not (selected_track == 2 and layout == 1) and (
         net != null and not net.is_active() and net.role == "offline")
 
+# Keep the deployed server, daily records, introductory layouts and
+# the protected Forge variant on their established obstacle geometry.
+func _uses_solo_mid_remix(layout: int) -> bool:
+    return not daily_mode and _uses_solo_late_variants(layout)
+
+func _mid_remix(section: int) -> bool:
+    return section in CourseRemix.SECTIONS and bool(board.get_meta("solo_mid_remix",false))
+
+func _remix_bumper(parent: Node3D, center: Vector3, half_size: Vector2,
+        height: float, tint: Color, section: int, gate := false) -> void:
+    var body := CourseRemix.build(self,parent,center,half_size,height,tint,
+        selected_track,built_variation,section,gate)
+    _register_exit_obstacle(body,half_size,"FACETED GATE" if gate else "FACETED BUMPER",not gate)
+
 func _late_variant(section: int) -> bool:
     return section == 13 and bool(board.get_meta("solo_late_variants",false))
 
@@ -2013,6 +2029,9 @@ func _pegs(parent: Node3D, center_z: float, n: int) -> void:
             var tint = BARRIER_COLORS[(n + c + row) % BARRIER_COLORS.size()]
             if _late_variant(n) and row == 1 and c == 2:
                 _late_deflector(parent,x,peg_z,tint,n)
+            elif _mid_remix(n) and row == 1 and c == 2:
+                _remix_bumper(parent,Vector3(x,height_at(peg_z)+0.8,peg_z),
+                    Vector2.ONE*0.31,1.6,tint,n)
             elif selected_track == 0 and built_variation == 2 and n == 11 and row == 1 and c == 2 and (
                     bool(board.get_meta("solo_late_variants",false))):
                 _prism_bumper(parent,x,peg_z,tint)
@@ -2083,6 +2102,10 @@ func _gate_with_posts(parent: Node3D, center_z: float, n: int) -> void:
             if _late_variant(n) and row == 1 and i == 1:
                 _late_deflector(parent,x,z,gate_color,n)
                 continue
+            if _mid_remix(n) and row == 1 and i == 1:
+                _remix_bumper(parent,Vector3(x,height_at(z)+0.67,z),
+                    Vector2(size.x,size.z)*0.5,size.y,gate_color,n,true)
+                continue
             var block := _box(parent, Vector3(x,height_at(z)+0.67,z),
                 size,_lacquer(gate_color),true,true,not batched_art)
             block.name = "GatePost_%02d_%02d_%02d" % [n,row,i]
@@ -2139,6 +2162,11 @@ func _slalom(parent: Node3D, center_z: float, n: int) -> void:
         var x: float = side*(3.5+0.20*sin(float(n*3+i)))
         var slalom_color: Color = BARRIER_COLORS[(n+i)%6]
         var size := Vector3(3.4,0.75,1.05)
+        if _mid_remix(n):
+            # Preserve the rail-side edge of each block, but open the
+            # alternating inner exits by 0.35m for side-by-side duels.
+            size.x -= 0.35
+            x += side*0.175
         if selected_track == 2 and n == 1 and i == 1 and side > 0.0:
             # This block and the trailing baffle used to funnel the opening
             # pack into the same shoulder. Keep the block close to the rail.
@@ -2163,6 +2191,9 @@ func _slalom(parent: Node3D, center_z: float, n: int) -> void:
             peg_x = 0.82*(1.0 if (i+built_variation)%2 == 0 else -1.0)
         if _late_variant(n) and i == 1:
             _late_deflector(parent,peg_x,z,BARRIER_COLORS[(n+2*i)%6],n)
+        elif _mid_remix(n) and i == 1:
+            _remix_bumper(parent,Vector3(peg_x,height_at(z)+0.65,z),
+                Vector2.ONE*0.34,1.3,BARRIER_COLORS[(n+2*i)%6],n)
         else:
             _cylinder(parent, Vector3(peg_x, height_at(z)+0.65, z), 0.34, 1.3, BARRIER_COLORS[(n+2*i)%6],n)
 
@@ -2765,7 +2796,8 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     if not is_instance_valid(board) or race_variation != built_variation or (
         int(board.get_meta("track_index",-1)) != selected_track or
         board.get_meta("solo_course_clearance") != _uses_solo_course_clearance(race_variation) or
-        board.get_meta("solo_late_variants") != _uses_solo_late_variants(race_variation)):
+        board.get_meta("solo_late_variants") != _uses_solo_late_variants(race_variation) or
+        board.get_meta("solo_mid_remix",false) != _uses_solo_mid_remix(race_variation)):
         _make_course()
         audio.bind_mechanisms(moving_obstacles)
         audio.set_track_theme(selected_track)

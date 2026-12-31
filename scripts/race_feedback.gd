@@ -221,7 +221,8 @@ static func collision_kind(other: Node) -> String:
         label.begins_with("BypassGuard_") or
         label.begins_with("PinballKicker_") or
         label.begins_with("BypassPrecisionPost_") or
-        label.begins_with("AngledReboundVane_")):
+        label.begins_with("AngledReboundVane_") or
+        label.begins_with("RemixPrism_") or label.begins_with("RemixGate_")):
         return "bumper"
     # Track planks, jump ramps, bridges and seam floors are rolling
     # surfaces; contact against them is not automatically a heavy hit.

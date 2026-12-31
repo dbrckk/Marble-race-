@@ -1121,6 +1121,13 @@ Les repères peints rendent les zones d’atterrissage des rampes plus lisibles.
 - **UX** : `scripts/daily_dash.gd` ajoute les paliers 3/7/14/30/60/100 jours (`next_streak_milestone`, `is_streak_milestone`, `goal_text`, `milestone_note`) ; la carte Daily du menu affiche l'objectif courant, l'écran de résultats célèbre un palier atteint ou compte les jours restants, et le partage inclut le palier/objectif ainsi que l'URL Play Store statique (aucun appel réseau).
 - **Tests** : nouveau `daily_milestones` câblé dans `verify.yml` / `citests.json` ; `daily_dash` et `ui_regression` revérifiés PASS.
 
+### 2026-12-31 — Remix physique des secteurs intermédiaires
+
+- **Base** : `c3c4ad673cb4572f7ef3c5d0ddde4fdcd5c2e8e7`. Les secteurs 6 et 8 deviennent distincts sur cinq variantes solo (Woodworks 2/3, Glacier 2/3, Forge 3). Les variantes d'introduction, Forge 2, le Daily Dash et les clients réseau ne reçoivent pas cette nouvelle géométrie.
+- **Architecture** : `scripts/course_remix.gd` construit un prisme convexe et sa coque depuis les mêmes sommets, avec une incrustation métallique et un contour segmenté au sol. Les formes sont contenues dans l'ancienne empreinte ; le slalom conserve sa limite extérieure et libère 0,35 m à l'intérieur. Deux obstacles remplacés au maximum par course, aucun nouveau corps dynamique ni traitement par image. `race_feedback.gd` traite leurs impacts comme des rebonds.
+- **Validation locale** : Godot 4.8 headless importe et lance le projet. Inspection des neuf tracés, avec vérification de l'absence de nouvelles formes en mode client et Daily pour chacun ; puis passage des 30 billes de z ≈ -55,5 m à z ≤ -96 m, à 60 Hz en physique réelle. Résultats : Woodworks 2 30/30 (15,88 s), Woodworks 3 30/30 (15,77 s), Glacier 2 30/30 (22,20 s), Glacier 3 30/30 (24,55 s), Forge 3 30/30 (31,05 s). Ce contrôle isolé ne constitue pas un chronométrage de course complète ni une mesure FPS Android.
+- **Limites** : aucune compilation APK manuelle ni image rendue sur téléphone. Comparaison des trajectoires et de la lisibilité sur appareil requise ; les records personnels existants ne sont pas effacés par le remix.
+
 ## PROCHAIN LOT RECOMMANDÉ
 
 Commencer par le scénario reproductible de mise à jour Android `APK A → APK B` avec deux versions signées par la même clé de test. Réutiliser les contrôles de signature et le transfert de carrière existants pour vérifier la conservation effective des données. La configuration d’une clé de diffusion durable dépend du détenteur de cette clé. Après la validation du scénario sur émulateur, enchaîner sur la lisibilité à 30 billes dans Woodworks, Glacier et Forge.
