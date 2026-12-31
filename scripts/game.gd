@@ -3835,6 +3835,9 @@ func _end_race() -> void:
         last_result["perfect_bridge"] = shortcut_route.precision_complete.has(
             player.racer_id) if is_instance_valid(shortcut_route) and (
             is_instance_valid(player) and not net.is_active()) else false
+        # Technical lines are local race feedback only, not a career currency.
+        last_result["technical_line"] = course_mechanics.technical_result(
+            player.racer_id) if is_instance_valid(course_mechanics) and is_instance_valid(player) else ""
         # Measured client-side feel stats never become trusted league rewards.
         last_result["airtime_landings"] = airtime.landing_count if (
             is_instance_valid(airtime) and not net.is_active()) else 0

@@ -26,6 +26,13 @@ const LAVA_CYCLE := 4.8
 const LAVA_ACTIVE := 1.35
 const VENT_WINDUP := 0.78
 const VENT_WARNING_SECONDS := 1.55
+# One optional technical line per remixed solo course; the physics and
+# records of Daily Dash, online races and introductory layouts are untouched.
+const TECHNICAL_STATION := 1
+const TECHNICAL_WIDTH := 0.74 # half-width for marble center
+const TECHNICAL_SPEED := 5.0
+const TECHNICAL_REWARD := 0.65
+const TECHNICAL_NAMES := ["TIMBER PRECISION","ICE CONTROL","COOL CROSSING"]
 const CONTACT_PULSE_SECONDS := 0.52
 const SPEED_MARK_REST := Color("#fff2b6")
 const ICE_MARK_REST := Color("#ccf7ff")
@@ -46,6 +53,10 @@ var last_burst: Dictionary = {}
 var race_clock := 0.0
 var zone_racers: Array[RigidBody3D] = []
 var zone_samples := PackedVector3Array()
+var technical_enabled := false
+var technical_samples: Dictionary = {}
+var technical_entered: Dictionary = {}
+var technical_awarded: Dictionary = {}
 
 static func lane_offset(index: int, track: int, layout: int) -> float:
     if index < 0 or index >= ZONE_Z.size():
@@ -80,6 +91,9 @@ func setup(owner: Node3D, course_id: int, next_layout: int = 0) -> void:
     if track_id == 1:
         _find_ice_exit_shutters()
         _ice_grip_guides()
+    technical_enabled = bool(game.board.get_meta("solo_mid_remix",false))
+    if technical_enabled:
+        _technical_visual(zones[TECHNICAL_STATION])
     reset_round()
 
 func _kind() -> String:
@@ -516,6 +530,9 @@ func _tick_contact_marks(delta: float) -> void:
         _paint_contact(i,contact_pulses[i])
 
 func reset_round() -> void:
+    technical_samples.clear()
+    technical_entered.clear()
+    technical_awarded.clear()
     collected.clear()
     last_burst.clear()
     race_clock = 0.0
@@ -610,6 +627,7 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
     race_clock += delta
     if track_id == 2:
         _tick_vents(racers, net)
+        _tick_technical_line(delta,racers,net)
         return
     # Surface impulses and continuous grip only change velocity. Sample each
     # eligible racer once and keep the original zone and racer ordering.
@@ -651,6 +669,7 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
                 marble.apply_central_impulse(Vector3(0.0,0.15,-4.6)*marble.mass)
                 _feedback(marble,net,"speed")
     zone_racers.clear()
+    _tick_technical_line(delta,racers,net)
 
 func _tick_vents(racers: Array[RigidBody3D], net: Node) -> void:
     # Most Forge ticks have only one active vent, so skip the batch snapshot.
@@ -682,6 +701,141 @@ func _tick_vents(racers: Array[RigidBody3D], net: Node) -> void:
                 continue
             marble.apply_central_impulse(Vector3(side*1.35,1.05,1.75)*marble.mass)
             _feedback(marble,net,"vent")
+
+func technical_depth() -> float:
+    # Forge's markers sit beyond the whole circular footprint. A player
+    # must clear the vent, not just cross its center before ignition.
+    return 1.65 if track_id == 2 else 1.15
+
+func _technical_visual(zone: Node3D) -> void:
+    # Four corner brackets and two edge rails, all in one mobile batch.
+    # Mint denotes skill instead of a hot vent or ordinary boost arrow.
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.use_colors = true
+    batch.mesh = BoxMesh.new()
+    var shapes: Array[Vector3] = []
+    var centers: Array[Vector3] = []
+    var half_depth := technical_depth()
+    for side in [-1.0,1.0]:
+        for end in [-1.0,1.0]:
+            centers.append(Vector3(side*(TECHNICAL_WIDTH-0.18),0.0,end*half_depth))
+            shapes.append(Vector3(0.52,0.016,0.14))
+            centers.append(Vector3(side*TECHNICAL_WIDTH,0.0,end*(half_depth-0.15)))
+            shapes.append(Vector3(0.14,0.016,0.42))
+        centers.append(Vector3(side*TECHNICAL_WIDTH,0.0,0.0))
+        shapes.append(Vector3(0.075,0.016,half_depth*1.35))
+    batch.instance_count = shapes.size()*2
+    for i in range(shapes.size()):
+        batch.set_instance_transform(i*2,Transform3D(
+            Basis().scaled(shapes[i]+Vector3(0.064,0.0,0.064)),centers[i]))
+        batch.set_instance_color(i*2,Color("#183d38"))
+        batch.set_instance_transform(i*2+1,Transform3D(
+            Basis().scaled(shapes[i]),centers[i]+Vector3.UP*0.012))
+        batch.set_instance_color(i*2+1,Color("#a8f4cc"))
+    var ink := StandardMaterial3D.new()
+    ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    ink.vertex_color_use_as_albedo = true
+    var art := MultiMeshInstance3D.new()
+    art.name = "TechnicalLineBrackets"
+    art.multimesh = batch
+    art.material_override = ink
+    art.rotation.x = -atan(game.track_grade_at(zone.position.z))
+    art.position.y = 0.12 if track_id != 2 else 0.145
+    art.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    zone.add_child(art)
+
+func _technical_available(net: Node) -> bool:
+    return technical_enabled and net.role == "offline" and not net.is_active() and not game.daily_mode
+
+func technical_result(id: int) -> String:
+    if _technical_available(game.net) and technical_awarded.has(id):
+        return TECHNICAL_NAMES[track_id]
+    return ""
+
+func technical_hint(marble: RigidBody3D) -> String:
+    if not _technical_available(game.net) or not is_instance_valid(marble) or (
+            marble.freeze or marble.finished or technical_awarded.has(marble.racer_id)):
+        return ""
+    var center := zones[TECHNICAL_STATION].global_position
+    var at := marble.global_position
+    var distance := at.z-center.z-technical_depth()
+    if not at.is_finite() or distance < 0.0 or distance > 13.0:
+        return ""
+    # No incentive to enter a vent with a predicted hot crossing. Existing
+    # hazard cues always outrank the optional skill cue.
+    if track_id == 2 and is_finite(vent_contact_eta(TECHNICAL_STATION,race_clock,
+            maxf(2.0,-marble.linear_velocity.z),at.z-center.z,technical_depth())):
+        return ""
+    var side := "LEFT" if lane_offset(TECHNICAL_STATION,track_id,variation) < 0.0 else "RIGHT"
+    return "%s  •  %s" % [TECHNICAL_NAMES[track_id],side]
+
+func _technical_point_ok(at: Vector3, center: Vector3) -> bool:
+    var clearance: float = at.y-game.height_at(at.z)
+    return absf(at.x-center.x) <= TECHNICAL_WIDTH and clearance >= 0.16 and clearance <= 0.92
+
+func _tick_technical_line(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
+    if not _technical_available(net):
+        return
+    if delta > 0.12:
+        technical_samples.clear()
+        technical_entered.clear()
+        return
+    var center := zones[TECHNICAL_STATION].global_position
+    var entry := center.z+technical_depth()
+    var exit := center.z-technical_depth()
+    for marble in racers:
+        if not is_instance_valid(marble):
+            continue
+        var id: int = marble.racer_id
+        if technical_awarded.has(id):
+            continue
+        var at := marble.global_position
+        var velocity := marble.linear_velocity
+        if marble.freeze or marble.finished or marble.eliminated or not at.is_finite() or (
+                not velocity.is_finite()) or absf(at.z-center.z) > technical_depth()+4.0:
+            technical_samples.erase(id)
+            technical_entered.erase(id)
+            continue
+        var previous: Vector3 = technical_samples.get(id,at)
+        technical_samples[id] = at
+        var step := previous.z-at.z
+        # A teleported, stopped, reversing or airborne marble cannot earn
+        # a pass. Inspect the clipped trace, including between physics ticks.
+        if step <= 0.0 or previous.distance_to(at) > maxf(0.55,velocity.length()*delta*2.0) or (
+                -velocity.z < TECHNICAL_SPEED or (track_id == 1 and absf(velocity.x) > 2.8)):
+            technical_entered.erase(id)
+            continue
+        if previous.z >= entry and at.z < entry:
+            technical_entered[id] = true
+        if not technical_entered.has(id):
+            continue
+        var first := clampf((previous.z-entry)/step,0.0,1.0)
+        var last := clampf((previous.z-exit)/step,0.0,1.0)
+        if not _technical_point_ok(previous.lerp(at,first),center) or (
+                not _technical_point_ok(previous.lerp(at,last),center)):
+            technical_entered.erase(id)
+            continue
+        var key := "%d:%d" % [TECHNICAL_STATION,id]
+        if track_id == 2 and (last_burst.has(key) or is_finite(
+                _hot_in_window(TECHNICAL_STATION,race_clock-delta,first*delta,last*delta))):
+            technical_entered.erase(id)
+            continue
+        if at.z >= exit:
+            continue
+        technical_entered.erase(id)
+        if track_id != 2 and not collected.has(key):
+            continue
+        technical_awarded[id] = true
+        # Equal bounded momentum reward for humans and bots, once per race.
+        # Avoid stacking extra acceleration at the upper drive speed.
+        var reward := minf(TECHNICAL_REWARD,maxf(0.0,22.0+velocity.z))
+        if reward > 0.0:
+            marble.apply_central_impulse(Vector3(0.0,0.0,-reward)*marble.mass)
+        if marble.is_player:
+            game.audio.course_event("near_miss_precision")
+            game.ui.show_race_moment(TECHNICAL_NAMES[track_id]+"  •  "+(
+                "SPEED BONUS" if reward > 0.0 else "CLEAN PASS"),1.25,1)
 
 func _feedback(marble: RigidBody3D, net: Node, kind: String) -> void:
     if net.role == "server":
