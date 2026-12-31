@@ -504,7 +504,8 @@ static func mechanism_pitch(prop: Node3D, theme: int) -> float:
     if not is_finite(rate):
         rate = 1.1
     var tempo := clampf(rate,0.82,1.3)
-    var mechanical_tone := 0.82 if prop.get_meta("motion_kind","") == "hammer" else 1.06
+    var kind: String = prop.get_meta("motion_kind","")
+    var mechanical_tone := 0.82 if kind == "hammer" else (0.94 if kind == "remix_gate" else 1.06)
     return clampf(tempo*mechanical_tone*[0.94,1.04,0.97][clampi(theme,0,2)],0.72,1.45)
 
 # The race progresses toward negative Z. Favor upcoming machinery while

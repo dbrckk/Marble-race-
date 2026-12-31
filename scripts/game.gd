@@ -1915,7 +1915,9 @@ func _remix_bumper(parent: Node3D, center: Vector3, half_size: Vector2,
         height: float, tint: Color, section: int, gate := false) -> void:
     var body := CourseRemix.build(self,parent,center,half_size,height,tint,
         selected_track,built_variation,section,gate)
-    _register_exit_obstacle(body,half_size,"FACETED GATE" if gate else "FACETED BUMPER",not gate)
+    _register_exit_obstacle(body,half_size,"FACETED GATE" if gate else "FACETED BUMPER",not gate,gate)
+    if gate:
+        moving_obstacles.append(body)
 
 func _late_variant(section: int) -> bool:
     return section == 13 and bool(board.get_meta("solo_late_variants",false))
@@ -2919,7 +2921,10 @@ func retry_current_layout(sector_to_practice := -1) -> void:
     kinetic_time = 0.0
     for obstacle in moving_obstacles:
         if is_instance_valid(obstacle):
-            obstacle.rotation = Vector3.ZERO
+            if obstacle.get_meta("motion_kind","") == "remix_gate":
+                CourseRemix.animate_gate(obstacle,0.0)
+            else:
+                obstacle.rotation = Vector3.ZERO
     start_race(selected_perk,sector_to_practice,previous_time,passages,target_passage)
 
 func return_to_menu() -> void:
@@ -3177,9 +3182,12 @@ func _physics_process(delta: float) -> void:
     for obj in moving_obstacles:
         if not is_instance_valid(obj):
             continue
-        if obj.get_meta("motion_kind", "") == "spinner":
+        var kind: String = obj.get_meta("motion_kind","")
+        if kind == "spinner":
             obj.rotation.y = fposmod(kinetic_time*float(
                 obj.get_meta("spin_speed")),TAU)
+        elif kind == "remix_gate":
+            CourseRemix.animate_gate(obj,kinetic_time)
         else:
             obj.rotation.z = sin(kinetic_time*float(
                 obj.get_meta("speed"))+float(obj.get_meta("phase")))*0.65

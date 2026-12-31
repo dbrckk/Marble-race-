@@ -26,12 +26,19 @@ const LAVA_CYCLE := 4.8
 const LAVA_ACTIVE := 1.35
 const VENT_WINDUP := 0.78
 const VENT_WARNING_SECONDS := 1.55
+const CONTACT_PULSE_SECONDS := 0.52
+const SPEED_MARK_REST := Color("#fff2b6")
+const ICE_MARK_REST := Color("#ccf7ff")
+const CONTACT_TINTS := [Color("#fffdf0"),Color("#55e6f4")]
 var game: Node3D
 var track_id := 0
 var variation := 0
 var zones: Array[Node3D] = []
 var active_marks: Array[MeshInstance3D] = []
 var vent_rims: Array[MeshInstance3D] = []
+var vent_grates: Array[MultiMeshInstance3D] = []
+var contact_marks: Array[MultiMeshInstance3D] = []
+var contact_pulses := PackedFloat32Array()
 var grip_mark_origins: Array[Vector3] = []
 var ice_exit_shutters: Array[int] = []
 var collected: Dictionary = {}
@@ -252,7 +259,7 @@ func _ribbon_visual(zone: Node3D) -> void:
             batch.set_instance_color(slot,Color("#4b3426"))
             batch.set_instance_transform(slot+1,Transform3D(
                 angle.scaled_local(Vector3(1.25,0.020,0.14)),center+Vector3.UP*0.016))
-            batch.set_instance_color(slot+1,Color("#fff2b6"))
+            batch.set_instance_color(slot+1,SPEED_MARK_REST)
             slot += 2
     var ink := StandardMaterial3D.new()
     ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -265,6 +272,7 @@ func _ribbon_visual(zone: Node3D) -> void:
     marks.rotation.x = art.rotation.x
     marks.position.y = art.position.y+0.052
     zone.add_child(marks)
+    contact_marks.append(marks)
 
 func _ice_markings(zone: Node3D, pitch: float) -> void:
     # This entire batch shares the physical slab's X/Z bounds and slope.
@@ -283,11 +291,11 @@ func _ice_markings(zone: Node3D, pitch: float) -> void:
         batch.set_instance_transform(edge,Transform3D(
             Basis().scaled(Vector3(0.16,0.016,ZONE_LENGTH)),
             Vector3(side*(ZONE_WIDTH*0.5-0.08),0.0,0.0)))
-        batch.set_instance_color(edge,Color("#ccf7ff"))
+        batch.set_instance_color(edge,ICE_MARK_REST)
         batch.set_instance_transform(edge+2,Transform3D(
             Basis().scaled(Vector3(ZONE_WIDTH-0.32,0.016,0.21)),
             Vector3(0.0,0.0,side*(ZONE_LENGTH*0.5-0.105))))
-        batch.set_instance_color(edge+2,Color("#ccf7ff"))
+        batch.set_instance_color(edge+2,ICE_MARK_REST)
     for row in range(4):
         var z := 2.42-float(row)*1.61
         for edge in range(2):
@@ -306,6 +314,7 @@ func _ice_markings(zone: Node3D, pitch: float) -> void:
     marks.rotation.x = pitch
     marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     zone.add_child(marks)
+    contact_marks.append(marks)
 
 func _find_ice_exit_shutters() -> void:
     var director: Node3D = game.race_director
@@ -415,6 +424,7 @@ func _vent_visual(zone: Node3D, index: int) -> void:
     surround.position.y = 0.045
     surround.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     zone.add_child(surround)
+    _vent_grate(zone,surround.rotation.x)
     var flame := MeshInstance3D.new()
     flame.name = "FlameWarning"
     var plume := SphereMesh.new()
@@ -435,10 +445,84 @@ func _vent_visual(zone: Node3D, index: int) -> void:
     zone.add_child(flame)
     active_marks.append(flame)
 
+func _vent_grate(zone: Node3D, pitch: float) -> void:
+    # Machined slats stay inside the circular vent artwork and do not add
+    # collision geometry, lights or particles. One instanced draw per vent.
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.mesh = BoxMesh.new()
+    batch.instance_count = 7
+    var radius := sqrt(VENT_RADIUS_SQUARED)-0.16
+    for i in range(batch.instance_count):
+        var x := (float(i)-3.0)*0.38
+        var span := 2.0*sqrt(maxf(0.0,radius*radius-x*x))
+        batch.set_instance_transform(i,Transform3D(
+            Basis().scaled(Vector3(0.12,0.045,span)),Vector3(x,0.0,0.0)))
+    var grate := MultiMeshInstance3D.new()
+    grate.name = "ThermalGrateSlats"
+    grate.multimesh = batch
+    grate.rotation.x = pitch
+    grate.position.y = 0.090
+    var metal := StandardMaterial3D.new()
+    metal.albedo_color = Color("#626970")
+    metal.metallic = 0.70
+    metal.roughness = 0.38
+    metal.emission_enabled = true
+    metal.emission = Color("#ff8b38")
+    metal.emission_energy_multiplier = 0.0
+    grate.material_override = metal
+    grate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    grate.visible = game.graphics_quality > 0
+    zone.add_child(grate)
+    vent_grates.append(grate)
+
+func _pulse_contact(index: int) -> void:
+    if index < 0 or index >= contact_pulses.size():
+        return
+    # Coalesce the 30-racer pack into a single brief surface reaction.
+    if contact_pulses[index] <= 0.0:
+        contact_pulses[index] = CONTACT_PULSE_SECONDS
+
+func _paint_contact(index: int, remaining: float) -> void:
+    if index < 0 or index >= contact_marks.size():
+        return
+    var marks := contact_marks[index]
+    if not is_instance_valid(marks):
+        return
+    var batch := marks.multimesh
+    var phase := 1.0-clampf(remaining/CONTACT_PULSE_SECONDS,0.0,1.0)
+    var rest := SPEED_MARK_REST if track_id == 0 else ICE_MARK_REST
+    var tint: Color = CONTACT_TINTS[track_id]
+    if track_id == 0:
+        # Keep the dark chevron outlines intact; sweep the bright inlays
+        # in the physical downhill direction, once per zone contact.
+        for row in range(3):
+            var wave := sin(PI*clampf((phase-float(row)*0.16)*1.45,0.0,1.0)) if remaining > 0.0 else 0.0
+            for flank in range(2):
+                batch.set_instance_color(row*4+flank*2+1,rest.lerp(tint,wave))
+    else:
+        # The ice boundary flashes as a whole; warning chevrons stay dark.
+        var wave := sin(PI*phase) if remaining > 0.0 else 0.0
+        for slot in range(4):
+            batch.set_instance_color(slot,rest.lerp(tint,wave*0.85))
+
+func _tick_contact_marks(delta: float) -> void:
+    if not is_finite(delta) or delta <= 0.0:
+        return
+    for i in range(contact_pulses.size()):
+        if contact_pulses[i] <= 0.0:
+            continue
+        contact_pulses[i] = maxf(0.0,contact_pulses[i]-delta)
+        _paint_contact(i,contact_pulses[i])
+
 func reset_round() -> void:
     collected.clear()
     last_burst.clear()
     race_clock = 0.0
+    contact_pulses.resize(contact_marks.size())
+    contact_pulses.fill(0.0)
+    for i in range(contact_marks.size()):
+        _paint_contact(i,0.0)
 
 func vent_active(index: int, seconds: float) -> bool:
     return fposmod(seconds+float(index)*1.19,LAVA_CYCLE) < LAVA_ACTIVE
@@ -453,8 +537,12 @@ func vent_charge(index: int, seconds: float) -> float:
         return 1.0
     return smoothstep(LAVA_CYCLE-VENT_WINDUP,LAVA_CYCLE,phase)
 
-func _process(_delta: float) -> void:
-    if track_id != 2 or not is_instance_valid(game):
+func _process(delta: float) -> void:
+    if not is_instance_valid(game):
+        return
+    if track_id != 2:
+        # Let any last contact fade naturally on the results screen too.
+        _tick_contact_marks(delta)
         return
     # The offline and dedicated-server effect uses race_clock at physics
     # frequency. Rendering it from a different process clock could show
@@ -478,6 +566,13 @@ func _process(_delta: float) -> void:
             Color("#46545c").lerp(Color("#ffd278"),intensity))
         if rim_material.albedo_color != rim_tint:
             rim_material.albedo_color = rim_tint
+        if i < vent_grates.size() and is_instance_valid(vent_grates[i]):
+            var grate := vent_grates[i]
+            grate.visible = game.graphics_quality > 0
+            if grate.visible:
+                var metal := grate.material_override as StandardMaterial3D
+                metal.emission_energy_multiplier = 1.15*intensity
+                metal.albedo_color = Color("#626970").lerp(Color("#b85d37"),intensity*0.60)
         var show_flame: bool = intensity > 0.02
         if flame.visible != show_flame:
             flame.visible = show_flame
@@ -547,6 +642,8 @@ func tick(delta: float, racers: Array[RigidBody3D], net: Node) -> void:
             if collected.has(key):
                 continue
             collected[key] = true
+            if net.role == "offline":
+                _pulse_contact(i)
             if ice:
                 marble.apply_central_impulse(Vector3(side*1.2,0.05,-0.4)*marble.mass)
                 _feedback(marble,net,"ice")
