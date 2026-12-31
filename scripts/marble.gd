@@ -503,7 +503,7 @@ func _reset_mid_racecraft() -> void:
 
 func _mid_racecraft_line(delta: float, origin: Vector3, velocity: Vector3,
         preferred: float, base_force: float, specialist: bool) -> float:
-    # No changes to player input, network opponents, moving gates,
+    # No changes to player input, network opponents,
     # airborne racers, shortcut specialists or the Daily Dash.
     if specialist or course_owner.mid_racecraft_sections.is_empty() or (
             not origin.is_finite() or not velocity.is_finite() or velocity.z > -2.0 or velocity.z < -14.0):
@@ -526,7 +526,8 @@ func _mid_racecraft_line(delta: float, origin: Vector3, velocity: Vector3,
     if mid_racecraft_timer <= 0.0:
         mid_racecraft_timer = MidRacecraft.SCAN_PERIOD+float(racer_id%4)*0.04
         mid_racecraft_goal = MidRacecraft.choose(self,course_owner.racers,data,
-            preferred,base_force,mid_racecraft_goal)
+            preferred,base_force,mid_racecraft_goal,course_owner.kinetic_time,
+            course_owner.course_mechanics)
     mid_racecraft_active = is_finite(mid_racecraft_goal)
     return mid_racecraft_goal
 

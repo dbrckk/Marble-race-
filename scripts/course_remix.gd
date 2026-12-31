@@ -16,10 +16,13 @@ static func animate_gate(body: Node3D, clock: float) -> void:
     var amplitude := float(body.get_meta("yaw_amplitude",0.0))
     var rate := float(body.get_meta("speed",1.0))
     var phase := float(body.get_meta("phase",0.0))
+    body.basis = gate_basis(pitch,amplitude,rate,phase,clock)
+
+static func gate_basis(pitch: float, amplitude: float, rate: float, phase: float, clock: float) -> Basis:
     var yaw := amplitude*sin(clock*rate+phase)
     # Rotate inside the original tilted gate's local box, not around
     # world Y. The maximum sweep preserves its original collision limits.
-    body.basis = Basis(Vector3.RIGHT,pitch)*Basis(Vector3.UP,yaw)
+    return Basis(Vector3.RIGHT,pitch)*Basis(Vector3.UP,yaw)
 
 static func build(game: Node3D, parent: Node3D, center: Vector3,
         half_size: Vector2, height: float, color: Color, track: int,
