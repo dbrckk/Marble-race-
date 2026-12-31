@@ -255,8 +255,24 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
         if behind > 0.0 and closing_speed > 2.0:
             rear_risk = clampf((1.5-behind/closing_speed)/1.5,
                 0.0,1.0)*4.5
-        var dx_left: float = swept_lane_gap(left_x,other_at.x,future_x)
-        var dx_right: float = swept_lane_gap(right_x,other_at.x,future_x)
+        # Evaluate lateral occupancy only during the longitudinal proximity
+        # window. Keep the full sweep for fast rear traffic as a conservative
+        # right-of-way guard beyond the short prediction horizon.
+        var sweep_start := other_at.x
+        var sweep_end := future_x
+        if rear_risk <= 0.0:
+            var longitudinal_delta := future_z-behind
+            if absf(longitudinal_delta)>0.001:
+                var t0 := (-5.5-behind)/longitudinal_delta
+                var t1 := (5.5-behind)/longitudinal_delta
+                var enter := maxf(0.0,minf(t0,t1))
+                var leave := minf(1.0,maxf(t0,t1))
+                if enter>leave:
+                    continue
+                sweep_start = lerpf(other_at.x,future_x,enter)
+                sweep_end = lerpf(other_at.x,future_x,leave)
+        var dx_left: float = swept_lane_gap(left_x,sweep_start,sweep_end)
+        var dx_right: float = swept_lane_gap(right_x,sweep_start,sweep_end)
         if dx_left < 1.10:
             lane_penalties.x += (1.10-dx_left)*(
                 2.4*proximity+rear_risk)
