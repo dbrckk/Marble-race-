@@ -82,6 +82,7 @@ const TrackUniverses = preload("res://scripts/track_universes.gd")
 const BiomeSignature = preload("res://scripts/biome_signature.gd")
 const CourseSculptures = preload("res://scripts/course_sculptures.gd")
 const CourseRemix = preload("res://scripts/course_remix.gd")
+const MidRacecraft = preload("res://scripts/mid_racecraft.gd")
 const AirtimeDirector = preload("res://scripts/airtime_director.gd")
 const JumpGuides = preload("res://scripts/jump_guides.gd")
 
@@ -173,6 +174,7 @@ var audio: Node3D
 var camera: Camera3D
 var board: Node3D
 var moving_obstacles: Array[Node3D] = []
+var mid_racecraft_sections: Dictionary = {}
 var late_vane: AnimatableBody3D
 var late_vane_samples: Dictionary = {}
 var late_vane_clean: Dictionary = {}
@@ -1687,6 +1689,7 @@ func _make_course() -> void:
         remove_child(board)
         board.queue_free()
     hazard_beacons.clear()
+    mid_racecraft_sections.clear()
     glacier_exit_obstacles.clear()
     forge_piston_exit_obstacles.clear()
     woodworks_return_obstacles.clear()
@@ -1773,6 +1776,11 @@ func _make_course() -> void:
                 _gate_with_posts(section_node, center_z, section)
             else:
                 _slalom(section_node, center_z, section)
+            # Only static gardens and slaloms in the new solo remix;
+            # moving gates, shortcut merges and legacy layouts retain their
+            # proven control. Geometry is indexed once, before race start.
+            if _mid_remix(section) and layout != 2:
+                mid_racecraft_sections[section] = MidRacecraft.index_section(section_node,center_z)
             if section == 1 or section == FINAL_OBSTACLE_SECTION:
                 var art := OpeningObstacles.new()
                 art.name = "OpeningObstacleArt" if section == 1 else "FinalObstacleArt"
