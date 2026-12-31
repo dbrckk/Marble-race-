@@ -6,6 +6,20 @@ extends RefCounted
 const SECTIONS := [6,8]
 const ACCENTS := [Color("#e9b86a"),Color("#a5e5ee"),Color("#f4a16f")]
 const SIDES := [3,6,4]
+# Different motor cadences for the three original environments.
+const GATE_RATES := [1.32,0.98,1.65]
+
+static func animate_gate(body: Node3D, clock: float) -> void:
+    if not is_instance_valid(body) or not is_finite(clock):
+        return
+    var pitch := float(body.get_meta("base_pitch",0.0))
+    var amplitude := float(body.get_meta("yaw_amplitude",0.0))
+    var rate := float(body.get_meta("speed",1.0))
+    var phase := float(body.get_meta("phase",0.0))
+    var yaw := amplitude*sin(clock*rate+phase)
+    # Rotate inside the original tilted gate's local box, not around
+    # world Y. The maximum sweep preserves its original collision limits.
+    body.basis = Basis(Vector3.RIGHT,pitch)*Basis(Vector3.UP,yaw)
 
 static func build(game: Node3D, parent: Node3D, center: Vector3,
         half_size: Vector2, height: float, color: Color, track: int,
@@ -20,11 +34,27 @@ static func build(game: Node3D, parent: Node3D, center: Vector3,
         var angle := phase+TAU*float(i)/float(count)
         footprint.append(Vector2(sin(angle)*half_size.x,cos(angle)*half_size.y))
 
-    var body := StaticBody3D.new()
+    var body: StaticBody3D
+    if gate:
+        var motor := AnimatableBody3D.new()
+        motor.sync_to_physics = true
+        body = motor
+        body.set_meta("motion_kind","remix_gate")
+        body.set_meta("base_pitch",-atan(game.track_grade_at(center.z)))
+        # Axis-aligned diamonds can swing farther than the 45-degree
+        # variants without protruding beyond the former 0.91 x 1.25m post.
+        body.set_meta("yaw_amplitude",0.52 if layout == 1 else 0.27)
+        body.set_meta("speed",GATE_RATES[track])
+        body.set_meta("phase",float(section)*0.41+float(layout)*0.75)
+    else:
+        body = StaticBody3D.new()
     body.name = "RemixGate_%02d" % section if gate else "RemixPrism_%02d" % section
     body.position = center
     if gate:
-        body.rotation.x = -atan(game.track_grade_at(center.z))
+        # Seed the tilted local pose before entering the physics tree.
+        # An AnimatableBody added with an identity basis otherwise exposes
+        # that pose until its first deferred synchronization.
+        animate_gate(body,0.0)
     parent.add_child(body)
 
     var hull := PackedVector3Array()
@@ -54,9 +84,27 @@ static func build(game: Node3D, parent: Node3D, center: Vector3,
     cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     body.add_child(cap)
 
-    # A segmented perimeter highlights the real horizontal footprint,
-    # not an invented safe line. No additional colliders or moving nodes.
-    parent.add_child(_floor_marks(game,center,footprint,section,accent))
+    # A contrasting machined crown shows the direction of gate rotation.
+    # It moves with the collider, never independently of it.
+    if gate:
+        var direction := PackedVector2Array([
+            footprint[0]*0.55,footprint[1]*0.16,
+            footprint[2]*0.55,footprint[3]*0.16])
+        var inlay := MeshInstance3D.new()
+        inlay.name = "MotorDirectionInlay"
+        inlay.mesh = _crown(direction,height+0.026)
+        inlay.material_override = game._mat(Color("#343c44"),0.36,0.46)
+        inlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        body.add_child(inlay)
+    # A conservative fixed perimeter around the moving gate marks its
+    # entire original contact enclosure; static pegs keep their own outline.
+    var guide := footprint
+    if gate:
+        guide = PackedVector2Array([
+            Vector2(-half_size.x,-half_size.y),Vector2(half_size.x,-half_size.y),
+            Vector2(half_size.x,half_size.y),Vector2(-half_size.x,half_size.y)])
+    var marks := _floor_marks(game,center,guide,section,accent,gate)
+    parent.add_child(marks)
     return body
 
 static func _face(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
@@ -88,7 +136,7 @@ static func _crown(footprint: PackedVector2Array, height: float) -> ArrayMesh:
     return surface.commit()
 
 static func _floor_marks(game: Node3D, center: Vector3, footprint: PackedVector2Array,
-        section: int, accent: Color) -> MeshInstance3D:
+        section: int, accent: Color, gate: bool) -> MeshInstance3D:
     var surface := SurfaceTool.new()
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
     var section_z: float = 8.0-float(section)*game.SEGMENT_LENGTH
@@ -98,9 +146,9 @@ static func _floor_marks(game: Node3D, center: Vector3, footprint: PackedVector2
         var a := footprint[i]
         var b := footprint[(i+1)%footprint.size()]
         _mark_quad(surface,game,center,section_z,a.lerp(b,0.08),a.lerp(b,0.92),
-            1.26,1.77,0.065,Color("#26313c"))
+            1.12 if gate else 1.26,1.48 if gate else 1.77,0.065,Color("#26313c"))
         _mark_quad(surface,game,center,section_z,a.lerp(b,0.18),a.lerp(b,0.82),
-            1.42,1.64,0.077,accent)
+            1.22 if gate else 1.42,1.39 if gate else 1.64,0.077,accent)
     var art := MeshInstance3D.new()
     art.name = "RemixContactOutline_%02d" % section
     art.mesh = surface.commit()
