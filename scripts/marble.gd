@@ -358,7 +358,8 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
                     ai_traffic_goal = AIPath.traffic_lane(self,
                         course_owner.racers,center_ahead,ai_lane_goal,
                         ai_temperament,ai_traffic_goal,
-                        bool(course_owner.board.get_meta("solo_mid_remix",false)))
+                        bool(course_owner.board.get_meta("solo_mid_remix",false)) and (
+                            course_id != 1 or origin.z < -132.0))
 
                 ai_traffic_offset = move_toward(ai_traffic_offset,
                     ai_traffic_goal,delta*response.y)
