@@ -1,8 +1,8 @@
-name: Glacier physics comparison
+name: Glacier baseline and candidate physics
 on:
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/glacier-comparison.yml']
+    paths: ['.github/workflows/glacier-comparison.yml', 'scripts/shortcut_route.gd', 'tests/glacier_bridge_return.gd']
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision: [86e33ac514a0709aaba70d834262ee2850b4410b, f43e1a923e0521a945ee7371d48e1433a4b3bb6e, 13a3d843dfa9518e6f6f70b0db8eb361e439031a, bcf6d126d46f5efe952bb19417302eca96801184]
+        revision: [main, '${{ github.event.pull_request.head.sha }}']
     steps:
       - uses: actions/checkout@v4
         with:
