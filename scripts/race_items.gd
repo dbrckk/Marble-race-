@@ -16,7 +16,7 @@ const SOLO_LINES := [
     [
         [Vector2(-21.0,2.55), Vector2(-82.0,1.80), Vector2(-139.0,-1.80), Vector2(-174.5,1.80)],
         [Vector2(-21.0,-1.80), Vector2(-82.0,-1.80), Vector2(-141.0,1.80), Vector2(-175.0,-1.80)],
-        [Vector2(-20.0,-1.80), Vector2(-83.0,1.80), Vector2(-135.0,-1.80), Vector2(-176.0,1.80)]
+        [Vector2(-20.0,-1.80), Vector2(-83.0,1.80), Vector2(-135.0,-1.80), Vector2(-176.5,-1.80)]
     ],
     # Forge: shockwave in early traffic, steady dash on the main route,
     # turbo on the open side of the final piston, jump ahead of the last vent.
