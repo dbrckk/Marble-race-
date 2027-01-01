@@ -6,6 +6,7 @@ signal fell_off(racer)
 const SHADER = preload("res://shaders/marble.gdshader")
 const AIPath = preload("res://scripts/ai_race_strategy.gd")
 const MidRacecraft = preload("res://scripts/mid_racecraft.gd")
+const PackRecovery = preload("res://scripts/pack_recovery.gd")
 static var mesh_cache: Dictionary = {}
 static var default_physics: PhysicsMaterial
 
@@ -114,6 +115,9 @@ var mid_racecraft_timer := 0.0
 var mid_racecraft_goal := INF
 var mid_racecraft_active := false
 var last_boosting := false
+var pack_escape_ticks := 0.0
+var pack_escape_x := INF
+var pack_escape_count := 0
 
 ## Distinct reward-only glass palettes with zero physics or networking changes.
 ## Original COPPER appearance remains the default for old saves.
@@ -284,6 +288,7 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
         drive_force += 8.0
     var side_force := 0.0
     var following_bypass := false
+    var pack_eligible := false
     if is_player or network_controlled:
         # Steering retains authority at high speed, without making tiny inputs twitchy.
         side_force = human_steering_force(steering,velocity.z,velocity.x,course_id)
@@ -352,7 +357,8 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
                     ai_traffic_timer = response.x
                     ai_traffic_goal = AIPath.traffic_lane(self,
                         course_owner.racers,center_ahead,ai_lane_goal,
-                        ai_temperament,ai_traffic_goal)
+                        ai_temperament,ai_traffic_goal,
+                        bool(course_owner.board.get_meta("solo_mid_remix",false)))
 
                 ai_traffic_offset = move_toward(ai_traffic_offset,
                     ai_traffic_goal,delta*response.y)
@@ -420,8 +426,29 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
                     drive_force = minf(drive_force,maxf(-35.0,(safe_speed+velocity.z)*10.0))
                 drive_force = _glacier_merge_force(delta,drive_force)
             side_force += AIPath.baffle_dodge(origin,main_center)
+            # Five remixed solo layouts, beyond the protected bridge merge.
+            # No changes to the first half, Daily Dash, network opponents
+            # or specialist routes. Reuse the physical recovery impulse.
+            pack_eligible = not shortcut_specialist and origin.z < -116.0 and origin.z > -180.0 and (
+                bool(course_owner.board.get_meta("solo_mid_remix",false))) and (
+                absf(origin.x-main_center)<5.4) and absf(velocity.y)<3.0
+            if pack_eligible:
+                var deck_clearance: float = origin.y-course_owner.height_at(origin.z)
+                pack_eligible = deck_clearance>0.10 and deck_clearance<1.20
+            if pack_eligible and course_id==1:
+                pack_eligible = glacier_pass_remaining<=0.0 and glacier_abort_remaining<=0.0 and (
+                    glacier_merge_brake_time<=0.0 and glacier_merge_recovery<=0.0)
+            if pack_eligible:
+                pack_escape_ticks = maxf(0.0,pack_escape_ticks-delta)
+                if pack_escape_ticks>0.0 and is_finite(pack_escape_x) and absf(velocity.z)<6.0:
+                    # Follow the probed space just long enough to clear
+                    # the contact rather than steering back into the post.
+                    side_force = clampf((pack_escape_x-origin.x)*5.0-velocity.x*0.85,-8.0,8.0)
+            else:
+                _reset_pack_flow()
         elif following_bypass:
             _reset_mid_racecraft()
+            _reset_pack_flow()
             # Real shortcut steering retains full priority over crowd
             # strategy, especially at Glacier's narrow entry portal.
             ai_traffic_timer = 0.0
@@ -483,6 +510,17 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
                 # A slalom block can also stop an immediate inward nudge.
                 # Back up along the edge on alternating attempts to clear it.
                 impulse = Vector3(-signf(relative_x)*1.3,4.2,8.5)
+        if pack_eligible and absf(velocity.z)<2.0 and velocity.length()<3.2 and recovery_count<3:
+            var release := PackRecovery.escape_direction(self,course_owner,side_direction)
+            if release!=Vector2.ZERO:
+                # Rearward/lateral releases spend less energy than the old
+                # forward kick. The ordinary watchdog remains the fallback.
+                var strength := minf(6.7,5.0*effort)
+                impulse = Vector3(release.x*strength,1.35*effort,release.y*strength)
+                pack_escape_x = clampf(origin.x+release.x*1.35,center_now-5.0,center_now+5.0)
+                pack_escape_ticks = 0.52
+                pack_escape_count += 1
+                drive_force = 3.5 if release.y>0.1 else drive_force
         apply_central_impulse(impulse*mass)
         stuck_seconds = 0.0
         recovery_count += 1
@@ -494,6 +532,10 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
     if origin.y < -55.0 or absf(relative_x) > 26.0:
         eliminated = true
         fell_off.emit(self)
+
+func _reset_pack_flow() -> void:
+    pack_escape_ticks = 0.0
+    pack_escape_x = INF
 
 func _reset_mid_racecraft() -> void:
     mid_racecraft_section = -1
@@ -686,6 +728,8 @@ func teleport_to_start(new_position: Vector3) -> void:
     ai_traffic_goal = 0.0
     ai_traffic_offset = 0.0
     _reset_mid_racecraft()
+    _reset_pack_flow()
+    pack_escape_count = 0
     glacier_pass_remaining = 0.0
     glacier_pass_scan = 0.0
     glacier_leader = null

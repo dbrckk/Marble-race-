@@ -83,6 +83,7 @@ const BiomeSignature = preload("res://scripts/biome_signature.gd")
 const CourseSculptures = preload("res://scripts/course_sculptures.gd")
 const CourseRemix = preload("res://scripts/course_remix.gd")
 const MidRacecraft = preload("res://scripts/mid_racecraft.gd")
+const PackRecovery = preload("res://scripts/pack_recovery.gd")
 const AirtimeDirector = preload("res://scripts/airtime_director.gd")
 const JumpGuides = preload("res://scripts/jump_guides.gd")
 
@@ -215,6 +216,7 @@ var race_moments: RefCounted
 var airtime: Node3D
 var slipstream: RefCounted
 var draft_cue_cooldown := 0.0
+var recovery_hint_cooldown := 0.0
 var performance_budget: RefCounted
 var camera_lookahead := Vector3.ZERO
 var camera_previous_racer_z := NAN
@@ -1930,7 +1932,8 @@ func _terrain_ramp(parent: Node3D, center_z: float, section: int) -> void:
     var lane := -2.2 if (section+selected_track)%2 == 0 else 2.2
     var z := center_z+1.5
     var size := Vector3(3.55,0.22,2.35)
-    if section == FINAL_OBSTACLE_SECTION and board.get_meta("solo_course_clearance"):
+    var glacier_remix: bool = selected_track==1 and board.get_meta("solo_mid_remix",false)
+    if section == FINAL_OBSTACLE_SECTION and (board.get_meta("solo_course_clearance") or glacier_remix):
         # The first Forge layout can trap a no-input marble against the
         # initial final peg row when this crest overlaps its exit. Give
         # every solo layout the same bank-separated physical release path.
@@ -1939,6 +1942,10 @@ func _terrain_ramp(parent: Node3D, center_z: float, section: int) -> void:
         # gate posts and the paddle's sweep.
         z = CourseSculptures.bank_z(CourseSculptures.BANK_SECTIONS.back(),built_variation)-5.8
         lane += track_center_at(z)-parent.position.x
+        if glacier_remix:
+            # The final sprint starts after the relocated physical crest,
+            # not while the human can still be launching over it.
+            final_straight_z = minf(final_straight_z,z-size.z*0.5-Racer.RADIUS)
     if selected_track == 1 and section == ShortcutRoute.EXIT_SECTION:
         # The raised crest belongs on the opposite shoulder. The main lane
         # next to the bridge is the passing line for the two converging roads.
@@ -2828,6 +2835,7 @@ func start_race(perk_name: String, sector_to_practice := -1, previous_sector_tim
     if slipstream != null:
         slipstream.reset_round()
     draft_cue_cooldown = 0.0
+    recovery_hint_cooldown = 0.0
     cam_mode = 0
     camera_shake = 0.0
     finish_flash = 0.0
@@ -2960,6 +2968,7 @@ func return_to_menu() -> void:
     if slipstream != null:
         slipstream.reset_round()
     draft_cue_cooldown = 0.0
+    recovery_hint_cooldown = 0.0
     if is_instance_valid(best_ghost):
         best_ghost.stop()
     for m in racers:
@@ -3172,6 +3181,23 @@ func _process(delta: float) -> void:
             race_moments.turn_weight if drive_audio and race_moments != null else 0.0,
             race_moments.exit_speed_weight() if drive_audio and race_moments != null else 0.0)
 
+func _tick_recovery_hint(delta: float) -> void:
+    recovery_hint_cooldown = maxf(0.0,recovery_hint_cooldown-delta)
+    if recovery_hint_cooldown>0.0 or not bool(board.get_meta("solo_mid_remix",false)) or (
+            not is_instance_valid(player) or player.freeze or player.finished or player.eliminated):
+        return
+    var at: Vector3 = player.position
+    if not at.is_finite() or at.z>=-116.0 or at.z<=-180.0 or absf(steer)>0.20 or boosting or (
+            player.stuck_seconds<0.65 or player.linear_velocity.length()>2.2):
+        return
+    if ui.moment_remaining>0.0 or ui.toast_remaining>0.0 or ui.final_danger_active or ui.return_arm_warning:
+        return
+    recovery_hint_cooldown = 1.6
+    var side := Racer.recovery_side(at.x-track_center_at(at.z),player.recovery_count)
+    var opening := PackRecovery.escape_direction(player,self,side,true)
+    if opening!=Vector2.ZERO:
+        ui.show_race_moment("TRY LEFT" if opening.x<0.0 else "TRY RIGHT",0.85)
+
 func _physics_process(delta: float) -> void:
     steer = move_toward(steer,steer_target,delta*8.5)
     # Drive mechanisms from a shared timebase instead of accumulating
@@ -3234,6 +3260,7 @@ func _physics_process(delta: float) -> void:
                 Vector3(0.0,0.0,-Slipstream.FORWARD_FORCE*draft)*player.mass)
     elif slipstream != null and slipstream.strength > 0.0:
         slipstream.reset_round()
+    _tick_recovery_hint(delta)
     finish_crossings.clear()
     # Several physics ticks can share one render-clock timestamp. Keep
     # consecutive finish intervals ordered without changing the race clock.
