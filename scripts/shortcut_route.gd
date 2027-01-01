@@ -557,12 +557,10 @@ func point_at(z: float) -> Vector3:
     if z > OUTER_START:
         var t: float = clampf((ENTRY_Z-z)/(ENTRY_Z-OUTER_START),0.0,1.0)
         offset = lerpf(INNER_OFFSET,OUTER_OFFSET,smoothstep(0.0,1.0,t))
-    elif z >= (OUTER_END+2.0 if course_id == 1 else OUTER_END):
+    elif z >= OUTER_END:
         offset = OUTER_OFFSET
     else:
-        # Begin the Glacier return earlier to reduce lateral curvature.
-        var return_start := OUTER_END+2.0 if course_id == 1 else OUTER_END
-        var t: float = clampf((return_start-z)/(return_start-EXIT_Z),0.0,1.0)
+        var t: float = clampf((OUTER_END-z)/(OUTER_END-EXIT_Z),0.0,1.0)
         offset = lerpf(OUTER_OFFSET,INNER_OFFSET,smoothstep(0.0,1.0,t))
     var lift: float = bridge_lift_at(z)
     return Vector3(
