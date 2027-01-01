@@ -167,9 +167,55 @@ static func side_duel_safe_lane(own: RigidBody3D,
     var current_risk := _lane_occupancy(center_x+preferred,own,rivals,true)
     return best_lane if escape_risk <= current_risk+0.35 else preferred
 
+# Peak of two simultaneous triangular proximity weights. Clip to the
+# interval where both are positive, then split at their zero crossings.
+# Each piece is quadratic: the peak is an endpoint or its exact vertex.
+static func _sweep_interval(start: float, change: float, width: float,
+        interval: Vector2) -> Vector2:
+    if absf(change)<0.00001:
+        return interval if absf(start)<width else Vector2(1.0,0.0)
+    var a := (-width-start)/change
+    var b := (width-start)/change
+    return Vector2(maxf(interval.x,minf(a,b)),minf(interval.y,maxf(a,b)))
+
+static func _joint_proximity_value(dx: float, dz: float) -> float:
+    return maxf(0.0,1.10-absf(dx))*maxf(0.0,1.0-absf(dz)/5.5)
+
+static func _joint_piece(dx: float, vx: float, dz: float, vz: float,
+        first: float, last: float) -> float:
+    var peak := maxf(_joint_proximity_value(dx+vx*first,dz+vz*first),
+        _joint_proximity_value(dx+vx*last,dz+vz*last))
+    var middle := (first+last)*0.5
+    var x_sign := 1.0 if dx+vx*middle>=0.0 else -1.0
+    var z_sign := 1.0 if dz+vz*middle>=0.0 else -1.0
+    var a := -x_sign*vx
+    var b := -z_sign*vz/5.5
+    if a*b < -0.000001:
+        var vertex := -(a*(1.0-z_sign*dz/5.5)+b*(1.10-x_sign*dx))/(2.0*a*b)
+        if vertex>first and vertex<last:
+            peak = maxf(peak,_joint_proximity_value(dx+vx*vertex,dz+vz*vertex))
+    return peak
+
+static func synchronized_lane_risk(target_x: float, start_x: float, end_x: float,
+        start_z: float, end_z: float) -> float:
+    var dx := start_x-target_x
+    var vx := end_x-start_x
+    var vz := end_z-start_z
+    var interval := _sweep_interval(dx,vx,1.10,Vector2(0.0,1.0))
+    interval = _sweep_interval(start_z,vz,5.5,interval)
+    if interval.x>interval.y:
+        return 0.0
+    var split_x := clampf(-dx/vx,interval.x,interval.y) if absf(vx)>0.00001 else interval.y
+    var split_z := clampf(-start_z/vz,interval.x,interval.y) if absf(vz)>0.00001 else interval.y
+    var low := minf(split_x,split_z)
+    var high := maxf(split_x,split_z)
+    return 2.4*maxf(_joint_piece(dx,vx,start_z,vz,interval.x,low),
+        maxf(_joint_piece(dx,vx,start_z,vz,low,high),
+            _joint_piece(dx,vx,start_z,vz,high,interval.y)))
+
 static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
     center_x: float, preferred_offset: float, temperament_id: int,
-    previous_offset: float = 0.0) -> float:
+    previous_offset: float = 0.0, synchronized := false) -> float:
     # Called at most 3x/s per AI, *only* by the authoritative simulator.
     # Compare two physical side corridors before choosing an overtaking line.
     # Do not apply any impulses or manipulate positions/finishing times here.
@@ -255,6 +301,16 @@ static func traffic_lane(own: RigidBody3D, rivals: Array[RigidBody3D],
         if behind > 0.0 and closing_speed > 2.0:
             rear_risk = clampf((1.5-behind/closing_speed)/1.5,
                 0.0,1.0)*4.5
+        if synchronized:
+            # Ordinary occupancy must be simultaneous. Do not combine a
+            # lateral near miss now with a longitudinal approach later.
+            # The fast-rear right of way stays deliberately conservative.
+            lane_penalties.x += synchronized_lane_risk(left_x,other_at.x,future_x,behind,future_z)
+            lane_penalties.y += synchronized_lane_risk(right_x,other_at.x,future_x,behind,future_z)
+            if rear_risk>0.0:
+                lane_penalties.x += maxf(0.0,1.10-swept_lane_gap(left_x,other_at.x,future_x))*rear_risk
+                lane_penalties.y += maxf(0.0,1.10-swept_lane_gap(right_x,other_at.x,future_x))*rear_risk
+            continue
         # Evaluate lateral occupancy only during the longitudinal proximity
         # window. Keep the full sweep for fast rear traffic as a conservative
         # right-of-way guard beyond the short prediction horizon.
