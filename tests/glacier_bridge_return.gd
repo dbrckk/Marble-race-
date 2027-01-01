@@ -166,7 +166,16 @@ func _cross_return(game: Node3D, speed: float, traffic: Traffic,
         return game.last_checkpoint >= EXIT_CHECKPOINT
     var cleared: bool = _all_clear(racer,rivals,clear_z) and game.last_checkpoint >= EXIT_CHECKPOINT
     # The middle-speed duel places the two routes side by side at the join.
-    return cleared and (traffic == Traffic.SOLO or speed != 19.0 or passed_main_rival)
+    var success := cleared and (traffic == Traffic.SOLO or speed != 19.0 or passed_main_rival)
+    if not success:
+        print("GLACIER_RETURN_DIAGNOSTIC: layout=",game.built_variation,
+            " speed=",speed," traffic=",Traffic.keys()[traffic],
+            " clear_z=",clear_z," checkpoint=",game.last_checkpoint,
+            " alongside=",alongside," passed=",passed_main_rival)
+        for marble in field:
+            print("  racer=",marble.racer_id," position=",marble.position,
+                " velocity=",marble.linear_velocity," eliminated=",marble.eliminated)
+    return success
 
 func _all_clear(player: RigidBody3D, rivals: Array[RigidBody3D], z: float) -> bool:
     if player.eliminated or player.position.z >= z or player.linear_velocity.z >= -6.0:
