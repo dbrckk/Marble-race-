@@ -550,6 +550,12 @@ func _deck_arrow(z: float, steer_in: float) -> Transform3D:
     return Transform3D(deck.basis*Basis(Vector3.UP,steer_in*0.94),
         Vector3(x,y+0.105,z))
 
+func _return_start_z() -> float:
+    # Only the third solo Glacier remix uses this experimental transition.
+    if course_id == 1 and stage.built_variation == 2 and stage.board.get_meta("solo_mid_remix",false):
+        return OUTER_END+1.0
+    return OUTER_END
+
 func point_at(z: float) -> Vector3:
     if not is_instance_valid(stage):
         return Vector3.ZERO
@@ -557,10 +563,11 @@ func point_at(z: float) -> Vector3:
     if z > OUTER_START:
         var t: float = clampf((ENTRY_Z-z)/(ENTRY_Z-OUTER_START),0.0,1.0)
         offset = lerpf(INNER_OFFSET,OUTER_OFFSET,smoothstep(0.0,1.0,t))
-    elif z >= OUTER_END:
+    elif z >= _return_start_z():
         offset = OUTER_OFFSET
     else:
-        var t: float = clampf((OUTER_END-z)/(OUTER_END-EXIT_Z),0.0,1.0)
+        var return_start := _return_start_z()
+        var t: float = clampf((return_start-z)/(return_start-EXIT_Z),0.0,1.0)
         offset = lerpf(OUTER_OFFSET,INNER_OFFSET,smoothstep(0.0,1.0,t))
     var lift: float = bridge_lift_at(z)
     return Vector3(

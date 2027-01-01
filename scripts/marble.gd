@@ -426,10 +426,12 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
                     drive_force = minf(drive_force,maxf(-35.0,(safe_speed+velocity.z)*10.0))
                 drive_force = _glacier_merge_force(delta,drive_force)
             side_force += AIPath.baffle_dodge(origin,main_center)
-            # Five remixed solo layouts, beyond the protected bridge merge.
-            # No changes to the first half, Daily Dash, network opponents
-            # or specialist routes. Reuse the physical recovery impulse.
-            pack_eligible = not shortcut_specialist and origin.z < -116.0 and origin.z > -180.0 and (
+            # Five solo remixes: permit rare physical releases in the early
+            # obstacle gardens too, outside the protected launch and shortcut.
+            # Keep Daily, network and specialist routes unchanged.
+            var early_recovery := origin.z < -5.0 and origin.z > -56.0
+            var late_recovery := origin.z < -116.0 and origin.z > -180.0
+            pack_eligible = not shortcut_specialist and (early_recovery or late_recovery) and (
                 bool(course_owner.board.get_meta("solo_mid_remix",false))) and (
                 absf(origin.x-main_center)<5.4) and absf(velocity.y)<3.0
             if pack_eligible:
@@ -510,7 +512,7 @@ func drive(delta: float, elapsed: float, steering: float, boosting: bool) -> voi
                 # A slalom block can also stop an immediate inward nudge.
                 # Back up along the edge on alternating attempts to clear it.
                 impulse = Vector3(-signf(relative_x)*1.3,4.2,8.5)
-        if pack_eligible and absf(velocity.z)<2.0 and velocity.length()<3.2 and recovery_count<3:
+        if pack_eligible and absf(velocity.z)<2.0 and velocity.length()<3.2 and (recovery_count<3 or recovery_count%2==0):
             var release := PackRecovery.escape_direction(self,course_owner,side_direction)
             if release!=Vector2.ZERO:
                 # Rearward/lateral releases spend less energy than the old

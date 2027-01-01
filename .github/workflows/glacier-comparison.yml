@@ -1,0 +1,31 @@
+name: Glacier baseline and candidate physics
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/glacier-comparison.yml', 'scripts/shortcut_route.gd', 'tests/glacier_bridge_return.gd']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [main, '${{ github.event.pull_request.head.sha }}']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+      - name: Install matching Godot
+        run: |
+          curl -fL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          chmod +x /tmp/Godot_v4.5.1-stable_linux.x86_64
+      - name: Import and run existing Glacier regression
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          /tmp/Godot_v4.5.1-stable_linux.x86_64 --headless --editor --path . --quit
+          timeout 110s /tmp/Godot_v4.5.1-stable_linux.x86_64 --headless --fixed-fps 60 --quit-after 20000 --path . --script res://tests/glacier_bridge_return.gd 2>&1 | tee /tmp/glacier.log
+          grep -Fq "GLACIER_BRIDGE_RETURN_PASS:" /tmp/glacier.log
