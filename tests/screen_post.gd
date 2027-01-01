@@ -93,6 +93,9 @@ func _run() -> void:
     stage.start_race("Grip Tape")
     stage.race_state = "RACING"
     stage.boosting = true
+    stage.boost_energy = 1.0
+    # Boost visuals require actual forward motion, not a stationary flag.
+    stage.player.linear_velocity = Vector3(0.0,0.0,-12.0)
     stage.screen_pulse = 0.0
     stage.screen_pulse_applied = 0.0
     for i in range(6):
